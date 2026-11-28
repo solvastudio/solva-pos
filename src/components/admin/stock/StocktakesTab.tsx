@@ -34,7 +34,7 @@ export function StocktakesTab() {
   const [businessDate, setBusinessDate] = useState(todayIso())
   const [countId, setCountId] = useState<string | null>(null)
 
-  const outletLabel = (id: string) => formatOutletName(outlets, id)
+  const outletLabel = (id: string) => formatOutletName(outlets, id, t('admin.stock.otherOutlet'))
 
   const createMut = useMutation({
     mutationFn: () => createStocktakeFn({ data: { outletId, businessDate, scope: 'ALL' } }),

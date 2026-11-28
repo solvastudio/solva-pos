@@ -41,7 +41,7 @@ export function ReceiptsTab() {
   const [reverseTarget, setReverseTarget] = useState<GrRow | null>(null)
   const [reverseReason, setReverseReason] = useState('')
 
-  const outletLabel = (id: string) => formatOutletName(outlets, id)
+  const outletLabel = (id: string) => formatOutletName(outlets, id, t('admin.stock.otherOutlet'))
 
   const postMut = useMutation({
     mutationFn: async () => {
