@@ -299,12 +299,13 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         sortOrder: 2,
         isActive: true,
       }),
-    ).rejects.toThrow(/CASH/)
+    ).rejects.toThrow('admin.settings.paymentMethods.errSingleCash')
 
     // Cannot deactivate sole CASH method
     await expect(
       savePaymentMethod(ownerActor, {
         id: existingCash.id,
+        expectedVersion: existingCash.version,
         code: existingCash.code,
         name: existingCash.name,
         kind: 'CASH',
@@ -312,7 +313,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         sortOrder: 1,
         isActive: false,
       }),
-    ).rejects.toThrow(/deactivate/)
+    ).rejects.toThrow('admin.settings.paymentMethods.errCashInactive')
 
     const qrisPm = await savePaymentMethod(ownerActor, {
       code: 'QRIS',

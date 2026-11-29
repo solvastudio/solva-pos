@@ -542,29 +542,41 @@ export async function savePaymentMethod(
         name: paymentMethod.name,
         kind: paymentMethod.kind,
         isActive: paymentMethod.isActive,
+        version: paymentMethod.version,
       })
       .from(paymentMethod)
       .where(and(eq(paymentMethod.tenantId, actor.tenantId), isNull(paymentMethod.deletedAt)))
 
     const existing = input.id ? allMethods.find((m) => m.id === input.id) : null
     if (input.id && !existing) {
-      throw new AppError('VALIDATION_FAILED', 'Payment method not found')
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errNotFound')
+    }
+    // An edit must carry the version the caller read; a missing or older version is a stale edit.
+    if (existing && existing.version !== input.expectedVersion) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'admin.settings.paymentMethods.errVersionConflict',
+      )
+    }
+    // The code is copied into every sale payment, so it is fixed once the method exists.
+    if (existing && existing.code !== input.code) {
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errCodeLocked')
     }
 
     const otherCash = allMethods.find((m) => m.kind === 'CASH' && m.id !== input.id)
     if (input.kind === 'CASH' && otherCash) {
-      throw new AppError('VALIDATION_FAILED', 'Only one active CASH payment method is permitted')
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errSingleCash')
     }
     if (input.kind === 'CASH' && !input.isActive) {
-      throw new AppError('VALIDATION_FAILED', 'Cannot deactivate the sole active CASH method')
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errCashInactive')
     }
     if (existing && existing.kind === 'CASH' && input.kind !== 'CASH') {
-      throw new AppError('VALIDATION_FAILED', 'Cannot change the sole CASH method to NON_CASH')
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errCashKindLocked')
     }
 
     const codeDup = allMethods.find((m) => m.code === input.code && m.id !== input.id)
     if (codeDup) {
-      throw new AppError('VALIDATION_FAILED', `Payment method code ${input.code} already exists`)
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.paymentMethods.errCodeDuplicate')
     }
 
     const pmId = existing?.id ?? identityIdGen.newId()

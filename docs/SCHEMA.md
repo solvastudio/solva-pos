@@ -249,7 +249,7 @@ Brief awal menyebut kolom `version` untuk resolusi konflik, `synced_at`, dan `sy
 | `clock_offset_ms` | Ada di dokumen T & `device_sync_status` | Ada di `meta` & dokumen lokal | Koreksi jam (BR-TIM-005). |
 
 **Tidak ada resolusi konflik merge / last-write-wins di skema ini**, karena:
-1. Master hanya diubah online oleh admin; commit terakhir menang **secara serial** oleh counter versi (EC-049) — tidak ada penulisan master dari device.
+1. Master hanya diubah online oleh admin; commit terakhir menang **secara serial** oleh counter versi (EC-049) — tidak ada penulisan master dari device. **Pengecualian (keputusan user 2026-11-29):** `role` dan `payment_method` menolak edit yang berasal dari versi basi lewat `expectedVersion` (kontrol konkurensi optimistis), supaya perubahan admin lain tidak tertimpa diam-diam.
 2. Transaksi tidak pernah diedit dua pihak: tiap dokumen lahir di satu device; server hanya menerima.
 3. Open bill dimiliki **satu device** (lease), sehingga tidak ada penulisan bersamaan (BR-FNB-003).
 4. Satu-satunya kasus "konflik" ditangani sebagai **flag/antrean** (`data_flag`, `attention_item`, nomor `-Dn`), bukan penggabungan nilai (BR-SYN-030, BR-INV-009).
@@ -749,7 +749,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh**. Rujukan: BR
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-M)* | | | | |
-| `code` | `text` | `string` | NN, CHK `^[A-Z0-9_]{2,20}$` | Mis. `CASH`, `QRIS`, `TRANSFER`, `CARD`. Disalin ke `sale_payment.method_code`. |
+| `code` | `text` | `string` | NN, CHK `^[A-Z0-9_]{2,20}$` | Mis. `CASH`, `QRIS`, `TRANSFER`, `CARD`. Disalin ke `sale_payment.method_code`. **Tidak dapat diubah setelah baris dibuat** (keputusan user 2026-11-29); server menolak perubahan kode dengan `VALIDATION_FAILED`. Salah ketik diperbaiki dengan menonaktifkan metode lalu membuat yang baru. |
 | `name` | `text` | `string` | NN, CHK ≤ 60 | Nama tampilan (satu bahasa, BR-I18N-005). |
 | `kind` | `text` | `string` | NN, CHK IN (`CASH`,`NON_CASH`) | Hanya `CASH` yang menghasilkan kembalian, pembulatan, dan masuk `kas_diharapkan` (BR-PAY-003/005, BR-SHF-005). |
 | `requires_reference` | `boolean` | `boolean` | NN, DEF `false` | Referensi non-tunai opsional/diwajibkan UI (tidak divalidasi isinya, BR-PAY-005). |
@@ -757,6 +757,8 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh**. Rujukan: BR
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | — |
 
 Constraint tabel: `UQ (tenant_id, code) WHERE deleted_at IS NULL` · `UQ (tenant_id) WHERE kind = 'CASH' AND deleted_at IS NULL` (tepat satu metode tunai per tenant; dibuat saat tenant dibuat).
+
+Pengubahan baris yang sudah ada memakai kontrol konkurensi optimistis (keputusan user 2026-11-29): pemanggil mengirim `expectedVersion` (nilai `version` yang terakhir ia baca) dan server menolak dengan `VALIDATION_FAILED` bila `version` di database berbeda atau `expectedVersion` tidak dikirim (pola yang sama dengan `role`). `sort_order` tidak dijamin unik; baris dengan urutan sama diurutkan menurut `code`.
 
 #### 4.1.8 `app_user` — pengguna (staf dan akun back-office)
 

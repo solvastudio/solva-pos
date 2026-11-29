@@ -313,7 +313,18 @@
         "requiresRefLabel": "Wajib isi nomor referensi saat bayar",
         "sortOrderLabel": "Urutan",
         "isActiveLabel": "Aktif",
-        "saveButton": "Simpan Metode"
+        "saveButton": "Simpan Metode",
+        "errNotFound": "Metode pembayaran tidak ditemukan. Muat ulang halaman lalu coba lagi.",
+        "errVersionConflict": "Metode ini sudah diubah admin lain. Tutup dialog, buka lagi lewat tombol Ubah, lalu coba lagi.",
+        "errCodeLocked": "Kode metode tidak dapat diubah setelah dibuat.",
+        "errSingleCash": "Hanya boleh ada satu metode Tunai (CASH).",
+        "errCashInactive": "Metode Tunai (CASH) tidak boleh dinonaktifkan.",
+        "errCashKindLocked": "Jenis metode Tunai (CASH) tidak dapat diubah.",
+        "errCodeDuplicate": "Kode ini sudah dipakai metode lain.",
+        "errCodeFormat": "Kode harus 2-20 karakter: huruf A-Z, angka 0-9, atau garis bawah (_).",
+        "errSortOrder": "Urutan harus bilangan bulat 0-9999.",
+        "codeLockedHint": "Kode tidak dapat diubah setelah metode dibuat.",
+        "emptyTitle": "Belum ada metode pembayaran"
       },
       "legalEntity": {
         "sectionTitle": "Entitas hukum",

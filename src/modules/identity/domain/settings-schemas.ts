@@ -70,6 +70,8 @@ export const updateReceiptSettingSchema = z.object({
 
 export const savePaymentMethodSchema = z.object({
   id: z.string().uuid().optional(),
+  // Required when `id` is set: the version the caller last read, used to reject stale edits.
+  expectedVersion: z.number().int().positive().optional(),
   code: z.string().regex(/^[A-Z0-9_]{2,20}$/),
   name: z.string().trim().min(1).max(60),
   kind: z.enum(['CASH', 'NON_CASH']),

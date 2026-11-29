@@ -313,7 +313,18 @@
         "requiresRefLabel": "Require payment reference number at checkout",
         "sortOrderLabel": "Sort order",
         "isActiveLabel": "Active",
-        "saveButton": "Save Method"
+        "saveButton": "Save Method",
+        "errNotFound": "Payment method not found. Reload the page and try again.",
+        "errVersionConflict": "This payment method was changed by another admin. Close the dialog, reopen it with Edit, and try again.",
+        "errCodeLocked": "The method code cannot be changed after it is created.",
+        "errSingleCash": "Only one Cash (CASH) method is allowed.",
+        "errCashInactive": "The Cash (CASH) method cannot be deactivated.",
+        "errCashKindLocked": "The type of the Cash (CASH) method cannot be changed.",
+        "errCodeDuplicate": "This code is already used by another method.",
+        "errCodeFormat": "Code must be 2-20 characters: letters A-Z, digits 0-9, or underscore (_).",
+        "errSortOrder": "Order must be a whole number from 0 to 9999.",
+        "codeLockedHint": "The code cannot be changed after the method is created.",
+        "emptyTitle": "No payment methods yet"
       },
       "legalEntity": {
         "sectionTitle": "Legal entities",
