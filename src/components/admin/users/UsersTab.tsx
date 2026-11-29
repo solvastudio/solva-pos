@@ -6,6 +6,7 @@ import {
   Chip,
   DataTable,
   IconButton,
+  Info,
   Input,
   KeyRound,
   Lock,
@@ -394,6 +395,13 @@ export function UsersTab({
             </Button>
           ) : null}
         </div>
+
+        {canTenantWide ? null : (
+          <div className="flex items-start gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink">
+            <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{t('admin.users.scopeHint')}</span>
+          </div>
+        )}
 
         <DataTable
           caption={t('admin.users.tabUsers')}

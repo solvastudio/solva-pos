@@ -407,6 +407,7 @@
       "pendingBadge": "Pending invitation",
       "emptyTitle": "No matching members",
       "emptyDesc": "Try adjusting your search or filter.",
+      "scopeHint": "Members who also cover outlets outside your access are not shown.",
       "actionChangeAccess": "Edit role & outlets",
       "actionChangeAccessShort": "Edit access",
       "actionReset": "Issue reset code",

@@ -31,7 +31,7 @@ vi.mock('~/queries/identity.queries', () => ({
   }),
 }))
 
-function renderUsersTab() {
+function renderUsersTab(actorOutletIds: readonly string[] | null = null) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
@@ -42,7 +42,7 @@ function renderUsersTab() {
           tenantSlug="acme"
           tenantName="Acme"
           permissions={['user.manage', 'user.invite', 'user.reset_password', 'user.remove']}
-          actorOutletIds={null}
+          actorOutletIds={actorOutletIds}
         />
       </ToastProvider>
     </QueryClientProvider>,
@@ -56,6 +56,20 @@ beforeEach(async () => {
 
 afterEach(() => {
   cleanup()
+})
+
+describe('UsersTab scope hint', () => {
+  const HINT = 'Members who also cover outlets outside your access are not shown.'
+
+  it('explains hidden members to an actor limited to specific outlets', () => {
+    renderUsersTab(['out-1'])
+    expect(screen.getByText(HINT)).toBeTruthy()
+  })
+
+  it('does not show the hint to an actor with access to every outlet', () => {
+    renderUsersTab(null)
+    expect(screen.queryByText(HINT)).toBeNull()
+  })
 })
 
 describe('UsersTab invite form validation', () => {
