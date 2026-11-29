@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '~/i18n'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -285,6 +285,25 @@ describe('components/ui primitives and accessibility', () => {
     )
     await user.keyboard('{Escape}')
     expect(onLockedChange).not.toHaveBeenCalled()
+  })
+
+  it('Dialog: onOpenAutoFocus can move the initial focus to a chosen field', async () => {
+    render(
+      <Dialog
+        open
+        onOpenChange={vi.fn()}
+        title="Pick a field"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          document.getElementById('dialog-second-field')?.focus()
+        }}
+      >
+        <Input id="dialog-first-field" aria-label="First field" />
+        <Input id="dialog-second-field" aria-label="Second field" />
+      </Dialog>,
+    )
+
+    await waitFor(() => expect(screen.getByLabelText('Second field')).toHaveFocus())
   })
 
   it('DataTable: renders empty/loading states, sorts, paginates, and passes axe', async () => {

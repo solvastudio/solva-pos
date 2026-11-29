@@ -15,6 +15,8 @@ export interface DialogProps {
   dismissible?: boolean
   overlayClassName?: string
   contentClassName?: string
+  /** Called when the dialog opens; call `event.preventDefault()` to focus a field of your choice instead of the first control. */
+  onOpenAutoFocus?: (event: Event) => void
   children: ReactNode
   footer?: ReactNode
 }
@@ -36,6 +38,7 @@ export function Dialog({
   dismissible = true,
   overlayClassName,
   contentClassName,
+  onOpenAutoFocus,
   children,
   footer,
 }: DialogProps) {
@@ -57,6 +60,7 @@ export function Dialog({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={cn('fixed inset-0 z-modal-backdrop bg-scrim', overlayClassName)} />
         <RadixDialog.Content
+          onOpenAutoFocus={onOpenAutoFocus}
           onEscapeKeyDown={(e) => {
             if (!dismissible) e.preventDefault()
           }}
