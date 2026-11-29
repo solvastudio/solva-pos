@@ -203,7 +203,7 @@ describe('Admin F3 UI components (SCR-A09 & SCR-A07)', () => {
             version: 1,
           },
         ]}
-        onSaveMethod={vi.fn(async () => {})}
+        onSaveMethod={vi.fn(async () => true)}
       />,
     )
 

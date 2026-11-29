@@ -177,6 +177,10 @@ function AdminSettingsPage() {
           tone: 'danger',
           message: t(res.errorKey, { defaultValue: t('admin.settings.failed') }),
         })
+        if (res.errorKey === 'admin.settings.paymentMethods.errVersionConflict') {
+          // Refresh the list so the next Edit starts from the current version.
+          await queryClient.invalidateQueries({ queryKey: ['admin', slug, 'payment-methods'] })
+        }
         return
       }
       await queryClient.invalidateQueries({ queryKey: ['admin', slug, 'payment-methods'] })
@@ -272,7 +276,13 @@ function AdminSettingsPage() {
             methods={paymentMethodsQuery.data ?? []}
             isPending={savePaymentMethodMutation.isPending}
             onSaveMethod={async (input) => {
-              await savePaymentMethodMutation.mutateAsync(input)
+              try {
+                const res = await savePaymentMethodMutation.mutateAsync(input)
+                return res.ok
+              } catch {
+                // `onError` already shows the failure toast; keep the dialog open with the user's input.
+                return false
+              }
             }}
           />
         </div>
