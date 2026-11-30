@@ -1,10 +1,13 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { cmpQty, normalizeQty, parseQty, QtyError, type Qty } from '~/lib/kernel'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
+import { auditDepsFrom, toSkuUomAuditRow } from './audit-rows'
+import { SKU_UOM_AUDIT_SPEC } from './audit-specs'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -124,6 +127,14 @@ export async function addSkuUom(
         nowIso,
       }),
     )
+    const entry = buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
+      verb: 'created',
+      before: null,
+      after: await toSkuUomAuditRow(tx, actor.tenantId, result),
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
     return result
   })
 }
@@ -163,6 +174,8 @@ export async function updateSkuUom(
       }
     }
 
+    const beforeAudit = await toSkuUomAuditRow(tx, actor.tenantId, existing)
+
     const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       const updated = await updateSkuUomRow(tx, w, {
         id: existing.id,
@@ -175,6 +188,14 @@ export async function updateSkuUom(
       }
       return updated
     })
+    const entry = buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
+      verb: 'updated',
+      before: beforeAudit,
+      after: await toSkuUomAuditRow(tx, actor.tenantId, result),
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
     return result
   })
 }
@@ -201,6 +222,8 @@ export async function removeSkuUom(
       throw new AppError('VALIDATION_FAILED', 'admin.catalog.cannotRemoveBaseUom')
     }
 
+    const beforeAudit = await toSkuUomAuditRow(tx, actor.tenantId, existing)
+
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       await tombstonePriceEntriesForSkuUom(tx, w, existing.skuId, existing.uomId, nowIso)
       const ok = await tombstoneSkuUomRow(tx, w, existing.id, nowIso)
@@ -208,6 +231,14 @@ export async function removeSkuUom(
         throw new AppError('VALIDATION_FAILED', 'SKU-UOM not found')
       }
     })
+    const entry = buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
+      verb: 'deleted',
+      before: beforeAudit,
+      after: null,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
     return { id }
   })
 }

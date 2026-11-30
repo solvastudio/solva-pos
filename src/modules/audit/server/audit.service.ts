@@ -4,18 +4,22 @@ import { sql } from 'drizzle-orm'
 import { parseIsoUtcMs } from '~/lib/kernel'
 import type { TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
+import { getContext } from '~/server/logging/log-context'
 import { isAuditAction } from '../domain/actions'
 import { canonicalizeAudit, type CanonicalAuditFields } from '../domain/canonical'
+import { isAuditChannel, type AuditChannel } from '../domain/channel'
 import { assertNoSensitive } from '../domain/redaction'
+import { truncateIp, uaFamily } from '../domain/request-context'
 import {
   ensureHead,
   findByChainSeq,
   findById,
   GENESIS_HASH,
-  insertEntry,
+  insertEntries,
   lockHead,
   readRange,
   updateHead,
+  type NewAuditLogRow,
 } from './audit.repo'
 
 export interface AuditEntryInput {
@@ -40,11 +44,31 @@ export interface AuditEntryInput {
   requestRef?: string | null
   schemaVersion?: number | null
   appVersion?: string | null
+  /** Origin channel; defaults to ADMIN inside an authenticated admin request, otherwise SYSTEM. */
+  channel?: AuditChannel | null
+  batchId?: string | null
+  /** Already truncated. When omitted the request context (admin requests only) is used. */
+  ipTrunc?: string | null
+  uaFamily?: string | null
+  entityLabel?: string | null
+  rootEntityType?: string | null
+  rootEntityId?: string | null
 }
 
 export type VerifyAuditChainResult =
   | { ok: true; checked: number }
   | { ok: false; brokenAtSeq: number; reason: 'PREV_HASH' | 'ROW_HASH' | 'SEQ_GAP' }
+
+export interface AuditDeps {
+  newId: () => string
+  nowIso: () => string
+}
+
+export interface AppendedAudit {
+  id: string
+  chainSeq: number
+  replay: boolean
+}
 
 const PAGE_SIZE = 500
 
@@ -77,11 +101,7 @@ async function currentTenantId(tx: TenantTx): Promise<string> {
   return raw.toLowerCase()
 }
 
-export async function appendAudit(
-  tx: TenantTx,
-  input: AuditEntryInput,
-  deps: { newId: () => string; nowIso: () => string },
-): Promise<{ id: string; chainSeq: number; replay: boolean }> {
+function validateInput(input: AuditEntryInput): void {
   if (!isAuditAction(input.action)) {
     throw new AppError('VALIDATION_FAILED', `Unknown audit action: "${input.action}"`)
   }
@@ -99,14 +119,72 @@ export async function appendAudit(
     throw new AppError('VALIDATION_FAILED', 'Approver must be different from actor')
   }
 
-  const id = input.id ?? deps.newId()
-
-  if (input.id) {
-    const existing = await findById(tx, input.id)
-    if (existing) {
-      return { id: existing.id, chainSeq: existing.chainSeq, replay: true }
-    }
+  if (input.channel != null && !isAuditChannel(input.channel)) {
+    throw new AppError('VALIDATION_FAILED', `Unknown audit channel: "${input.channel}"`)
   }
+
+  const hasRootType = input.rootEntityType != null
+  const hasRootId = input.rootEntityId != null
+  if (hasRootType !== hasRootId) {
+    throw new AppError('VALIDATION_FAILED', 'rootEntityType and rootEntityId must be set together')
+  }
+}
+
+function resolveContext(input: AuditEntryInput): {
+  channel: string
+  ipTrunc: string | null
+  uaFamily: string | null
+} {
+  const ctx = getContext()
+  const ip = input.ipTrunc !== undefined ? input.ipTrunc : ctx?.clientIp ? truncateIp(ctx.clientIp) : null
+  const ua =
+    input.uaFamily !== undefined ? input.uaFamily : ctx?.userAgent ? uaFamily(ctx.userAgent) : null
+  return {
+    channel: input.channel ?? ctx?.auditChannel ?? 'SYSTEM',
+    ipTrunc: ip,
+    uaFamily: ua,
+  }
+}
+
+function cleanLabel(label: string | null | undefined): string | null {
+  const trimmed = label?.trim()
+  return trimmed ? trimmed.slice(0, 200) : null
+}
+
+/**
+ * Appends several entries to the tenant chain with ONE head lock, ONE insert, ONE head update.
+ * Entries whose `id` already exists are returned as `replay: true` and not written again.
+ */
+export async function appendAuditBatch(
+  tx: TenantTx,
+  inputs: readonly AuditEntryInput[],
+  deps: AuditDeps,
+): Promise<AppendedAudit[]> {
+  if (inputs.length === 0) return []
+
+  for (const input of inputs) validateInput(input)
+
+  const explicitIds = inputs.map((i) => i.id).filter((id): id is string => Boolean(id))
+  if (new Set(explicitIds).size !== explicitIds.length) {
+    throw new AppError('VALIDATION_FAILED', 'Duplicate audit entry id in batch')
+  }
+
+  const results: Array<AppendedAudit | null> = inputs.map(() => null)
+  const pending: Array<{ index: number; input: AuditEntryInput; id: string }> = []
+
+  for (let index = 0; index < inputs.length; index += 1) {
+    const input = inputs[index]!
+    if (input.id) {
+      const existing = await findById(tx, input.id)
+      if (existing) {
+        results[index] = { id: existing.id, chainSeq: existing.chainSeq, replay: true }
+        continue
+      }
+    }
+    pending.push({ index, input, id: input.id ?? deps.newId() })
+  }
+
+  if (pending.length === 0) return results as AppendedAudit[]
 
   const tenantId = await currentTenantId(tx)
   await ensureHead(tx, tenantId)
@@ -115,49 +193,69 @@ export async function appendAudit(
     throw new AppError('INTERNAL_ERROR', 'Failed to lock audit chain head')
   }
 
-  const chainSeq = head.lastSeq + 1
-  const prevHash = head.lastHash
-  const occurredAt = normalizeIsoMs(input.occurredAt)
-  const occurredAtDevice = normalizeOptionalIsoMs(input.occurredAtDevice)
-  const recordedAt = normalizeIsoMs(deps.nowIso())
+  let seq = head.lastSeq
+  let prevHash = head.lastHash
+  let lastRecordedAt = ''
+  const rows: NewAuditLogRow[] = []
 
-  const canonicalFields: CanonicalAuditFields = {
-    id,
-    tenantId,
-    chainSeq,
-    outletId: input.outletId ?? null,
-    registerId: input.registerId ?? null,
-    deviceId: input.deviceId ?? null,
-    actorUserId,
-    approverUserId,
-    action: input.action,
-    entityType: input.entityType,
-    entityId: input.entityId ?? null,
-    beforeData: input.beforeData ?? null,
-    afterData: input.afterData ?? null,
-    reasonCode: input.reasonCode ?? null,
-    reasonText: input.reasonText ?? null,
-    occurredAtDevice,
-    clockOffsetMs: input.clockOffsetMs ?? null,
-    occurredAt,
-    recordedAt,
-    businessDate: input.businessDate ?? null,
-    commandId: input.commandId ?? null,
-    requestRef: input.requestRef ?? null,
-    schemaVersion: input.schemaVersion ?? null,
-    appVersion: input.appVersion ?? null,
+  for (const { index, input, id } of pending) {
+    seq += 1
+    const context = resolveContext(input)
+    const recordedAt = normalizeIsoMs(deps.nowIso())
+
+    const fields: CanonicalAuditFields = {
+      id,
+      tenantId,
+      chainSeq: seq,
+      outletId: input.outletId ?? null,
+      registerId: input.registerId ?? null,
+      deviceId: input.deviceId ?? null,
+      actorUserId: input.actorUserId ?? null,
+      approverUserId: input.approverUserId ?? null,
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId ?? null,
+      beforeData: input.beforeData ?? null,
+      afterData: input.afterData ?? null,
+      reasonCode: input.reasonCode ?? null,
+      reasonText: input.reasonText ?? null,
+      occurredAtDevice: normalizeOptionalIsoMs(input.occurredAtDevice),
+      clockOffsetMs: input.clockOffsetMs ?? null,
+      occurredAt: normalizeIsoMs(input.occurredAt),
+      recordedAt,
+      businessDate: input.businessDate ?? null,
+      commandId: input.commandId ?? null,
+      requestRef: input.requestRef ?? null,
+      schemaVersion: input.schemaVersion ?? null,
+      appVersion: input.appVersion ?? null,
+      channel: context.channel,
+      batchId: input.batchId ?? null,
+      ipTrunc: context.ipTrunc,
+      uaFamily: context.uaFamily,
+      entityLabel: cleanLabel(input.entityLabel),
+      rootEntityType: input.rootEntityType ?? null,
+      rootEntityId: input.rootEntityId ?? null,
+    }
+
+    const rowHash = computeRowHash(prevHash, fields)
+    rows.push({ ...fields, prevHash, rowHash } as NewAuditLogRow)
+    results[index] = { id, chainSeq: seq, replay: false }
+    prevHash = rowHash
+    lastRecordedAt = recordedAt
   }
 
-  const rowHash = computeRowHash(prevHash, canonicalFields)
+  await insertEntries(tx, rows)
+  await updateHead(tx, tenantId, seq, prevHash, lastRecordedAt)
+  return results as AppendedAudit[]
+}
 
-  await insertEntry(tx, {
-    ...canonicalFields,
-    prevHash,
-    rowHash,
-  })
-  await updateHead(tx, tenantId, chainSeq, rowHash, recordedAt)
-
-  return { id, chainSeq, replay: false }
+export async function appendAudit(
+  tx: TenantTx,
+  input: AuditEntryInput,
+  deps: AuditDeps,
+): Promise<AppendedAudit> {
+  const [result] = await appendAuditBatch(tx, [input], deps)
+  return result!
 }
 
 export async function verifyAuditChain(
@@ -230,6 +328,13 @@ export async function verifyAuditChain(
         requestRef: row.requestRef,
         schemaVersion: row.schemaVersion,
         appVersion: row.appVersion,
+        channel: row.channel,
+        batchId: row.batchId,
+        ipTrunc: row.ipTrunc,
+        uaFamily: row.uaFamily,
+        entityLabel: row.entityLabel,
+        rootEntityType: row.rootEntityType,
+        rootEntityId: row.rootEntityId,
       })
 
       if (!row.rowHash.equals(recomputed)) {

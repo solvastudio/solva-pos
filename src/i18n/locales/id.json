@@ -270,7 +270,8 @@
       "view": "Lihat laporan"
     },
     "audit": {
-      "view": "Lihat log audit"
+      "view": "Lihat log audit",
+      "view_sensitive": "Lihat IP, peramban, dan data mentah audit"
     }
   },
   "sys": {

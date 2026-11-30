@@ -8,8 +8,15 @@ import {
 } from '~/modules/identity/public'
 import { createLogger } from '~/server/log'
 import { setContextField } from '~/server/logging/log-context'
+import { captureAuditRequestContext } from './audit-request-context'
 import { getAuthContext } from './auth-context'
 import { createTenantAuth } from './auth-factory'
+import {
+  auditLoginBlocked,
+  auditLoginFailed,
+  auditLoginSucceeded,
+  auditSignedInEvent,
+} from './login-audit'
 import { checkSameOrigin } from './origin-check'
 import { getClientIp } from './rate-limit/client-ip'
 import { checkLogin, recordLoginFailure, recordLoginSuccess } from './rate-limit/login-limiter'
@@ -144,6 +151,9 @@ async function handleLogin(
     nowMs,
   })
   if (!limitCheck.allowed) {
+    if (limitCheck.reason === 'ACCOUNT_DELAY') {
+      auditLoginBlocked(tenant, normalizedEmail, nowMs)
+    }
     await ensureMinDuration(startedAt, minDelayMs)
     return rateLimitedResponse(limitCheck.retryAfterMs, 'interactive')
   }
@@ -173,6 +183,7 @@ async function handleLogin(
         ip,
         nowMs,
       })
+      auditLoginFailed(tenant, normalizedEmail, nowMs)
       return rejectUniformLogin(startedAt, minDelayMs, {
         usernameHash,
         usernameLength,
@@ -192,6 +203,7 @@ async function handleLogin(
         ip,
         nowMs,
       })
+      auditLoginFailed(tenant, normalizedEmail, nowMs)
       return rejectUniformLogin(startedAt, minDelayMs, {
         usernameHash,
         usernameLength,
@@ -208,6 +220,7 @@ async function handleLogin(
         ip,
         nowMs,
       })
+      auditLoginFailed(tenant, normalizedEmail, nowMs)
       return rejectUniformLogin(startedAt, minDelayMs, {
         usernameHash,
         usernameLength,
@@ -217,6 +230,7 @@ async function handleLogin(
     }
 
     recordLoginSuccess(normalizedEmail)
+    auditLoginSucceeded(tenant, authUserId, nowMs)
 
     const headers = new Headers()
     copySetCookieHeaders(signInRes.headers, headers)
@@ -260,6 +274,7 @@ async function handleLogin(
       ip,
       nowMs,
     })
+    auditLoginFailed(tenant, normalizedEmail, nowMs)
     return rejectUniformLogin(startedAt, minDelayMs, {
       usernameHash,
       usernameLength,
@@ -271,6 +286,7 @@ async function handleLogin(
 
 async function handleLogout(request: Request, tenant: TenantAuthMetadata): Promise<Response> {
   setContextField('tenantId', tenant.tenantId)
+  const signedIn = await getAuthContext(request, tenant.slug).catch(() => null)
   const auth = createTenantAuth(tenant.slug, tenant.tenantId, tenant.authOrgId)
   const headers = new Headers()
 
@@ -280,6 +296,12 @@ async function handleLogout(request: Request, tenant: TenantAuthMetadata): Promi
       asResponse: true,
     })
     copySetCookieHeaders(signOutRes.headers, headers)
+    if (signedIn) {
+      auditSignedInEvent(tenant, 'auth.logout', {
+        appUserId: signedIn.appUserId,
+        displayName: signedIn.displayName,
+      })
+    }
   } catch {
     // Clearing missing or already expired sessions still returns ok with clean state.
   }
@@ -367,6 +389,10 @@ async function handleChangePassword(
 
     const headers = new Headers()
     copySetCookieHeaders(changeRes.headers, headers)
+    auditSignedInEvent(tenant, 'auth.password_changed', {
+      appUserId: ctx.appUserId,
+      displayName: ctx.displayName,
+    })
     log.info({ outcome: 'ACK' }, 'password changed and prior sessions revoked')
     return Response.json({ ok: true }, { status: 200, headers })
   } catch (err: unknown) {
@@ -428,6 +454,7 @@ export async function handleAuthRoute(
       )
       return Response.json({ error: { code: 'FORBIDDEN' } }, { status: 403 })
     }
+    captureAuditRequestContext(request)
   }
 
   const tenant = await getTenantAuthMetadataBySlug(slug)

@@ -8,6 +8,7 @@ import {
   extractRequestTenantSlug,
   getAuthContext,
 } from './auth-context'
+import { captureAuditRequestContext } from './audit-request-context'
 
 /**
  * Server function middleware that authenticates the caller for the current tenant slug,
@@ -24,6 +25,8 @@ export const authMiddleware = createMiddleware({ type: 'function' }).server(asyn
   if (!auth) {
     throw new AppError('UNAUTHORIZED', 'Authentication required')
   }
+
+  captureAuditRequestContext(request)
 
   return next({
     context: { auth },

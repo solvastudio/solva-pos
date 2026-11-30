@@ -18,6 +18,7 @@ import { roleDraftIssueMessage } from './roleDraftMessage'
 import { useRoleActor } from './role-actor-context'
 import { useRoleChangeMutations } from './useRoleChangeMutations'
 import { useRoleDraft } from './useRoleDraft'
+import { AuditHistoryButton } from '../audit/AuditHistoryButton'
 
 export interface RoleDetailPanelProps {
   tenantSlug: string
@@ -103,9 +104,18 @@ export function RoleDetailPanel({ tenantSlug, role, onDuplicate, onDeleted }: Ro
     <Card padding="admin" className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-subtle pb-3">
         <h3 className="text-h3 font-semibold text-ink">{role.name}</h3>
-        <span className="rounded-md border border-line bg-surface-subtle px-2.5 py-0.5 text-label-sm font-medium text-ink-soft">
-          {t('admin.users.role.memberCount', { count: role.memberCount })}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-md border border-line bg-surface-subtle px-2.5 py-0.5 text-label-sm font-medium text-ink-soft">
+            {t('admin.users.role.memberCount', { count: role.memberCount })}
+          </span>
+          {actor.permissions.has('audit.view') ? (
+            <AuditHistoryButton
+              entityType="role"
+              entityId={role.id}
+              canViewSensitive={actor.permissions.has('audit.view_sensitive')}
+            />
+          ) : null}
+        </div>
       </div>
 
       {hintKey ? (

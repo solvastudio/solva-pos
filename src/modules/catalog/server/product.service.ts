@@ -1,11 +1,13 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { createLogger } from '~/server/log'
+import { auditDepsFrom, toProductAuditRow } from './audit-rows'
+import { PRODUCT_AUDIT_SPEC } from './audit-specs'
 import {
   createProductSchema,
   generateSkus,
@@ -337,6 +339,17 @@ export async function createProduct(
         'Created product',
       )
 
+      const createdEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
+        verb: 'created',
+        before: null,
+        after: await toProductAuditRow(tx, actor.tenantId, result.product, result.skus.length),
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (createdEntry) {
+        await appendAudit(tx, createdEntry, auditDepsFrom(deps, nowIso))
+      }
+
       for (const availRow of result.availability) {
         if (availRow.status === 'UNAVAILABLE') {
           await appendAudit(
@@ -354,6 +367,9 @@ export async function createProduct(
               },
               actorUserId: actor.appUserId,
               occurredAt: nowIso,
+              entityLabel: result.product.name,
+              rootEntityType: 'product',
+              rootEntityId: productId,
             },
             { newId: () => newIdFrom(deps), nowIso: () => nowIso },
           )
@@ -415,6 +431,8 @@ export async function updateProduct(
         }
       }
 
+      const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing)
+
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
         const updated = await updateProductRow(tx, w, {
           id: parsed.id,
@@ -438,20 +456,15 @@ export async function updateProduct(
         return updated
       })
 
-      if (parsed.isActive !== undefined && parsed.isActive !== existing.isActive) {
-        await appendAudit(
-          tx,
-          {
-            action: 'catalog.changed',
-            entityType: 'product',
-            entityId: parsed.id,
-            beforeData: { isActive: existing.isActive },
-            afterData: { isActive: parsed.isActive, code: existing.code, name: existing.name },
-            actorUserId: actor.appUserId,
-            occurredAt: nowIso,
-          },
-          { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-        )
+      const updatedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
+        verb: 'updated',
+        before: beforeAudit,
+        after: await toProductAuditRow(tx, actor.tenantId, result),
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (updatedEntry) {
+        await appendAudit(tx, updatedEntry, auditDepsFrom(deps, nowIso))
       }
 
       return result
@@ -494,6 +507,8 @@ export async function deleteProduct(
       attrs.map((a) => a.id),
     )
 
+    const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing, skus.length)
+
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       const skuIds = skus.map((s) => s.id)
       await tombstonePriceEntriesForSkus(tx, w, skuIds, nowIso)
@@ -517,6 +532,17 @@ export async function deleteProduct(
       await tombstoneAvailabilityForProduct(tx, w, productId, nowIso)
       await tombstoneProductRow(tx, w, productId, nowIso)
     })
+
+    const deletedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
+      verb: 'deleted',
+      before: beforeAudit,
+      after: null,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (deletedEntry) {
+      await appendAudit(tx, deletedEntry, auditDepsFrom(deps, nowIso))
+    }
 
     return { id: productId }
   })

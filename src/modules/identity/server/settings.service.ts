@@ -5,7 +5,12 @@ import {
   isUuid,
   type OutletTimezone,
 } from '~/lib/kernel'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
+import {
+  OUTLET_AUDIT_SPEC,
+  OUTLET_RECEIPT_SETTING_AUDIT_SPEC,
+  PAYMENT_METHOD_AUDIT_SPEC,
+} from './audit-specs'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -202,6 +207,13 @@ export async function updateOutletTaxSettings(
       .select({
         id: outlet.id,
         legalEntityId: outlet.legalEntityId,
+        code: outlet.code,
+        name: outlet.name,
+        address: outlet.address,
+        phone: outlet.phone,
+        timezone: outlet.timezone,
+        dayCutoffTime: outlet.dayCutoffTime,
+        isActive: outlet.isActive,
         taxProfile: outlet.taxProfile,
         priceTaxMode: outlet.priceTaxMode,
         cashRoundingUnit: outlet.cashRoundingUnit,
@@ -243,34 +255,44 @@ export async function updateOutletTaxSettings(
         })
         .where(and(eq(outlet.tenantId, actor.tenantId), eq(outlet.id, input.outletId)))
 
-      await appendAudit(
-        tx,
-        {
-          action: 'outlet.changed',
-          entityType: 'outlet',
-          entityId: input.outletId,
-          outletId: input.outletId,
-          actorUserId: actor.appUserId,
-          occurredAt: ts,
-          beforeData: {
-            tax_profile: current.taxProfile,
-            price_tax_mode: current.priceTaxMode,
-            cash_rounding_unit: current.cashRoundingUnit,
-            service_charge_enabled: current.serviceChargeEnabled,
-            service_charge_rate: formatRateStr(current.serviceChargeRate),
-            service_charge_taxable: current.serviceChargeTaxable,
-          },
-          afterData: {
-            tax_profile: input.taxProfile,
-            price_tax_mode: input.priceTaxMode,
-            cash_rounding_unit: input.cashRoundingUnit,
-            service_charge_enabled: input.serviceChargeEnabled,
-            service_charge_rate: effectiveServiceRate,
-            service_charge_taxable: input.serviceChargeTaxable,
-          },
+      const baseOutlet = {
+        id: current.id,
+        code: current.code,
+        name: current.name,
+        isActive: current.isActive,
+        timezone: current.timezone,
+        dayCutoffTime: current.dayCutoffTime.slice(0, 5),
+        legalEntityName: le?.name ?? current.legalEntityId,
+        address: current.address,
+        phone: current.phone,
+      }
+      const auditEntry = buildEntityChangeEntry(OUTLET_AUDIT_SPEC, {
+        verb: 'updated',
+        before: {
+          ...baseOutlet,
+          priceTaxMode: current.priceTaxMode,
+          taxProfile: current.taxProfile,
+          cashRoundingUnit: current.cashRoundingUnit,
+          serviceChargeEnabled: current.serviceChargeEnabled,
+          serviceChargeRate: formatRateStr(current.serviceChargeRate),
+          serviceChargeTaxable: current.serviceChargeTaxable,
         },
-        { newId: () => identityIdGen.newId(), nowIso: () => ts },
-      )
+        after: {
+          ...baseOutlet,
+          priceTaxMode: input.priceTaxMode,
+          taxProfile: input.taxProfile,
+          cashRoundingUnit: input.cashRoundingUnit,
+          serviceChargeEnabled: input.serviceChargeEnabled,
+          serviceChargeRate: formatRateStr(effectiveServiceRate),
+          serviceChargeTaxable: input.serviceChargeTaxable,
+        },
+        outletId: input.outletId,
+        actorUserId: actor.appUserId,
+        occurredAt: ts,
+      })
+      if (auditEntry) {
+        await appendAudit(tx, auditEntry, { newId: () => identityIdGen.newId(), nowIso: () => ts })
+      }
       return true
     })
 
@@ -405,7 +427,7 @@ export async function updateReceiptSetting(
 
   return withTenant(actor.tenantId, async (tx) => {
     const outCheck = await tx
-      .select({ id: outlet.id })
+      .select({ id: outlet.id, name: outlet.name })
       .from(outlet)
       .where(
         and(eq(outlet.tenantId, actor.tenantId), eq(outlet.id, input.outletId), isNull(outlet.deletedAt)),
@@ -414,6 +436,7 @@ export async function updateReceiptSetting(
     if (!outCheck[0]) {
       throw new AppError('VALIDATION_FAILED', 'Outlet not found')
     }
+    const outletName = outCheck[0].name
 
     const existingRows = await tx
       .select({
@@ -465,30 +488,33 @@ export async function updateReceiptSetting(
         })
       }
 
-      await appendAudit(
-        tx,
-        {
-          action: 'outlet.changed',
-          entityType: 'outlet_receipt_setting',
-          entityId: settingId,
+      const auditEntry = buildEntityChangeEntry(OUTLET_RECEIPT_SETTING_AUDIT_SPEC, {
+        verb: existing ? 'updated' : 'created',
+        before: existing
+          ? {
+              id: existing.id,
+              outletId: input.outletId,
+              outletName,
+              headerText: existing.headerText,
+              footerText: existing.footerText,
+              receiptLocale: existing.receiptLocale,
+            }
+          : null,
+        after: {
+          id: settingId,
           outletId: input.outletId,
-          actorUserId: actor.appUserId,
-          occurredAt: ts,
-          beforeData: existing
-            ? {
-                receipt_locale: existing.receiptLocale,
-                has_header: Boolean(existing.headerText),
-                has_footer: Boolean(existing.footerText),
-              }
-            : null,
-          afterData: {
-            receipt_locale: input.receiptLocale,
-            has_header: Boolean(headerText),
-            has_footer: Boolean(footerText),
-          },
+          outletName,
+          headerText,
+          footerText,
+          receiptLocale: input.receiptLocale,
         },
-        { newId: () => identityIdGen.newId(), nowIso: () => ts },
-      )
+        outletId: input.outletId,
+        actorUserId: actor.appUserId,
+        occurredAt: ts,
+      })
+      if (auditEntry) {
+        await appendAudit(tx, auditEntry, { newId: () => identityIdGen.newId(), nowIso: () => ts })
+      }
       return true
     })
 
@@ -611,26 +637,30 @@ export async function savePaymentMethod(
         })
       }
 
-      await appendAudit(
-        tx,
-        {
-          action: 'outlet.changed',
-          entityType: 'payment_method',
-          entityId: pmId,
-          actorUserId: actor.appUserId,
-          occurredAt: ts,
-          beforeData: existing
-            ? { code: existing.code, kind: existing.kind, is_active: existing.isActive }
-            : null,
-          afterData: {
-            code: input.code,
-            name: input.name,
-            kind: input.kind,
-            is_active: input.isActive,
-          },
+      const auditEntry = buildEntityChangeEntry(PAYMENT_METHOD_AUDIT_SPEC, {
+        verb: existing ? 'updated' : 'created',
+        before: existing
+          ? {
+              id: existing.id,
+              code: existing.code,
+              kind: existing.kind,
+              name: existing.name,
+              isActive: existing.isActive,
+            }
+          : null,
+        after: {
+          id: pmId,
+          code: input.code,
+          kind: input.kind,
+          name: input.name,
+          isActive: input.isActive,
         },
-        { newId: () => identityIdGen.newId(), nowIso: () => ts },
-      )
+        actorUserId: actor.appUserId,
+        occurredAt: ts,
+      })
+      if (auditEntry) {
+        await appendAudit(tx, auditEntry, { newId: () => identityIdGen.newId(), nowIso: () => ts })
+      }
       return true
     })
 

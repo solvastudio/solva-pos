@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -11,6 +11,8 @@ import {
   type CreateCategoryInput,
   type UpdateCategoryInput,
 } from '../shared'
+import { auditDepsFrom, toCategoryAuditRow } from './audit-rows'
+import { CATEGORY_AUDIT_SPEC } from './audit-specs'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -80,6 +82,14 @@ export async function createCategory(
           nowIso,
         }),
       )
+      const entry = buildEntityChangeEntry(CATEGORY_AUDIT_SPEC, {
+        verb: 'created',
+        before: null,
+        after: await toCategoryAuditRow(tx, actor.tenantId, result),
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
       return result
     })
   } catch (err) {
@@ -123,6 +133,8 @@ export async function updateCategory(
         }
       }
 
+      const beforeAudit = await toCategoryAuditRow(tx, actor.tenantId, existing)
+
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
         const updated = await updateCategoryRow(tx, w, {
           id: parsed.id,
@@ -136,6 +148,14 @@ export async function updateCategory(
         }
         return updated
       })
+      const entry = buildEntityChangeEntry(CATEGORY_AUDIT_SPEC, {
+        verb: 'updated',
+        before: beforeAudit,
+        after: await toCategoryAuditRow(tx, actor.tenantId, result),
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
       return result
     })
   } catch (err) {
@@ -171,25 +191,22 @@ export async function deleteCategory(
       throw new AppError('VALIDATION_FAILED', 'admin.catalog.categoryHasProducts')
     }
 
+    const beforeAudit = await toCategoryAuditRow(tx, actor.tenantId, existing)
+
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       const ok = await tombstoneCategoryRow(tx, w, id, nowIso)
       if (!ok) {
         throw new AppError('VALIDATION_FAILED', 'Category not found')
       }
     })
-    await appendAudit(
-      tx,
-      {
-        action: 'catalog.changed',
-        entityType: 'category',
-        entityId: id,
-        beforeData: { name: existing.name },
-        afterData: { deleted: true },
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+    const entry = buildEntityChangeEntry(CATEGORY_AUDIT_SPEC, {
+      verb: 'deleted',
+      before: beforeAudit,
+      after: null,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
     return { id }
   })
 }

@@ -4,7 +4,6 @@ import axe from 'axe-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AttentionSection } from '~/components/admin/attention/AttentionSection'
 import { GapTable } from '~/components/admin/attention/GapTable'
-import { AuditTable } from '~/components/admin/audit/AuditTable'
 import { PaymentMethodsTable } from '~/components/admin/settings/PaymentMethodsTable'
 import { ReceiptSettingsForm } from '~/components/admin/settings/ReceiptSettingsForm'
 import { TaxSettingsSection } from '~/components/admin/settings/TaxSettingsSection'
@@ -87,52 +86,6 @@ describe('Admin F3 UI components (SCR-A09 & SCR-A07)', () => {
     )
 
     expect(screen.getAllByText('#2 – #5').length).toBeGreaterThan(0)
-  })
-
-  it('renders AuditTable strictly read-only without edit or delete actions', async () => {
-    const { container } = render(
-      <AuditTable
-        rows={[
-          {
-            id: '11111111-1111-4111-8111-111111111111',
-            chainSeq: 1,
-            outletId: null,
-            outletName: null,
-            outletTimezone: 'Asia/Jakarta',
-            registerId: null,
-            deviceId: null,
-            actorUserId: '33333333-3333-4333-8333-333333333333',
-            actorName: 'Rina Admin',
-            approverUserId: null,
-            approverName: null,
-            action: 'sale.void',
-            entityType: 'sale',
-            entityId: '44444444-4444-4444-8444-444444444444',
-            reasonCode: 'CASHIER_MISTAKE',
-            reasonText: null,
-            beforeData: null,
-            afterData: { status: 'VOIDED' },
-            occurredAt: '2026-03-01T10:00:00.000Z',
-            recordedAt: '2026-03-01T10:00:01.000Z',
-            businessDate: '2026-03-01',
-          },
-        ]}
-        actionFilter=""
-        fromDate=""
-        toDate=""
-        onActionFilterChange={vi.fn()}
-        onFromDateChange={vi.fn()}
-        onToDateChange={vi.fn()}
-        onExportCsv={vi.fn()}
-        onVerifyChain={vi.fn()}
-        verifyResult={{ ok: true, checked: 1 }}
-      />,
-    )
-
-    expect(screen.getAllByText('sale.void').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('button', { name: /hapus|delete|ubah|edit/i })).toBeNull()
-    const results = await axe.run(container)
-    expect(results.violations).toEqual([])
   })
 
   it('renders TaxSettingsSection with non-PKP warning', async () => {

@@ -302,6 +302,20 @@
       "when": 1795796969279,
       "tag": "0042_permission_catalog_supplier_org",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795962372037,
+      "tag": "0043_audit_log_context_columns",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795962814866,
+      "tag": "0044_permission_audit_view_sensitive",
+      "breakpoints": true
     }
   ]
 }

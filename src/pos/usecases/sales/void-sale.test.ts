@@ -154,6 +154,10 @@ describe('pos/usecases/sales/void-sale', () => {
     expect(voidCmd!.depends_on).toEqual([saleId])
     expect(() => parseCommandPayload('VoidSale', 1, voidCmd!.payload)).not.toThrow()
     expect(outbox.some((c) => c.type === 'AppendAudit')).toBe(true)
+    const voidAudit = outbox.find((c) => c.type === 'AppendAudit')
+    expect((voidAudit!.payload as { entry: { entity_label: string } }).entry.entity_label).toBe(
+      invoiceNo,
+    )
 
     await expect(
       voidSale(db, {

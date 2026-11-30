@@ -10,6 +10,7 @@ export async function auditInventoryEvent(
     action: 'gr.posted' | 'gr.reversed' | 'transfer.sent' | 'transfer.received' | 'stocktake.posted' | 'outlet.changed'
     entityType: string
     entityId: string
+    entityLabel?: string | null
     outletId: string
     actorUserId: string
     reasonText?: string | null
@@ -23,6 +24,7 @@ export async function auditInventoryEvent(
       action: input.action,
       entityType: input.entityType,
       entityId: input.entityId,
+      entityLabel: input.entityLabel ?? null,
       outletId: input.outletId,
       actorUserId: input.actorUserId,
       reasonText: input.reasonText ?? null,

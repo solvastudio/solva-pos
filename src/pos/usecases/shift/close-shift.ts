@@ -139,6 +139,7 @@ export async function closeShift(
               action: 'shift.variance',
               entity_type: 'shift',
               entity_id: shift.id,
+              entity_label: shift.business_date,
               before_data: { expected_cash: recap.expectedCash },
               after_data: { counted_cash: input.countedCash, variance },
               reason_code: 'CASH_VARIANCE',

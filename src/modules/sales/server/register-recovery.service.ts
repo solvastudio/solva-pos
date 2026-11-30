@@ -304,6 +304,7 @@ export async function recoverRegister(
         action: 'register.recovered',
         entityType: 'cash_master',
         entityId: reg.registerId,
+        entityLabel: reg.registerCode,
         outletId: reg.outletId,
         registerId: reg.registerId,
         deviceId: oldDeviceId,

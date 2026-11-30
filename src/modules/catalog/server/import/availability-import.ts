@@ -302,6 +302,8 @@ export async function commitAvailabilityImport(
         action: 'availability.changed',
         entityType: 'item_outlet_availability',
         entityId: null,
+        entityLabel: plan.fileName,
+        channel: 'IMPORT',
         outletId: null,
         beforeData: null,
         afterData: {

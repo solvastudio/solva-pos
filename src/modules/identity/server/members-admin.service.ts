@@ -264,6 +264,7 @@ export async function changeMemberRoleAndOutlets(
         action: 'user.changed',
         entityType: 'app_user',
         entityId: parsed.appUserId,
+        entityLabel: target.displayName,
         beforeData: { assignments: diff.before },
         afterData: { assignments: diff.after },
         actorUserId: actor.appUserId,

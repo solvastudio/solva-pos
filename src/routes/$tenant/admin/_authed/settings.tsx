@@ -53,6 +53,8 @@ function AdminSettingsPage() {
 
   const [activeTab, setActiveTab] = useState('general')
   const canManageTenantWide = session?.outletIds === null
+  const canViewAudit = session?.permissions.includes('audit.view') ?? false
+  const canViewAuditSensitive = session?.permissions.includes('audit.view_sensitive') ?? false
 
   const { data: outlets = [] } = useQuery(outletsQueryOptions(slug))
   const [selectedOutletId, setSelectedOutletId] = useState<string>(() => outlets[0]?.id ?? '')
@@ -218,7 +220,12 @@ function AdminSettingsPage() {
             tenantSlug={slug}
             canManageTenantWide={canManageTenantWide}
           />
-          <OutletsSection tenantSlug={slug} canCreateOutlet={canManageTenantWide} />
+          <OutletsSection
+            tenantSlug={slug}
+            canCreateOutlet={canManageTenantWide}
+            canViewAudit={canViewAudit}
+            canViewAuditSensitive={canViewAuditSensitive}
+          />
         </div>
       ),
     },
@@ -275,6 +282,8 @@ function AdminSettingsPage() {
           <PaymentMethodsTable
             methods={paymentMethodsQuery.data ?? []}
             isPending={savePaymentMethodMutation.isPending}
+            canViewAudit={canViewAudit}
+            canViewAuditSensitive={canViewAuditSensitive}
             onSaveMethod={async (input) => {
               try {
                 const res = await savePaymentMethodMutation.mutateAsync(input)

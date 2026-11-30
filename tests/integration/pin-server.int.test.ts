@@ -429,6 +429,18 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
         `SELECT count(*)::int AS cnt FROM audit_log WHERE action = 'pin.locked' AND entity_id = '${env.staff1Id}'`,
       )
       expect(lockedAudit.rows[0]!.cnt).toBe(1)
+      const lockedMeta = await tx.execute<{
+        channel: string | null
+        root_entity_type: string | null
+        root_entity_id: string | null
+      }>(
+        `SELECT channel, root_entity_type, root_entity_id FROM audit_log WHERE action = 'pin.locked' AND entity_id = '${env.staff1Id}'`,
+      )
+      expect(lockedMeta.rows[0]).toMatchObject({
+        channel: 'POS',
+        root_entity_type: 'app_user',
+        root_entity_id: env.staff1Id,
+      })
     })
   })
 })

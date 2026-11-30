@@ -138,6 +138,7 @@ export async function voidSale(
           action: 'sale.void',
           entity_type: 'sale',
           entity_id: sale.id,
+          entity_label: sale.invoice_no,
           before_data: { status: 'PAID', grand_total: sale.grand_total },
           after_data: { status: 'VOID' },
           reason_code: input.reasonCode.trim(),

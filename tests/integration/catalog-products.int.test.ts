@@ -173,7 +173,8 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
 
     const audits = await listAuditActions(tenantId)
     const productAudits = audits.filter((a) => a.entity_type === 'product')
-    expect(productAudits).toHaveLength(0)
+    expect(productAudits).toHaveLength(1)
+    expect(productAudits[0]!.action).toBe('product.created')
 
     const availAudits = audits.filter((a) => a.action === 'availability.changed')
     expect(availAudits).toHaveLength(1)
@@ -403,13 +404,13 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     })
     expect(mgrProduct.product.code).toBe('MGR-OK')
 
-    // Deactivating a product is audited as catalog.changed
+    // Deactivating a product is audited as product.updated
     await updateProduct(managerA, { id: mgrProduct.product.id, isActive: false })
-    const catalogAudits = (await listAuditActions(owner.tenantId)).filter(
-      (a) => a.action === 'catalog.changed' && a.entity_type === 'product',
+    const productUpdateAudits = (await listAuditActions(owner.tenantId)).filter(
+      (a) => a.action === 'product.updated' && a.entity_id === mgrProduct.product.id,
     )
-    expect(catalogAudits).toHaveLength(1)
-    expect(catalogAudits[0]?.entity_id).toBe(mgrProduct.product.id)
+    expect(productUpdateAudits).toHaveLength(1)
+    expect(productUpdateAudits[0]?.after_data).toEqual({ isActive: false })
 
     // A view-only actor can read but not write; an actor without catalog permissions cannot read
     const viewer: CatalogActor = { ...managerA, permissions: new Set(['catalog.view']) }

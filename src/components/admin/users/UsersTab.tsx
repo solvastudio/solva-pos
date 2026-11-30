@@ -38,6 +38,7 @@ import { MemberResetDialog } from './MemberResetDialog'
 import { OneTimeCodeDialog } from './OneTimeCodeDialog'
 import { PendingInvitesSection } from './PendingInvitesSection'
 import { PinDialog } from './PinDialog'
+import { AuditHistoryButton } from '../audit/AuditHistoryButton'
 
 const FILTER_ALL = '__ALL__'
 
@@ -73,6 +74,8 @@ export function UsersTab({
   const canInvite = permSet.has('user.invite')
   const canReset = permSet.has('user.reset_password')
   const canRemove = permSet.has('user.remove')
+  const canViewAudit = permSet.has('audit.view')
+  const canViewAuditSensitive = permSet.has('audit.view_sensitive')
   const canTenantWide = actorOutletIds === null
 
   const [search, setSearch] = useState('')
@@ -260,6 +263,13 @@ export function UsersTab({
             ) : null}
           </>
         )}
+        {canViewAudit ? (
+          <AuditHistoryButton
+            entityType="app_user"
+            entityId={row.appUserId}
+            canViewSensitive={canViewAuditSensitive}
+          />
+        ) : null}
       </div>
     )
   }

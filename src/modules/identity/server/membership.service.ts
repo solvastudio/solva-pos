@@ -4,6 +4,7 @@ import { writeMaster } from '~/modules/sync/public'
 import { withNoTenant, withTenantReadOnly, withTenant } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { isPermissionCode, type PermissionCode } from '../domain/permissions'
+import { findAuthUserByEmail } from './auth-account.repo'
 import {
   findAppUserByAuthUserId,
   findMemberByOrgAndUser,
@@ -88,6 +89,36 @@ export async function checkActiveMembership(
     const user = await findAppUserByAuthUserId(tx, tenantId, authUserId)
     if (!user) return false
     return user.isActive && user.membershipStatus === 'ACTIVE'
+  })
+}
+
+export interface LoginAuditSubject {
+  appUserId: string
+  displayName: string
+}
+
+/**
+ * Finds the ACTIVE member of a tenant for login audit entries, by Better Auth user id or by email.
+ * Returns null for unknown emails, non-members, and inactive or pending members (nothing is audited then).
+ */
+export async function resolveLoginAuditSubject(
+  tenantId: string,
+  authOrgId: string,
+  by: { authUserId: string } | { email: string },
+): Promise<LoginAuditSubject | null> {
+  const authUserId =
+    'authUserId' in by
+      ? by.authUserId
+      : ((await withNoTenant((tx) => findAuthUserByEmail(tx, by.email)))?.id ?? null)
+  if (!authUserId) return null
+
+  const orgMember = await withNoTenant((tx) => findMemberByOrgAndUser(tx, authOrgId, authUserId))
+  if (!orgMember) return null
+
+  return withTenantReadOnly(tenantId, async (tx) => {
+    const user = await findAppUserByAuthUserId(tx, tenantId, authUserId)
+    if (!user || !user.isActive || user.membershipStatus !== 'ACTIVE') return null
+    return { appUserId: user.id, displayName: user.displayName }
   })
 }
 

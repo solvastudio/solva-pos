@@ -179,6 +179,7 @@ export async function createRegister(
         action: 'register.created',
         entityType: 'cash_master',
         entityId: registerId,
+        entityLabel: parsed.name,
         afterData: {
           code: parsed.code,
           name: parsed.name,
@@ -351,6 +352,7 @@ export async function changeInvoicePrefix(
         action: 'invoice_prefix.changed',
         entityType: 'cash_master',
         entityId: existing.id,
+        entityLabel: currentView.name,
         beforeData: {
           invoicePrefix: currentView.currentPrefix,
         },

@@ -47,6 +47,12 @@ export const AppendAuditEntrySchema = z.object({
     .uuid()
     .nullish()
     .transform((v) => v ?? null),
+  entity_label: z
+    .string()
+    .trim()
+    .max(200)
+    .nullish()
+    .transform((v) => (v ? v : null)),
 })
 
 export const AppendAuditPayloadV1 = z.object({

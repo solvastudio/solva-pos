@@ -74,6 +74,7 @@ export async function annotateGap(
         action: 'gap.explained',
         entityType: 'invoice_gap',
         entityId: gap.id,
+        entityLabel: `#${gap.seqFrom}–#${gap.seqTo}`,
         outletId: gap.outletId,
         registerId: gap.registerId,
         reasonCode,

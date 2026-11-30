@@ -4,9 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AttentionSection } from '~/components/admin/attention/AttentionSection'
 import { GapTable } from '~/components/admin/attention/GapTable'
-import { AuditTable } from '~/components/admin/audit/AuditTable'
 import { Tabs, useToast, type TabItem } from '~/components/ui'
-import { exportAuditCsvFn, listAuditFn, verifyAuditChainFn } from '~/functions/audit/audit.fn'
 import {
   acceptManualAttentionFn,
   annotateGapFn,
@@ -18,35 +16,17 @@ import {
 } from '~/functions/sync/attention.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
-import type { VerifyChainStatus } from '~/modules/audit/shared'
 import type { PendingImportResult } from '~/modules/sync/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/attention')({
   beforeLoad: ({ params, context }) => {
     const perms = context.session?.permissions ?? []
-    if (
-      !perms.includes('user.manage') &&
-      !perms.includes('gap.annotate') &&
-      !perms.includes('audit.view')
-    ) {
+    if (!perms.includes('user.manage') && !perms.includes('gap.annotate')) {
       throw redirect({ href: tenantHref(params.tenant, '/admin') })
     }
   },
   component: AdminAttentionPage,
 })
-
-function downloadTextFile(text: string, filename: string, mime: string) {
-  if (typeof document === 'undefined') return
-  const blob = new Blob([text], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  URL.revokeObjectURL(url)
-}
 
 function AdminAttentionPage() {
   const { t } = useTranslation()
@@ -58,15 +38,10 @@ function AdminAttentionPage() {
   const perms = session?.permissions ?? []
   const canManageAttention = perms.includes('user.manage')
   const canAnnotateGap = perms.includes('gap.annotate')
-  const canViewAudit = perms.includes('audit.view')
 
-  const defaultTab = canManageAttention ? 'attention' : canAnnotateGap ? 'gaps' : 'audit'
+  const defaultTab = canManageAttention ? 'attention' : 'gaps'
   const [activeTab, setActiveTab] = useState(defaultTab)
-  const [actionFilter, setActionFilter] = useState('')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
   const [importResult, setImportResult] = useState<PendingImportResult | null>(null)
-  const [verifyResult, setVerifyResult] = useState<VerifyChainStatus | null>(null)
 
   const { data: attentionItems = [] } = useQuery({
     queryKey: ['admin', slug, 'attention'],
@@ -78,19 +53,6 @@ function AdminAttentionPage() {
     queryKey: ['admin', slug, 'gaps'],
     queryFn: () => listGapsFn({ data: {} }),
     enabled: canAnnotateGap,
-  })
-
-  const { data: auditRows = [] } = useQuery({
-    queryKey: ['admin', slug, 'audit', actionFilter, fromDate, toDate],
-    queryFn: () =>
-      listAuditFn({
-        data: {
-          action: actionFilter || null,
-          fromDate: fromDate || null,
-          toDate: toDate || null,
-        },
-      }),
-    enabled: canViewAudit,
   })
 
   const refreshAttention = () =>
@@ -158,28 +120,6 @@ function AdminAttentionPage() {
     },
   })
 
-  const exportCsvMut = useMutation({
-    mutationFn: () =>
-      exportAuditCsvFn({
-        data: {
-          action: actionFilter || null,
-          fromDate: fromDate || null,
-          toDate: toDate || null,
-        },
-      }),
-    onSuccess: (res) => {
-      if (!res.ok) return
-      downloadTextFile(res.data.csv, res.data.filename, 'text/csv;charset=utf-8')
-    },
-  })
-
-  const verifyMut = useMutation({
-    mutationFn: () => verifyAuditChainFn(),
-    onSuccess: (res) => {
-      if (res.ok) setVerifyResult(res.data)
-    },
-  })
-
   const tabs: TabItem[] = []
   if (canManageAttention) {
     tabs.push({
@@ -216,29 +156,6 @@ function AdminAttentionPage() {
             canAnnotate={canAnnotateGap}
             onAnnotate={(gapId, reasonText) => annotateMut.mutate({ gapId, reasonText })}
             busy={annotateMut.isPending}
-          />
-        </div>
-      ),
-    })
-  }
-  if (canViewAudit) {
-    tabs.push({
-      value: 'audit',
-      label: t('admin.attention.tabAudit'),
-      content: (
-        <div className="mt-6">
-          <AuditTable
-            rows={auditRows}
-            actionFilter={actionFilter}
-            fromDate={fromDate}
-            toDate={toDate}
-            onActionFilterChange={setActionFilter}
-            onFromDateChange={setFromDate}
-            onToDateChange={setToDate}
-            onExportCsv={() => exportCsvMut.mutate()}
-            onVerifyChain={() => verifyMut.mutate()}
-            verifyResult={verifyResult}
-            busy={exportCsvMut.isPending || verifyMut.isPending}
           />
         </div>
       ),

@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import {
   Banknote,
   CircleAlert,
+  Clock,
   Layers,
   LayoutDashboard,
   Package,
@@ -28,6 +29,7 @@ export interface AdminNavItem {
     | 'stock'
     | 'features'
     | 'attention'
+    | 'audit'
     | 'settings'
     | 'users'
     | 'account'
@@ -44,6 +46,7 @@ export interface AdminNavItem {
     | 'admin.nav.stock'
     | 'admin.nav.features'
     | 'admin.nav.attention'
+    | 'admin.nav.audit'
     | 'admin.nav.settings'
     | 'admin.nav.users'
     | 'admin.nav.account'
@@ -139,6 +142,14 @@ export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
     path: '/admin/attention',
     labelKey: 'admin.nav.attention',
     icon: ShieldAlert,
+    requiredAnyPermission: ['user.manage', 'gap.annotate'],
+    phase: 'F3',
+  },
+  {
+    id: 'audit',
+    path: '/admin/audit',
+    labelKey: 'admin.nav.audit',
+    icon: Clock,
     requiredPermission: 'audit.view',
     phase: 'F3',
   },

@@ -44,12 +44,14 @@ import { Route as PlatformTenantsNewRouteImport } from './routes/platform/tenant
 import { Route as TenantAdminAuthedIndexRouteImport } from './routes/$tenant/admin/_authed/index'
 import { Route as TenantAdminAuthedAccountRouteImport } from './routes/$tenant/admin/_authed/account'
 import { Route as TenantAdminAuthedAttentionRouteImport } from './routes/$tenant/admin/_authed/attention'
+import { Route as TenantAdminAuthedAuditRouteImport } from './routes/$tenant/admin/_authed/audit'
 import { Route as TenantAdminAuthedAvailabilityRouteImport } from './routes/$tenant/admin/_authed/availability'
 import { Route as TenantAdminAuthedFeaturesRouteImport } from './routes/$tenant/admin/_authed/features'
 import { Route as TenantAdminAuthedPricesRouteImport } from './routes/$tenant/admin/_authed/prices'
 import { Route as TenantAdminAuthedSettingsRouteImport } from './routes/$tenant/admin/_authed/settings'
 import { Route as TenantAdminAuthedTablesRouteImport } from './routes/$tenant/admin/_authed/tables'
 import { Route as TenantAdminAuthedUsersRouteImport } from './routes/$tenant/admin/_authed/users'
+import { Route as TenantAdminApiAuditExportRouteImport } from './routes/$tenant/admin/api/audit-export'
 import { Route as TenantPosDevArgonBenchRouteImport } from './routes/$tenant/pos/_dev/argon-bench'
 import { Route as TenantPosBillBillIdRouteImport } from './routes/$tenant/pos/bill.$billId'
 import { Route as TenantPosDoneSaleIdRouteImport } from './routes/$tenant/pos/done.$saleId'
@@ -265,6 +267,11 @@ const TenantAdminAuthedAttentionRoute =
     path: '/attention',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
+const TenantAdminAuthedAuditRoute = TenantAdminAuthedAuditRouteImport.update({
+  id: '/audit',
+  path: '/audit',
+  getParentRoute: () => TenantAdminAuthedRoute,
+} as any)
 const TenantAdminAuthedAvailabilityRoute =
   TenantAdminAuthedAvailabilityRouteImport.update({
     id: '/availability',
@@ -298,6 +305,12 @@ const TenantAdminAuthedUsersRoute = TenantAdminAuthedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => TenantAdminAuthedRoute,
 } as any)
+const TenantAdminApiAuditExportRoute =
+  TenantAdminApiAuditExportRouteImport.update({
+    id: '/admin/api/audit-export',
+    path: '/admin/api/audit-export',
+    getParentRoute: () => TenantRoute,
+  } as any)
 const TenantPosDevArgonBenchRoute = TenantPosDevArgonBenchRouteImport.update({
   id: '/_dev/argon-bench',
   path: '/argon-bench',
@@ -527,12 +540,14 @@ export interface FileRoutesByFullPath {
   '/$tenant/pos/': typeof TenantPosIndexRoute
   '/$tenant/admin/account': typeof TenantAdminAuthedAccountRoute
   '/$tenant/admin/attention': typeof TenantAdminAuthedAttentionRoute
+  '/$tenant/admin/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/features': typeof TenantAdminAuthedFeaturesRoute
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
   '/$tenant/admin/users': typeof TenantAdminAuthedUsersRoute
+  '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/argon-bench': typeof TenantPosDevArgonBenchRoute
   '/$tenant/pos/bill/$billId': typeof TenantPosBillBillIdRoute
   '/$tenant/pos/done/$saleId': typeof TenantPosDoneSaleIdRoute
@@ -603,12 +618,14 @@ export interface FileRoutesByTo {
   '/$tenant/pos': typeof TenantPosIndexRoute
   '/$tenant/admin/account': typeof TenantAdminAuthedAccountRoute
   '/$tenant/admin/attention': typeof TenantAdminAuthedAttentionRoute
+  '/$tenant/admin/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/features': typeof TenantAdminAuthedFeaturesRoute
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
   '/$tenant/admin/users': typeof TenantAdminAuthedUsersRoute
+  '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/argon-bench': typeof TenantPosDevArgonBenchRoute
   '/$tenant/pos/bill/$billId': typeof TenantPosBillBillIdRoute
   '/$tenant/pos/done/$saleId': typeof TenantPosDoneSaleIdRoute
@@ -683,12 +700,14 @@ export interface FileRoutesById {
   '/$tenant/pos/': typeof TenantPosIndexRoute
   '/$tenant/admin/_authed/account': typeof TenantAdminAuthedAccountRoute
   '/$tenant/admin/_authed/attention': typeof TenantAdminAuthedAttentionRoute
+  '/$tenant/admin/_authed/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/_authed/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/_authed/features': typeof TenantAdminAuthedFeaturesRoute
   '/$tenant/admin/_authed/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/_authed/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/_authed/tables': typeof TenantAdminAuthedTablesRoute
   '/$tenant/admin/_authed/users': typeof TenantAdminAuthedUsersRoute
+  '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/_dev/argon-bench': typeof TenantPosDevArgonBenchRoute
   '/$tenant/pos/bill/$billId': typeof TenantPosBillBillIdRoute
   '/$tenant/pos/done/$saleId': typeof TenantPosDoneSaleIdRoute
@@ -764,12 +783,14 @@ export interface FileRouteTypes {
     | '/$tenant/pos/'
     | '/$tenant/admin/account'
     | '/$tenant/admin/attention'
+    | '/$tenant/admin/audit'
     | '/$tenant/admin/availability'
     | '/$tenant/admin/features'
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
     | '/$tenant/admin/users'
+    | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/argon-bench'
     | '/$tenant/pos/bill/$billId'
     | '/$tenant/pos/done/$saleId'
@@ -840,12 +861,14 @@ export interface FileRouteTypes {
     | '/$tenant/pos'
     | '/$tenant/admin/account'
     | '/$tenant/admin/attention'
+    | '/$tenant/admin/audit'
     | '/$tenant/admin/availability'
     | '/$tenant/admin/features'
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
     | '/$tenant/admin/users'
+    | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/argon-bench'
     | '/$tenant/pos/bill/$billId'
     | '/$tenant/pos/done/$saleId'
@@ -919,12 +942,14 @@ export interface FileRouteTypes {
     | '/$tenant/pos/'
     | '/$tenant/admin/_authed/account'
     | '/$tenant/admin/_authed/attention'
+    | '/$tenant/admin/_authed/audit'
     | '/$tenant/admin/_authed/availability'
     | '/$tenant/admin/_authed/features'
     | '/$tenant/admin/_authed/prices'
     | '/$tenant/admin/_authed/settings'
     | '/$tenant/admin/_authed/tables'
     | '/$tenant/admin/_authed/users'
+    | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/_dev/argon-bench'
     | '/$tenant/pos/bill/$billId'
     | '/$tenant/pos/done/$saleId'
@@ -1236,6 +1261,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedAttentionRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/audit': {
+      id: '/$tenant/admin/_authed/audit'
+      path: '/audit'
+      fullPath: '/$tenant/admin/audit'
+      preLoaderRoute: typeof TenantAdminAuthedAuditRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/_authed/availability': {
       id: '/$tenant/admin/_authed/availability'
       path: '/availability'
@@ -1277,6 +1309,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$tenant/admin/users'
       preLoaderRoute: typeof TenantAdminAuthedUsersRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
+    }
+    '/$tenant/admin/api/audit-export': {
+      id: '/$tenant/admin/api/audit-export'
+      path: '/admin/api/audit-export'
+      fullPath: '/$tenant/admin/api/audit-export'
+      preLoaderRoute: typeof TenantAdminApiAuditExportRouteImport
+      parentRoute: typeof TenantRoute
     }
     '/$tenant/pos/_dev/argon-bench': {
       id: '/$tenant/pos/_dev/argon-bench'
@@ -1596,6 +1635,7 @@ const TenantPosRouteWithChildren = TenantPosRoute._addFileChildren(
 interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedAccountRoute: typeof TenantAdminAuthedAccountRoute
   TenantAdminAuthedAttentionRoute: typeof TenantAdminAuthedAttentionRoute
+  TenantAdminAuthedAuditRoute: typeof TenantAdminAuthedAuditRoute
   TenantAdminAuthedAvailabilityRoute: typeof TenantAdminAuthedAvailabilityRoute
   TenantAdminAuthedFeaturesRoute: typeof TenantAdminAuthedFeaturesRoute
   TenantAdminAuthedPricesRoute: typeof TenantAdminAuthedPricesRoute
@@ -1617,6 +1657,7 @@ interface TenantAdminAuthedRouteChildren {
 const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedAccountRoute: TenantAdminAuthedAccountRoute,
   TenantAdminAuthedAttentionRoute: TenantAdminAuthedAttentionRoute,
+  TenantAdminAuthedAuditRoute: TenantAdminAuthedAuditRoute,
   TenantAdminAuthedAvailabilityRoute: TenantAdminAuthedAvailabilityRoute,
   TenantAdminAuthedFeaturesRoute: TenantAdminAuthedFeaturesRoute,
   TenantAdminAuthedPricesRoute: TenantAdminAuthedPricesRoute,
@@ -1649,6 +1690,7 @@ interface TenantRouteChildren {
   TenantAdminLoginRoute: typeof TenantAdminLoginRoute
   TenantApiJoinRoute: typeof TenantApiJoinRoute
   TenantApiResetRoute: typeof TenantApiResetRoute
+  TenantAdminApiAuditExportRoute: typeof TenantAdminApiAuditExportRoute
   TenantAdminApiAuthSplatRoute: typeof TenantAdminApiAuthSplatRoute
 }
 
@@ -1661,6 +1703,7 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantAdminLoginRoute: TenantAdminLoginRoute,
   TenantApiJoinRoute: TenantApiJoinRoute,
   TenantApiResetRoute: TenantApiResetRoute,
+  TenantAdminApiAuditExportRoute: TenantAdminApiAuditExportRoute,
   TenantAdminApiAuthSplatRoute: TenantAdminApiAuthSplatRoute,
 }
 

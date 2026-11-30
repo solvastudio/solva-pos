@@ -11,10 +11,12 @@ export {
   getTenantAuthMetadataById,
   getTenantAuthMetadataBySlug,
   loadMembership,
+  resolveLoginAuditSubject,
   revokeUserSessionsAcrossAllTenants,
   revokeUserSessionsForTenant,
   setAppUserPreferredLocale,
   type LoadedMembership,
+  type LoginAuditSubject,
   type TenantAuthMetadata,
 } from './server/membership.service'
 export type { IdentityAuthActor, IdentityServiceDeps } from './server/code-crypto'

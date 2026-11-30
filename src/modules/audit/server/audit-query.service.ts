@@ -1,8 +1,21 @@
 import '@tanstack/react-start/server-only'
+import { sql } from 'drizzle-orm'
 import { withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
-import type { AuditLogView, AuditQueryFilter, VerifyChainStatus } from '../shared'
-import { queryAuditRows } from './audit-query.repo'
+import { maskOperatorId } from '../domain/actor-kind'
+import {
+  AUDIT_CSV_BASE_COLUMNS,
+  AUDIT_CSV_SENSITIVE_COLUMNS,
+  auditCsvFieldRecords,
+} from '../domain/csv'
+import type {
+  AuditFilterOptions,
+  AuditLogView,
+  AuditPage,
+  AuditQueryFilter,
+  VerifyChainStatus,
+} from '../shared'
+import { countAuditRows, queryAuditRows } from './audit-query.repo'
 import { verifyAuditChain } from './audit.service'
 
 export interface AuditActorContext {
@@ -29,17 +42,46 @@ function assertAuditViewAccess(actor: AuditActorContext, outletId?: string | nul
   }
 }
 
+const DEFAULT_PAGE_SIZE = 50
+const MAX_PAGE_SIZE = 200
+
+/** Hides IP, browser family, and operator identity from viewers without `audit.view_sensitive`. */
+function maskForViewer(row: AuditLogView, sensitive: boolean): AuditLogView {
+  if (sensitive) return row
+  return {
+    ...row,
+    ipTrunc: null,
+    uaFamily: null,
+    beforeData: maskOperatorId(row.beforeData),
+    afterData: maskOperatorId(row.afterData),
+  }
+}
+
 export async function listAudit(
   actor: AuditActorContext,
   filter?: AuditQueryFilter,
-): Promise<AuditLogView[]> {
+): Promise<AuditPage> {
   assertAuditViewAccess(actor, filter?.outletId)
-  return withTenantReadOnly(actor.tenantId, (tx) =>
-    queryAuditRows(tx, actor.tenantId, {
-      ...filter,
-      allowedOutletIds: actor.outletIds === undefined ? [] : actor.outletIds,
-    }),
-  )
+  const sensitive = hasAuditPermission(actor, 'audit.view_sensitive')
+  const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, filter?.limit ?? DEFAULT_PAGE_SIZE))
+  const rowFilter = {
+    ...filter,
+    sort: 'desc' as const,
+    limit: pageSize + 1,
+    allowedOutletIds: actor.outletIds === undefined ? [] : actor.outletIds,
+  }
+
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const rows = await queryAuditRows(tx, actor.tenantId, rowFilter)
+    const total = await countAuditRows(tx, actor.tenantId, rowFilter)
+    const hasMore = rows.length > pageSize
+    const page = hasMore ? rows.slice(0, pageSize) : rows
+    return {
+      rows: page.map((r) => maskForViewer(r, sensitive)),
+      nextCursor: hasMore ? page[page.length - 1]!.chainSeq : null,
+      total,
+    }
+  })
 }
 
 const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/
@@ -60,58 +102,93 @@ export function escapeCsvCell(raw: unknown): string {
   return text
 }
 
-export async function exportAuditCsv(
-  actor: AuditActorContext,
-  filter?: AuditQueryFilter,
-): Promise<{ filename: string; csv: string; count: number }> {
-  assertAuditViewAccess(actor, filter?.outletId)
-  const rows = await withTenantReadOnly(actor.tenantId, (tx) =>
-    queryAuditRows(tx, actor.tenantId, {
-      ...filter,
-      sort: 'asc',
-      limit: 500,
-      allowedOutletIds: actor.outletIds === undefined ? [] : actor.outletIds,
-    }),
-  )
+const CSV_PAGE = 500
 
-  const header = [
-    'chain_seq',
-    'occurred_at',
-    'outlet',
-    'action',
-    'actor',
-    'approver',
-    'entity_type',
-    'entity_id',
-    'reason_code',
-    'reason_text',
-    'before_data',
-    'after_data',
-  ].join(',')
+function outletLocalTime(iso: string, timeZone: string | null): string {
+  if (!timeZone) return ''
+  try {
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).format(new Date(iso))
+  } catch {
+    return ''
+  }
+}
 
-  const bodyLines = rows.map((r) =>
+function csvActor(row: AuditLogView): string {
+  if (row.actorName) return row.actorName
+  if (row.actorUserId) return row.actorUserId
+  return row.actorKind === 'PLATFORM' ? 'PLATFORM' : 'SYSTEM'
+}
+
+/** CSV lines (without trailing newline) for one audit row: one line per changed field. */
+export function auditRowToCsvLines(row: AuditLogView, sensitive: boolean): string[] {
+  return auditCsvFieldRecords(row.beforeData, row.afterData).map((rec) =>
     [
-      escapeCsvCell(String(r.chainSeq)),
-      escapeCsvCell(r.occurredAt),
-      escapeCsvCell(r.outletName ?? r.outletId ?? ''),
-      escapeCsvCell(r.action),
-      escapeCsvCell(r.actorName ?? r.actorUserId ?? ''),
-      escapeCsvCell(r.approverName ?? r.approverUserId ?? ''),
-      escapeCsvCell(r.entityType),
-      escapeCsvCell(r.entityId ?? ''),
-      escapeCsvCell(r.reasonCode ?? ''),
-      escapeCsvCell(r.reasonText ?? ''),
-      escapeCsvCell(r.beforeData ? JSON.stringify(r.beforeData) : ''),
-      escapeCsvCell(r.afterData ? JSON.stringify(r.afterData) : ''),
-    ].join(','),
+      String(row.chainSeq),
+      row.occurredAt,
+      outletLocalTime(row.occurredAt, row.outletTimezone),
+      row.businessDate ?? '',
+      row.outletName ?? '',
+      csvActor(row),
+      row.approverName ?? row.approverUserId ?? '',
+      row.group ?? '',
+      row.risk,
+      row.action,
+      row.entityType,
+      row.entityLabel ?? '',
+      row.entityId ?? '',
+      rec.field,
+      rec.before,
+      rec.after,
+      row.reasonCode ?? '',
+      row.reasonText ?? '',
+      row.channel ?? '',
+      row.batchId ?? '',
+      ...(sensitive ? [row.ipTrunc ?? '', row.uaFamily ?? ''] : []),
+    ]
+      .map(escapeCsvCell)
+      .join(','),
   )
+}
 
-  const csv = `${[header, ...bodyLines].join('\n')}\n`
-  const datePart = new Date().toISOString().slice(0, 10)
-  return {
-    filename: `solva-audit-${datePart}.csv`,
-    csv,
-    count: rows.length,
+/** Streams the audit CSV (oldest first), one read transaction per page of 500 rows. */
+export async function* streamAuditCsv(
+  actor: AuditActorContext,
+  filter: AuditQueryFilter,
+): AsyncGenerator<string> {
+  assertAuditViewAccess(actor, filter.outletId)
+  const sensitive = hasAuditPermission(actor, 'audit.view_sensitive')
+  const columns = [...AUDIT_CSV_BASE_COLUMNS, ...(sensitive ? AUDIT_CSV_SENSITIVE_COLUMNS : [])]
+  yield `${columns.join(',')}\n`
+
+  let afterSeq = 0
+  for (;;) {
+    const rows = await withTenantReadOnly(actor.tenantId, (tx) =>
+      queryAuditRows(tx, actor.tenantId, {
+        ...filter,
+        cursor: null,
+        sort: 'asc',
+        limit: CSV_PAGE,
+        afterSeq,
+        allowedOutletIds: actor.outletIds === undefined ? [] : actor.outletIds,
+      }),
+    )
+    if (rows.length === 0) return
+    for (const row of rows) {
+      for (const line of auditRowToCsvLines(maskForViewer(row, sensitive), sensitive)) {
+        yield `${line}\n`
+      }
+    }
+    afterSeq = rows[rows.length - 1]!.chainSeq
+    if (rows.length < CSV_PAGE) return
   }
 }
 
@@ -120,4 +197,39 @@ export async function verifyTenantAuditChain(
 ): Promise<VerifyChainStatus> {
   assertAuditViewAccess(actor)
   return withTenantReadOnly(actor.tenantId, (tx) => verifyAuditChain(tx))
+}
+
+export async function listAuditFilterOptions(
+  actor: AuditActorContext,
+): Promise<AuditFilterOptions> {
+  assertAuditViewAccess(actor)
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const actorsRes = await tx.execute(
+      sql`SELECT u.id, u.display_name
+          FROM app_user u
+          WHERE u.tenant_id = ${actor.tenantId}::uuid
+            AND u.deleted_at IS NULL
+            AND EXISTS (
+              SELECT 1 FROM audit_log a
+              WHERE a.tenant_id = u.tenant_id AND a.actor_user_id = u.id
+            )
+          ORDER BY u.display_name`,
+    )
+    const outletsRes = await tx.execute(
+      sql`SELECT id, name FROM outlet
+          WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL
+          ORDER BY name`,
+    )
+    const scope = actor.outletIds === undefined ? [] : actor.outletIds
+    const outlets = (outletsRes.rows as Array<{ id: string; name: string }>)
+      .filter((o) => scope === null || scope.includes(o.id.toLowerCase()))
+      .map((o) => ({ id: o.id.toLowerCase(), name: o.name }))
+    return {
+      actors: (actorsRes.rows as Array<{ id: string; display_name: string }>).map((u) => ({
+        id: u.id.toLowerCase(),
+        name: u.display_name,
+      })),
+      outlets,
+    }
+  })
 }

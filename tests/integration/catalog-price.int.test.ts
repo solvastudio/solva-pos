@@ -264,5 +264,14 @@ describe('catalog-price integration (tier resolution, NO_PRICE, tombstone reviva
     expect(
       await getEffectivePrice(owner, { skuId: sku.id, uomId: pcs.id, outletId: outletB.id }),
     ).toEqual({ kind: 'PRICE', price: toMoney(13000), source: 'OUTLET' })
+
+    // One multi-outlet save is one batch: every outlet entry shares the same batch_id.
+    const batchIds = await withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT DISTINCT batch_id FROM audit_log WHERE action = 'price.changed' AND batch_id IS NOT NULL`,
+      )
+      return res.rows as Array<{ batch_id: string }>
+    })
+    expect(batchIds).toHaveLength(1)
   })
 })

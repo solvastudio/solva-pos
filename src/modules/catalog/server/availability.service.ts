@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch, type AuditEntryInput } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -10,6 +10,7 @@ import {
   visibleSkusForOutlet,
   type AvailabilityStatus,
 } from '../shared'
+import { auditDepsFrom, loadProductLabel, loadSkuLabel } from './audit-rows'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -199,6 +200,9 @@ export async function setProductAvailability(
         reasonText,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
+        entityLabel: prod.name,
+        rootEntityType: 'product',
+        rootEntityId: prod.id,
       },
       { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
@@ -245,6 +249,7 @@ export async function setSkuOverride(
     ).then((r) => r.result)
 
     const beforeData = availSnapshot(existing)
+    const skuInfo = await loadSkuLabel(tx, actor.tenantId, parsed.skuId)
 
     await appendAudit(
       tx,
@@ -258,6 +263,13 @@ export async function setSkuOverride(
         reasonText,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
+        ...(skuInfo
+          ? {
+              entityLabel: skuInfo.label,
+              rootEntityType: 'product',
+              rootEntityId: skuInfo.productId,
+            }
+          : {}),
       },
       { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
@@ -291,6 +303,8 @@ export async function clearSkuOverride(
       tombstoneAvailabilityRow(tx, w, existing.id, nowIso),
     )
 
+    const skuInfo = await loadSkuLabel(tx, actor.tenantId, parsed.skuId)
+
     await appendAudit(
       tx,
       {
@@ -303,6 +317,13 @@ export async function clearSkuOverride(
         reasonText,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
+        ...(skuInfo
+          ? {
+              entityLabel: skuInfo.label,
+              rootEntityType: 'product',
+              rootEntityId: skuInfo.productId,
+            }
+          : {}),
       },
       { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
@@ -362,61 +383,92 @@ function dedupeAvailabilityItems(items: readonly AvailabilityPlanItem[]): Availa
   return [...unique.values()]
 }
 
-async function appendAvailabilityBulkAudit(
+interface AvailabilityLabelCache {
+  sku: Map<string, { productId: string; label: string } | null>
+  product: Map<string, string | null>
+}
+
+async function resolveAvailabilityTargetLabel(
+  tx: TenantTx,
+  tenantId: string,
+  target: { productId: string; skuId: string | null },
+  cache: AvailabilityLabelCache,
+): Promise<{ productId: string; label: string } | null> {
+  if (target.skuId) {
+    if (!cache.sku.has(target.skuId)) {
+      cache.sku.set(target.skuId, await loadSkuLabel(tx, tenantId, target.skuId))
+    }
+    return cache.sku.get(target.skuId) ?? null
+  }
+  if (!cache.product.has(target.productId)) {
+    cache.product.set(target.productId, await loadProductLabel(tx, tenantId, target.productId))
+  }
+  const label = cache.product.get(target.productId) ?? null
+  return label ? { productId: target.productId, label } : null
+}
+
+async function buildAvailabilityBulkAuditEntries(
   tx: TenantTx,
   actor: CatalogActor,
-  deps: CatalogServiceDeps | undefined,
   params: {
     outletId: string
     reasonText: string | null
     nowIso: string
+    batchId: string
     saved: readonly AvailabilityRow[]
     beforeData: ReadonlyArray<Record<string, unknown> | null>
+    cache: AvailabilityLabelCache
   },
-): Promise<void> {
-  const { outletId, reasonText, nowIso, saved, beforeData } = params
+): Promise<AuditEntryInput[]> {
+  const { outletId, reasonText, nowIso, batchId, saved, beforeData, cache } = params
   const detailCount = Math.min(saved.length, MAX_DETAILED_AUDIT_ITEMS)
+  const entries: AuditEntryInput[] = []
+
   for (let i = 0; i < detailCount; i += 1) {
     const row = saved[i]!
-    await appendAudit(
-      tx,
-      {
-        action: 'availability.changed',
-        entityType: 'item_outlet_availability',
-        entityId: row.id,
-        outletId,
-        beforeData: beforeData[i] ?? null,
-        afterData: availSnapshot(row),
-        reasonText,
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+    const info = await resolveAvailabilityTargetLabel(tx, actor.tenantId, row, cache)
+    entries.push({
+      action: 'availability.changed',
+      entityType: 'item_outlet_availability',
+      entityId: row.id,
+      outletId,
+      beforeData: beforeData[i] ?? null,
+      afterData: availSnapshot(row),
+      reasonText,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+      batchId,
+      ...(info
+        ? {
+            entityLabel: info.label,
+            rootEntityType: 'product',
+            rootEntityId: info.productId,
+          }
+        : {}),
+    })
   }
 
   if (saved.length > MAX_DETAILED_AUDIT_ITEMS) {
-    await appendAudit(
-      tx,
-      {
-        action: 'availability.changed',
-        entityType: 'item_outlet_availability',
-        entityId: outletId,
+    entries.push({
+      action: 'availability.changed',
+      entityType: 'item_outlet_availability',
+      entityId: outletId,
+      outletId,
+      beforeData: null,
+      afterData: {
+        batch: true,
         outletId,
-        beforeData: null,
-        afterData: {
-          batch: true,
-          outletId,
-          totalCount: saved.length,
-          auditedDetailCount: detailCount,
-        },
-        reasonText,
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
+        totalCount: saved.length,
+        auditedDetailCount: detailCount,
       },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+      reasonText,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+      batchId,
+    })
   }
+
+  return entries
 }
 
 export async function bulkSetAvailability(
@@ -457,15 +509,22 @@ export async function bulkSetAvailability(
       return plan.map((item) => saved.get(availabilityKey(item.productId, item.skuId))!)
     })
 
-    await appendAvailabilityBulkAudit(tx, actor, deps, {
+    const batchId = newIdFrom(deps)
+    const cache: AvailabilityLabelCache = { sku: new Map(), product: new Map() }
+    const entries = await buildAvailabilityBulkAuditEntries(tx, actor, {
       outletId: parsed.outletId,
       reasonText,
       nowIso,
+      batchId,
       saved: result,
       beforeData: plan.map((item) =>
         availSnapshot(before.get(availabilityKey(item.productId, item.skuId)) ?? null),
       ),
+      cache,
     })
+    if (entries.length > 0) {
+      await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+    }
 
     return { rows: result, version }
   })
@@ -599,35 +658,49 @@ export async function saveAvailabilityAcrossOutlets(
     })
 
     let savedCount = parsed.clears.length
+    const batchId = newIdFrom(deps)
+    const cache: AvailabilityLabelCache = { sku: new Map(), product: new Map() }
+    const entries: AuditEntryInput[] = []
     for (const [outletId, saved] of result.savedByOutlet) {
       savedCount += saved.length
       const before = beforeByOutlet.get(outletId)
-      await appendAvailabilityBulkAudit(tx, actor, deps, {
+      const outletEntries = await buildAvailabilityBulkAuditEntries(tx, actor, {
         outletId,
         reasonText,
         nowIso,
+        batchId,
         saved,
         beforeData: (updatesByOutlet.get(outletId) ?? []).map((item) =>
           availSnapshot(before?.get(availabilityKey(item.productId, item.skuId)) ?? null),
         ),
+        cache,
       })
+      entries.push(...outletEntries)
     }
     for (const row of result.clearedRows) {
-      await appendAudit(
-        tx,
-        {
-          action: 'availability.changed',
-          entityType: 'item_outlet_availability',
-          entityId: row.id,
-          outletId: row.outletId,
-          beforeData: availSnapshot(row),
-          afterData: null,
-          reasonText,
-          actorUserId: actor.appUserId,
-          occurredAt: nowIso,
-        },
-        { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-      )
+      const info = await resolveAvailabilityTargetLabel(tx, actor.tenantId, row, cache)
+      entries.push({
+        action: 'availability.changed',
+        entityType: 'item_outlet_availability',
+        entityId: row.id,
+        outletId: row.outletId,
+        beforeData: availSnapshot(row),
+        afterData: null,
+        reasonText,
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+        batchId,
+        ...(info
+          ? {
+              entityLabel: info.label,
+              rootEntityType: 'product',
+              rootEntityId: info.productId,
+            }
+          : {}),
+      })
+    }
+    if (entries.length > 0) {
+      await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
     }
     return { savedCount, version }
   })

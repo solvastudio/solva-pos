@@ -20,6 +20,7 @@ import {
   type DataTableColumn,
 } from '~/components/ui'
 import { createOutletFn, updateOutletFn } from '~/functions/identity/org.fn'
+import { AuditHistoryButton } from '../audit/AuditHistoryButton'
 import {
   createOutletSchema,
   updateOutletSchema,
@@ -34,9 +35,16 @@ import { qk } from '~/queries/keys'
 export interface OutletsSectionProps {
   tenantSlug: string
   canCreateOutlet: boolean
+  canViewAudit?: boolean
+  canViewAuditSensitive?: boolean
 }
 
-export function OutletsSection({ tenantSlug, canCreateOutlet }: OutletsSectionProps) {
+export function OutletsSection({
+  tenantSlug,
+  canCreateOutlet,
+  canViewAudit = false,
+  canViewAuditSensitive = false,
+}: OutletsSectionProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -273,14 +281,23 @@ export function OutletsSection({ tenantSlug, canCreateOutlet }: OutletsSectionPr
       align: 'right',
       hideOnMobileCard: true,
       cell: (row) => (
-        <Button
-          variant="ghost"
-          size="md"
-          leadingIcon={<PencilLine className="size-4" aria-hidden="true" />}
-          onClick={() => openEdit(row)}
-        >
-          {t('common.edit')}
-        </Button>
+        <div className="inline-flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="md"
+            leadingIcon={<PencilLine className="size-4" aria-hidden="true" />}
+            onClick={() => openEdit(row)}
+          >
+            {t('common.edit')}
+          </Button>
+          {canViewAudit ? (
+            <AuditHistoryButton
+              entityType="outlet"
+              entityId={row.id}
+              canViewSensitive={canViewAuditSensitive}
+            />
+          ) : null}
+        </div>
       ),
     },
   ]

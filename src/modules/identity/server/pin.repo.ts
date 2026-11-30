@@ -20,10 +20,11 @@ export async function findAppUserActiveForPin(
   tx: TenantTx,
   tenantId: string,
   userId: string,
-): Promise<{ id: string; membershipStatus: string; isActive: boolean } | null> {
+): Promise<{ id: string; displayName: string; membershipStatus: string; isActive: boolean } | null> {
   const rows = await tx
     .select({
       id: appUser.id,
+      displayName: appUser.displayName,
       membershipStatus: appUser.membershipStatus,
       isActive: appUser.isActive,
     })

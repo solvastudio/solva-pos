@@ -66,6 +66,8 @@ function EditProductPage() {
         canEditMaster={session?.permissions.includes('catalog.manage') ?? false}
         canManageTenantWide={session?.outletIds === null}
         scopedOutletIds={session?.outletIds ?? null}
+        historyEnabled={session?.permissions.includes('audit.view') ?? false}
+        canViewAuditSensitive={session?.permissions.includes('audit.view_sensitive') ?? false}
       />
     </div>
   )

@@ -1,9 +1,17 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
+import {
+  appendAudit,
+  appendAuditBatch,
+  buildEntityChangeEntry,
+  type AuditEntryInput,
+} from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
+import { auditDepsFrom, toSkuAuditRow } from './audit-rows'
+import { SKU_AUDIT_SPEC } from './audit-specs'
 import {
   generateSkus,
   VariantLimitError,
@@ -264,6 +272,25 @@ export async function addAttributeValue(
         },
       )
 
+      if (result.createdSkus.length > 0) {
+        const batchId = newIdFrom(deps)
+        const entries: AuditEntryInput[] = []
+        for (const skuRow of result.createdSkus) {
+          const entry = buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+            verb: 'created',
+            before: null,
+            after: await toSkuAuditRow(tx, actor.tenantId, skuRow),
+            actorUserId: actor.appUserId,
+            occurredAt: nowIso,
+            batchId,
+          })
+          if (entry) entries.push(entry)
+        }
+        if (entries.length > 0) {
+          await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+        }
+      }
+
       return { ...result, version }
     })
   } catch (err) {
@@ -326,6 +353,14 @@ export async function removeAttributeValue(
       }
     }
 
+    const skuById = new Map(skus.map((s) => [s.id, s]))
+    const beforeSkus = await Promise.all(
+      affectedSkuIds
+        .map((id) => skuById.get(id))
+        .filter((s): s is SkuRow => Boolean(s))
+        .map((s) => toSkuAuditRow(tx, actor.tenantId, s)),
+    )
+
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       for (const skuId of affectedSkuIds) {
         await tombstonePriceEntriesForSku(tx, w, skuId, nowIso)
@@ -336,6 +371,25 @@ export async function removeAttributeValue(
       }
       await tombstoneAttributeValueRow(tx, w.tenantId, w.actorUserId, targetVal.id, nowIso)
     })
+
+    if (beforeSkus.length > 0) {
+      const batchId = newIdFrom(deps)
+      const entries = beforeSkus
+        .map((before) =>
+          buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+            verb: 'deleted',
+            before,
+            after: null,
+            actorUserId: actor.appUserId,
+            occurredAt: nowIso,
+            batchId,
+          }),
+        )
+        .filter((e): e is AuditEntryInput => e !== null)
+      if (entries.length > 0) {
+        await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+      }
+    }
 
     return { removedSkuIds: affectedSkuIds, version }
   })
@@ -356,6 +410,7 @@ export async function updateSku(
       if (!existing) {
         throw new AppError('VALIDATION_FAILED', 'SKU not found')
       }
+      const beforeAudit = await toSkuAuditRow(tx, actor.tenantId, existing)
 
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
         const updated = await updateSkuRow(tx, w, {
@@ -370,6 +425,14 @@ export async function updateSku(
         }
         return updated
       })
+      const entry = buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+        verb: 'updated',
+        before: beforeAudit,
+        after: await toSkuAuditRow(tx, actor.tenantId, result),
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
       return result
     })
   } catch (err) {

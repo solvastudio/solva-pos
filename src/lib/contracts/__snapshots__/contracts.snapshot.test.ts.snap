@@ -156,6 +156,17 @@ exports[`contracts JSON Schema snapshots & version-bump enforcement > matches co
               },
             ],
           },
+          "entity_label": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string",
+              },
+              {
+                "type": "null",
+              },
+            ],
+          },
           "entity_type": {
             "maxLength": 60,
             "minLength": 1,

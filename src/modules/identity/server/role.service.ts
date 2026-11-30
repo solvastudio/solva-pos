@@ -189,6 +189,7 @@ async function auditRoleChange(
         action: 'role.changed',
         entityType: 'role',
         entityId: existing.id,
+        entityLabel: change.nextName,
         beforeData: {
           roleCode: existing.code,
           name: existing.name,
@@ -212,6 +213,7 @@ async function auditRoleChange(
         action: 'permission.changed',
         entityType: 'role',
         entityId: existing.id,
+        entityLabel: existing.name,
         afterData: {
           roleCode: existing.code,
           added: change.permDiff.added,
@@ -324,6 +326,7 @@ async function insertCustomRole(
       action: 'role.created',
       entityType: 'role',
       entityId: roleId,
+      entityLabel: params.name,
       afterData: {
         roleCode: code,
         name: params.name,
@@ -455,6 +458,7 @@ export async function deleteRole(
         action: 'role.deleted',
         entityType: 'role',
         entityId: existing.id,
+        entityLabel: existing.name,
         beforeData: {
           roleCode: existing.code,
           name: existing.name,

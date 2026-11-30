@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
+import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -294,6 +295,26 @@ export async function commitCatalogImport(
           )
         }
       },
+    )
+
+    await appendAudit(
+      tx,
+      {
+        action: 'catalog.changed',
+        entityType: 'catalog_import',
+        entityId: null,
+        entityLabel: plan.fileName,
+        channel: 'IMPORT',
+        beforeData: null,
+        afterData: {
+          source: 'csv_import',
+          fileName: plan.fileName,
+          counts: plan.summary,
+        },
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      },
+      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
 
     log.info(

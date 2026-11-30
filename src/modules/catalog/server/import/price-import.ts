@@ -297,6 +297,8 @@ export async function commitPriceImport(
         action: 'price.changed',
         entityType: 'price_entry',
         entityId: null,
+        entityLabel: plan.fileName,
+        channel: 'IMPORT',
         outletId: null,
         beforeData: null,
         afterData: {

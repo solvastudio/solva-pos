@@ -252,6 +252,7 @@ export async function postStocktake(actor: IdentityAuthActor, id: string): Promi
       action: 'stocktake.posted',
       entityType: 'stocktake',
       entityId: id,
+      entityLabel: docNo,
       outletId: cur.outletId,
       actorUserId: actor.appUserId,
       afterData: { doc_no: docNo, line_count: lines.length, adjusted: intents.length, total_delta_value: total },

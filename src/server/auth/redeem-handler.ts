@@ -10,6 +10,7 @@ import {
 import { createLogger } from '~/server/log'
 import { setContextField } from '~/server/logging/log-context'
 import { createTenantAuth } from './auth-factory'
+import { captureAuditRequestContext } from './audit-request-context'
 import { checkSameOrigin } from './origin-check'
 import { getClientIp } from './rate-limit/client-ip'
 import { getLimiters } from './rate-limit/limiters'
@@ -75,6 +76,7 @@ async function handleRedeemKind(
   if (!originCheck.ok) {
     return Response.json({ error: { code: 'FORBIDDEN' } }, { status: 403 })
   }
+  captureAuditRequestContext(request)
 
   const slug = normalizeSlug(rawSlug)
   const tenant = await getTenantAuthMetadataBySlug(slug)

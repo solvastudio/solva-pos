@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster, type MasterWriter } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -21,6 +21,10 @@ import {
   type UpdateLegalEntityInput,
   type UpdateOutletInput,
 } from '../shared'
+import {
+  LEGAL_ENTITY_AUDIT_SPEC,
+  OUTLET_AUDIT_SPEC,
+} from './audit-specs'
 import {
   identityIdGen,
   requireActorAnyPermission,
@@ -67,22 +71,6 @@ export function registerOutletCreatedHook(hook: OutletCreatedHook): void {
  */
 export function __clearOutletCreatedHooksForTests(): void {
   outletCreatedHooks.length = 0
-}
-
-function toOutletAuditSnapshot(o: OutletView): Record<string, unknown> {
-  return {
-    id: o.id,
-    legalEntityId: o.legalEntityId,
-    code: o.code,
-    name: o.name,
-    timezone: o.timezone,
-    dayCutoffTime: o.dayCutoffTime,
-    priceTaxMode: o.priceTaxMode,
-    taxProfile: o.taxProfile,
-    isActive: o.isActive,
-    hasAddress: Boolean(o.address),
-    hasContactNumber: Boolean(o.phone),
-  }
 }
 
 function toOutletView(row: {
@@ -179,18 +167,19 @@ export async function createLegalEntity(
       version,
     }
 
-    await appendAudit(
-      tx,
-      {
-        action: 'outlet.changed',
-        entityType: 'legal_entity',
-        entityId: id,
-        afterData: { ...created },
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-    )
+    const auditEntry = buildEntityChangeEntry(LEGAL_ENTITY_AUDIT_SPEC, {
+      verb: 'created',
+      before: null,
+      after: created,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (auditEntry) {
+      await appendAudit(tx, auditEntry, {
+        newId: () => identityIdGen.newId(),
+        nowIso: () => nowIso,
+      })
+    }
 
     return created
   })
@@ -255,19 +244,19 @@ export async function updateLegalEntity(
       version,
     }
 
-    await appendAudit(
-      tx,
-      {
-        action: 'outlet.changed',
-        entityType: 'legal_entity',
-        entityId: parsed.id,
-        beforeData: { ...existing },
-        afterData: { ...updated },
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-    )
+    const auditEntry = buildEntityChangeEntry(LEGAL_ENTITY_AUDIT_SPEC, {
+      verb: 'updated',
+      before: existing,
+      after: updated,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (auditEntry) {
+      await appendAudit(tx, auditEntry, {
+        newId: () => identityIdGen.newId(),
+        nowIso: () => nowIso,
+      })
+    }
 
     return updated
   })
@@ -380,19 +369,20 @@ export async function createOutlet(
       version,
     }
 
-    await appendAudit(
-      tx,
-      {
-        outletId,
-        action: 'outlet.changed',
-        entityType: 'outlet',
-        entityId: outletId,
-        afterData: toOutletAuditSnapshot(createdView),
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-    )
+    const auditEntry = buildEntityChangeEntry(OUTLET_AUDIT_SPEC, {
+      verb: 'created',
+      before: null,
+      after: createdView,
+      outletId,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (auditEntry) {
+      await appendAudit(tx, auditEntry, {
+        newId: () => identityIdGen.newId(),
+        nowIso: () => nowIso,
+      })
+    }
 
     return createdView
   })
@@ -449,20 +439,20 @@ export async function updateOutlet(
       version,
     }
 
-    await appendAudit(
-      tx,
-      {
-        outletId: parsed.id,
-        action: 'outlet.changed',
-        entityType: 'outlet',
-        entityId: parsed.id,
-        beforeData: toOutletAuditSnapshot(before),
-        afterData: toOutletAuditSnapshot(after),
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-    )
+    const auditEntry = buildEntityChangeEntry(OUTLET_AUDIT_SPEC, {
+      verb: 'updated',
+      before,
+      after,
+      outletId: parsed.id,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (auditEntry) {
+      await appendAudit(tx, auditEntry, {
+        newId: () => identityIdGen.newId(),
+        nowIso: () => nowIso,
+      })
+    }
 
     return after
   })

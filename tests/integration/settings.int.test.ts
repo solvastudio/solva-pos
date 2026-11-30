@@ -331,7 +331,8 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         sql`SELECT action FROM audit_log WHERE tenant_id = ${created.tenantId}::uuid`,
       )
       const actions = (aud.rows as Array<{ action: string }>).map((r) => r.action)
-      expect(actions).toContain('outlet.changed')
+      expect(actions).toContain('outlet.updated')
+      expect(actions).toContain('payment_method.created')
       expect(actions).toContain('tax_rate.changed')
     })
   })

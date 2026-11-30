@@ -13,6 +13,11 @@ export interface LogContext {
   env: string
   appVersion?: string
   schemaVersion?: number
+  /** Client IP of an authenticated admin request. Used by audit only; never written to logs. */
+  clientIp?: string
+  userAgent?: string
+  /** Set to 'ADMIN' once an admin request is authenticated; audit uses it as the default channel. */
+  auditChannel?: 'ADMIN'
 }
 
 const storage = new AsyncLocalStorage<LogContext>()

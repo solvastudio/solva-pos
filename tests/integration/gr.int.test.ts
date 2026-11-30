@@ -114,5 +114,11 @@ describe('goods receipt (FR-INV-001/008, BR-STK-020/021/022, FLOW-11)', () => {
     )
     await reverseGr(t.actor, g.id, 'Koreksi')
     expect(await balance(t, t.skuA)).toEqual({ qty: '-6', value: -60000 })
+    await withTenant(t.tenantId, async (tx) => {
+      const aud = await tx.execute<{ action: string; entity_label: string | null }>(
+        sql`SELECT action, entity_label FROM audit_log WHERE action = 'gr.posted' LIMIT 1`,
+      )
+      expect(aud.rows[0]?.entity_label).toBeTruthy()
+    })
   })
 })

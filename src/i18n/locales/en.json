@@ -270,7 +270,8 @@
       "view": "View reports"
     },
     "audit": {
-      "view": "View audit log"
+      "view": "View audit log",
+      "view_sensitive": "View audit IP, browser, and raw data"
     }
   },
   "sys": {

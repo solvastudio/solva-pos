@@ -191,6 +191,14 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
     const cnCmd = cmds.find((c) => c.type === 'FinalizeCreditNote')
     expect(cnCmd!.depends_on).toEqual([fin.saleId])
     expect(() => parseCommandPayload('FinalizeCreditNote', 1, cnCmd!.payload)).not.toThrow()
+    const retAudit = cmds.find(
+      (c) =>
+        c.type === 'AppendAudit' &&
+        (c.payload as { entry: { action: string } }).entry.action === 'return.created',
+    )
+    expect((retAudit!.payload as { entry: { entity_label: string } }).entry.entity_label).toBe(
+      fin.invoiceNo,
+    )
 
     // Exceeds remaining Susu qty (3 - 1 = 2 remaining) -> rejected
     await expect(

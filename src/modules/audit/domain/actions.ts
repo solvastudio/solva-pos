@@ -1,4 +1,6 @@
-export const AUDIT_ACTIONS = [
+import { AUDIT_ENTITIES, type AuditEntityType } from './entity-catalog'
+
+export const LEGACY_AUDIT_ACTIONS = [
   'sale.void',
   'discount.override',
   'price.changed',
@@ -49,7 +51,32 @@ export const AUDIT_ACTIONS = [
   'catalog.changed',
 ] as const
 
-export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+export const AUTH_AUDIT_ACTIONS = [
+  'auth.login_succeeded',
+  'auth.logout',
+  'auth.password_changed',
+  'auth.login_failed_burst',
+  'auth.login_blocked',
+] as const
+
+export const AUDIT_VERBS = ['created', 'updated', 'deleted'] as const
+
+export type AuditVerb = (typeof AUDIT_VERBS)[number]
+export type LegacyAuditAction = (typeof LEGACY_AUDIT_ACTIONS)[number]
+export type AuthAuditAction = (typeof AUTH_AUDIT_ACTIONS)[number]
+export type GenericAuditAction = `${AuditEntityType}.${AuditVerb}`
+export type AuditAction = LegacyAuditAction | AuthAuditAction | GenericAuditAction
+
+export const GENERIC_AUDIT_ACTIONS: readonly GenericAuditAction[] = AUDIT_ENTITIES.flatMap((e) =>
+  AUDIT_VERBS.map((v) => `${e.type}.${v}` as GenericAuditAction),
+)
+
+/** Every action the server accepts. Order: legacy, auth, generic. */
+export const AUDIT_ACTIONS: readonly AuditAction[] = [
+  ...LEGACY_AUDIT_ACTIONS,
+  ...AUTH_AUDIT_ACTIONS,
+  ...GENERIC_AUDIT_ACTIONS,
+]
 
 const ACTION_SET = new Set<string>(AUDIT_ACTIONS)
 

@@ -30,6 +30,7 @@ export const PERMISSION_CODES = [
   'customer.view_phone',
   'report.view',
   'audit.view',
+  'audit.view_sensitive',
 ] as const
 
 export type PermissionCode = (typeof PERMISSION_CODES)[number]
@@ -86,6 +87,11 @@ export const PERMISSION_DEFINITIONS: readonly PermissionMeta[] = [
   { code: 'customer.view_phone', module: 'identity', description: 'permission.customer.view_phone' },
   { code: 'report.view', module: 'reporting', description: 'permission.report.view' },
   { code: 'audit.view', module: 'audit', description: 'permission.audit.view' },
+  {
+    code: 'audit.view_sensitive',
+    module: 'audit',
+    description: 'permission.audit.view_sensitive',
+  },
 ] as const
 
 const PERMISSION_SET = new Set<string>(PERMISSION_CODES)

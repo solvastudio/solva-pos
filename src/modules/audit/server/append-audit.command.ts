@@ -83,6 +83,8 @@ export const appendAuditCommandHandler: CommandHandler<AppendAuditPayloadV1, Ten
           requestRef: ctx.requestRef,
           schemaVersion: ctx.schemaVersion,
           appVersion: ctx.appVersion,
+          channel: 'POS',
+          entityLabel: entry.entity_label,
         },
         {
           newId: () => entry.id,

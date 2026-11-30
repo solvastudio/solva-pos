@@ -13,6 +13,7 @@ import {
   type DataTableColumn,
 } from '~/components/ui'
 import type { PaymentMethodView, SavePaymentMethodInput } from '~/modules/identity/shared'
+import { AuditHistoryButton } from '../audit/AuditHistoryButton'
 
 // Same rules as the server schema, so invalid input is caught before the request is sent.
 const CODE_PATTERN = /^[A-Z0-9_]{2,20}$/
@@ -47,12 +48,16 @@ export interface PaymentMethodsTableProps {
   readonly isPending?: boolean
   /** Resolves to true only when the method was saved; the dialog stays open when it resolves to false. */
   readonly onSaveMethod: (input: SavePaymentMethodInput) => Promise<boolean>
+  readonly canViewAudit?: boolean
+  readonly canViewAuditSensitive?: boolean
 }
 
 export function PaymentMethodsTable({
   methods,
   isPending = false,
   onSaveMethod,
+  canViewAudit = false,
+  canViewAuditSensitive = false,
 }: PaymentMethodsTableProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
@@ -169,9 +174,18 @@ export function PaymentMethodsTable({
       header: t('admin.settings.paymentMethods.colAction'),
       align: 'right',
       cell: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => openEdit(row)}>
-          {t('admin.settings.paymentMethods.editButton')}
-        </Button>
+        <div className="inline-flex items-center gap-1">
+          <Button size="sm" variant="secondary" onClick={() => openEdit(row)}>
+            {t('admin.settings.paymentMethods.editButton')}
+          </Button>
+          {canViewAudit ? (
+            <AuditHistoryButton
+              entityType="payment_method"
+              entityId={row.id}
+              canViewSensitive={canViewAuditSensitive}
+            />
+          ) : null}
+        </div>
       ),
     },
   ]

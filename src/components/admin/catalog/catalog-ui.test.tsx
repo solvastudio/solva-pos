@@ -296,7 +296,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     for (const name of alwaysVisible) {
       expect(screen.getByRole('tab', { name })).toBeTruthy()
     }
-    for (const name of editOnly) {
+    for (const name of [...editOnly, 'History']) {
       expect(screen.queryByRole('tab', { name })).toBeNull()
     }
     readOnly.unmount()
@@ -310,9 +310,10 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         canEditMaster={true}
         canManageTenantWide={true}
         scopedOutletIds={null}
+        historyEnabled={true}
       />,
     )
-    for (const name of [...alwaysVisible, ...editOnly]) {
+    for (const name of [...alwaysVisible, ...editOnly, 'History']) {
       expect(screen.getByRole('tab', { name })).toBeTruthy()
     }
   })

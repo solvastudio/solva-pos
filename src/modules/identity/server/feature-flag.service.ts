@@ -110,6 +110,7 @@ export async function setFeatureFlag(
         action: 'feature_flag.changed',
         entityType: 'feature_flag',
         entityId: rowId,
+        entityLabel: parsed.key,
         beforeData,
         afterData,
         actorUserId: actor.appUserId,
@@ -157,6 +158,7 @@ export async function clearFeatureFlag(
         action: 'feature_flag.changed',
         entityType: 'feature_flag',
         entityId: existing.id,
+        entityLabel: existing.flagKey,
         beforeData: {
           flagKey: existing.flagKey,
           enabled: existing.enabled,

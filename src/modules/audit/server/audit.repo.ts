@@ -36,6 +36,13 @@ const EXPLICIT_AUDIT_COLUMNS = {
   requestRef: auditLog.requestRef,
   schemaVersion: auditLog.schemaVersion,
   appVersion: auditLog.appVersion,
+  channel: auditLog.channel,
+  batchId: auditLog.batchId,
+  ipTrunc: auditLog.ipTrunc,
+  uaFamily: auditLog.uaFamily,
+  entityLabel: auditLog.entityLabel,
+  rootEntityType: auditLog.rootEntityType,
+  rootEntityId: auditLog.rootEntityId,
   prevHash: auditLog.prevHash,
   rowHash: auditLog.rowHash,
 }
@@ -96,6 +103,15 @@ export async function findByChainSeq(
 
 export async function insertEntry(tx: TenantTx, row: NewAuditLogRow): Promise<void> {
   await tx.insert(auditLog).values(row)
+}
+
+const INSERT_CHUNK = 200
+
+/** Inserts many rows in chunks so the statement stays well below the PostgreSQL parameter limit. */
+export async function insertEntries(tx: TenantTx, rows: readonly NewAuditLogRow[]): Promise<void> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
+    await tx.insert(auditLog).values(rows.slice(i, i + INSERT_CHUNK) as NewAuditLogRow[])
+  }
 }
 
 export async function updateHead(

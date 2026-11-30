@@ -86,10 +86,11 @@ describe('platform tenant lifecycle: createTenant, rename, status, and operator 
         )
         expect(pmRes.rows).toEqual([{ code: 'CASH', kind: 'CASH' }])
 
-        const auditRes = await client.query<{ action: string }>(
-          'SELECT action FROM audit_log ORDER BY chain_seq',
+        const auditRes = await client.query<{ action: string; channel: string | null }>(
+          'SELECT action, channel FROM audit_log ORDER BY chain_seq',
         )
         expect(auditRes.rows.map((a) => a.action)).toEqual(['tenant.created', 'member.invited'])
+        expect(auditRes.rows.map((a) => a.channel)).toEqual(['PLATFORM', 'PLATFORM'])
         await client.query('COMMIT')
       } catch (err) {
         await client.query('ROLLBACK')

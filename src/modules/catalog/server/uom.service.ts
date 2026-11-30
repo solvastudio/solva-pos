@@ -1,10 +1,12 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { createUomSchema, updateUomSchema, type CreateUomInput, type UpdateUomInput } from '../shared'
+import { auditDepsFrom } from './audit-rows'
+import { UOM_AUDIT_SPEC } from './audit-specs'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -66,6 +68,14 @@ export async function createUom(
           nowIso,
         }),
       )
+      const entry = buildEntityChangeEntry(UOM_AUDIT_SPEC, {
+        verb: 'created',
+        before: null,
+        after: result,
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
       return result
     })
   } catch (err) {
@@ -109,6 +119,14 @@ export async function updateUom(
         }
         return updated
       })
+      const entry = buildEntityChangeEntry(UOM_AUDIT_SPEC, {
+        verb: 'updated',
+        before: existing,
+        after: result,
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+      })
+      if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
       return result
     })
   } catch (err) {
@@ -147,19 +165,14 @@ export async function deleteUom(
         throw new AppError('VALIDATION_FAILED', 'UOM not found')
       }
     })
-    await appendAudit(
-      tx,
-      {
-        action: 'catalog.changed',
-        entityType: 'uom',
-        entityId: id,
-        beforeData: { code: existing.code, name: existing.name },
-        afterData: { deleted: true },
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+    const entry = buildEntityChangeEntry(UOM_AUDIT_SPEC, {
+      verb: 'deleted',
+      before: existing,
+      after: null,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (entry) await appendAudit(tx, entry, auditDepsFrom(deps, nowIso))
     return { id }
   })
 }

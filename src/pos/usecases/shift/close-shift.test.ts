@@ -193,7 +193,15 @@ describe('pos/usecases/shift/close-shift (V-21, blind count lock)', () => {
     expect(closeCmd).toBeDefined()
     expect(closeCmd!.depends_on.length).toBeGreaterThanOrEqual(4)
     expect(() => parseCommandPayload('CloseShift', 1, closeCmd!.payload)).not.toThrow()
-    expect(outbox.some((c) => c.type === 'AppendAudit' && (c.payload as { entry: { action: string } }).entry.action === 'shift.variance')).toBe(true)
+    const varianceAuditCmd = outbox.find(
+      (c) =>
+        c.type === 'AppendAudit' &&
+        (c.payload as { entry: { action: string } }).entry.action === 'shift.variance',
+    )
+    expect(varianceAuditCmd).toBeDefined()
+    expect(
+      (varianceAuditCmd!.payload as { entry: { entity_label: string } }).entry.entity_label,
+    ).toBe(closed.shift.business_date)
 
     await expect(
       closeShift(db, { countedCash: 1_782_100, staffId: STAFF }),

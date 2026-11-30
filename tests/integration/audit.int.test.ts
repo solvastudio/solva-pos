@@ -3,10 +3,11 @@ import { sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { verifyTenantsAudit } from '../../scripts/ops/verify-audit-chain'
 import { createIdGenerator } from '~/lib/kernel'
-import { appendAudit, verifyAuditChain } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch, verifyAuditChain } from '~/modules/audit/public'
 import { GENESIS_HASH } from '~/modules/audit/server/audit.repo'
 import { closePools, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
+import { runWithContext } from '~/server/logging/log-context'
 import { adminClient, appClient, ownerClient, withClient } from './helpers/db'
 import { createTestTenant, uniqueSlug, withTestTenant } from './helpers/tenants'
 
@@ -393,6 +394,246 @@ describe('audit log hash chain, verification, and immutability', () => {
         deps,
       )
       expect(aRes.chainSeq).toBe(1)
+    })
+  })
+})
+
+describe('audit batching, context columns, and generic actions', () => {
+  it('1. appends 50 entries in one batch with sequential chain_seq and valid chain', async () => {
+    const t = await createTestTenant(uniqueSlug('audb50'))
+    const deps = makeDeps()
+    const inputs = Array.from({ length: 50 }, (_, i) => ({
+      action: 'price.changed',
+      entityType: 'price_entry',
+      entityId: testIds.newId(),
+      afterData: { price: 1000 + i },
+      occurredAt: '2026-11-19T12:00:00.000Z',
+    }))
+
+    const res = await withTestTenant(t.id, (tx) => appendAuditBatch(tx, inputs, deps))
+    expect(res.map((r) => r.chainSeq)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 50 })
+    })
+  })
+
+  it('2. returns replay=true for an existing entry id inside a batch without duplicating rows', async () => {
+    const t = await createTestTenant(uniqueSlug('audbrep'))
+    const deps = makeDeps()
+    const existingId = testIds.newId()
+
+    await withTestTenant(t.id, (tx) =>
+      appendAudit(
+        tx,
+        {
+          id: existingId,
+          action: 'price.changed',
+          entityType: 'price_entry',
+          occurredAt: '2026-11-19T12:00:00.000Z',
+        },
+        deps,
+      ),
+    )
+
+    const batchRes = await withTestTenant(t.id, (tx) =>
+      appendAuditBatch(
+        tx,
+        [
+          {
+            id: existingId,
+            action: 'price.changed',
+            entityType: 'price_entry',
+            occurredAt: '2026-11-19T12:00:00.000Z',
+          },
+          {
+            action: 'price.changed',
+            entityType: 'price_entry',
+            occurredAt: '2026-11-19T12:00:01.000Z',
+          },
+        ],
+        deps,
+      ),
+    )
+
+    expect(batchRes[0]).toEqual({ id: existingId, chainSeq: 1, replay: true })
+    expect(batchRes[1]?.replay).toBe(false)
+    expect(batchRes[1]?.chainSeq).toBe(2)
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      const cnt = await tx.execute(sql`SELECT count(*)::int AS cnt FROM audit_log`)
+      expect(cnt.rows[0]).toMatchObject({ cnt: 2 })
+    })
+  })
+
+  it('3. rejects duplicate explicit ids within the same batch', async () => {
+    const t = await createTestTenant(uniqueSlug('audbdup'))
+    const deps = makeDeps()
+    const dupId = testIds.newId()
+
+    await expect(
+      withTestTenant(t.id, (tx) =>
+        appendAuditBatch(
+          tx,
+          [
+            {
+              id: dupId,
+              action: 'price.changed',
+              entityType: 'price_entry',
+              occurredAt: '2026-11-19T12:00:00.000Z',
+            },
+            {
+              id: dupId,
+              action: 'price.changed',
+              entityType: 'price_entry',
+              occurredAt: '2026-11-19T12:00:01.000Z',
+            },
+          ],
+          deps,
+        ),
+      ),
+    ).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === 'VALIDATION_FAILED')
+  })
+
+  it('4 & 5. trims entityLabel, stores root pair, defaults channel to SYSTEM, and rejects half root pair', async () => {
+    const t = await createTestTenant(uniqueSlug('audctx'))
+    const deps = makeDeps()
+    const rootId = testIds.newId()
+
+    const saved = await withTestTenant(t.id, (tx) =>
+      appendAudit(
+        tx,
+        {
+          action: 'sku.updated',
+          entityType: 'sku',
+          entityId: testIds.newId(),
+          entityLabel: '  Es Teh  ',
+          rootEntityType: 'product',
+          rootEntityId: rootId,
+          occurredAt: '2026-11-19T12:00:00.000Z',
+        },
+        deps,
+      ),
+    )
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT entity_label, root_entity_type, root_entity_id, channel FROM audit_log WHERE id = ${saved.id}::uuid`,
+      )
+      expect(res.rows[0]).toEqual({
+        entity_label: 'Es Teh',
+        root_entity_type: 'product',
+        root_entity_id: rootId,
+        channel: 'SYSTEM',
+      })
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 1 })
+    })
+
+    await expect(
+      withTestTenant(t.id, (tx) =>
+        appendAudit(
+          tx,
+          {
+            action: 'sku.updated',
+            entityType: 'sku',
+            rootEntityType: 'product',
+            occurredAt: '2026-11-19T12:00:00.000Z',
+          },
+          deps,
+        ),
+      ),
+    ).rejects.toSatisfy((e: unknown) => e instanceof AppError && e.code === 'VALIDATION_FAILED')
+  })
+
+  it('6, 7 & 9. stores POS channel, batchId, mixed context rows, and generic actions cleanly', async () => {
+    const t = await createTestTenant(uniqueSlug('audmix'))
+    const deps = makeDeps()
+    const batchId = testIds.newId()
+
+    await withTestTenant(t.id, async (tx) => {
+      for (let i = 0; i < 3; i += 1) {
+        await appendAudit(
+          tx,
+          {
+            action: 'product.updated',
+            entityType: 'product',
+            entityId: testIds.newId(),
+            occurredAt: '2026-11-19T12:00:00.000Z',
+          },
+          deps,
+        )
+      }
+      await appendAuditBatch(
+        tx,
+        [
+          {
+            action: 'sale.void',
+            entityType: 'sale',
+            channel: 'POS',
+            batchId,
+            entityLabel: 'INV-001',
+            occurredAt: '2026-11-19T12:00:01.000Z',
+          },
+          {
+            action: 'product.created',
+            entityType: 'product',
+            channel: 'ADMIN',
+            batchId,
+            entityLabel: 'Kopi',
+            occurredAt: '2026-11-19T12:00:02.000Z',
+          },
+        ],
+        deps,
+      )
+    })
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT channel, batch_id FROM audit_log WHERE chain_seq = 4`,
+      )
+      expect(res.rows[0]).toEqual({ channel: 'POS', batch_id: batchId })
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 5 })
+    })
+  })
+
+  it('8. captures truncated IP, UA family, and ADMIN channel from request LogContext', async () => {
+    const t = await createTestTenant(uniqueSlug('audals'))
+    const deps = makeDeps()
+
+    await runWithContext(
+      {
+        reqId: 't',
+        env: 'test',
+        clientIp: '203.0.113.77',
+        userAgent:
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+        auditChannel: 'ADMIN',
+      },
+      () =>
+        withTestTenant(t.id, (tx) =>
+          appendAudit(
+            tx,
+            {
+              action: 'product.updated',
+              entityType: 'product',
+              entityId: testIds.newId(),
+              occurredAt: '2026-11-19T12:00:00.000Z',
+            },
+            deps,
+          ),
+        ),
+    )
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT channel, ip_trunc, ua_family FROM audit_log WHERE chain_seq = 1`,
+      )
+      expect(res.rows[0]).toEqual({
+        channel: 'ADMIN',
+        ip_trunc: '203.0.113.0/24',
+        ua_family: 'Chrome',
+      })
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 1 })
     })
   })
 })

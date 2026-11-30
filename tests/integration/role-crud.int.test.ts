@@ -159,6 +159,14 @@ describe('role CRUD (create, duplicate, update, delete, escalation guards, audit
     const actions = await auditActions(t.tenantId)
     expect(actions).toContain('role.changed')
     expect(actions).toContain('permission.changed')
+    await withTenantReadOnly(t.tenantId, async (tx) => {
+      const res = await tx.execute<{ action: string; entity_label: string | null }>(
+        sql`SELECT action, entity_label FROM audit_log WHERE entity_type = 'role'`,
+      )
+      for (const r of res.rows) {
+        expect(r.entity_label).toBeTruthy()
+      }
+    })
   })
 
   it('locks the OWNER role completely and protects system roles from deletion', async () => {

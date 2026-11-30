@@ -33,6 +33,7 @@ import {
   type UomView,
 } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
+import { AuditHistoryList } from '../audit/AuditHistoryList'
 import { ModifierGroupsEditor } from '../fnb/ModifierGroupsEditor'
 import { RecipeEditor } from '../fnb/RecipeEditor'
 import { ProductAvailabilityTab } from './ProductAvailabilityTab'
@@ -50,6 +51,8 @@ export interface ProductFormProps {
   /** Tenant-wide outlet access: may edit the default price. */
   canManageTenantWide: boolean
   scopedOutletIds: readonly string[] | null
+  historyEnabled?: boolean
+  canViewAuditSensitive?: boolean
 }
 
 interface DraftAttribute {
@@ -66,6 +69,8 @@ export function ProductForm({
   canEditMaster,
   canManageTenantWide,
   scopedOutletIds,
+  historyEnabled = false,
+  canViewAuditSensitive = false,
 }: ProductFormProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
@@ -648,6 +653,23 @@ export function ProductForm({
                   tenantSlug={tenantSlug}
                   detail={detail}
                   canEdit={canEditMaster}
+                />
+              </div>
+            ),
+          },
+        ]
+      : []),
+    ...(historyEnabled
+      ? [
+          {
+            value: 'history',
+            label: t('admin.audit.history.tabLabel'),
+            content: (
+              <div className="mt-6">
+                <AuditHistoryList
+                  entityType="product"
+                  entityId={detail.product.id}
+                  canViewSensitive={Boolean(canViewAuditSensitive)}
                 />
               </div>
             ),

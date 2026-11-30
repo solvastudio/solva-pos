@@ -1,12 +1,13 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { MoneyError, toNonNegMoney, type Money } from '~/lib/kernel'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch, type AuditEntryInput } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { resolvePrice, type PriceResolution } from '../shared'
+import { auditDepsFrom, loadSkuLabel } from './audit-rows'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -189,6 +190,8 @@ export async function setPrice(
       },
     ).then((r) => r.result)
 
+    const skuInfo = await loadSkuLabel(tx, actor.tenantId, parsed.skuId)
+
     await appendAudit(
       tx,
       {
@@ -201,6 +204,13 @@ export async function setPrice(
         reasonText,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
+        ...(skuInfo
+          ? {
+              entityLabel: skuInfo.label,
+              rootEntityType: 'product',
+              rootEntityId: skuInfo.productId,
+            }
+          : {}),
       },
       { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
@@ -234,6 +244,8 @@ export async function clearOutletPrice(
       tombstonePriceEntryRow(tx, w, existing.id, nowIso),
     )
 
+    const skuInfo = await loadSkuLabel(tx, actor.tenantId, parsed.skuId)
+
     await appendAudit(
       tx,
       {
@@ -246,6 +258,13 @@ export async function clearOutletPrice(
         reasonText,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
+        ...(skuInfo
+          ? {
+              entityLabel: skuInfo.label,
+              rootEntityType: 'product',
+              rootEntityId: skuInfo.productId,
+            }
+          : {}),
       },
       { newId: () => newIdFrom(deps), nowIso: () => nowIso },
     )
@@ -314,49 +333,64 @@ async function appendPriceBulkAudit(
     nowIso: string
     result: readonly PriceEntryRow[]
     beforeMap: ReadonlyMap<string, PriceEntryRow>
+    /** Shared by every outlet of one multi-outlet save; generated here when omitted. */
+    batchId?: string
   },
 ): Promise<void> {
   const { outletId, reasonText, nowIso, result, beforeMap } = params
   const auditSlice = result.slice(0, MAX_DETAILED_AUDIT_ITEMS)
+  const labelCache = new Map<string, { productId: string; label: string } | null>()
+  const batchId = params.batchId ?? newIdFrom(deps)
+  const entries: AuditEntryInput[] = []
+
   for (const row of auditSlice) {
-    await appendAudit(
-      tx,
-      {
-        action: 'price.changed',
-        entityType: 'price_entry',
-        entityId: row.id,
-        outletId,
-        beforeData: priceSnapshot(beforeMap.get(priceKey(row.skuId, row.uomId)) ?? null),
-        afterData: priceSnapshot(row),
-        reasonText,
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-      },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+    if (!labelCache.has(row.skuId)) {
+      labelCache.set(row.skuId, await loadSkuLabel(tx, actor.tenantId, row.skuId))
+    }
+    const skuInfo = labelCache.get(row.skuId) ?? null
+    entries.push({
+      action: 'price.changed',
+      entityType: 'price_entry',
+      entityId: row.id,
+      outletId,
+      beforeData: priceSnapshot(beforeMap.get(priceKey(row.skuId, row.uomId)) ?? null),
+      afterData: priceSnapshot(row),
+      reasonText,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+      batchId,
+      ...(skuInfo
+        ? {
+            entityLabel: skuInfo.label,
+            rootEntityType: 'product',
+            rootEntityId: skuInfo.productId,
+          }
+        : {}),
+    })
   }
 
   if (result.length > MAX_DETAILED_AUDIT_ITEMS) {
-    await appendAudit(
-      tx,
-      {
-        action: 'price.changed',
-        entityType: 'price_entry',
-        entityId: outletId,
+    entries.push({
+      action: 'price.changed',
+      entityType: 'price_entry',
+      entityId: outletId,
+      outletId,
+      beforeData: null,
+      afterData: {
+        batch: true,
         outletId,
-        beforeData: null,
-        afterData: {
-          batch: true,
-          outletId,
-          totalCount: result.length,
-          auditedDetailCount: auditSlice.length,
-        },
-        reasonText,
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
+        totalCount: result.length,
+        auditedDetailCount: auditSlice.length,
       },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
+      reasonText,
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+      batchId,
+    })
+  }
+
+  if (entries.length > 0) {
+    await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
   }
 }
 
@@ -514,6 +548,7 @@ export async function setPricesAcrossOutlets(
     })
 
     let savedCount = 0
+    const batchId = newIdFrom(deps)
     for (let i = 0; i < plans.length; i += 1) {
       const rows = result[i]!
       savedCount += rows.length
@@ -523,6 +558,7 @@ export async function setPricesAcrossOutlets(
         nowIso,
         result: rows,
         beforeMap: plans[i]!.beforeMap,
+        batchId,
       })
     }
     return { savedCount, version }

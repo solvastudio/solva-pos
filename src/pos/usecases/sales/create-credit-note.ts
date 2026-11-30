@@ -435,6 +435,7 @@ export async function createCreditNote(
           action: 'return.created',
           entity_type: 'credit_note',
           entity_id: cnId,
+          entity_label: saleMeta.invoiceNo ?? null,
           before_data: { original_sale_id: saleMeta.id },
           after_data: { total_refund: totalRefund, lines_count: payloadLines.length },
           reason_code: input.reasonCode.trim(),
