@@ -1,17 +1,21 @@
 import type { TFunction } from 'i18next'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
-import type { AuditJsonValue, AuditLogView } from '~/modules/audit/shared'
-
-export type AuditObject = { readonly [key: string]: AuditJsonValue }
+import {
+  asJsonObject,
+  isListDiffValue,
+  type AuditJsonObject,
+  type AuditJsonValue,
+  type AuditLogView,
+} from '~/modules/audit/shared'
 
 export interface AuditListDiffView {
-  readonly added: readonly AuditObject[]
-  readonly removed: readonly AuditObject[]
+  readonly added: readonly AuditJsonObject[]
+  readonly removed: readonly AuditJsonObject[]
   readonly changed: ReadonlyArray<{
     readonly id: string
     readonly label: string
-    readonly before: AuditObject
-    readonly after: AuditObject
+    readonly before: AuditJsonObject
+    readonly after: AuditJsonObject
   }>
 }
 
@@ -24,17 +28,6 @@ const MONEY_KEYS = new Set([
   'amount',
 ])
 const ENUM_CODE = /^[A-Z][A-Z0-9_]{1,39}$/
-
-export function asObject(value: AuditJsonValue | undefined): AuditObject | null {
-  return value !== null && value !== undefined && typeof value === 'object' && !Array.isArray(value)
-    ? (value as AuditObject)
-    : null
-}
-
-export function isListDiff(value: AuditJsonValue | undefined): boolean {
-  const o = asObject(value)
-  return o !== null && Array.isArray(o.added) && Array.isArray(o.removed) && Array.isArray(o.changed)
-}
 
 export function fieldLabel(t: TFunction, entityType: string, key: string): string {
   return t([`admin.audit.field.${entityType}.${key}`, `admin.audit.field.generic.${key}`], {
@@ -77,7 +70,7 @@ export function actorLabel(t: TFunction, row: AuditLogView): string {
 
 /** Best-effort name for legacy rows that have no `entity_label`. */
 export function legacyLabel(row: AuditLogView): string | null {
-  const data = asObject(row.afterData) ?? asObject(row.beforeData)
+  const data = asJsonObject(row.afterData) ?? asJsonObject(row.beforeData)
   if (!data) return null
   for (const key of ['name', 'code', 'deviceName', 'registerCode', 'email']) {
     const v = data[key]
@@ -102,14 +95,14 @@ export interface AuditDiffRows {
 
 /** Splits a row's before/after into scalar field rows and per-member list diffs. */
 export function diffRows(row: AuditLogView): AuditDiffRows {
-  const before = asObject(row.beforeData) ?? {}
-  const after = asObject(row.afterData) ?? {}
+  const before = asJsonObject(row.beforeData) ?? {}
+  const after = asJsonObject(row.afterData) ?? {}
   const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
   const simple: Array<AuditDiffRows['simple'][number]> = []
   const lists: Array<AuditDiffRows['lists'][number]> = []
   for (const key of keys) {
     const afterValue = after[key]
-    if (isListDiff(afterValue)) {
+    if (isListDiffValue(afterValue)) {
       lists.push({ key, diff: afterValue as unknown as AuditListDiffView })
     } else {
       simple.push({ key, before: before[key], after: afterValue })

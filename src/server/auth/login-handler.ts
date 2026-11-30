@@ -230,7 +230,7 @@ async function handleLogin(
     }
 
     recordLoginSuccess(normalizedEmail)
-    auditLoginSucceeded(tenant, authUserId, nowMs)
+    auditLoginSucceeded(tenant, authUserId, normalizedEmail, nowMs)
 
     const headers = new Headers()
     copySetCookieHeaders(signInRes.headers, headers)

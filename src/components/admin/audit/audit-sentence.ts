@@ -1,10 +1,9 @@
 import type { TFunction } from 'i18next'
 import type { LocaleId } from '~/lib/kernel'
-import { isAuditEntityType, type AuditLogView } from '~/modules/audit/shared'
+import { asJsonObject, isAuditEntityType, type AuditLogView } from '~/modules/audit/shared'
 import {
   actionLabel,
   actorLabel,
-  asObject,
   diffRows,
   entityTypeLabel,
   entryLabel,
@@ -16,8 +15,8 @@ import {
 export function describeAuditEntry(row: AuditLogView, t: TFunction, locale: LocaleId): string {
   const actor = actorLabel(t, row)
   const label = entryLabel(row)
-  const before = asObject(row.beforeData)
-  const after = asObject(row.afterData)
+  const before = asJsonObject(row.beforeData)
+  const after = asJsonObject(row.afterData)
 
   switch (row.action) {
     case 'price.changed': {

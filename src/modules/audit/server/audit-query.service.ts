@@ -85,15 +85,17 @@ export async function listAudit(
 }
 
 const FORMULA_TRIGGER_RE = /^[=+\-@\t\r]/
+/** A cell that is only a plain (possibly negative) number cannot be a formula, so it stays numeric. */
+const PLAIN_NUMBER_RE = /^-?\d+(\.\d+)?$/
 
 /**
  * Escapes any string cell against CSV formula injection (OWASP CSV injection protection)
- * and standard RFC 4180 double-quote escaping.
+ * and standard RFC 4180 double-quote escaping. Plain numbers such as "-95000" are left as they are so spreadsheets keep them numeric.
  */
 export function escapeCsvCell(raw: unknown): string {
   if (raw === null || raw === undefined) return ''
   let text = typeof raw === 'string' ? raw : JSON.stringify(raw)
-  if (FORMULA_TRIGGER_RE.test(text)) {
+  if (FORMULA_TRIGGER_RE.test(text) && !PLAIN_NUMBER_RE.test(text)) {
     text = `'${text}`
   }
   if (/[",\n\r]/.test(text)) {
@@ -203,7 +205,18 @@ export async function listAuditFilterOptions(
   actor: AuditActorContext,
 ): Promise<AuditFilterOptions> {
   assertAuditViewAccess(actor)
+  const scope = actor.outletIds === undefined ? [] : actor.outletIds
+  if (scope !== null && scope.length === 0) return { actors: [], outlets: [] }
+
   return withTenantReadOnly(actor.tenantId, async (tx) => {
+    // Outlet-limited viewers only see actors of their own outlets and of tenant-level rows.
+    const scopeClause =
+      scope === null
+        ? sql``
+        : sql`AND (a.outlet_id IS NULL OR a.outlet_id IN (${sql.join(
+            scope.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}))`
     const actorsRes = await tx.execute(
       sql`SELECT u.id, u.display_name
           FROM app_user u
@@ -212,6 +225,7 @@ export async function listAuditFilterOptions(
             AND EXISTS (
               SELECT 1 FROM audit_log a
               WHERE a.tenant_id = u.tenant_id AND a.actor_user_id = u.id
+              ${scopeClause}
             )
           ORDER BY u.display_name`,
     )
@@ -220,7 +234,6 @@ export async function listAuditFilterOptions(
           WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL
           ORDER BY name`,
     )
-    const scope = actor.outletIds === undefined ? [] : actor.outletIds
     const outlets = (outletsRes.rows as Array<{ id: string; name: string }>)
       .filter((o) => scope === null || scope.includes(o.id.toLowerCase()))
       .map((o) => ({ id: o.id.toLowerCase(), name: o.name }))

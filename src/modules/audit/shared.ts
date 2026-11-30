@@ -34,7 +34,12 @@ export {
   type ComputedDiff,
 } from './domain/diff'
 export type { CanonicalAuditFields } from './domain/canonical'
-export type { AuditJsonValue } from './domain/json'
+export {
+  asJsonObject,
+  isListDiffValue,
+  type AuditJsonObject,
+  type AuditJsonValue,
+} from './domain/json'
 
 export interface AuditLogView {
   readonly id: string

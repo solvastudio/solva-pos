@@ -194,4 +194,36 @@ describe('streaming audit CSV export', () => {
     )
     expect(emptyScopeCsv.trimEnd().split('\n')).toHaveLength(1)
   })
+
+  it('7. exports negative numbers as plain numbers and still escapes formula-like text', async () => {
+    const t = await createTestTenant(uniqueSlug('audexp7'))
+    await withTestTenant(t.id, (tx) =>
+      appendAuditBatch(
+        tx,
+        [
+          {
+            action: 'shift.variance',
+            entityType: 'shift',
+            entityId: idGen.newId(),
+            beforeData: { expected_cash: 115000 },
+            afterData: { variance: -95000, note: '-1+1' },
+            occurredAt: '2026-11-19T10:00:00.000Z',
+          },
+        ],
+        makeDeps(),
+      ),
+    )
+
+    const actor: AuditActorContext = {
+      tenantId: t.id,
+      appUserId: idGen.newId(),
+      outletIds: null,
+      permissions: new Set(['audit.view']),
+    }
+
+    const csv = await collectCsv(streamAuditCsv(actor, {}))
+    expect(csv).toContain(',variance,,-95000,')
+    expect(csv).not.toContain("'-95000")
+    expect(csv).toContain(",note,,'-1+1,")
+  })
 })

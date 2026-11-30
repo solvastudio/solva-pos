@@ -1,14 +1,9 @@
-import type { AuditJsonValue } from './json'
+import { asJsonObject, type AuditJsonValue } from './json'
 
 export type AuditActorKind = 'USER' | 'PLATFORM' | 'SYSTEM'
 
 function hasOperatorId(data: AuditJsonValue): boolean {
-  return (
-    data !== null &&
-    typeof data === 'object' &&
-    !Array.isArray(data) &&
-    typeof (data as { readonly [k: string]: AuditJsonValue }).operatorId === 'string'
-  )
+  return typeof asJsonObject(data)?.operatorId === 'string'
 }
 
 /** Who is shown as the actor when there is no user: platform operator or system. */
@@ -26,7 +21,8 @@ export function actorKindOf(input: {
 
 /** Returns the payload without the top-level `operatorId` key (viewers without `audit.view_sensitive`). */
 export function maskOperatorId(data: AuditJsonValue): AuditJsonValue {
-  if (data === null || typeof data !== 'object' || Array.isArray(data)) return data
-  const { operatorId: _omit, ...rest } = data as { readonly [k: string]: AuditJsonValue }
+  const o = asJsonObject(data)
+  if (!o) return data
+  const { operatorId: _omit, ...rest } = o
   return rest
 }

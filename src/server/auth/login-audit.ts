@@ -1,4 +1,5 @@
 import '@tanstack/react-start/server-only'
+import { keyForAccount } from '~/lib/ratelimit/login-policy'
 import { runtimeIdGenerator } from '~/lib/runtime-id'
 import { appendAudit, type AuditEntryInput } from '~/modules/audit/public'
 import {
@@ -65,8 +66,9 @@ export function loginAuditTrackedCount(): number {
   return windows.size
 }
 
-function counterKey(tenantId: string, appUserId: string): string {
-  return `${tenantId}:${appUserId}`
+/** Counters are keyed by tenant and hashed email, so counting needs no database access. */
+function counterKey(tenantId: string, email: string): string {
+  return `${tenantId}:${keyForAccount(email)}`
 }
 
 async function writeAudit(tenantId: string, entry: AuditEntryInput): Promise<void> {
@@ -105,12 +107,13 @@ function fireAndForget(task: () => Promise<void>, what: string): void {
 export function auditLoginSucceeded(
   tenant: TenantAuthMetadata,
   authUserId: string,
+  email: string,
   nowMs = Date.now(),
 ): void {
+  clearLoginFailures(counterKey(tenant.tenantId, email))
   fireAndForget(async () => {
     const subject = await resolveLoginAuditSubject(tenant.tenantId, tenant.authOrgId, { authUserId })
     if (!subject) return
-    clearLoginFailures(counterKey(tenant.tenantId, subject.appUserId))
     await writeAudit(
       tenant.tenantId,
       subjectEntry('auth.login_succeeded', subject, nowMs, { actorUserId: subject.appUserId }),
@@ -123,14 +126,11 @@ export function auditLoginFailed(
   email: string,
   nowMs = Date.now(),
 ): void {
+  const { count, emitBurst } = noteLoginFailure(counterKey(tenant.tenantId, email), nowMs)
+  if (!emitBurst) return
   fireAndForget(async () => {
     const subject = await resolveLoginAuditSubject(tenant.tenantId, tenant.authOrgId, { email })
     if (!subject) return
-    const { count, emitBurst } = noteLoginFailure(
-      counterKey(tenant.tenantId, subject.appUserId),
-      nowMs,
-    )
-    if (!emitBurst) return
     await writeAudit(
       tenant.tenantId,
       subjectEntry('auth.login_failed_burst', subject, nowMs, {
@@ -146,14 +146,11 @@ export function auditLoginBlocked(
   email: string,
   nowMs = Date.now(),
 ): void {
+  const { count, emitBlocked } = noteLoginBlocked(counterKey(tenant.tenantId, email), nowMs)
+  if (!emitBlocked) return
   fireAndForget(async () => {
     const subject = await resolveLoginAuditSubject(tenant.tenantId, tenant.authOrgId, { email })
     if (!subject) return
-    const { count, emitBlocked } = noteLoginBlocked(
-      counterKey(tenant.tenantId, subject.appUserId),
-      nowMs,
-    )
-    if (!emitBlocked) return
     await writeAudit(
       tenant.tenantId,
       subjectEntry('auth.login_blocked', subject, nowMs, {

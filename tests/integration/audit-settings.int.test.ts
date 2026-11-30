@@ -221,4 +221,115 @@ describe('settings entity audit specs (BR-AUD-004)', () => {
     // 8. Chain intact
     expect((await verifyTenantAuditChain(actor)).ok).toBe(true)
   })
+
+  it('audits outlet address and contact changes and payment method reference and sort order changes', async () => {
+    const slug = uniqueSlug('audset2')
+    const created = await createTenant(testOp, {
+      name: `AudSet2 ${slug}`,
+      slug,
+      ownerEmail: `owner-${slug}@example.test`,
+      ownerDisplayName: 'Owner Set2',
+    })
+    const actor: IdentityAuthActor = {
+      tenantId: created.tenantId,
+      tenantSlug: slug,
+      authOrgId: 'org-audset2',
+      appUserId: created.ownerInvite.appUserId,
+      outletIds: null,
+      permissions: new Set(PERMISSION_CODES),
+    }
+
+    const le = await createLegalEntity(actor, { name: 'PT Dua', npwp: null, isPkp: false })
+    const out = await createOutlet(actor, {
+      legalEntityId: le.id,
+      code: 'OUT2',
+      name: 'Outlet Dua',
+      timezone: 'Asia/Jakarta',
+      dayCutoffTime: '00:00',
+      priceTaxMode: 'INCLUSIVE',
+      taxProfile: 'NONE',
+    })
+
+    // Outlet: set both, change only the address, change only the contact number.
+    await updateOutlet(actor, { id: out.id, address: 'Jl. Lama 1', phone: '0361111111' })
+    await updateOutlet(actor, { id: out.id, address: 'Jl. Baru 2' })
+    await updateOutlet(actor, { id: out.id, phone: '0361222222' })
+
+    // Saving the same values again writes nothing.
+    const countBeforeNoop = (await listAudit(actor)).total
+    await updateOutlet(actor, { id: out.id, address: 'Jl. Baru 2', phone: '0361222222' })
+    expect((await listAudit(actor)).total).toBe(countBeforeNoop)
+
+    // Payment method: toggle "reference required", then change only the sort order.
+    const pm = await savePaymentMethod(actor, {
+      code: 'QRIS2',
+      name: 'QRIS Dua',
+      kind: 'NON_CASH',
+      requiresReference: true,
+      sortOrder: 2,
+      isActive: true,
+    })
+    const pmV2 = await savePaymentMethod(actor, {
+      id: pm.id,
+      expectedVersion: pm.version,
+      code: 'QRIS2',
+      name: 'QRIS Dua',
+      kind: 'NON_CASH',
+      requiresReference: false,
+      sortOrder: 2,
+      isActive: true,
+    })
+    await savePaymentMethod(actor, {
+      id: pm.id,
+      expectedVersion: pmV2.version,
+      code: 'QRIS2',
+      name: 'QRIS Dua',
+      kind: 'NON_CASH',
+      requiresReference: false,
+      sortOrder: 5,
+      isActive: true,
+    })
+
+    const rows = await withTenantReadOnly(created.tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT action, before_data, after_data FROM audit_log
+            WHERE action IN ('outlet.updated', 'payment_method.updated') ORDER BY chain_seq`,
+      )
+      return res.rows as Array<{
+        action: string
+        before_data: Record<string, unknown> | null
+        after_data: Record<string, unknown> | null
+      }>
+    })
+
+    const outletRows = rows.filter((r) => r.action === 'outlet.updated')
+    expect(outletRows).toHaveLength(3)
+    expect(outletRows[0]).toMatchObject({
+      before_data: { address: null, contactNumber: null },
+      after_data: { address: 'Jl. Lama 1', contactNumber: '0361111111' },
+    })
+    expect(outletRows[1]).toMatchObject({
+      before_data: { address: 'Jl. Lama 1' },
+      after_data: { address: 'Jl. Baru 2' },
+    })
+    expect(outletRows[1]!.after_data).not.toHaveProperty('contactNumber')
+    expect(outletRows[2]).toMatchObject({
+      before_data: { contactNumber: '0361111111' },
+      after_data: { contactNumber: '0361222222' },
+    })
+    expect(outletRows[2]!.after_data).not.toHaveProperty('address')
+
+    const paymentRows = rows.filter((r) => r.action === 'payment_method.updated')
+    expect(paymentRows).toHaveLength(2)
+    expect(paymentRows[0]).toMatchObject({
+      before_data: { requiresReference: true },
+      after_data: { requiresReference: false },
+    })
+    expect(paymentRows[1]).toMatchObject({
+      before_data: { sortOrder: 2 },
+      after_data: { sortOrder: 5 },
+    })
+
+    expect((await verifyTenantAuditChain(actor)).ok).toBe(true)
+  })
 })

@@ -1,4 +1,4 @@
-import type { AuditJsonValue } from './json'
+import { asJsonObject, isListDiffValue, type AuditJsonValue } from './json'
 
 export const AUDIT_CSV_BASE_COLUMNS = [
   'chain_seq',
@@ -31,12 +31,6 @@ export interface AuditCsvFieldRecord {
   readonly after: string
 }
 
-type Obj = { readonly [key: string]: AuditJsonValue }
-
-function asObj(v: AuditJsonValue): Obj | null {
-  return v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null
-}
-
 function cell(v: AuditJsonValue | undefined): string {
   if (v === null || v === undefined) return ''
   if (typeof v === 'string') return v
@@ -44,27 +38,22 @@ function cell(v: AuditJsonValue | undefined): string {
   return JSON.stringify(v)
 }
 
-function isListDiff(v: AuditJsonValue | undefined): boolean {
-  const o = v === undefined ? null : asObj(v)
-  return o !== null && Array.isArray(o.added) && Array.isArray(o.removed) && Array.isArray(o.changed)
-}
-
 function memberLabel(m: AuditJsonValue): string {
-  const o = asObj(m)
+  const o = asJsonObject(m)
   return o && typeof o.label === 'string' ? o.label : cell(m)
 }
 
 /** One record per changed field (list changes: one record per member). Never returns an empty list. */
 export function auditCsvFieldRecords(before: AuditJsonValue, after: AuditJsonValue): AuditCsvFieldRecord[] {
-  const b = asObj(before) ?? {}
-  const a = asObj(after) ?? {}
+  const b = asJsonObject(before) ?? {}
+  const a = asJsonObject(after) ?? {}
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])]
   const records: AuditCsvFieldRecord[] = []
 
   for (const key of keys) {
     const av = a[key]
-    if (isListDiff(av)) {
-      const diff = asObj(av!)!
+    if (isListDiffValue(av)) {
+      const diff = asJsonObject(av!)!
       for (const m of diff.added as readonly AuditJsonValue[]) {
         records.push({ field: `${key}.added`, before: '', after: memberLabel(m) })
       }
@@ -72,7 +61,7 @@ export function auditCsvFieldRecords(before: AuditJsonValue, after: AuditJsonVal
         records.push({ field: `${key}.removed`, before: memberLabel(m), after: '' })
       }
       for (const c of diff.changed as readonly AuditJsonValue[]) {
-        const co = asObj(c)
+        const co = asJsonObject(c)
         const label = co && typeof co.label === 'string' ? co.label : ''
         records.push({
           field: `${key}.changed`,

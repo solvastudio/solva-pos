@@ -9,6 +9,7 @@ import idAdmin from '~/i18n/locales/id.admin.json'
 import { AUDIT_ACTIONS } from '~/modules/audit/domain/actions'
 import { AUDIT_COVERAGE } from '~/modules/audit/domain/coverage'
 import { AUDIT_ENTITIES } from '~/modules/audit/domain/entity-catalog'
+import { assertNoSensitive } from '~/modules/audit/domain/redaction'
 import { CATALOG_AUDIT_SPECS } from '~/modules/catalog/server/audit-specs'
 import { IDENTITY_AUDIT_SPECS } from '~/modules/identity/server/audit-specs'
 import { INVENTORY_AUDIT_SPECS } from '~/modules/inventory/server/audit-specs'
@@ -25,6 +26,135 @@ const WRITE_MASTER_WITHOUT_AUDIT: Readonly<Record<string, string>> = {
     'updates personal UI preferred_locale preference only, not business master data',
   'src/modules/identity/server/owner-permission-backfill.ts':
     'system job that re-grants catalog permissions to OWNER',
+}
+
+type ColumnDecision = string | { readonly skip: string }
+
+/** Stamp columns every master or server table carries; never part of an audit snapshot. */
+const TECHNICAL_COLUMNS: ReadonlySet<string> = new Set([
+  'id',
+  'tenant_id',
+  'version',
+  'created_at',
+  'updated_at',
+  'created_by',
+  'updated_by',
+  'deleted_at',
+])
+
+/**
+ * For every table audited through the generic engine: each business column maps to the snapshot
+ * field that tracks it, or is skipped with a reason. A new column therefore fails this test until
+ * someone decides how it is audited.
+ */
+const AUDIT_COLUMN_MAP: Readonly<
+  Record<string, { readonly entityType: string; readonly columns: Readonly<Record<string, ColumnDecision>> }>
+> = {
+  product: {
+    entityType: 'product',
+    columns: {
+      category_id: 'category',
+      code: 'code',
+      name: 'name',
+      product_type: 'productType',
+      has_variants: 'hasVariants',
+      base_uom_id: 'baseUom',
+      track_stock: 'trackStock',
+      taxable: 'taxable',
+      is_active: 'isActive',
+      is_open_price: 'isOpenPrice',
+      sort_order: { skip: 'cosmetic display order, not business data' },
+    },
+  },
+  sku: {
+    entityType: 'sku',
+    columns: {
+      product_id: { skip: 'immutable parent, already the root of the entry' },
+      sku_code: 'skuCode',
+      variant_label: 'variantLabel',
+      is_default: 'isDefault',
+      is_active: 'isActive',
+      sort_order: { skip: 'cosmetic display order, not business data' },
+    },
+  },
+  sku_uom: {
+    entityType: 'sku_uom',
+    columns: {
+      sku_id: { skip: 'immutable parent, already the root of the entry' },
+      uom_id: 'uom',
+      conversion_factor: 'conversionFactor',
+      is_base: 'isBase',
+      barcode: 'barcode',
+    },
+  },
+  uom: {
+    entityType: 'uom',
+    columns: { code: 'code', name: 'name', allow_fraction: 'allowFraction' },
+  },
+  category: {
+    entityType: 'category',
+    columns: {
+      parent_id: 'parent',
+      name: 'name',
+      sort_order: { skip: 'cosmetic display order, not business data' },
+    },
+  },
+  supplier: {
+    entityType: 'supplier',
+    columns: { name: 'name', contact: 'contact' },
+  },
+  legal_entity: {
+    entityType: 'legal_entity',
+    columns: {
+      name: 'name',
+      npwp: 'npwp',
+      is_pkp: 'isPkp',
+      pkp_since: 'pkpSince',
+      address: 'address',
+    },
+  },
+  outlet: {
+    entityType: 'outlet',
+    columns: {
+      legal_entity_id: 'legalEntity',
+      code: 'code',
+      name: 'name',
+      address: 'address',
+      phone: 'contactNumber',
+      timezone: 'timezone',
+      day_cutoff_time: 'dayCutoffTime',
+      cash_rounding_unit: 'cashRoundingUnit',
+      price_tax_mode: 'priceTaxMode',
+      tax_profile: 'taxProfile',
+      service_charge_enabled: 'serviceChargeEnabled',
+      service_charge_rate: 'serviceChargeRate',
+      service_charge_taxable: 'serviceChargeTaxable',
+      inventory_enabled_at: { skip: 'audited by the inventory activation event outlet.changed' },
+      is_active: 'isActive',
+    },
+  },
+  outlet_receipt_setting: {
+    entityType: 'outlet_receipt_setting',
+    columns: {
+      outlet_id: { skip: 'immutable parent, already the root of the entry' },
+      receipt_locale: 'receiptLocale',
+      header_text: 'header',
+      footer_text: 'footer',
+      logo_object_key: { skip: 'audited by the logo upload event outlet.changed' },
+      logo_sha256: { skip: 'audited by the logo upload event outlet.changed' },
+    },
+  },
+  payment_method: {
+    entityType: 'payment_method',
+    columns: {
+      code: 'code',
+      name: 'name',
+      kind: 'kind',
+      requires_reference: 'requiresReference',
+      sort_order: 'sortOrder',
+      is_active: 'isActive',
+    },
+  },
 }
 
 function findModuleSchemaFiles(baseDir: string): string[] {
@@ -53,6 +183,23 @@ async function discoverMasterTables(baseDir: string): Promise<Set<string>> {
         if (cfg.columns.some((c) => c.name === 'version')) {
           tables.add(cfg.name)
         }
+      }
+    }
+  }
+  return tables
+}
+
+async function discoverAllTables(baseDir: string): Promise<Map<string, readonly string[]>> {
+  const tables = new Map<string, readonly string[]>()
+  for (const filePath of findModuleSchemaFiles(baseDir)) {
+    const mod = (await import(pathToFileURL(filePath).href)) as Record<string, unknown>
+    for (const val of Object.values(mod)) {
+      if (is(val, PgTable)) {
+        const cfg = getTableConfig(val)
+        tables.set(
+          cfg.name,
+          cfg.columns.map((c) => c.name),
+        )
       }
     }
   }
@@ -138,8 +285,14 @@ describe('architecture audit coverage guard (BR-AUD-004)', () => {
     }
   })
 
-  it('6. verifies id and en i18n entity and field labels for every spec', () => {
+  it('6. verifies i18n labels and redaction-safe field names for every spec', () => {
     for (const spec of allSpecs) {
+      // The audit writer rejects keys such as "phone" inside the business transaction, which would
+      // make every save of that entity fail; catch a bad field name here instead.
+      expect(
+        () => assertNoSensitive(Object.fromEntries(spec.fields.map((f) => [f, null]))),
+        `${spec.entityType} has a field name the audit writer rejects`,
+      ).not.toThrow()
       expect(hasEntityKey(idAdmin, spec.entityType), `id missing entity.${spec.entityType}`).toBe(
         true,
       )
@@ -157,6 +310,52 @@ describe('architecture audit coverage guard (BR-AUD-004)', () => {
         ).toBe(true)
       }
     }
+  })
+
+  it('8. maps every business column of an engine-audited table to a tracked field or an explicit skip', async () => {
+    const tables = await discoverAllTables(ROOT)
+    const specByEntity = new Map<string, (typeof allSpecs)[number]>(
+      allSpecs.map((s) => [s.entityType, s]),
+    )
+    const problems: string[] = []
+
+    for (const [table, cov] of Object.entries(AUDIT_COVERAGE)) {
+      if (cov.kind === 'engine' && !(table in AUDIT_COLUMN_MAP)) {
+        problems.push(`${table}: engine-audited table has no entry in AUDIT_COLUMN_MAP`)
+      }
+    }
+
+    for (const [table, decision] of Object.entries(AUDIT_COLUMN_MAP)) {
+      const dbColumns = tables.get(table)
+      if (!dbColumns) {
+        problems.push(`${table}: table not found in any module schema`)
+        continue
+      }
+      const spec = specByEntity.get(decision.entityType)
+      if (!spec) {
+        problems.push(`${table}: no audit spec for entity ${decision.entityType}`)
+        continue
+      }
+      const business = dbColumns.filter((c) => !TECHNICAL_COLUMNS.has(c))
+      for (const column of business) {
+        if (!(column in decision.columns)) {
+          problems.push(`${table}.${column}: neither tracked nor skipped`)
+        }
+      }
+      for (const [column, how] of Object.entries(decision.columns)) {
+        if (!business.includes(column)) {
+          problems.push(`${table}.${column}: listed but the column does not exist`)
+        } else if (typeof how === 'string') {
+          if (!spec.fields.includes(how)) {
+            problems.push(`${table}.${column}: field "${how}" is not in the ${spec.entityType} spec`)
+          }
+        } else if (how.skip.trim().length === 0) {
+          problems.push(`${table}.${column}: skip needs a reason`)
+        }
+      }
+    }
+
+    expect(problems, problems.join('\n')).toEqual([])
   })
 
   it('7. ensures module server files calling writeMaster( also write audit entries or are exempt', () => {

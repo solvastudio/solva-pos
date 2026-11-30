@@ -40,8 +40,8 @@ describe('identity/server audit-specs', () => {
       expect(OUTLET_AUDIT_SPEC.fields).toContain(key)
     }
     expect(outletSnap.legalEntity).toBe('PT Solva')
-    expect(outletSnap.hasAddress).toBe(true)
-    expect(outletSnap.hasContactNumber).toBe(false)
+    expect(outletSnap.address).toBe('Jl. Sudirman')
+    expect(outletSnap.contactNumber).toBeNull()
     expect(OUTLET_AUDIT_SPEC.label(outletRow)).toBe('Outlet Utama')
 
     const longText = 'x'.repeat(600)
@@ -69,12 +69,18 @@ describe('identity/server audit-specs', () => {
       code: 'QRIS',
       kind: 'NON_CASH',
       name: 'QRIS Statis',
+      requiresReference: true,
+      sortOrder: 2,
       isActive: true,
     }
     for (const key of Object.keys(PAYMENT_METHOD_AUDIT_SPEC.snapshot(pmRow))) {
       expect(PAYMENT_METHOD_AUDIT_SPEC.fields).toContain(key)
     }
     expect(PAYMENT_METHOD_AUDIT_SPEC.label(pmRow)).toBe('QRIS Statis')
+    expect(PAYMENT_METHOD_AUDIT_SPEC.snapshot(pmRow)).toMatchObject({
+      requiresReference: true,
+      sortOrder: 2,
+    })
     expect(IDENTITY_AUDIT_SPECS).toHaveLength(4)
   })
 })

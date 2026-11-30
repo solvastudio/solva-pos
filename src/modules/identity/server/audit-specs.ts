@@ -54,8 +54,8 @@ export const OUTLET_AUDIT_SPEC: AuditEntitySpec<OutletAuditRow> = {
     'priceTaxMode',
     'taxProfile',
     'legalEntity',
-    'hasAddress',
-    'hasContactNumber',
+    'address',
+    'contactNumber',
     'cashRoundingUnit',
     'serviceChargeEnabled',
     'serviceChargeRate',
@@ -72,8 +72,8 @@ export const OUTLET_AUDIT_SPEC: AuditEntitySpec<OutletAuditRow> = {
     priceTaxMode: r.priceTaxMode,
     taxProfile: r.taxProfile,
     legalEntity: r.legalEntityName,
-    hasAddress: Boolean(r.address),
-    hasContactNumber: Boolean(r.phone),
+    address: r.address,
+    contactNumber: r.phone,
     ...(r.cashRoundingUnit !== undefined ? { cashRoundingUnit: r.cashRoundingUnit } : {}),
     ...(r.serviceChargeEnabled !== undefined
       ? { serviceChargeEnabled: r.serviceChargeEnabled }
@@ -113,17 +113,21 @@ export interface PaymentMethodAuditRow {
   readonly kind: string
   readonly name: string
   readonly isActive: boolean
+  readonly requiresReference: boolean
+  readonly sortOrder: number
 }
 
 export const PAYMENT_METHOD_AUDIT_SPEC: AuditEntitySpec<PaymentMethodAuditRow> = {
   entityType: 'payment_method',
-  fields: ['code', 'kind', 'name', 'isActive'],
+  fields: ['code', 'kind', 'name', 'requiresReference', 'sortOrder', 'isActive'],
   id: (r) => r.id,
   label: (r) => r.name,
   snapshot: (r) => ({
     code: r.code,
     kind: r.kind,
     name: r.name,
+    requiresReference: r.requiresReference,
+    sortOrder: r.sortOrder,
     isActive: r.isActive,
   }),
 }

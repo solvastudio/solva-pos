@@ -357,8 +357,8 @@
           "priceTaxMode": "Price & tax mode",
           "taxProfile": "Tax profile",
           "legalEntity": "Legal entity",
-          "hasAddress": "Address filled",
-          "hasContactNumber": "Contact number filled",
+          "address": "Address",
+          "contactNumber": "Contact number",
           "cashRoundingUnit": "Cash rounding",
           "serviceChargeEnabled": "Service charge enabled",
           "serviceChargeRate": "Service charge rate",
@@ -373,6 +373,8 @@
           "code": "Code",
           "kind": "Kind",
           "name": "Name",
+          "requiresReference": "Reference required",
+          "sortOrder": "Sort order",
           "isActive": "Active"
         }
       },

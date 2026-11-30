@@ -98,7 +98,14 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
           onCheckedChange={(checked) => onChange({ ...value, riskOnly: checked })}
         />
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="md" onClick={() => onChange(EMPTY_AUDIT_FILTERS)}>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => {
+              setSearchText('')
+              onChange(EMPTY_AUDIT_FILTERS)
+            }}
+          >
             {t('admin.audit.filter.reset')}
           </Button>
           <Button variant="secondary" size="md" loading={busy} onClick={onVerify}>

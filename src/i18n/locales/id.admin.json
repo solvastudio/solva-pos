@@ -357,8 +357,8 @@
           "priceTaxMode": "Mode harga & pajak",
           "taxProfile": "Profil pajak",
           "legalEntity": "Badan hukum",
-          "hasAddress": "Alamat terisi",
-          "hasContactNumber": "Nomor kontak terisi",
+          "address": "Alamat",
+          "contactNumber": "Nomor kontak",
           "cashRoundingUnit": "Pembulatan kas",
           "serviceChargeEnabled": "Service charge aktif",
           "serviceChargeRate": "Tarif service charge",
@@ -373,6 +373,8 @@
           "code": "Kode",
           "kind": "Jenis",
           "name": "Nama",
+          "requiresReference": "Wajib referensi",
+          "sortOrder": "Urutan",
           "isActive": "Aktif"
         }
       },

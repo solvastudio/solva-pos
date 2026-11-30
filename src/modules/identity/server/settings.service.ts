@@ -567,6 +567,8 @@ export async function savePaymentMethod(
         code: paymentMethod.code,
         name: paymentMethod.name,
         kind: paymentMethod.kind,
+        requiresReference: paymentMethod.requiresReference,
+        sortOrder: paymentMethod.sortOrder,
         isActive: paymentMethod.isActive,
         version: paymentMethod.version,
       })
@@ -645,6 +647,8 @@ export async function savePaymentMethod(
               code: existing.code,
               kind: existing.kind,
               name: existing.name,
+              requiresReference: existing.requiresReference,
+              sortOrder: existing.sortOrder,
               isActive: existing.isActive,
             }
           : null,
@@ -653,6 +657,8 @@ export async function savePaymentMethod(
           code: input.code,
           kind: input.kind,
           name: input.name,
+          requiresReference: input.requiresReference,
+          sortOrder: input.sortOrder,
           isActive: input.isActive,
         },
         actorUserId: actor.appUserId,

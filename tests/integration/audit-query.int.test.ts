@@ -137,6 +137,13 @@ describe('audit viewer, CSV formula escaping, and hash-chain verification', () =
     expect(escapeCsvCell('=1+1')).toBe("'=1+1")
     expect(escapeCsvCell('+SUM(A1)')).toBe("'+SUM(A1)")
     expect(escapeCsvCell('@IMPORT')).toBe("'@IMPORT")
+    // Plain numbers stay numeric; anything else starting with "-" is still escaped.
+    expect(escapeCsvCell('-95000')).toBe('-95000')
+    expect(escapeCsvCell('-12.5')).toBe('-12.5')
+    expect(escapeCsvCell('-1+1')).toBe("'-1+1")
+    expect(escapeCsvCell('--1')).toBe("'--1")
+    expect(escapeCsvCell('-')).toBe("'-")
+    expect(escapeCsvCell('+5')).toBe("'+5")
     const chunks: string[] = []
     for await (const c of streamAuditCsv(auditActor, { action: 'gap.explained' })) {
       chunks.push(c)
@@ -556,17 +563,73 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
       )
     })
 
+    // Two more actors: one who only acted in outlet Beta, one who only wrote a tenant-level row.
+    const betaUserId = idGen.newId()
+    const tenantLevelUserId = idGen.newId()
+    await withTenant(created.tenantId, async (tx) => {
+      for (const [id, name] of [
+        [betaUserId, 'Beta Actor'],
+        [tenantLevelUserId, 'Tenant Actor'],
+      ] as const) {
+        await tx.execute(
+          `WITH next_v AS (
+             UPDATE tenant_sync SET version = version + 1, updated_at = now()
+             WHERE tenant_id = '${created.tenantId}'
+             RETURNING version
+           )
+           INSERT INTO app_user (id, tenant_id, display_name, version)
+           SELECT '${id}', '${created.tenantId}', '${name}', version FROM next_v`,
+        )
+      }
+      await appendAudit(
+        tx,
+        {
+          action: 'product.created',
+          entityType: 'product',
+          entityId: idGen.newId(),
+          actorUserId: betaUserId,
+          outletId: outB.id,
+          occurredAt: '2026-11-20T06:00:00.000Z',
+        },
+        makeDeps(),
+      )
+      await appendAudit(
+        tx,
+        {
+          action: 'role.created',
+          entityType: 'role',
+          entityId: idGen.newId(),
+          actorUserId: tenantLevelUserId,
+          occurredAt: '2026-11-20T07:00:00.000Z',
+        },
+        makeDeps(),
+      )
+    })
+
     const allOpts = await listAuditFilterOptions(ownerIdentity)
     expect(allOpts.outlets).toEqual([
       { id: outA.id.toLowerCase(), name: 'Outlet Alpha' },
       { id: outB.id.toLowerCase(), name: 'Outlet Beta' },
     ])
-    expect(allOpts.actors.map((a) => a.id)).toEqual([ownerUserId.toLowerCase()])
+    expect(allOpts.actors.map((a) => a.id).sort()).toEqual(
+      [ownerUserId, betaUserId, tenantLevelUserId].map((id) => id.toLowerCase()).sort(),
+    )
 
     const scopedOpts = await listAuditFilterOptions({
       ...ownerIdentity,
       outletIds: [outA.id.toLowerCase()],
     })
     expect(scopedOpts.outlets).toEqual([{ id: outA.id.toLowerCase(), name: 'Outlet Alpha' }])
+
+    // Outlet-limited viewers do not learn who acted only in other outlets.
+    expect(scopedOpts.actors.map((a) => a.id).sort()).toEqual(
+      [ownerUserId, tenantLevelUserId].map((id) => id.toLowerCase()).sort(),
+    )
+
+    // An empty scope sees nothing, like listAudit.
+    expect(await listAuditFilterOptions({ ...ownerIdentity, outletIds: [] })).toEqual({
+      actors: [],
+      outlets: [],
+    })
   })
 })

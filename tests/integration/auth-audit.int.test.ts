@@ -1,7 +1,12 @@
+vi.mock('~/modules/identity/public', async (importOriginal) => {
+  const orig = await importOriginal<typeof import('~/modules/identity/public')>()
+  return { ...orig, resolveLoginAuditSubject: vi.fn(orig.resolveLoginAuditSubject) }
+})
+
 import { webcrypto } from 'node:crypto'
 import { hashPassword } from 'better-auth/crypto'
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createIdGenerator } from '~/lib/kernel'
 import { listAudit, verifyTenantAuditChain } from '~/modules/audit/public'
 import { resolveLoginAuditSubject } from '~/modules/identity/public'
@@ -137,7 +142,7 @@ async function waitForAudit(tenantId: string, action: string, count: number, tim
   }
 }
 
-describe('auth audit logging (F4)', () => {
+describe('auth audit logging (BR-AUD-007)', () => {
   let clock = 1_760_500_000_000
 
   beforeEach(() => {
@@ -263,6 +268,8 @@ describe('auth audit logging (F4)', () => {
     const { tenantId, appUserId } = await setupTenantWithUser(slug, email, pw, {
       displayName: 'Budi',
     })
+    const lookups = vi.mocked(resolveLoginAuditSubject)
+    lookups.mockClear()
 
     // 4 failures -> no burst yet
     for (let i = 0; i < 4; i += 1) {
@@ -272,6 +279,8 @@ describe('auth audit logging (F4)', () => {
     }
     await new Promise((r) => setTimeout(r, 150))
     expect(await waitForAudit(tenantId, 'auth.login_failed_burst', 1, 200)).toHaveLength(0)
+    // Four plain failures never touch the database for audit purposes.
+    expect(lookups).not.toHaveBeenCalled()
 
     // 5th attempt hits limiter delay (429) -> one auth.login_blocked; 6th attempt -> still one
     expect(
@@ -286,6 +295,8 @@ describe('auth audit logging (F4)', () => {
     ).toBe(429)
     await new Promise((r) => setTimeout(r, 150))
     expect(await waitForAudit(tenantId, 'auth.login_blocked', 2, 200)).toHaveLength(1)
+    // Two blocked attempts in the same window cost one lookup, not two.
+    expect(lookups).toHaveBeenCalledTimes(1)
 
     // Advance 40s (past 30s delay), trigger 5th credential failure -> auth.login_failed_burst
     clock += 40_000
@@ -296,6 +307,8 @@ describe('auth audit logging (F4)', () => {
     expect(burst1).toHaveLength(1)
     expect(burst1[0]!.actor_user_id).toBeNull()
     expect(burst1[0]!.after_data).toEqual({ failures: 5, windowMinutes: 15 })
+    // The 5th failure is the only other lookup in this window.
+    expect(lookups).toHaveBeenCalledTimes(2)
 
     // Advance past 60s delay & do 6th credential failure -> no second burst in same 15m window
     clock += 70_000
