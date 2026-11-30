@@ -80,6 +80,7 @@ TanStack Start + React + TypeScript + TanStack Query · Tailwind v4 (tanpa shadc
 - **Error:** kode stabil `KODE#id` dari katalog (SCHEMA Lampiran A.5, ARCHITECTURE §9.7); **log operasional = file JSON (pino), bukan tabel DB**.
 - **Migrasi DB additive** (expand → contract dua rilis); bundle `/pos` hanya roll-forward; empat nomor versi terpisah (aplikasi, kontrak `schema_version`, protokol sync, Dexie).
 - **UI:** semua teks lewat kunci i18n (tanpa string literal); token desain lewat variabel/utilitas Tailwind, bukan hex/`px` arbitrer (DESIGN Bab 8).
+- **Audit master data:** tiap penulisan master baru wajib punya spesifikasi audit (`AuditEntitySpec` di `server/audit-specs.ts` modul itu) dan terdaftar di `AUDIT_COVERAGE` (BR-AUD-004); `tests/arch/audit-coverage.test.ts` menjaganya. Entri audit tidak pernah diubah; kolom konteks baru ikut hash kanonik berversi (SCHEMA §4.6.5).
 
 ## Konvensi kerja
 

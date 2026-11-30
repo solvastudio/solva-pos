@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Rancangan Skema Database (server PostgreSQL + client Dexie/IndexedDB) + Kamus Data |
-| Status dokumen | **Draft 0.17 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
-| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) |
-| Tanggal | 2026-11-19 |
+| Status dokumen | **Draft 0.18 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
+| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). |
+| Tanggal | 2026-11-29 |
 | Peran penyusun | Senior Database Architect + Backend Systems Engineer |
 | Sumber kebenaran aturan bisnis | `docs/PRD.md` (ID `BR-xxx`, `FR-xxx`, `KEP-xx`, `EC-xxx`, `OQ-xx`). **Bila dokumen ini berbeda dari PRD, PRD yang menang**; perbedaan terhadap brief awal dicatat di Bab 7 |
 | Cakupan | Rancangan konseptual-fisik: tabel, kolom, tipe, constraint, relasi, indeks, RLS, store Dexie, pemetaan sinkronisasi. **Bukan** kode aplikasi, **bukan** file migrasi SQL, **bukan** skema Drizzle. Cuplikan DDL di dokumen ini hanya ilustrasi |
@@ -823,7 +823,7 @@ Kelas **G** (tanpa `tenant_id`, tanpa RLS; diisi migrasi/seed; aplikasi hanya `S
 
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
-| `code` | `text` | `string` | PK, CHK `^[a-z_.]{3,50}$` | Mis. `sale.create`, `bill.edit`, `bill.void_item`, `discount.manual`, `discount.approve`, `sale.void`, `return.approve`, `shift.open_close`, `cash.in_out`, `shift.view_variance`, `shift.force_close`, `gap.annotate`, `catalog.view`, `catalog.manage`, `catalog.import`, `inventory.manage`, `supplier.manage`, `user.manage`, `org.manage`, `report.view`, `audit.view`, `customer.view_phone`, `drawer.open`, **`bill.handover`**, **`bill.accept`**, **`screen.unlock_override`**, **`flag.manage`**, **`role.manage`** (kelola role; bawaan hanya Owner, BR-AUT-012). Nama yang tidak disebut eksplisit di PRD (`sale.create`, `bill.edit`, dst.) bersifat usulan yang dikunci saat seed F1 (OQ-S12 terjawab). Bawaan `customer.view_phone` (lihat nomor telepon pelanggan tanpa masking, BR-CUS-002): `OWNER` dan `MANAGER`. **PRD (BR-AUT-009):** `bill.handover` (serahkan bill ke kasir) = Owner, Manager, Supervisor, Waiter; `bill.accept` (terima bill, hanya di register `CASHIER`) = Owner, Manager, Supervisor, Kasir. `flag.manage` (ubah feature flag tenant, **hanya Owner**, keputusan user 2026-11-18); `screen.unlock_override` (buka kunci layar staf lain hanya untuk pergantian kasir/tutup shift, BR-AUT-015) = Supervisor, Manager, Owner — nama kode dikunci pada OQ-S22 (terjawab). |
+| `code` | `text` | `string` | PK, CHK `^[a-z_.]{3,50}$` | Mis. `sale.create`, `bill.edit`, `bill.void_item`, `discount.manual`, `discount.approve`, `sale.void`, `return.approve`, `shift.open_close`, `cash.in_out`, `shift.view_variance`, `shift.force_close`, `gap.annotate`, `catalog.view`, `catalog.manage`, `catalog.import`, `inventory.manage`, `supplier.manage`, `user.manage`, `org.manage`, `report.view`, `audit.view`, `customer.view_phone`, `drawer.open`, **`bill.handover`**, **`bill.accept`**, **`screen.unlock_override`**, **`flag.manage`**, **`role.manage`** (kelola role; bawaan hanya Owner, BR-AUT-012). **`audit.view_sensitive`** (lihat IP terpotong, keluarga peramban, JSON mentah audit, dan identitas operator platform; bawaan **hanya Owner**, BR-AUD-006; keputusan user 2026-11-29). Nama yang tidak disebut eksplisit di PRD (`sale.create`, `bill.edit`, dst.) bersifat usulan yang dikunci saat seed F1 (OQ-S12 terjawab). Bawaan `customer.view_phone` (lihat nomor telepon pelanggan tanpa masking, BR-CUS-002): `OWNER` dan `MANAGER`. **PRD (BR-AUT-009):** `bill.handover` (serahkan bill ke kasir) = Owner, Manager, Supervisor, Waiter; `bill.accept` (terima bill, hanya di register `CASHIER`) = Owner, Manager, Supervisor, Kasir. `flag.manage` (ubah feature flag tenant, **hanya Owner**, keputusan user 2026-11-18); `screen.unlock_override` (buka kunci layar staf lain hanya untuk pergantian kasir/tutup shift, BR-AUT-015) = Supervisor, Manager, Owner — nama kode dikunci pada OQ-S22 (terjawab). |
 | `module` | `text` | `string` | NN | Pengelompokan UI. |
 | `description` | `text` | `string` | NN | Penjelasan (kunci i18n, bukan teks terjemahan). |
 
@@ -2038,10 +2038,17 @@ Jejak peristiwa BR-AUD-001 **tidak dapat diubah**. Kelas **L**. Lokasi: server s
 | `request_ref` | `text` | `string \| null` | NULL | ID referensi log. |
 | `schema_version` | `integer` | `number \| null` | NULL, CHK `> 0` | Versi kontrak perintah pembawa (NULL untuk entri yang dibuat server tanpa perintah). |
 | `app_version` | `text` | `string \| null` | NULL, CHK `char_length <= 30`, CHK `app_version ~ '^v\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$'` | Versi aplikasi pembuat entri (NULL bila dibuat server). |
+| `channel` | `text` | `string \| null` | NULL, CHK IN (`ADMIN`,`IMPORT`,`POS`,`SYSTEM`,`PLATFORM`) | Kanal asal perubahan (Lampiran A.6). NULL pada baris lama. |
+| `batch_id` | `uuid` | `string \| null` | NULL | Mengelompokkan entri dari satu operasi massal (import, simpan banyak outlet). |
+| `ip_trunc` | `text` | `string \| null` | NULL, CHK `char_length <= 45` | IP terpotong (IPv4 `a.b.c.0/24`, IPv6 `x:y:z::/48`). Hanya perubahan dari `/admin`. Terlihat hanya oleh `audit.view_sensitive` (BR-AUD-006). |
+| `ua_family` | `text` | `string \| null` | NULL, CHK `char_length <= 40` | Keluarga peramban (`Chrome`, `Edge`, `Firefox`, `Safari`, `Opera`, `Other`). Terlihat hanya oleh `audit.view_sensitive`. |
+| `entity_label` | `text` | `string \| null` | NULL, CHK `char_length <= 200` | Nama entitas pada saat kejadian (snapshot; BR-AUD-005). |
+| `root_entity_type` | `text` | `string \| null` | NULL | Tipe entitas induk untuk riwayat per record (mis. `product`). |
+| `root_entity_id` | `uuid` | `string \| null` | NULL, `CHK (root_entity_type IS NULL) = (root_entity_id IS NULL)` | Id entitas induk. |
 | `prev_hash` | `bytea` | `string` | NN | `row_hash` entri sebelumnya (`chain_seq − 1`); entri pertama memakai nilai awal tetap. |
-| `row_hash` | `bytea` | `string` | NN | `SHA-256(prev_hash ‖ canonical(kolom di atas selain hash))`. Verifikasi berantai mendeteksi pengubahan satu entri (FR-AUD-004). |
+| `row_hash` | `bytea` | `string` | NN | `SHA-256(prev_hash ‖ canonical(kolom di atas selain hash))`. Verifikasi berantai mendeteksi pengubahan satu entri (FR-AUD-004). **Kanonik bervers:** `canonical(...)` adalah larik 24 elemen (kolom di atas sampai `app_version`); bila **salah satu** dari tujuh kolom konteks tidak NULL, larik ditambah **elemen ke-25** berupa larik `[channel, batch_id, ip_trunc, ua_family, entity_label, root_entity_type, root_entity_id]`. Bila semuanya NULL, larik tetap 24 elemen sehingga hash baris lama tidak berubah. |
 
-Ketentuan tegas (BR-AUD-002, NFR-SEC-008): (1) peran aplikasi **hanya `INSERT`/`SELECT`**; `REVOKE UPDATE, DELETE, TRUNCATE`; (2) trigger `BEFORE UPDATE OR DELETE` melempar kesalahan (pertahanan berlapis); (3) RLS hanya kebijakan `SELECT`/`INSERT`; (4) entri dibuat **di akhir transaksi bisnis** agar lock `audit_chain_head` ditahan sesingkat mungkin; (5) rantai **ketat per tenant** (keputusan OQ-S07; hash berantai tetap prioritas P1).
+Ketentuan tegas (BR-AUD-002, NFR-SEC-008): (1) peran aplikasi **hanya `INSERT`/`SELECT`**; `REVOKE UPDATE, DELETE, TRUNCATE`; (2) trigger `BEFORE UPDATE OR DELETE` melempar kesalahan (pertahanan berlapis); (3) RLS hanya kebijakan `SELECT`/`INSERT`; (4) entri dibuat **di akhir transaksi bisnis** agar lock `audit_chain_head` ditahan sesingkat mungkin; (5) rantai **ketat per tenant** (keputusan OQ-S07; hash berantai tetap prioritas P1); (6) penulisan beruntun (import, simpan banyak outlet) memakai satu lock dan satu INSERT untuk seluruh batch (BR-AUD-004).
 
 #### 4.6.6 `audit_chain_head` — kepala rantai audit per tenant
 
@@ -2300,7 +2307,7 @@ Halaman memuat baris **termasuk tombstone**; device men-upsert/menghapus dalam s
 | `idempotency_command` | PK `(command_id)` · `UQ (device_id, device_seq)` · `(tenant_id, received_at)` · `(tenant_id, status) WHERE status='ATTENTION'` | Replay idempoten, FIFO, daftar masalah. |
 | `attention_item` | parsial `(tenant_id, outlet_id, created_at) WHERE status IN ('OPEN','ESCALATED')` | Layar "perlu perhatian". |
 | `data_flag` | `UQ (tenant_id, entity_type, entity_id, flag_code)` · `(tenant_id, outlet_id, business_date, flag_code)` | R-04. |
-| `audit_log` | `UQ (tenant_id, chain_seq)` · `(tenant_id, recorded_at)` · `(tenant_id, entity_type, entity_id)` · `(tenant_id, actor_user_id, recorded_at)` · BRIN `(recorded_at)` | Penampil audit (filter aktor/aksi/tanggal), verifikasi rantai. |
+| `audit_log` | `UQ (tenant_id, chain_seq)` · `(tenant_id, recorded_at)` · `(tenant_id, entity_type, entity_id)` · `(tenant_id, root_entity_type, root_entity_id)` · `(tenant_id, actor_user_id, recorded_at)` · BRIN `(recorded_at)` | Penampil audit (filter aktor/aksi/tanggal), verifikasi rantai. |
 | `device` | `UQ (register_id) WHERE revoked_at IS NULL` · `UQ (credential_hash)` | Maks. 1 device aktif/register; autentikasi credential. |
 | `pairing_code` | `UQ (code_hash)` · `(expires_at)` | Validasi satu kali. |
 | `member_code` | `UQ (code_hash)` · `UQ (app_user_id, kind) WHERE used_at IS NULL AND revoked_at IS NULL` · `(app_user_id, kind, created_at DESC)` · `(expires_at)` | Penukaran atomik satu kali; satu kode aktif per profil dan jenis; kode terbaru per profil untuk daftar "Undangan tertunda"; pembersihan. |
@@ -3294,6 +3301,8 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 
 `sale.void`, `discount.override`, `price.changed`, `availability.changed`, `return.created`, `role.changed`, `role.created`, `role.deleted`, `permission.changed`, `pin.reset`, `pin.locked`, `member.invited`, `member.invite_canceled`, `member.invite_reissued`, `member.accepted`, `member.removed`, `member.reset_issued`, `member.password_reset`, `device.enrolled`, `device.revoked`, `register.created`, `register.recovered`, `gr.posted`, `gr.reversed`, `transfer.sent`, `transfer.received`, `stocktake.posted`, `shift.force_closed`, `shift.variance`, `cash.movement`, `gap.explained`, `tax_rate.changed`, `outlet.changed`, `invoice_prefix.changed`, `feature_flag.changed`, `release_policy.changed`, `pending.exported`, `drawer.opened`, `attention.resolved`, `user.changed`, `catalog.changed`, **`screen.unlock_override`** (PRD: **hanya** override supervisor dan penguncian PIN salah berulang yang diaudit; kunci/buka biasa oleh staf yang sama tidak diaudit, BR-AUT-015 butir 5).
 
+**Tambahan (rev. 0.18):** aksi **generik** untuk master `<entity_type>.created`, `<entity_type>.updated`, `<entity_type>.deleted` dengan `entity_type` dari katalog entitas audit (awal: `product`, `sku`, `sku_uom`, `uom`, `category`, `supplier`; fase berikutnya: `legal_entity`, `outlet`, `outlet_receipt_setting`, `payment_method`). Aksi autentikasi: `auth.login_succeeded`, `auth.logout`, `auth.password_changed`, `auth.login_failed_burst`, `auth.login_blocked`. Kode lama tetap valid untuk dibaca selamanya (BR-AUD-002); aksi `catalog.changed` untuk produk/kategori/UOM digantikan aksi generik pada entri baru.
+
 ---
 
 ### A.5 Katalog kode error (stabil; bukan teks bahasa)
@@ -3318,6 +3327,20 @@ Kode error dipakai di **`KODE#id`** layar (BR-LOG-008), `device_log.code`, `outb
 
 `device_log.code` ∈ katalog (1) ∪ (3).
 
+### A.6 Kode kanal audit (`audit_log.channel`)
+
+| Kode | Arti |
+|---|---|
+| `ADMIN` | Perubahan dari back-office `/admin` (termasuk halaman publik join/reset). |
+| `IMPORT` | Import file (harga, ketersediaan, katalog). |
+| `POS` | Entri yang lahir di terminal `/pos` dan dikirim lewat `AppendAudit`. |
+| `SYSTEM` | Pekerjaan latar atau proses server tanpa permintaan pengguna. |
+| `PLATFORM` | Tindakan operator platform (`/platform`). |
+
+Kode kanal bukan teks bahasa (BR-I18N-004). Katalog hanya bertambah.
+
+---
+
 ## Lampiran B — Tipe Perintah (Command) Push
 
 Diproses idempoten oleh `idempotency_command`; tiap perintah **atomik dalam satu transaksi** server (BR-SYN-020, BR-ARC-005). `dependency_key` menentukan urutan/dependensi (BR-SYN-023). Nama tipe selain `FinalizeSale`, `VoidSale`, `FinalizeCreditNote`, `OpenShift`, `CloseShift`, dan `BillEvent` bersifat usulan.
@@ -3334,7 +3357,7 @@ Diproses idempoten oleh `idempotency_command`; tiap perintah **atomik dalam satu
 | `HandOverBill` (**online-only**, tanpa outbox; nama `DIUSULKAN`) | `bill_event` (`BILL_HANDED_OVER`), `bill` (`handover_*`) | `bill:{bill_id}` | BR-FNB-012 |
 | `AcceptBill` (**online-only**) | `bill_event` (`BILL_ACCEPTED`), `bill` (`lease_device_id`, `lease_register_id`, `handover_*`) dalam satu transaksi | `bill:{bill_id}` | BR-FNB-012/013, FLOW-19 |
 | `CancelBillHandover` (**online-only**) | `bill_event` (`BILL_HANDOVER_CANCELED`), `bill` (`handover_*`) | `bill:{bill_id}` | BR-FNB-012 butir 3 |
-| `AppendAudit` | `audit_log` | — | BR-AUD-003 |
+| `AppendAudit` | `audit_log` | — | BR-AUD-003; payload v1 menerima field opsional `entity_label` (BR-AUD-005) |
 | `ReportPinState` | `staff_pin_state`, `audit_log` (`pin.locked`) | — | BR-AUT-005 |
 
 `HandOverBill`, `AcceptBill`, `CancelBillHandover` berbaris di `idempotency_command` dengan `channel='ONLINE'` (`device_seq` `NULL`, tanpa antrean/dependensi FIFO). `EnrollDevice` **bukan** perintah push (§4.6.2).

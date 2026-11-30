@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Cetak biru arsitektur teknis (sistem, sinkronisasi, penyimpanan lokal, keamanan, perangkat keras, struktur kode, operasi). **Bukan** kode, **bukan** file konfigurasi, **bukan** struktur folder sungguhan |
-| Status dokumen | **Draft 0.2 — siap direview.** Butir `PERLU KONFIRMASI` dikumpulkan di Bab 13 (`OQ-A…`); tidak ada yang memblokir penulisan dokumen |
-| Tanggal | 2026-11-19 (Draft 0.1: 2026-11-18) |
-| Riwayat revisi | **0.2 (2026-11-19):** identitas global + keanggotaan per tenant, sesi per slug, tanpa email (undangan/reset berkode, `member_code`, daftar Undangan tertunda, halaman `/<slug>/join` dan `/<slug>/reset`), rate limit dua lapisan (AD-40, §6.9), tanpa pengalih tenant, jawaban OQ-A (A01…A29), manajemen error, versioning/rilis/feature flag, tenant di URL; Bab 11.4 dirapikan (daftar keselarasan lama menjadi riwayat). **0.1 (2026-11-18):** draf awal lengkap (Bab 0–14) |
+| Status dokumen | **Draft 0.3 — siap direview.** Butir `PERLU KONFIRMASI` dikumpulkan di Bab 13 (`OQ-A…`); tidak ada yang memblokir penulisan dokumen |
+| Tanggal | 2026-11-29 (Draft 0.1: 2026-11-18) |
+| Riwayat revisi | **0.3 (2026-11-29):** mesin audit generik (registri entitas per modul, diff field-level, `appendAuditBatch`, kanonik bervers), konteks permintaan (IP terpotong), audit autentikasi, penampil audit baru (§4.2.7). **0.2 (2026-11-19):** identitas global + keanggotaan per tenant, sesi per slug, tanpa email (undangan/reset berkode, `member_code`, daftar Undangan tertunda, halaman `/<slug>/join` dan `/<slug>/reset`), rate limit dua lapisan (AD-40, §6.9), tanpa pengalih tenant, jawaban OQ-A (A01…A29), manajemen error, versioning/rilis/feature flag, tenant di URL; Bab 11.4 dirapikan (daftar keselarasan lama menjadi riwayat). **0.1 (2026-11-18):** draf awal lengkap (Bab 0–14) |
 | Peran penyusun | Principal Software Architect + Distributed Systems Engineer |
 | Sumber kebenaran | `docs/PRD.md` (versi terkini di folder `docs/`; aturan bisnis; ID `KEP/AP/BR/FR/NFR/EC/FLOW/RSK/OQ`), `docs/SCHEMA.md` (versi terkini di folder `docs/`; tabel PostgreSQL, store Dexie, kolom sinkronisasi, tipe perintah; ID `OQ-S`), `docs/DESIGN.md` (versi terkini di folder `docs/`; UI, token, keadaan sistem; ID `SCR/CMP/DP/DOQ`). **Bila dokumen ini berbeda dari ketiganya, ketiganya yang menang**; setiap selisih (termasuk selisih terhadap brief sesi ini) dicatat di Bab 11 |
 | Referensi struktur kode | `D:\React\Tanstack router\financeDashboard` (dibaca saja: `package.json`, `CLAUDE.md`, `docs/project-structure.md`, `eslint.config.js`, `vite.config.ts`, `src/**`, `scripts/**`) |
@@ -752,6 +752,21 @@ Server memverifikasi ulang (`HELD`) karena induk bisa berstatus `ATTENTION` di s
 #### 4.2.5 Audit offline tidak boleh hilang (BR-AUD-003)
 
 Entri audit yang lahir offline (persetujuan PIN supervisor, override diskon, void, kas masuk/keluar, ekspor pending, laci) dikirim sebagai perintah **`AppendAudit` tersendiri** (tak bergantung) yang dibuat **dalam transaksi Dexie yang sama** dengan dokumen bisnisnya; entri memuat `related_command_id`. Alasan (`DIUSULKAN`, memilih salah satu dari dua opsi SCHEMA §2.4): bila audit tertanam di `FinalizeSale`, kegagalan struktural perintah itu menggulung audit-nya; BR-AUD-003 mewajibkan audit **tetap tercatat** walau perintah terkait masuk "perlu perhatian". Trade-off: satu perintah tambahan per tindakan teraudit (volume kecil, ≤ beberapa persen transaksi).
+
+#### 4.2.7 Mesin audit generik (BR-AUD-004..009; keputusan user 2026-11-29)
+
+| Aspek | Keputusan |
+|---|---|
+| Lokasi | Modul `audit`: domain murni (`domain/diff.ts`, `domain/entity-catalog.ts`, `domain/risk.ts`, `domain/request-context.ts`), server (`server/entity-change.ts`, `appendAuditBatch` di `server/audit.service.ts`). |
+| Spesifikasi entitas | Tiap modul menyimpan `AuditEntitySpec` di `server/audit-specs.ts` miliknya (daftar putih field, snapshot, label, induk). Modul `audit` **tidak** mengimpor modul bisnis; arah dependensi tetap ke bawah (modul bisnis → `audit/public`). |
+| Aksi | Hybrid: aksi generik `<entity_type>.created/updated/deleted` untuk master; aksi semantik lama tetap untuk peristiwa berisiko. Daftar aksi diturunkan dari katalog entitas + daftar lama (`AUDIT_ACTIONS`). |
+| Diff | Murni dan deterministik; no-op menghasilkan `null` (tidak ada entri). Daftar dicatat per anggota `{added, removed, changed}`. |
+| Rantai hash | Tetap satu rantai ketat per tenant (OQ-S07). `appendAuditBatch`: satu `lockHead`, satu INSERT, satu `updateHead` untuk seluruh batch. Hash kanonik bervers: elemen ke-25 hanya bila ada kolom konteks non-NULL. |
+| Konteks permintaan | `LogContext` (AsyncLocalStorage) diperluas dengan `clientIp` dan `userAgent` yang diisi saat autentikasi permintaan admin; `appendAudit` memotong IP (/24, /48) dan mengambil keluarga peramban saat menulis. Tanpa `clientIp`/`userAgent` kanal bawaan `SYSTEM`. |
+| Visibilitas | `ip_trunc`, `ua_family`, dan `operatorId` di payload dimasker oleh `listAudit` bagi pemanggil tanpa `audit.view_sensitive`. |
+| Autentikasi | Penulisan audit login best-effort di `src/server/auth/` (tidak menahan respons); gagal beruntun digabung per ambang 5/15 menit. |
+| Ekspor | Rute API `GET /<slug>/admin/api/audit-export` menulis CSV streaming (halaman 500 baris per transaksi baca) dengan rentang wajib maksimal 90 hari. |
+| Penjaga | `tests/arch/audit-coverage.test.ts` mewajibkan setiap tabel master terdaftar di manifes cakupan audit. |
 
 #### 4.2.6 Konfigurasi sisi server yang berpengaruh pada push
 
@@ -1626,7 +1641,7 @@ solva-pos/
    │  ├─ inventory/               ledger, saldo, HPP, GR, transfer, opname, konsumsi resep
    │  ├─ fnb/                     meja, bill, event bill, lease, serah-terima, split/merge
    │  ├─ sync/                    tenant_sync (stamp+notify), feed registry, push pipeline, idempotency, attention, flag, app_release
-   │  ├─ audit/                   audit_log + rantai hash
+   │  ├─ audit/                   audit_log + rantai hash + mesin diff generik (domain/diff, entity-catalog, risk) + appendAuditBatch
    │  └─ reporting/               read model/view R-01…R-04 (baca-saja)
    │       └─ (tiap modul:)       public.ts (ANTARMUKA PUBLIK server) · shared.ts (ekspor ISOMORFIK: tipe + domain murni, aman bagi klien) · domain/ (murni, isomorfik) · server/{schema.ts,*.repo.ts,*.service.ts,commands/*.ts,feed.ts} · *.test.ts
    ├─ server/                     INFRA server (bukan modul bisnis)
@@ -2237,6 +2252,7 @@ Prinsip: **PRD/SCHEMA/DESIGN menang atas brief sesi ini**. Keputusan `DISEPAKATI
 | **RK-44** | Halaman penerima kode dan Undangan tertunda (DOQ-26) | Usulan sebelumnya: satu rute `/<slug>/admin/join` (dan `/reset` di bawah `admin`), pembatalan undangan sebagai butir kecil | **Dua halaman publik terpisah** `/<slug>/join` dan `/<slug>/reset` (di luar guard `/admin`); daftar **"Undangan tertunda"** di `/admin` dengan **Batalkan** dan **Terbitkan ulang** (kode lama otomatis tak berlaku); fungsi `listPendingInvites`/`cancelInvite`/`reissueInvite` (owner) | Keputusan user 2026-11-19. Efek: `member_code.revoked_at` + `revoke_reason` (`CANCELED`/`REPLACED`) — **tanpa `replaced_by`** (OQ-S40; tautan hanya di `audit_log`); batas penerbitan baru (§6.9.3); terbit ulang mereset penghitung penukaran `slug + email`; undangan aktif menahan reset owner tenant lain (diterima). Tidak masuk kata terlarang slug (bukan segmen slug) |
 | **RK-45** | Pengalih tenant dan `list_memberships` | Usulan saya (revisi identitas global 2026-11-19): menu pengalih tenant + fungsi `list_memberships(auth_user_id)` | **Tidak ada pengalih tenant** (user 2026-11-19, selaras DESIGN DOQ-24); `list_memberships` **dihapus** (hanya dipakai pengalih); pengguna multi-tenant membuka `/<slug-lain>/admin` langsung dan login terpisah | Sesi per slug membuat pengalih tidak berguna (tetap harus login). Header hanya menampilkan nama tenant aktif (teks) |
 | **RK-46** | Detail `member_code` (OQ-S40) | Usulan sebelumnya: satu kode aktif per `(tenant_id, email, kind)`, `CANCELLED`/`REISSUED`, `replaced_by`, `revoked_by`, audit `membership.*` | **Satu kode aktif per `(app_user_id, kind)`** (undangan membuat profil `PENDING`); `revoke_reason` `CANCELED`/`REPLACED`; **tanpa `replaced_by`/`revoked_by`** (penerbit di `issued_by` + `audit_log.actor`); batal undangan murni ikut soft-delete profil `PENDING`; kode dihapus 7 hari setelah kedaluwarsa/terpakai dan profil `PENDING` yatim di-soft-delete; audit `member.*`; hitungan keanggotaan = `auth_account_membership_count` (termasuk `PENDING`) | Mengikuti SCHEMA §4.1.19 |
+| **RK-47** | Audit log | Kolom konteks dan mesin generik belum ada | PRD BR-AUD-004..009 dan SCHEMA §4.6.5 rev. 0.18 (diikuti) | Hash kanonik bervers menjaga baris lama; zona waktu tampilan audit mengikuti peramban (pengecualian atas DESIGN §6.3, dicatat di DESIGN) |
 
 ### 11.4 Keselarasan dengan PRD / SCHEMA / DESIGN (status 2026-11-19)
 

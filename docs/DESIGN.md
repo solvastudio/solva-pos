@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Spesifikasi UI/UX + Design Token + Pola Layar (bukan kode, bukan file konfigurasi) |
-| Status dokumen | **Draft 0.8 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
-| Riwayat revisi | **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
-| Tanggal | 2026-11-19 (revisi terakhir; draf awal 2026-11-18) |
+| Status dokumen | **Draft 0.9 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
+| Riwayat revisi | **0.9** (2026-11-29): halaman Audit tersendiri (SCR-A12), komponen panel samping (CMP-38), pengecualian zona waktu tampilan audit (§6.3), SCR-A09 tanpa tab Audit · **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
+| Tanggal | 2026-11-29 (revisi terakhir; draf awal 2026-11-18) |
 | Pemilik | Solo developer (Product Owner = Engineer) |
 | Peran penyusun | Senior Product Designer + Design Systems Engineer |
 | Bahasa | Indonesia (istilah teknis dalam bahasa Inggris dipertahankan) |
@@ -20,8 +20,8 @@
 
 1. Tujuan, Prinsip Desain, dan Cakupan
 2. Design Token (Warna · Tipografi · Spasi & Sentuh · Radius/Bayangan · Z-index · Animasi · Ikon · Grid & Layout · Mode Gelap)
-3. Komponen (CMP-01 … CMP-37)
-4. Pola Layar dan Wireframe Teks (SCR-P01 … P17, SCR-A01 … A11, SCR-S01 … S07)
+3. Komponen (CMP-01 … CMP-38)
+4. Pola Layar dan Wireframe Teks (SCR-P01 … P17, SCR-A01 … A12, SCR-S01 … S07)
 5. Pola Interaksi dan Keadaan Sistem (termasuk §5.5 Manajemen Error di UI)
 6. Konten dan Mikrocopy
 7. Aksesibilitas
@@ -728,6 +728,7 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 | CMP-35 | Penanda tenant | login, pairing, header/sidebar, layar kunci, halaman sistem |
 | CMP-36 | Blok kode galat (KODE#id + Salin) | galat sistem T3, layar pemulihan, layar sistem |
 | CMP-37 | Batas panel galat (error boundary per area) | `/pos`, `/admin` |
+| CMP-38 | Panel samping (side panel) | SCR-A12 (detail entri audit), tab Riwayat |
 
 ---
 
@@ -1171,6 +1172,19 @@ Satu area yang gagal **dirender** tidak boleh menutup seluruh layar kasir (selar
 | Aksesibilitas | Area pengganti `role="alert"` sekali saat muncul; fokus pindah ke **Coba lagi** hanya bila area itu sedang aktif |
 | Batas akar gagal | → **SCR-P17**. **Dua crash akar dalam 60 dtk setelah boot** → langsung mode aman (SCR-S04) |
 
+### CMP-38 Panel Samping (Side Panel)
+
+Panel yang meluncur dari tepi kanan untuk melihat rincian satu baris tanpa meninggalkan tabel (SCR-A12). Dibangun di atas dialog (CMP-15) sehingga fokus, Esc, dan `inert` latar sama.
+
+| Aspek | Spesifikasi |
+|---|---|
+| Dialog (≥ md) | Menempel di sisi kanan, tinggi penuh, lebar `dialog-w` md 520; `surface`, `shadow-modal`, sudut kiri `radius-modal`; judul `h2`; isi dapat di-scroll; scrim `scrim` |
+| Bottom sheet (< md) | Memakai pola bottom sheet CMP-15 (menempel bawah, maks. 90dvh) |
+| Penutupan | Esc, tombol tutup (`X`), klik scrim; fokus kembali ke baris pemicu |
+| Fokus | Fokus pindah ke judul panel dan **terkunci** di dalam panel; latar `inert` |
+| Aksesibilitas | `role="dialog"`, `aria-modal="true"`, `aria-labelledby` ke judul; teks panel dapat dibaca pembaca layar |
+| Z-index | `z-modal` |
+| Pemakaian | Hanya konten baca-saja atau form ringan; aksi destruktif tetap memakai dialog CMP-15 |
 
 ---
 
@@ -1221,9 +1235,10 @@ Satu area yang gagal **dirender** tidak boleh menutup seluruh layar kasir (selar
 | SCR-A06 | Stok: saldo, penerimaan barang, transfer, opname | `/admin` | F4 |
 | SCR-A07 | Pengaturan outlet, pajak, struk, metode bayar | `/admin` | F1–F3 |
 | SCR-A08 | Pengguna, role, register (termasuk prefiks nomor invoice) & device | `/admin` | F1–F3 |
-| SCR-A09 | Perlu perhatian, gap invoice, audit log | `/admin` | F3 |
+| SCR-A09 | Perlu perhatian dan gap invoice | `/admin` | F3 |
 | SCR-A10 | Master meja & laporan bill F&B | `/admin` | F5 |
 | SCR-A11 | Akun saya (ubah kata sandi) | `/admin` | F1 |
+| SCR-A12 | Audit log | `/admin` | Pasca-F5 |
 | SCR-S01 | Layanan tidak tersedia (tenant ditangguhkan) | publik | F1 |
 | SCR-S02 | Halaman tidak ditemukan (404 generik) | publik | F1 |
 | SCR-S03 | Sesi tidak cocok dengan alamat | `/admin` | F1 |
@@ -1888,9 +1903,9 @@ sari@contoh.id   Waiter    19/11/2026 09.10      (Kedaluwarsa) [Terbitkan ulang]
 - Form **Register**: field **Prefiks invoice** (`font-mono`, huruf besar; **wajib untuk jenis Kasir**, disembunyikan untuk Pelayan; FR-DEV-001, BR-INV-003) dengan **saran awal** `{KODE_OUTLET}-{KODE_REGISTER}`, **pratinjau nomor** langsung (`OUT01-POS02-1126-000001`) dan pratinjau nota kredit (`OUT01-POS02-NK-1126-000001`), serta **validasi inline**: "Prefiks sudah dipakai register lain" (unik se-tenant, termasuk prefiks lama register lain), bentuk tidak valid (huruf besar/angka, tanda hubung hanya di dalam, 2–16 karakter, tidak berakhiran `NK`; `PERLU KONFIRMASI` di SCHEMA OQ-S24). Mengubah prefiks register yang sudah memiliki transaksi menampilkan banner `info` "Berlaku mulai bulan berikutnya (periode MMYY berikutnya); nomor lama tidak berubah" dan menyimpan riwayat. Field **Jenis** (segmented **Kasir | Pelayan**; FR-DEV-006, BR-FNB-011) dengan keterangan "Register Pelayan tidak membayar, tidak membuka shift, dan tidak menerbitkan invoice"; jenis tidak dapat diubah saat ada shift terbuka atau bill `OPEN` di register itu (pesan alasan terlihat). Register `PELAYAN` tidak muncul sebagai tujuan serah-terima.
 - Hak manager dibatasi outlet yang ditugaskan.
 
-#### SCR-A09 — Perlu Perhatian, Gap Invoice, Audit Log (FR-ADM-001/002, FR-AUD-003; FLOW-18; BR-INV-007)
+#### SCR-A09 — Perlu Perhatian dan Gap Invoice (FR-ADM-001/002; FLOW-18; BR-INV-007)
 
-Tab pill: **Perlu perhatian** (badge angka) · **Gap invoice** · **Audit**.
+Tab pill: **Perlu perhatian** (badge angka) · **Gap invoice**.
 
 ```
 Perlu perhatian — daftar + panel detail (desktop: dua panel; HP: layar detail)
@@ -1906,7 +1921,6 @@ Perlu perhatian — daftar + panel detail (desktop: dua panel; HP: layar detail)
 ```
 - Tiga tindakan persis FLOW-18; **Abaikan** wajib alasan; semua teraudit. Perintah dependen dilepas otomatis setelah induknya selesai.
 - **Gap invoice**: tabel (register, periode `MMYY`, rentang nomor, status `OPEN`/`EXPLAINED`), aksi "Beri anotasi" (dialog teks) (FR-ADM-002).
-- **Audit**: filter aktor/aksi/tanggal; tabel read-only; kolom "disetujui oleh"; ekspor; tidak ada tombol ubah/hapus (FR-AUD-001/003). Akuntan hanya melihat.
 
 #### SCR-A10 — Master Meja & Laporan Bill F&B (FR-FNB-001, FR-FNB-011; F5)
 
@@ -1928,6 +1942,32 @@ Akun saya
 ```
 - Dialog/halaman kecil (≤ 480 px). Validasi: kata sandi baru berbeda dari yang lama; aturan panjang/kekuatan ditetapkan PRD/ARCHITECTURE. Galat: "Kata sandi saat ini salah." (terbatas laju seperti login).
 - **Keluar** (menu avatar) mengakhiri **hanya sesi tenant ini** (cookie sesi per slug). Tidak ada "lupa kata sandi" di sini; pemilik yang lupa kata sandi meminta **kode atur ulang** dari Owner (akun satu-tenant) atau Operator Platform (akun multi-tenant). Tidak ada kata sandi sementara.
+
+#### SCR-A12 — Audit Log (FR-AUD-003, FR-AUD-005..010; BR-AUD-001..009)
+
+Menu sidebar "Audit" (izin `audit.view`). Satu halaman, tanpa tab pill.
+
+```
+Audit
++----------------------------------------------------------------------+
+| [Aktor v] [Outlet v] [Kelompok v] [Dari tgl] [Sampai tgl] [Cari...]  |
+| [ ] Hanya berisiko                         [Verifikasi rantai][Unduh] |
++----------------------------------------------------------------------+
+| 12.47  Juliya mengubah harga Es Teh (Barito): Rp5.000 → Rp6.000  [!] |
+| 12.45  Arya masuk (login berhasil)                                   |
+| ...                                                                   |
+| Menampilkan 1–50 dari 167          [Sebelumnya] Hal. 1 dari 4 [Berikutnya] |
++----------------------------------------------------------------------+
+```
+
+- **Baris**: waktu (zona peramban dengan singkatan zona), kalimat ringkas, badge "Berisiko" (CMP-08, status `needs_attention`) untuk aksi berisiko tinggi. Klik baris membuka **panel samping (CMP-38)**.
+- **Panel samping**: kalimat ringkas; tabel **Field | Sebelum | Sesudah** (daftar per anggota: ditambah/dihapus/diubah); konteks (aktor atau "Tim Solva"/"Sistem", penyetuju, outlet, perangkat, kanal, batch, alasan); **Waktu outlet** dan `business_date` untuk baris beroutlet; untuk pemegang `audit.view_sensitive`: IP terpotong, keluarga peramban, JSON mentah.
+- **Filter**: aktor, outlet, kelompok entitas (Katalog · Inventori · Pengguna & Peran · Pengaturan · Penjualan & Kas · Keamanan · Platform), rentang tanggal (hari menurut zona peramban), pencarian nama entitas, "Hanya berisiko".
+- **Total dan halaman**: "Menampilkan X–Y dari N" akurat; paginasi kursor (Sebelumnya/Berikutnya).
+- **Ekspor**: tombol "Unduh" mewajibkan rentang tanggal dan maksimal 90 hari; CSV satu baris per field.
+- **Verifikasi rantai**: hasil ditampilkan sebagai banner `role="status"`.
+- Tidak ada tombol ubah atau hapus pada entri (FR-AUD-001). Akuntan hanya melihat.
+- **Tab Riwayat** pada halaman produk (SCR-A03) memakai daftar yang sama, difilter menurut produk (BR-AUD-005).
 
 ### 4.3a Halaman Sistem Publik (tanpa sesi tenant)
 
@@ -2344,6 +2384,8 @@ Kode `reason_code` antrean "perlu perhatian" (mis. `SERIES_CONFLICT`, `SCHEMA_NO
 | Kode/barcode/SKU | apa adanya | sama | Tidak dipengaruhi locale |
 
 Tanggal bisnis (`business_date`) ditampilkan di laporan; waktu transaksi memakai waktu outlet, **bukan** waktu perangkat pembaca (BR-TIM-005).
+
+**Pengecualian layar Audit (SCR-A12; keputusan user 2026-11-29):** waktu entri audit disimpan UTC dan ditampilkan dalam **zona waktu peramban** pembaca (dirender di client setelah hidrasi), dengan singkatan zona selalu terlihat; filter tanggal berarti hari menurut zona peramban. Panel detail baris beroutlet menambah "Waktu outlet" (zona outlet, aturan di atas) dan `business_date`. Ekspor CSV memuat `occurred_at` (UTC) dan waktu setempat outlet.
 
 ### 6.4 Konvensi Kunci Terjemahan
 
@@ -2844,7 +2886,7 @@ Kolom: **FR** (fungsional) · **BR/KEP/AP/EC** (aturan) · **FLOW** · **NFR**. 
 | SCR-A06 Stok | FR-INV-001..011, FR-RPT-003 | BR-STK-*, BR-HPP-*, BR-TRF-* | FLOW-11/12/13 | — |
 | SCR-A07 Pengaturan outlet | FR-TNT-002, FR-TNT-003, FR-TNT-005, FR-PRN-006, FR-ADM-003, FR-PAY-002, FR-I18N-005 | BR-TAX-*, BR-TIM-*, BR-PRN-005, BR-I18N-007/008, EC-025/026 | FLOW-01 (1) | — |
 | SCR-A08 Pengguna & device | FR-AUT-002, FR-AUT-007, FR-AUT-008, FR-DEV-001..004, FR-DEV-006 | BR-AUT-009/012, BR-INV-003/008, BR-SHF-009, BR-FNB-011, KEP tenant-via-URL (QR pairing), keanggotaan per tenant (belum bernomor di PRD), kode undangan/atur ulang (belum bernomor di PRD) | FLOW-01, FLOW-16 | — |
-| SCR-A09 Perlu perhatian/gap/audit | FR-ADM-001, FR-ADM-002, FR-AUD-003 | BR-INV-007/009, BR-AUD-001..003 | FLOW-18 | NFR-AUD-001 |
+| SCR-A09 Perlu perhatian/gap | FR-ADM-001, FR-ADM-002 | BR-INV-007/009, BR-AUD-001..003 | FLOW-18 | NFR-AUD-001 |
 | SCR-S01–S03 Halaman sistem | FR-LOG-005 | KEP tenant-via-URL (belum bernomor di PRD), BR-AUT-001 | — | NFR-SEC-005 |
 | SCR-S05 Pemilih aplikasi | — | KEP tenant-via-URL (belum bernomor di PRD) | — | — |
 | SCR-S06–S07 Gabung dan atur ulang dengan kode | FR-AUT-001 | KEP identitas global dan kode sekali pakai (belum bernomor di PRD), BR-AUT-001 | — | NFR-SEC-005 |
@@ -2852,6 +2894,7 @@ Kolom: **FR** (fungsional) · **BR/KEP/AP/EC** (aturan) · **FLOW** · **NFR**. 
 | SCR-S04 Reset aplikasi | FR-LOG-005, FR-SYN-013 | BR-LOG-008, BR-SYN-002/003 | FLOW-17 | NFR-PERF-004 |
 | SCR-A10 Meja & bill F&B | FR-FNB-001, FR-FNB-011 | BR-FNB-001/004/007, EC-014/015 | — | — |
 | SCR-A11 Akun saya | FR-AUT-001 | BR-AUT-001, identitas global (belum bernomor di PRD) | — | NFR-SEC-005 |
+| SCR-A12 Audit log | FR-AUD-003, FR-AUD-005..010 | BR-AUD-001..009 | — | NFR-AUD-001 |
 | Komponen lintas layar | FR-I18N-001, FR-LOG-005, FR-SYN-013 | BR-I18N-001, BR-LOG-008, BR-SYN-003, BR-LOG-008, BR-LOG-010 | FLOW-17 | NFR-OBS-002, NFR-I18N-002 |
 
 **FR tanpa layar tersendiri (infrastruktur/tanpa antarmuka khusus):** FR-TNT-001/004, FR-SYN-001..006/009/011/012, FR-AUD-001/002/004, FR-INV-002 (logika), FR-LOG-001..004/006..008, FR-QA-*, FR-I18N-006/007/008 — hanya berdampak pada UI lewat komponen/pesan yang sudah dicatat (mis. banner, `KODE#id`, kunci terjemahan).
