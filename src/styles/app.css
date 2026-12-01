@@ -36,6 +36,14 @@
   z-index: var(--z-system);
 }
 
+@utility scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @utility size-key {
   width: var(--spacing-key);
   height: var(--spacing-key);

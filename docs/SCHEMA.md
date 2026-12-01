@@ -2147,7 +2147,7 @@ Aturan: (1) **satu perangkat boleh dipakai untuk lebih dari satu tenant** dengan
 | `attempts` | `number` | Percobaan; **tanpa batas** untuk transien (BR-SYN-024). |
 | `next_retry_at` | `string \| null` | Backoff eksponensial 5 dtk → 15 dtk → 1 mnt → 5 mnt (maks). |
 | `last_error_class` | `'TRANSIENT' \| 'STRUCTURAL' \| 'AUTHORIZATION' \| 'SCHEMA' \| null` | `SCHEMA` = ditahan karena versi terlalu lama (BR-SYN-003 butir 5; bukan "perlu perhatian"). |
-| `last_error_code`, `last_error_ref` | `string \| null` | Kode dari **katalog stabil** (Lampiran A.5; 22 kode tampilan; bukan teks bahasa) dan ID referensi server untuk `KODE#id` publik (BR-LOG-008). Kode tak dikenal klien (kode baru dari server lebih baru) tetap disimpan dan ditampilkan generik beserta `KODE#id`. |
+| `last_error_code`, `last_error_ref` | `string \| null` | Kode dari **katalog stabil** (Lampiran A.5; 23 kode tampilan; bukan teks bahasa) dan ID referensi server untuk `KODE#id` publik (BR-LOG-008). Kode tak dikenal klien (kode baru dari server lebih baru) tetap disimpan dan ditampilkan generik beserta `KODE#id`. |
 | `created_at`, `sent_at`, `acked_at` | `string` | Waktu terkoreksi. |
 | `result` | `object \| null` | Respons ACK (waktu terima, flag, HPP). |
 
@@ -2168,7 +2168,7 @@ Kebijakan: `PENDING`/`SENDING`/`NEEDS_ATTENTION` **tidak pernah dibuang** (BR-SY
 | `created_at` | `string` | Waktu **terkoreksi** (ISO UTC). |
 | `clock_offset_ms` | `number \| null` | Offset yang dipakai saat menulis (bantu menelusuri anomali jam). |
 | `level` | `'info' \| 'warn' \| 'error' \| 'fatal'` | Mengikuti level log server (BR-LOG-002). |
-| `code` | `string` | **Kode dari katalog stabil** (Lampiran A.5): salah satu dari **22 kode tampilan** (ARCHITECTURE §9.7.1; mis. `APP_ERROR`, `PRINT_FAILED`, `SYNC_HELD`, `STORAGE_LOW`, `PIN_LOCKED`, `DEVICE_REVOKED`, `UPDATE_REQUIRED`) atau kode log non-tampilan (`SYNC_FAILED`, `CLOCK_ANOMALY`, `PERSIST_DENIED`, `UPDATE_ACCEPTED`, `UPDATE_REJECTED`). Format `^[A-Z][A-Z0-9_]{1,39}$`. |
+| `code` | `string` | **Kode dari katalog stabil** (Lampiran A.5): salah satu dari **23 kode tampilan** (ARCHITECTURE §9.7.1; mis. `APP_ERROR`, `PRINT_FAILED`, `SYNC_HELD`, `STORAGE_LOW`, `PIN_LOCKED`, `DEVICE_REVOKED`, `UPDATE_REQUIRED`) atau kode log non-tampilan (`SYNC_FAILED`, `CLOCK_ANOMALY`, `PERSIST_DENIED`, `UPDATE_ACCEPTED`, `UPDATE_REJECTED`). Format `^[A-Z][A-Z0-9_]{1,39}$`. |
 | `route` | `string \| null` | Pola rute tanpa **query dan fragment** (kode pairing berada di fragment, BR-LOG-007). |
 | `stack` | `string \| null` | Stack ringkas, dipotong ≤ 2.000 karakter. |
 | `ctx` | `object \| null` | Konteks kecil dari **daftar field tertutup** (BR-LOG-006; mis. `commandId`, `httpStatus`, `printJobId`, `attempt`); hasil serialisasi ≤ 1.000 karakter. **Tanpa** PIN, nama/telepon pelanggan, isi keranjang (BR-LOG-007). |
@@ -2957,6 +2957,7 @@ Fase mengikuti PRD Bab 13 (kapan tabel pertama dibutuhkan). Tabel server dan sto
 | OQ-S25 | Tempat versi minimum klien | **TERJAWAB 2026-11-19** — A: kolom di baris `app_release` terbaru | `app_release` |
 | OQ-S26 | Cakupan & bentuk feature flag | **TERJAWAB 2026-11-19** — per tenant, boolean + `params` opsional, berlaku setelah siklus pull | `feature_flag` |
 | OQ-S24 | Bentuk prefiks invoice (2–16 karakter, hubung di dalam, bukan berakhir `NK`, wajib `CASHIER`, unik lintas riwayat, kode terkunci) | **TERJAWAB 2026-11-19** — semua asumsi diterima | `register_invoice_prefix`, `cash_master`, `sale`, `credit_note` |
+| OQ-S41 | Kolom tipe usaha pada `tenant` (FNB/RETAIL/BOTH) | **PERLU KONFIRMASI** — asumsi: kolom `NOT NULL` default `BOTH` lewat migrasi additive; perubahan hanya oleh operator platform; nilai ikut `ConfigSnapshot` pull. Lihat PRD OQ-38 | `tenant` |
 
 ---
 
@@ -3311,7 +3312,7 @@ Kode error dipakai di **`KODE#id`** layar (BR-LOG-008), `device_log.code`, `outb
 
 **Aturan stabilitas:** (1) **arti kode tidak pernah berubah**; (2) katalog **hanya bertambah** — kode yang dihentikan **tetap dikenali** (ditandai usang + `replacedBy`), **tidak dihapus dan tidak dipakai ulang** untuk arti lain; (3) kode **bukan teks bahasa**: kalimat tindakan datang dari kamus i18n (BR-I18N-004); kode dan ID tidak diterjemahkan; (4) klien yang menemui kode yang belum dikenal menampilkan pesan generik + `KODE#id` (kode baru **tidak** menaikkan `schema_version`); (5) penamaan `HURUF_BESAR_DENGAN_GARIS_BAWAH`, ≤ 40 karakter.
 
-**(1) Katalog kode tampilan — 22 kode** (ARCHITECTURE §9.7.1):
+**(1) Katalog kode tampilan — 23 kode** (ARCHITECTURE §9.7.1):
 
 | Kelompok | Kode |
 |---|---|
@@ -3320,6 +3321,7 @@ Kode error dipakai di **`KODE#id`** layar (BR-LOG-008), `device_log.code`, `outb
 | Versi/sinkron/tenant — 4 | `UPDATE_REQUIRED`, `SYNC_HELD` (alasan di `reason_code`: `SCHEMA`, `SERVER_BEHIND`, `TENANT_SUSPENDED`), `TENANT_SUSPENDED`, `FEATURE_DISABLED` |
 | Penyimpanan lokal — 3 | `STORAGE_LOW`, `STORAGE_FULL`, `LOCAL_DB_FAILED` |
 | Bisnis/laju — 3 | `HANDOVER_NOT_PENDING`, `EVENTS_PENDING`, `RATE_LIMITED` |
+| Akses back-office — 1 | `ADMIN_ACCESS_DENIED` |
 
 **(2) Kode data `attention_item.reason_code`** (bukan kode tampilan kasir; SCHEMA §4.6.3): `VALIDATION_FAILED`, `UNKNOWN_REFERENCE`, `DEVICE_REVOKED`, `CREDENTIAL_INVALID`, `SERIES_CONFLICT`, `RETURN_EXCEEDS_QTY`, `PAYMENT_MISMATCH`, `SCHEMA_NOT_MIGRATABLE` (sebagian sama dengan katalog (1)).
 

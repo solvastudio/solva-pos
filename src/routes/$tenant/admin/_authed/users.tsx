@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DevicesTab } from '~/components/admin/devices/DevicesTab'
@@ -7,7 +7,7 @@ import { RolesTab } from '~/components/admin/users/RolesTab'
 import { UsersTab } from '~/components/admin/users/UsersTab'
 import { Tabs, type TabItem } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import {
   devicesQueryOptions,
   membersQueryOptions,
@@ -18,11 +18,7 @@ import {
 } from '~/queries/identity.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/users')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('user.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('users'),
   loader: async ({ params, context }) => {
     const tasks: Promise<unknown>[] = [
       context.queryClient.ensureQueryData(membersQueryOptions(params.tenant)),

@@ -210,6 +210,7 @@
   --container-dialog-md: 32.5rem;
   --container-dialog-lg: 45rem;
   --container-dialog-xl: 60rem;
+  --container-drawer: 20rem;
 }
 
 :root {

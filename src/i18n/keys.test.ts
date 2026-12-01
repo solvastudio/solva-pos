@@ -30,7 +30,7 @@ function extractPlaceholders(text: string): string[] {
   return Array.from(new Set(matches.map((m) => m.slice(2, -2).trim()))).sort()
 }
 
-describe('i18n/keys (dictionary parity, plurals, placeholders, 22 error codes)', () => {
+describe('i18n/keys (dictionary parity, plurals, placeholders, 23 error codes)', () => {
   const idFlat = flattenDict(id)
   const enFlat = flattenDict(en)
   const idKeys = Object.keys(idFlat).sort()

@@ -1,0 +1,268 @@
+import type { PermissionCode } from '~/modules/identity/shared'
+
+/** Path below the tenant slug, always starting with a slash (for example `/admin/stock`). */
+export type AdminPath = `/${string}`
+
+/**
+ * Every guarded back-office route (and every nav target) has exactly one access id.
+ * Add a new id here first, then give it a rule in `ADMIN_ACCESS`.
+ */
+export const ADMIN_ACCESS_IDS = [
+  'dashboard',
+  'account',
+  'reportSales',
+  'reportShifts',
+  'reportOperations',
+  'catalog',
+  'catalogNew',
+  'catalogImport',
+  'prices',
+  'availability',
+  'tables',
+  'stockOverview',
+  'stockDocuments',
+  'features',
+  'attention',
+  'audit',
+  'settings',
+  'users',
+] as const
+
+export type AdminAccessId = (typeof ADMIN_ACCESS_IDS)[number]
+
+/**
+ * A caller may open the route when it holds at least one listed permission.
+ * An empty list means any signed-in member may open it.
+ */
+export const ADMIN_ACCESS: Readonly<Record<AdminAccessId, readonly PermissionCode[]>> = {
+  dashboard: [],
+  account: [],
+  reportSales: ['report.view'],
+  reportShifts: ['report.view'],
+  reportOperations: ['report.view'],
+  catalog: ['catalog.view', 'catalog.manage'],
+  catalogNew: ['catalog.manage'],
+  catalogImport: ['catalog.manage'],
+  prices: ['catalog.manage'],
+  availability: ['catalog.manage'],
+  tables: ['catalog.manage'],
+  stockOverview: ['report.view'],
+  stockDocuments: ['inventory.manage'],
+  features: ['flag.manage'],
+  attention: ['user.manage', 'gap.annotate'],
+  audit: ['audit.view'],
+  settings: ['org.manage'],
+  users: ['user.manage'],
+}
+
+export function canAccess(id: AdminAccessId, permissions: readonly PermissionCode[]): boolean {
+  const required = ADMIN_ACCESS[id]
+  return required.length === 0 || required.some((code) => permissions.includes(code))
+}
+
+export const ADMIN_NAV_GROUP_IDS = [
+  'home',
+  'reports',
+  'catalogStock',
+  'operations',
+  'system',
+] as const
+
+export type AdminNavGroupId = (typeof ADMIN_NAV_GROUP_IDS)[number]
+
+/** One destination of a nav item; the item shows (and links) to the first target the caller may open. */
+export interface AdminNavTarget {
+  readonly path: AdminPath
+  readonly access: AdminAccessId
+}
+
+interface AdminNavDefShape {
+  readonly id: string
+  /** `profile` items are not listed in the sidebar groups (they live in the profile menu). */
+  readonly group: AdminNavGroupId | 'profile'
+  readonly targets: readonly [AdminNavTarget, ...AdminNavTarget[]]
+  /** Path prefix (below the tenant slug) that marks this item as the active one. */
+  readonly activePrefix: AdminPath
+  /** When true the item is active only on exactly `activePrefix`. */
+  readonly exact?: true
+}
+
+/** The nav ids come from this table (the single list); order inside a group follows the array. */
+const NAV_DEF_TABLE = [
+  {
+    id: 'dashboard',
+    group: 'home',
+    targets: [{ path: '/admin', access: 'dashboard' }],
+    activePrefix: '/admin',
+    exact: true,
+  },
+  {
+    id: 'reportSales',
+    group: 'reports',
+    targets: [{ path: '/admin/reports/sales', access: 'reportSales' }],
+    activePrefix: '/admin/reports/sales',
+  },
+  {
+    id: 'reportShifts',
+    group: 'reports',
+    targets: [{ path: '/admin/reports/shifts', access: 'reportShifts' }],
+    activePrefix: '/admin/reports/shifts',
+  },
+  {
+    id: 'reportOperations',
+    group: 'reports',
+    targets: [{ path: '/admin/reports/operations', access: 'reportOperations' }],
+    activePrefix: '/admin/reports/operations',
+  },
+  {
+    id: 'catalog',
+    group: 'catalogStock',
+    targets: [{ path: '/admin/catalog', access: 'catalog' }],
+    activePrefix: '/admin/catalog',
+  },
+  {
+    id: 'prices',
+    group: 'catalogStock',
+    targets: [{ path: '/admin/prices', access: 'prices' }],
+    activePrefix: '/admin/prices',
+  },
+  {
+    id: 'availability',
+    group: 'catalogStock',
+    targets: [{ path: '/admin/availability', access: 'availability' }],
+    activePrefix: '/admin/availability',
+  },
+  {
+    id: 'stock',
+    group: 'catalogStock',
+    targets: [
+      { path: '/admin/stock', access: 'stockOverview' },
+      { path: '/admin/stock/documents', access: 'stockDocuments' },
+    ],
+    activePrefix: '/admin/stock',
+  },
+  {
+    id: 'tables',
+    group: 'operations',
+    targets: [{ path: '/admin/tables', access: 'tables' }],
+    activePrefix: '/admin/tables',
+  },
+  {
+    id: 'attention',
+    group: 'operations',
+    targets: [{ path: '/admin/attention', access: 'attention' }],
+    activePrefix: '/admin/attention',
+  },
+  {
+    id: 'features',
+    group: 'system',
+    targets: [{ path: '/admin/features', access: 'features' }],
+    activePrefix: '/admin/features',
+  },
+  {
+    id: 'audit',
+    group: 'system',
+    targets: [{ path: '/admin/audit', access: 'audit' }],
+    activePrefix: '/admin/audit',
+  },
+  {
+    id: 'settings',
+    group: 'system',
+    targets: [{ path: '/admin/settings', access: 'settings' }],
+    activePrefix: '/admin/settings',
+  },
+  {
+    id: 'users',
+    group: 'system',
+    targets: [{ path: '/admin/users', access: 'users' }],
+    activePrefix: '/admin/users',
+  },
+  {
+    id: 'account',
+    group: 'profile',
+    targets: [{ path: '/admin/account', access: 'account' }],
+    activePrefix: '/admin/account',
+  },
+] as const satisfies readonly AdminNavDefShape[]
+
+export type AdminNavId = (typeof NAV_DEF_TABLE)[number]['id']
+
+export interface AdminNavDef extends AdminNavDefShape {
+  readonly id: AdminNavId
+}
+
+export const ADMIN_NAV_DEFS: readonly AdminNavDef[] = NAV_DEF_TABLE
+
+export function getAdminNavDef(id: AdminNavId): AdminNavDef {
+  const def = ADMIN_NAV_DEFS.find((d) => d.id === id)
+  if (!def) {
+    throw new Error(`Unknown admin nav id: ${id}`)
+  }
+  return def
+}
+
+/** Path of the first target the caller may open, or `null` when the item must stay hidden. */
+export function adminNavHref(
+  def: AdminNavDef,
+  permissions: readonly PermissionCode[],
+): AdminPath | null {
+  const target = def.targets.find((t) => canAccess(t.access, permissions))
+  return target ? target.path : null
+}
+
+export interface AdminNavEntry {
+  readonly def: AdminNavDef
+  readonly path: AdminPath
+}
+
+export interface AdminNavGroupEntry {
+  readonly group: AdminNavGroupId
+  readonly items: readonly AdminNavEntry[]
+}
+
+/**
+ * Visible sidebar groups for the given permissions, in display order.
+ * Groups without a visible item are omitted; `profile` items are never included.
+ */
+export function adminNavGroupsFor(
+  permissions: readonly PermissionCode[],
+): readonly AdminNavGroupEntry[] {
+  const groups: AdminNavGroupEntry[] = []
+  for (const group of ADMIN_NAV_GROUP_IDS) {
+    const items: AdminNavEntry[] = []
+    for (const def of ADMIN_NAV_DEFS) {
+      if (def.group !== group) continue
+      const path = adminNavHref(def, permissions)
+      if (path) items.push({ def, path })
+    }
+    if (items.length > 0) groups.push({ group, items })
+  }
+  return groups
+}
+
+/** Path of the first listed nav item the caller may open, or `null` when none is allowed. */
+export function firstAllowedNavPath(
+  ids: readonly AdminNavId[],
+  permissions: readonly PermissionCode[],
+): AdminPath | null {
+  for (const id of ids) {
+    const path = adminNavHref(getAdminNavDef(id), permissions)
+    if (path) return path
+  }
+  return null
+}
+
+/**
+ * Segment-boundary match: `/acme/admin/catalog/new` is active for base `/acme/admin/catalog`,
+ * but `/acme/admin/catalogue` is not. A trailing slash on `pathname` is ignored.
+ */
+export function isAdminNavActive(pathname: string, base: string, exact = false): boolean {
+  const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  if (exact) return clean === base
+  return clean === base || clean.startsWith(`${base}/`)
+}
+
+/** True when the caller may open at least one page besides the dashboard. */
+export function hasBackOfficeAccess(permissions: readonly PermissionCode[]): boolean {
+  return adminNavGroupsFor(permissions).some((g) => g.group !== 'home')
+}

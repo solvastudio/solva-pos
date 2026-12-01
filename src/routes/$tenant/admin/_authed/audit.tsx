@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AuditDetailPanel } from '~/components/admin/audit/AuditDetailPanel'
@@ -19,18 +19,13 @@ import {
   verifyAuditChainFn,
 } from '~/functions/audit/audit.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import type { AuditLogView, VerifyChainStatus } from '~/modules/audit/shared'
 
 const PAGE_SIZE = 50
 
 export const Route = createFileRoute('/$tenant/admin/_authed/audit')({
-  beforeLoad: ({ params, context }) => {
-    const perms = context.session?.permissions ?? []
-    if (!perms.includes('audit.view')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('audit'),
   component: AdminAuditPage,
 })
 

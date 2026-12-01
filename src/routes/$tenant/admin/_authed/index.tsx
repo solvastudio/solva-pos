@@ -9,11 +9,13 @@ import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
 import { getDefaultReportDateRange } from '~/components/admin/reports/report-download'
 import { ShiftVarianceCell } from '~/components/admin/reports/ShiftVarianceCell'
+import { NoAdminAccess } from '~/components/layout/NoAdminAccess'
 import { SpaLink } from '~/components/layout/SpaLink'
 import { Card, Chip, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { getDashboardFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { hasBackOfficeAccess } from '~/lib/admin-nav/access'
 import { formatDateTime, formatMoney, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { ShiftReportRow } from '~/modules/reporting/shared'
@@ -77,6 +79,15 @@ function AdminDashboardPage() {
 
   if (!session) {
     return null
+  }
+
+  if (!hasBackOfficeAccess(session.permissions)) {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-h1 font-semibold text-ink">{t('admin.dashboard.title')}</h1>
+        <NoAdminAccess posHref={tenantHref(slug, '/pos')} />
+      </div>
+    )
   }
 
   const outcome = dashboardQuery.data

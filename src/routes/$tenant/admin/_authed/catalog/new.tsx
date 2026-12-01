@@ -1,17 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ProductForm } from '~/components/admin/catalog/ProductForm'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { categoriesQueryOptions, uomsQueryOptions } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/new')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin/catalog') })
-    }
-  },
+  beforeLoad: adminGuard('catalogNew'),
   loader: async ({ params, context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(categoriesQueryOptions(params.tenant)),

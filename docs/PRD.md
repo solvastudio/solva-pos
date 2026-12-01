@@ -656,7 +656,7 @@ Syarat antrean pada pembaruan keras adalah **antrean (outbox) kosong**. Satu-sat
 **Pesan login selalu generik** (anti-enumerasi): login `/admin` dan `/platform` tidak membedakan "email tidak terdaftar", "bukan anggota tenant", dan "password salah" (BR-TEN-003); percobaan gagal hanya meninggalkan hash pendek di log (BR-LOG-007).
 *Contoh:* diskon Rp7.000 pada bill Rp130.500 (5,36%) bagi Kasir berbatas 5% → tingkat (a): "Diskon 5,36% melebihi batas Anda (5%). Minta persetujuan supervisor." — tanpa kode. Push timeout → tingkat (b): indikator "mengirim ulang" dan percobaan ulang pada 5 dtk → 15 dtk → 1 mnt, tanpa dialog. Galat tak terduga → tingkat (c): `INTERNAL_ERROR#20261118-103015-k7q2m` + kalimat tindakan + tombol Salin (menyalin teks `INTERNAL_ERROR#20261118-103015-k7q2m`).
 
-**BR-ERR-002 — Katalog kode error (`DISEPAKATI`: 22 kode menurut ARCHITECTURE §9.7.1, OQ-32 terjawab).** Selain 6 kode umum ada kode **spesifik domain**; tiap kode punya **satu butir tindakan** untuk kasir (1–2 kalimat pendek, tabel di bawah menampilkan `id-ID` / `en-US`).
+**BR-ERR-002 — Katalog kode error (`DISEPAKATI`: 22 kode menurut ARCHITECTURE §9.7.1, OQ-32 terjawab; ditambah `ADMIN_ACCESS_DENIED` atas keputusan user 2026-12-01 menjadi 23 kode).** Selain 6 kode umum ada kode **spesifik domain**; tiap kode punya **satu butir tindakan** untuk kasir (1–2 kalimat pendek, tabel di bawah menampilkan `id-ID` / `en-US`).
 
 | Kode | Kelas | Tindakan kasir (`id-ID`) | Tindakan kasir (`en-US`) |
 |---|---|---|---|
@@ -682,6 +682,7 @@ Syarat antrean pada pembaruan keras adalah **antrean (outbox) kosong**. Satu-sat
 | `EVENTS_PENDING` | bisnis | Masih ada perubahan bill yang belum terkirim. Tunggu sinkron selesai. | Some bill changes have not been sent yet. Wait for sync to finish. |
 | `RATE_LIMITED` | otorisasi | Terlalu banyak percobaan. Tunggu beberapa menit. | Too many attempts. Wait a few minutes. |
 | `FEATURE_DISABLED` | otorisasi | Fitur ini tidak aktif untuk tenant Anda. | This feature is not enabled for your tenant. |
+| `ADMIN_ACCESS_DENIED` | otorisasi | Peran Anda tidak memiliki akses ke halaman ini. Hubungi pemilik atau manager. | Your role does not have access to this page. Contact an owner or manager. |
 
 Enam kode pertama = **kode umum** (BR-LOG-008). Daftar ini mengikuti `docs/ARCHITECTURE.md` §9.7.1 (kelas dan kalimat tindakan). **Kelas** mengikuti BR-SYN-030 (struktural/otorisasi/transien) ditambah `skema`, `sistem`, dan `bisnis`. Kode kelas **bisnis** (`HANDOVER_NOT_PENDING`, `EVENTS_PENDING`) adalah pengenal respons server; UI menampilkan **pesan aturan tanpa kode** (tingkat (a), BR-ERR-001), dan kode hanya tampil bila datang dari server secara tak terduga. Kode `reason_code` antrean "perlu perhatian" (mis. `SERIES_CONFLICT`) adalah kode **data**, bukan kode tampilan kasir. **`RATE_LIMITED`** adalah pengenal respons `429` dari pembatas laju; bagi pengguna ia hanya tampil pada **login dan enrollment** sebagai pesan perkiraan menit (tingkat (a), BR-RLM-003/009), sedangkan `429` pada sync adalah tingkat (b) tanpa dialog (BR-RLM-005). *Pemetaan kondisi:* crash render per area dan gagal start memakai `APP_ERROR` (atau `LOCAL_DB_FAILED` bila Dexie tak dapat dibuka); perangkat belum terdaftar dan jam perangkat tidak wajar ditampilkan sebagai pesan aturan/banner tanpa kode.
 
@@ -2824,6 +2825,7 @@ Monitoring sync lag; backup Postgres off-site + uji restore (**disarankan menyus
 | OQ-33 | ~~Siapa yang mengatur nama tenant~~ **TERJAWAB 2026-11-18** (operator platform saat membuat tenant, maks 40 karakter; perubahan lewat operator; tanpa layar nama di `/admin`) | User | F1 | BR-TEN-007/008 |
 | OQ-29 | ~~Jendela dukungan kontrak lama dan batas pembaruan keras~~ **TERJAWAB 2026-11-18** (30 hari; pembaruan keras hanya saat shift tertutup) | User | Sebelum rilis pertama | BR-VER-002/004 |
 | OQ-28 | ~~Item open price: hak akses, batas nilai, catatan wajib, tampil di struk~~ **TERJAWAB 2026-11-17** (semua role checkout; tanpa kontrol tambahan) | User | F3 | BR-PRC-007 |
+| OQ-38 | **Tipe usaha tenant (FNB / RETAIL / BOTH)** — `PERLU KONFIRMASI`. Asumsi sementara (keputusan arah user 2026-12-01): satu nilai per tenant; tenant lama = BOTH, tenant baru memilih saat dibuat di `/platform`; hanya operator platform yang mengubah; perubahan ke RETAIL ditolak selama ada bill OPEN (data F&B disembunyikan, tidak dihapus); perintah F&B dari device yang tipenya basi diterima sebagai fakta lalu di-flag (AP-02, BR-SYN-030). Memengaruhi nav admin, POS (tab Meja/Bill, register PELAYAN), dan server. Belum ada BR/FR | User | Setelah navigasi admin A1/A2 | — |
 
 ### 15.2 Rincian
 

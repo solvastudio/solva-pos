@@ -1,13 +1,9 @@
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { StockDocumentsPanel } from '~/components/admin/stock/StockDocumentsPanel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/stock/documents')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('inventory.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('stockDocuments'),
   component: AdminStockDocumentsPage,
 })
 

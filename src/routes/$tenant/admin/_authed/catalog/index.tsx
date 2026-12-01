@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
@@ -18,6 +18,7 @@ import {
 } from '~/components/ui'
 import { exportCatalogCsvFn } from '~/functions/catalog/catalog-import.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { productListSearchSchema } from '~/lib/filters/catalog'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import {
@@ -28,12 +29,7 @@ import {
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
   validateSearch: (search) => productListSearchSchema.parse(search),
-  beforeLoad: ({ params, context }) => {
-    const permissions = context.session?.permissions ?? []
-    if (!permissions.includes('catalog.view') && !permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('catalog'),
   loaderDeps: ({ search }) => search,
   loader: async ({ params, context, deps }) => {
     await Promise.all([

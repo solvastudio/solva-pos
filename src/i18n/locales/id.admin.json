@@ -8,7 +8,17 @@
       "backToPicker": "Pindah aplikasi",
       "footerMadeBy": "Website ini dibuat oleh",
       "footerStudioUrl": "www.solvastudio.com",
-      "footerVersion": "Solva POS {{version}}"
+      "footerVersion": "Solva POS {{version}}",
+      "breadcrumbLabel": "Jejak halaman",
+      "sessionStale": "Koneksi bermasalah. Izin akses yang ditampilkan mungkin belum terbaru.",
+      "navRailLabel": "Navigasi ringkas",
+      "collapse": "Perkecil",
+      "expand": "Perbesar sidebar",
+      "profileMenu": "Menu akun: {{name}}",
+      "bottomNavLabel": "Navigasi bawah",
+      "skipToContent": "Lewati ke konten",
+      "collapsedAnnouncement": "Sidebar diperkecil",
+      "expandedAnnouncement": "Sidebar diperbesar"
     },
     "nav": {
       "dashboard": "Beranda",
@@ -25,7 +35,47 @@
       "settings": "Outlet & Pengaturan",
       "users": "Pengguna & Register",
       "account": "Akun",
-      "stock": "Stok & Persediaan"
+      "stock": "Stok & Persediaan",
+      "group": {
+        "reports": "Laporan",
+        "catalogStock": "Katalog dan stok",
+        "operations": "Operasional",
+        "system": "Sistem"
+      }
+    },
+    "navRail": {
+      "dashboard": "Beranda",
+      "reportSales": "Penjualan",
+      "reportShifts": "Shift",
+      "reportOperations": "Operasi",
+      "catalog": "Katalog",
+      "prices": "Harga",
+      "availability": "Tersedia",
+      "stock": "Stok",
+      "tables": "Meja",
+      "attention": "Perhatian",
+      "features": "Fitur",
+      "audit": "Audit",
+      "settings": "Setelan",
+      "users": "Pengguna",
+      "account": "Akun"
+    },
+    "bottomNav": {
+      "dashboard": "Beranda",
+      "reports": "Laporan",
+      "catalog": "Katalog",
+      "stock": "Stok",
+      "more": "Lainnya"
+    },
+    "breadcrumb": {
+      "catalogNew": "Produk baru",
+      "catalogImport": "Impor produk",
+      "stockDocuments": "Dokumen",
+      "detail": "Detail"
+    },
+    "forbidden": {
+      "title": "Akses ditolak",
+      "backToDashboard": "Kembali ke Beranda"
     },
     "dashboard": {
       "title": "Beranda Back-office",
@@ -47,7 +97,10 @@
       "attentionQueue": "Antrean perhatian sync: {{count}}",
       "attentionAction": "Buka Perhatian & Audit",
       "viewChart": "Lihat grafik",
-      "hideChart": "Sembunyikan grafik"
+      "hideChart": "Sembunyikan grafik",
+      "noAccessTitle": "Peran Anda tidak memiliki menu back-office",
+      "noAccessBody": "Akun Anda belum diberi izin untuk membuka halaman back-office. Gunakan Terminal Kasir untuk bekerja, atau hubungi pemilik untuk meminta izin.",
+      "noAccessAction": "Buka Terminal Kasir"
     },
     "report": {
       "busy": "Laporan lain sedang diproses. Tunggu beberapa saat lalu coba lagi.",

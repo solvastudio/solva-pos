@@ -1658,6 +1658,7 @@ solva-pos/
    │  ├─ contracts/               Zod: amplop API, perintah (per schema_version), event, hasil ACK, kode error, enum, migrator ← PAKET BERSAMA #3
    │  ├─ core/ (app-env, base-path?, i18n-label…) · client-errors/ (skema+reporter laporan error browser) · app-version/ · feature-flags/ (registry + default per flag) · filters/ (skema URL /admin) · table/
    │  │                            (lib/contracts juga memuat migrators/ [klien, maju] dan upcasters/ [server, baca kontrak lama selamanya])
+   │  ├─ admin-nav/               definisi akses + nav /admin (accessId → izin, grup, target), breadcrumb/judul, guard rute, pemetaan FORBIDDEN, fallback sesi — MURNI (tanpa DB, tanpa React)
    │  └─ brand.ts · cn.ts · error-message.ts
    ├─ i18n/                       index.ts · locales/{id.json,en.json} · keys.test.ts (kunci sepadan; tak ada string literal UI)
    └─ styles/                     tokens.css (L1/L2 DESIGN Bab 8) · app.css · receipt-print.css (HTML kiosk-printing)
@@ -1752,6 +1753,7 @@ Arah antar-modul (BR-ARC-004, `DIUSULKAN`, hanya ke bawah; tanpa siklus):
 | `keys.test.ts` (i18n) + aturan lint "tanpa string UI literal" | Kamus sepadan; tak ada literal | FR-I18N-001/008 |
 | `server-function-imports.test.ts` (adaptasi) | Komponen hanya mengimpor server function untuk **mengubah** data | pola referensi |
 | `tokens` guard | Tak ada hex/`px` arbitrer di komponen (DESIGN T-01/T-02) | DP-10 |
+| `admin-route-guards.test.ts` | Tiap rute `/admin` memakai `adminGuard` (kecuali daftar pengecualian beralasan); tiap `accessId` terjaga dipakai; tiap target nav punya berkas rute | §8.7 |
 | `size-limit` + bundle-guard | Anggaran bundle `/pos` dan precache | §9.3 |
 
 ### 8.6 Di mana setiap ID PRD/modul tinggal
@@ -1771,6 +1773,16 @@ Arah antar-modul (BR-ARC-004, `DIUSULKAN`, hanya ke bawah; tanpa siklus):
 | **Lokalisasi** | BR-I18N | FR-I18N | — | `i18n/`, `lib/kernel/format` | semua | V-26, `keys.test.ts` |
 | **Log** | BR-LOG | FR-LOG | `server/logging/` | `maintenance/device-log`, `lib/client-errors` | — | Uji redaksi (NFR-OBS-002) |
 | **Kernel bersama** | BR-MNY, BR-TIM, BR-INV-003/010 (format) | FR-QA-003 | `lib/kernel`, `lib/sales-calc`, `lib/contracts` | idem | — | Vektor V-01…V-30 + properti |
+
+### 8.7 Definisi akses back-office (`lib/admin-nav`)
+
+`DISEPAKATI` (user 2026-12-01). Satu modul murni `lib/admin-nav/access.ts` adalah sumber kebenaran akses `/admin`: daftar `accessId`, izin tiap `accessId` (aturan "salah satu dari"; daftar kosong = semua anggota), definisi item nav (grup, target, awalan aktif), dan fungsi turunan (grup terlihat, tautan tujuan, item aktif). Rute memakai `adminGuard(accessId)` di `beforeLoad`; sidebar/drawer/bottom nav, judul tab, breadcrumb, dan log akses ditolak membaca definisi yang sama.
+
+- Rute `/admin` baru wajib punya `accessId` dan memakai `adminGuard`; pengecualian harus terdaftar beserta alasan di `tests/arch/admin-route-guards.test.ts`.
+- String izin hanya ditulis di `access.ts` (bukan di `beforeLoad`, bukan di komponen nav). Pengecekan izin di dalam halaman untuk menyembunyikan tombol aksi tetap diizinkan.
+- Penolakan = redirect ke `/<slug>/admin/forbidden?from=<accessId>` (halaman akses ditolak di dalam shell, kode `ADMIN_ACCESS_DENIED`; DESIGN §5.5.5). Error `FORBIDDEN` dari query server function memicu pengalihan yang sama lewat `createAdminForbiddenHandler` yang dipasang pada `QueryCache` di `router.tsx`. Mutation tidak dipasangi handler itu: penolakan per data (mis. outlet di luar cakupan anggota) ditangani halaman lewat toast agar isian formulir tidak hilang.
+- Sesi disegarkan di `beforeLoad` layout `_authed` pada tiap navigasi. Bila gagal di browser, sesi terakhir tenant yang sama dipakai dengan banner; tidak ada state modul yang disentuh di server (state modul di server dipakai bersama semua permintaan).
+- Status ciut sidebar adalah preferensi UI berupa cookie `admin_nav_collapsed` (`Path=/<slug>`), dibaca server di `getSessionFn` dan dikembalikan sebagai `session.navCollapsed`; klien menulisnya lewat `document.cookie` tanpa `router.invalidate()`. Tab bottom nav (Beranda, Laporan, Katalog, Stok) diturunkan dari definisi akses oleh `adminBottomTabsFor`; tab yang tidak diizinkan tidak dirender.
 
 ---
 
@@ -1999,8 +2011,11 @@ Teknik: code-splitting per rute `/pos` (layar jarang: retur, tutup shift, pengat
 | `EVENTS_PENDING` | bisnis | server | 409 | Masih ada perubahan bill yang belum terkirim. Tunggu sinkron selesai. |
 | `RATE_LIMITED` | otorisasi | server | 429 | Terlalu banyak percobaan. Tunggu beberapa menit. (Login/enroll: **"Coba lagi dalam sekitar N menit"**, kunci i18n bermenit; §6.9.3.) **Hanya** untuk jalur interaktif (login, enroll, penukaran kode, dan penerbitan kode di `/admin`); `429` pembatas laju pada API device (push/pull/ping/resync) **bukan** kode ini — transien tanpa dialog (§4.2.4, §6.9.7) |
 | `FEATURE_DISABLED` | otorisasi | server | 403 | Fitur ini tidak aktif untuk tenant Anda. |
+| `ADMIN_ACCESS_DENIED` | otorisasi | server | 403 | Peran Anda tidak memiliki akses ke halaman ini. Hubungi pemilik atau manager. |
 
 (Enam kode pertama = kode umum BR-LOG-008. Kode `reason_code` antrean "perlu perhatian" — mis. `SERIES_CONFLICT`, `SCHEMA_NOT_MIGRATABLE` — adalah kode **data** (SCHEMA §4.6.3), bukan kode tampilan kasir.)
+
+`ADMIN_ACCESS_DENIED` ditambahkan atas keputusan user 2026-12-01 (sesi desain navigasi admin; total 23 kode). Ia dipakai halaman "Akses ditolak" di dalam shell `/admin` ketika pengguna membuka rute yang izinnya tidak dimiliki; berbeda dari `FORBIDDEN`, yang menandai aksi server yang ditolak.
 
 #### 9.7.2 Peta kelas kegagalan → HTTP → kode → tindakan UI
 
@@ -2009,7 +2024,7 @@ Teknik: code-splitting per rute `/pos` (layar jarang: retur, tutup shift, pengat
 | **Bisnis** (stok minus, harga stale, item nonaktif, tarif berbeda) | Bukan error: `ACK` + `data_flag` | — | Diterima; tak ada pesan ke kasir (DESIGN §5.2 #15); hanya laporan R-04 |
 | **Validasi/aturan UI** | Klien menolak sebelum kirim; server `400`/`409` | pesan aturan; `VALIDATION_FAILED`, `HANDOVER_NOT_PENDING`, `EVENTS_PENDING` | Tingkat (a) §9.7.3: pesan jelas **tanpa** kode (aturan), kode hanya bila datang dari server tak terduga |
 | **Struktural** | `ATTENTION` per perintah (`200`); `400` untuk amplop rusak | `VALIDATION_FAILED` (+ `reason_code`) | `NEEDS_ATTENTION`, indikator `sync_error`, daftar SCR-P14; keputusan manager di SCR-A09 |
-| **Otorisasi** | `401`/`403`/`429` (`429` hanya untuk `RATE_LIMITED` jalur tanpa-login; `429` pembatas laju API device = transien, bukan kelas ini) | `UNAUTHORIZED`, `FORBIDDEN`, `DEVICE_REVOKED`, `CREDENTIAL_EXPIRED`, `TENANT_SUSPENDED`, `RATE_LIMITED`, `FEATURE_DISABLED` | `/admin`: ke login; `/pos`: layar sistem SCR-P15 / `NEEDS_ATTENTION` (kode eksplisit saja, §2.4) |
+| **Otorisasi** | `401`/`403`/`429` (`429` hanya untuk `RATE_LIMITED` jalur tanpa-login; `429` pembatas laju API device = transien, bukan kelas ini) | `UNAUTHORIZED`, `FORBIDDEN`, `DEVICE_REVOKED`, `CREDENTIAL_EXPIRED`, `TENANT_SUSPENDED`, `RATE_LIMITED`, `FEATURE_DISABLED`, `ADMIN_ACCESS_DENIED` | `/admin`: ke login (401); izin halaman kurang: halaman akses ditolak di dalam shell dengan kode `ADMIN_ACCESS_DENIED`; `/pos`: layar sistem SCR-P15 / `NEEDS_ATTENTION` (kode eksplisit saja, §2.4) |
 | **Transien** | `5xx`/`503`/`504`, putus jaringan | `DB_UNAVAILABLE`, `TIMEOUT`, `PRINT_FAILED`, `STORAGE_LOW` | Tingkat (b): indikator + **retry otomatis** (backoff), tanpa dialog |
 | **Skema** | `426`; `max_schema_version` | `UPDATE_REQUIRED`, `SYNC_HELD` | Ditahan, banner pembaruan/"server sedang diperbarui", tak ada data hilang (§3.2, §4.7) |
 | **Sistem tak terduga** | `500`; klien: `ErrorBoundary`, `QuotaExceeded`, `Dexie` gagal | `INTERNAL_ERROR`, `APP_ERROR`, `STORAGE_FULL`, `LOCAL_DB_FAILED` | Tingkat (c): pesan + `KODE#id` + **Salin** |
@@ -2357,6 +2372,7 @@ Melengkapi PRD Bab 14 (RSK-01…13; tidak diulang). Prefiks `RSK-A` = risiko tek
 | OQ-A27 | Mitigasi penundaan pemilik akun pada login admin | **TERJAWAB 2026-11-19: opsi (D) tanpa mitigasi, hanya log** (jeda maks. 15 mnt; kunci = akun global) | — | §6.9.10, RSK-A26 |
 | OQ-A28 | Alur undangan dan reset kata sandi **tanpa email**, serta aturan keamanan reset lintas tenant (R1–R5) | **TERJAWAB 2026-11-19: opsi (a)** — kode sekali pakai terikat email (undangan 72 jam, reset 24 jam), penerbit tak menetapkan/melihat kata sandi, owner hanya mereset akun yang keanggotaannya hanya di tenantnya (dicek saat penerbitan dan penukaran), akun multi-tenant dan owner hanya operator platform atau pemiliknya, penolakan generik. **Prosedur operator (verifikasi identitas di luar sistem) belum dirancang** | — | §6.2.1, RSK-A27/A29 |
 | OQ-A29 | Kebijakan sesi: satu sesi global vs sesi per tenant | **TERJAWAB 2026-11-19: cookie sesi PER SLUG, login terpisah per tenant; akun tetap global** (menggantikan asumsi "tenant per permintaan, satu sesi global"); setelah login server memeriksa keanggotaan; logout hanya sesi tenant itu | — | §6.2, RK-41 |
+| OQ-A30 | Penegakan tipe usaha tenant (nav admin, tab POS, perintah bill di server) dan penanganan perintah F&B dari device basi | **PERLU KONFIRMASI** — asumsi: diterima sebagai fakta + flag (AP-02). Lihat PRD OQ-38 | Sedang | §8.7 |
 
 ### 13.2 Rincian
 

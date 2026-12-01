@@ -47,6 +47,7 @@ import { Route as TenantAdminAuthedAttentionRouteImport } from './routes/$tenant
 import { Route as TenantAdminAuthedAuditRouteImport } from './routes/$tenant/admin/_authed/audit'
 import { Route as TenantAdminAuthedAvailabilityRouteImport } from './routes/$tenant/admin/_authed/availability'
 import { Route as TenantAdminAuthedFeaturesRouteImport } from './routes/$tenant/admin/_authed/features'
+import { Route as TenantAdminAuthedForbiddenRouteImport } from './routes/$tenant/admin/_authed/forbidden'
 import { Route as TenantAdminAuthedPricesRouteImport } from './routes/$tenant/admin/_authed/prices'
 import { Route as TenantAdminAuthedSettingsRouteImport } from './routes/$tenant/admin/_authed/settings'
 import { Route as TenantAdminAuthedTablesRouteImport } from './routes/$tenant/admin/_authed/tables'
@@ -73,6 +74,7 @@ import { Route as TenantAdminAuthedCatalogIndexRouteImport } from './routes/$ten
 import { Route as TenantAdminAuthedCatalogProductIdRouteImport } from './routes/$tenant/admin/_authed/catalog/$productId'
 import { Route as TenantAdminAuthedCatalogImportRouteImport } from './routes/$tenant/admin/_authed/catalog/import'
 import { Route as TenantAdminAuthedCatalogNewRouteImport } from './routes/$tenant/admin/_authed/catalog/new'
+import { Route as TenantAdminAuthedReportsIndexRouteImport } from './routes/$tenant/admin/_authed/reports/index'
 import { Route as TenantAdminAuthedReportsOperationsRouteImport } from './routes/$tenant/admin/_authed/reports/operations'
 import { Route as TenantAdminAuthedReportsSalesRouteImport } from './routes/$tenant/admin/_authed/reports/sales'
 import { Route as TenantAdminAuthedReportsShiftsRouteImport } from './routes/$tenant/admin/_authed/reports/shifts'
@@ -284,6 +286,12 @@ const TenantAdminAuthedFeaturesRoute =
     path: '/features',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
+const TenantAdminAuthedForbiddenRoute =
+  TenantAdminAuthedForbiddenRouteImport.update({
+    id: '/forbidden',
+    path: '/forbidden',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
 const TenantAdminAuthedPricesRoute = TenantAdminAuthedPricesRouteImport.update({
   id: '/prices',
   path: '/prices',
@@ -420,6 +428,12 @@ const TenantAdminAuthedCatalogNewRoute =
     path: '/catalog/new',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
+const TenantAdminAuthedReportsIndexRoute =
+  TenantAdminAuthedReportsIndexRouteImport.update({
+    id: '/reports/',
+    path: '/reports/',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
 const TenantAdminAuthedReportsOperationsRoute =
   TenantAdminAuthedReportsOperationsRouteImport.update({
     id: '/reports/operations',
@@ -543,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/features': typeof TenantAdminAuthedFeaturesRoute
+  '/$tenant/admin/forbidden': typeof TenantAdminAuthedForbiddenRoute
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
@@ -580,6 +595,7 @@ export interface FileRoutesByFullPath {
   '/api/pos/v1/bills/accept': typeof ApiPosV1BillsAcceptRoute
   '/api/pos/v1/bills/handover': typeof ApiPosV1BillsHandoverRouteWithChildren
   '/$tenant/admin/catalog/': typeof TenantAdminAuthedCatalogIndexRoute
+  '/$tenant/admin/reports/': typeof TenantAdminAuthedReportsIndexRoute
   '/$tenant/admin/stock/': typeof TenantAdminAuthedStockIndexRoute
   '/api/pos/v1/assets/logo/$outletId': typeof ApiPosV1AssetsLogoOutletIdRoute
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
@@ -621,6 +637,7 @@ export interface FileRoutesByTo {
   '/$tenant/admin/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/features': typeof TenantAdminAuthedFeaturesRoute
+  '/$tenant/admin/forbidden': typeof TenantAdminAuthedForbiddenRoute
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
@@ -658,6 +675,7 @@ export interface FileRoutesByTo {
   '/api/pos/v1/bills/accept': typeof ApiPosV1BillsAcceptRoute
   '/api/pos/v1/bills/handover': typeof ApiPosV1BillsHandoverRouteWithChildren
   '/$tenant/admin/catalog': typeof TenantAdminAuthedCatalogIndexRoute
+  '/$tenant/admin/reports': typeof TenantAdminAuthedReportsIndexRoute
   '/$tenant/admin/stock': typeof TenantAdminAuthedStockIndexRoute
   '/api/pos/v1/assets/logo/$outletId': typeof ApiPosV1AssetsLogoOutletIdRoute
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
@@ -703,6 +721,7 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/audit': typeof TenantAdminAuthedAuditRoute
   '/$tenant/admin/_authed/availability': typeof TenantAdminAuthedAvailabilityRoute
   '/$tenant/admin/_authed/features': typeof TenantAdminAuthedFeaturesRoute
+  '/$tenant/admin/_authed/forbidden': typeof TenantAdminAuthedForbiddenRoute
   '/$tenant/admin/_authed/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/_authed/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/_authed/tables': typeof TenantAdminAuthedTablesRoute
@@ -740,6 +759,7 @@ export interface FileRoutesById {
   '/api/pos/v1/bills/accept': typeof ApiPosV1BillsAcceptRoute
   '/api/pos/v1/bills/handover': typeof ApiPosV1BillsHandoverRouteWithChildren
   '/$tenant/admin/_authed/catalog/': typeof TenantAdminAuthedCatalogIndexRoute
+  '/$tenant/admin/_authed/reports/': typeof TenantAdminAuthedReportsIndexRoute
   '/$tenant/admin/_authed/stock/': typeof TenantAdminAuthedStockIndexRoute
   '/api/pos/v1/assets/logo/$outletId': typeof ApiPosV1AssetsLogoOutletIdRoute
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
@@ -786,6 +806,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/audit'
     | '/$tenant/admin/availability'
     | '/$tenant/admin/features'
+    | '/$tenant/admin/forbidden'
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
@@ -823,6 +844,7 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/accept'
     | '/api/pos/v1/bills/handover'
     | '/$tenant/admin/catalog/'
+    | '/$tenant/admin/reports/'
     | '/$tenant/admin/stock/'
     | '/api/pos/v1/assets/logo/$outletId'
     | '/api/pos/v1/bills/handover/cancel'
@@ -864,6 +886,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/audit'
     | '/$tenant/admin/availability'
     | '/$tenant/admin/features'
+    | '/$tenant/admin/forbidden'
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
@@ -901,6 +924,7 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/accept'
     | '/api/pos/v1/bills/handover'
     | '/$tenant/admin/catalog'
+    | '/$tenant/admin/reports'
     | '/$tenant/admin/stock'
     | '/api/pos/v1/assets/logo/$outletId'
     | '/api/pos/v1/bills/handover/cancel'
@@ -945,6 +969,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/_authed/audit'
     | '/$tenant/admin/_authed/availability'
     | '/$tenant/admin/_authed/features'
+    | '/$tenant/admin/_authed/forbidden'
     | '/$tenant/admin/_authed/prices'
     | '/$tenant/admin/_authed/settings'
     | '/$tenant/admin/_authed/tables'
@@ -982,6 +1007,7 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/accept'
     | '/api/pos/v1/bills/handover'
     | '/$tenant/admin/_authed/catalog/'
+    | '/$tenant/admin/_authed/reports/'
     | '/$tenant/admin/_authed/stock/'
     | '/api/pos/v1/assets/logo/$outletId'
     | '/api/pos/v1/bills/handover/cancel'
@@ -1282,6 +1308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedFeaturesRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/forbidden': {
+      id: '/$tenant/admin/_authed/forbidden'
+      path: '/forbidden'
+      fullPath: '/$tenant/admin/forbidden'
+      preLoaderRoute: typeof TenantAdminAuthedForbiddenRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/_authed/prices': {
       id: '/$tenant/admin/_authed/prices'
       path: '/prices'
@@ -1464,6 +1497,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedCatalogNewRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/reports/': {
+      id: '/$tenant/admin/_authed/reports/'
+      path: '/reports'
+      fullPath: '/$tenant/admin/reports/'
+      preLoaderRoute: typeof TenantAdminAuthedReportsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/_authed/reports/operations': {
       id: '/$tenant/admin/_authed/reports/operations'
       path: '/reports/operations'
@@ -1638,6 +1678,7 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedAuditRoute: typeof TenantAdminAuthedAuditRoute
   TenantAdminAuthedAvailabilityRoute: typeof TenantAdminAuthedAvailabilityRoute
   TenantAdminAuthedFeaturesRoute: typeof TenantAdminAuthedFeaturesRoute
+  TenantAdminAuthedForbiddenRoute: typeof TenantAdminAuthedForbiddenRoute
   TenantAdminAuthedPricesRoute: typeof TenantAdminAuthedPricesRoute
   TenantAdminAuthedSettingsRoute: typeof TenantAdminAuthedSettingsRoute
   TenantAdminAuthedTablesRoute: typeof TenantAdminAuthedTablesRoute
@@ -1651,6 +1692,7 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedReportsShiftsRoute: typeof TenantAdminAuthedReportsShiftsRoute
   TenantAdminAuthedStockDocumentsRoute: typeof TenantAdminAuthedStockDocumentsRoute
   TenantAdminAuthedCatalogIndexRoute: typeof TenantAdminAuthedCatalogIndexRoute
+  TenantAdminAuthedReportsIndexRoute: typeof TenantAdminAuthedReportsIndexRoute
   TenantAdminAuthedStockIndexRoute: typeof TenantAdminAuthedStockIndexRoute
 }
 
@@ -1660,6 +1702,7 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedAuditRoute: TenantAdminAuthedAuditRoute,
   TenantAdminAuthedAvailabilityRoute: TenantAdminAuthedAvailabilityRoute,
   TenantAdminAuthedFeaturesRoute: TenantAdminAuthedFeaturesRoute,
+  TenantAdminAuthedForbiddenRoute: TenantAdminAuthedForbiddenRoute,
   TenantAdminAuthedPricesRoute: TenantAdminAuthedPricesRoute,
   TenantAdminAuthedSettingsRoute: TenantAdminAuthedSettingsRoute,
   TenantAdminAuthedTablesRoute: TenantAdminAuthedTablesRoute,
@@ -1675,6 +1718,7 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedReportsShiftsRoute: TenantAdminAuthedReportsShiftsRoute,
   TenantAdminAuthedStockDocumentsRoute: TenantAdminAuthedStockDocumentsRoute,
   TenantAdminAuthedCatalogIndexRoute: TenantAdminAuthedCatalogIndexRoute,
+  TenantAdminAuthedReportsIndexRoute: TenantAdminAuthedReportsIndexRoute,
   TenantAdminAuthedStockIndexRoute: TenantAdminAuthedStockIndexRoute,
 }
 

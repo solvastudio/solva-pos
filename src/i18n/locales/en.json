@@ -172,6 +172,9 @@
     "FEATURE_DISABLED": {
       "action": "This feature isn't enabled for your tenant."
     },
+    "ADMIN_ACCESS_DENIED": {
+      "action": "Your role doesn't have access to this page. Contact an owner or manager."
+    },
     "codeBlock": {
       "label": "Error code and reference",
       "copy": "Copy code",

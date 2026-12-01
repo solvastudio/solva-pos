@@ -8,7 +8,7 @@ export interface TenantBadgeProps {
   variant: 'hero' | 'bar' | 'compact'
 }
 
-function getInitials(rawName: string): string {
+export function getInitials(rawName: string): string {
   const words = rawName
     .trim()
     .split(/\s+/)

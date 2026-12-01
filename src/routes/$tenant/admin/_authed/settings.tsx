@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LegalEntitiesSection } from '~/components/admin/settings/LegalEntitiesSection'
@@ -18,7 +18,7 @@ import {
   uploadOutletLogoFn,
 } from '~/functions/identity/settings.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import type {
   AddTaxRateInput,
   SavePaymentMethodInput,
@@ -29,11 +29,7 @@ import { legalEntitiesQueryOptions, outletsQueryOptions } from '~/queries/identi
 import { qk } from '~/queries/keys'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/settings')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('org.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('settings'),
   loader: async ({ params, context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(legalEntitiesQueryOptions(params.tenant)),

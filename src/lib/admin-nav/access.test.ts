@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import type { PermissionCode } from '~/modules/identity/shared'
+import {
+  ADMIN_ACCESS,
+  ADMIN_ACCESS_IDS,
+  ADMIN_NAV_DEFS,
+  ADMIN_NAV_GROUP_IDS,
+  adminNavGroupsFor,
+  adminNavHref,
+  canAccess,
+  firstAllowedNavPath,
+  getAdminNavDef,
+  hasBackOfficeAccess,
+  isAdminNavActive,
+} from './access'
+
+const perms = (...codes: PermissionCode[]): PermissionCode[] => codes
+
+function shape(permissions: readonly PermissionCode[]) {
+  return adminNavGroupsFor(permissions).map((g) => [g.group, g.items.map((i) => i.def.id)])
+}
+
+describe('lib/admin-nav/access', () => {
+  it('lets every member open the dashboard and the account page', () => {
+    expect(canAccess('dashboard', [])).toBe(true)
+    expect(canAccess('account', [])).toBe(true)
+  })
+
+  it('treats a rule as "any of the listed permissions"', () => {
+    expect(canAccess('catalog', perms('catalog.view'))).toBe(true)
+    expect(canAccess('catalog', perms('catalog.manage'))).toBe(true)
+    expect(canAccess('catalog', [])).toBe(false)
+    expect(canAccess('attention', perms('gap.annotate'))).toBe(true)
+    expect(canAccess('attention', perms('user.manage'))).toBe(true)
+    expect(canAccess('attention', perms('report.view'))).toBe(false)
+  })
+
+  it('splits the stock rules between overview and documents', () => {
+    expect(canAccess('stockOverview', perms('report.view'))).toBe(true)
+    expect(canAccess('stockOverview', perms('inventory.manage'))).toBe(false)
+    expect(canAccess('stockDocuments', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockDocuments', perms('report.view'))).toBe(false)
+  })
+
+  it('shows only the dashboard when the caller holds no permission', () => {
+    expect(shape([])).toEqual([['home', ['dashboard']]])
+  })
+
+  it('shows reports, catalog and stock but no system group for an accountant-like caller', () => {
+    expect(shape(perms('report.view', 'catalog.view', 'audit.view'))).toEqual([
+      ['home', ['dashboard']],
+      ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
+      ['catalogStock', ['catalog', 'stock']],
+      ['system', ['audit']],
+    ])
+  })
+
+  it('hides empty groups for a warehouse-like caller', () => {
+    expect(
+      shape(perms('inventory.manage', 'supplier.manage', 'catalog.view', 'report.view')),
+    ).toEqual([
+      ['home', ['dashboard']],
+      ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
+      ['catalogStock', ['catalog', 'stock']],
+    ])
+  })
+
+  it('keeps the agreed order for a caller with every permission', () => {
+    const all = perms(
+      'report.view',
+      'catalog.view',
+      'catalog.manage',
+      'inventory.manage',
+      'flag.manage',
+      'user.manage',
+      'gap.annotate',
+      'org.manage',
+      'audit.view',
+    )
+    expect(shape(all)).toEqual([
+      ['home', ['dashboard']],
+      ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
+      ['catalogStock', ['catalog', 'prices', 'availability', 'stock']],
+      ['operations', ['tables', 'attention']],
+      ['system', ['features', 'audit', 'settings', 'users']],
+    ])
+  })
+
+  it('never lists profile items in the sidebar groups', () => {
+    const ids = adminNavGroupsFor(perms('report.view')).flatMap((g) => g.items.map((i) => i.def.id))
+    expect(ids).not.toContain('account')
+  })
+
+  it('links the stock item to the first page the caller may open', () => {
+    const stock = getAdminNavDef('stock')
+    expect(adminNavHref(stock, perms('report.view'))).toBe('/admin/stock')
+    expect(adminNavHref(stock, perms('inventory.manage'))).toBe('/admin/stock/documents')
+    expect(adminNavHref(stock, perms('report.view', 'inventory.manage'))).toBe('/admin/stock')
+    expect(adminNavHref(stock, [])).toBeNull()
+  })
+
+  it('finds the first allowed report for the parent URL redirect', () => {
+    const ids = ['reportSales', 'reportShifts', 'reportOperations'] as const
+    expect(firstAllowedNavPath(ids, [])).toBeNull()
+    expect(firstAllowedNavPath(ids, perms('report.view'))).toBe('/admin/reports/sales')
+  })
+
+  it('matches the active item on a segment boundary', () => {
+    expect(isAdminNavActive('/acme/admin', '/acme/admin', true)).toBe(true)
+    expect(isAdminNavActive('/acme/admin/catalog', '/acme/admin', true)).toBe(false)
+    expect(isAdminNavActive('/acme/admin/catalog/new', '/acme/admin/catalog')).toBe(true)
+    expect(isAdminNavActive('/acme/admin/catalog', '/acme/admin/catalog')).toBe(true)
+    expect(isAdminNavActive('/acme/admin/catalogue', '/acme/admin/catalog')).toBe(false)
+    expect(isAdminNavActive('/acme/admin/catalog/', '/acme/admin/catalog')).toBe(true)
+  })
+
+  it('keeps the definition tables consistent', () => {
+    expect(new Set(ADMIN_NAV_DEFS.map((d) => d.id)).size).toBe(ADMIN_NAV_DEFS.length)
+    expect(Object.keys(ADMIN_ACCESS).sort()).toEqual([...ADMIN_ACCESS_IDS].sort())
+    const knownGroups = new Set<string>([...ADMIN_NAV_GROUP_IDS, 'profile'])
+    expect(ADMIN_NAV_DEFS.every((d) => knownGroups.has(d.group))).toBe(true)
+    const used = new Set(ADMIN_NAV_DEFS.flatMap((d) => d.targets.map((t) => t.access)))
+    const guardOnly = ADMIN_ACCESS_IDS.filter((id) => !used.has(id)).sort()
+    expect(guardOnly).toEqual(['catalogImport', 'catalogNew'])
+  })
+
+  it('reports no back-office access when only the dashboard is visible', () => {
+    expect(hasBackOfficeAccess([])).toBe(false)
+    expect(hasBackOfficeAccess(perms('sale.create'))).toBe(false)
+  })
+
+  it('reports back-office access as soon as one more page is visible', () => {
+    expect(hasBackOfficeAccess(perms('report.view'))).toBe(true)
+    expect(hasBackOfficeAccess(perms('inventory.manage'))).toBe(true)
+  })
+})

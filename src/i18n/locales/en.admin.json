@@ -8,7 +8,17 @@
       "backToPicker": "Switch app",
       "footerMadeBy": "This website is made by",
       "footerStudioUrl": "www.solvastudio.com",
-      "footerVersion": "Solva POS {{version}}"
+      "footerVersion": "Solva POS {{version}}",
+      "breadcrumbLabel": "Breadcrumb",
+      "sessionStale": "Connection problem. The access shown may be out of date.",
+      "navRailLabel": "Compact navigation",
+      "collapse": "Collapse",
+      "expand": "Expand sidebar",
+      "profileMenu": "Account menu: {{name}}",
+      "bottomNavLabel": "Bottom navigation",
+      "skipToContent": "Skip to content",
+      "collapsedAnnouncement": "Sidebar collapsed",
+      "expandedAnnouncement": "Sidebar expanded"
     },
     "nav": {
       "dashboard": "Dashboard",
@@ -25,7 +35,47 @@
       "settings": "Outlet & Settings",
       "users": "Users & Registers",
       "account": "Account",
-      "stock": "Stock & Inventory"
+      "stock": "Stock & Inventory",
+      "group": {
+        "reports": "Reports",
+        "catalogStock": "Catalog and stock",
+        "operations": "Operations",
+        "system": "System"
+      }
+    },
+    "navRail": {
+      "dashboard": "Home",
+      "reportSales": "Sales",
+      "reportShifts": "Shifts",
+      "reportOperations": "Ops",
+      "catalog": "Catalog",
+      "prices": "Prices",
+      "availability": "Available",
+      "stock": "Stock",
+      "tables": "Tables",
+      "attention": "Alerts",
+      "features": "Features",
+      "audit": "Audit",
+      "settings": "Settings",
+      "users": "Users",
+      "account": "Account"
+    },
+    "bottomNav": {
+      "dashboard": "Home",
+      "reports": "Reports",
+      "catalog": "Catalog",
+      "stock": "Stock",
+      "more": "More"
+    },
+    "breadcrumb": {
+      "catalogNew": "New product",
+      "catalogImport": "Import products",
+      "stockDocuments": "Documents",
+      "detail": "Detail"
+    },
+    "forbidden": {
+      "title": "Access denied",
+      "backToDashboard": "Back to dashboard"
     },
     "dashboard": {
       "title": "Back-office Dashboard",
@@ -47,7 +97,10 @@
       "attentionQueue": "Sync attention queue: {{count}}",
       "attentionAction": "Open Attention & Audit",
       "viewChart": "View chart",
-      "hideChart": "Hide chart"
+      "hideChart": "Hide chart",
+      "noAccessTitle": "Your role has no back-office menus",
+      "noAccessBody": "Your account hasn't been given permission to open back-office pages. Use the cashier terminal to work, or ask an owner for access.",
+      "noAccessAction": "Open cashier terminal"
     },
     "report": {
       "busy": "Another report is currently being processed. Please wait a moment and try again.",

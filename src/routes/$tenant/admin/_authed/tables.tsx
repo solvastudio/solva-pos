@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BillReportTable } from '~/components/admin/fnb/BillReportTable'
@@ -8,16 +8,12 @@ import { getDefaultReportDateRange } from '~/components/admin/reports/report-dow
 import { Tabs, type TabItem } from '~/components/ui'
 import { getOpsReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { fnbTablesQueryOptions } from '~/queries/fnb.queries'
 import { outletOptionsQueryOptions } from '~/queries/identity.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/tables')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('tables'),
   loader: async ({ params, context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(fnbTablesQueryOptions(params.tenant)),

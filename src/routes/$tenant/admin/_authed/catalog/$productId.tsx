@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, notFound, redirect } from '@tanstack/react-router'
+import { createFileRoute, Link, notFound } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ProductForm } from '~/components/admin/catalog/ProductForm'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import {
   categoriesQueryOptions,
@@ -11,12 +12,7 @@ import {
 } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/$productId')({
-  beforeLoad: ({ params, context }) => {
-    const permissions = context.session?.permissions ?? []
-    if (!permissions.includes('catalog.view') && !permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: (ctx) => adminGuard('catalog')(ctx),
   loader: async ({ params, context }) => {
     const [detail] = await Promise.all([
       context.queryClient.ensureQueryData(productDetailQueryOptions(params.tenant, params.productId)),
@@ -26,6 +22,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/$productId'
     if (!detail) {
       throw notFound()
     }
+    return { breadcrumbLabel: detail.product.name }
   },
   component: EditProductPage,
 })

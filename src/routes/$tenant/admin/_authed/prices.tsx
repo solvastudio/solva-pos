@@ -1,21 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PriceMatrix } from '~/components/admin/prices/PriceMatrix'
 import { Button, Input, Search, Select, Switch } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { priceMatrixSearchSchema } from '~/lib/filters/catalog'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { categoriesQueryOptions, priceMatrixQueryOptions } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/prices')({
   validateSearch: (search) => priceMatrixSearchSchema.parse(search),
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('prices'),
   loaderDeps: ({ search }) => search,
   loader: async ({ params, context, deps }) => {
     await Promise.all([

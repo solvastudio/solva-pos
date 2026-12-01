@@ -1,17 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { FeatureFlagsPanel } from '~/components/admin/features/FeatureFlagsPanel'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { featureFlagsQueryOptions } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/features')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('flag.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('features'),
   loader: async ({ params, context }) => {
     await context.queryClient.ensureQueryData(featureFlagsQueryOptions(params.tenant))
   },

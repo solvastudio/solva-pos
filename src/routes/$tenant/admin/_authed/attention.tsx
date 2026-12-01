@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AttentionSection } from '~/components/admin/attention/AttentionSection'
@@ -15,16 +15,11 @@ import {
   listGapsFn,
 } from '~/functions/sync/attention.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import type { PendingImportResult } from '~/modules/sync/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/attention')({
-  beforeLoad: ({ params, context }) => {
-    const perms = context.session?.permissions ?? []
-    if (!perms.includes('user.manage') && !perms.includes('gap.annotate')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('attention'),
   component: AdminAttentionPage,
 })
 

@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
 import { z } from 'zod'
 import type { Locale } from '~/i18n/resolve-locale'
+import { parseNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
 import { normalizeSlug } from '~/lib/kernel'
 import { setAppUserPreferredLocale } from '~/modules/identity/public'
 import type { PermissionCode } from '~/modules/identity/shared'
@@ -22,6 +23,8 @@ export interface AdminSessionView {
   outletIds: readonly string[] | null
   discountLimitPct: number
   sessionExpiresAt: string
+  /** UI preference read from the `admin_nav_collapsed` cookie: sidebar shown as a rail. */
+  navCollapsed: boolean
 }
 
 const getSessionInputSchema = z
@@ -62,6 +65,7 @@ export const getSessionFn = createServerFn({ method: 'GET' })
       outletIds: ctx.outletIds,
       discountLimitPct: ctx.discountLimitPct,
       sessionExpiresAt: ctx.sessionExpiresAt,
+      navCollapsed: parseNavCollapsed(request.headers.get('cookie')),
     }
   })
 

@@ -1,21 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AvailabilityMatrix } from '~/components/admin/availability/AvailabilityMatrix'
 import { Button, Input, Search, Select, Switch } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { availabilityMatrixSearchSchema } from '~/lib/filters/catalog'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { availabilityMatrixQueryOptions, categoriesQueryOptions } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/availability')({
   validateSearch: (search) => availabilityMatrixSearchSchema.parse(search),
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('catalog.manage')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('availability'),
   loaderDeps: ({ search }) => search,
   loader: async ({ params, context, deps }) => {
     await Promise.all([

@@ -172,6 +172,9 @@
     "FEATURE_DISABLED": {
       "action": "Fitur ini tidak aktif untuk tenant Anda."
     },
+    "ADMIN_ACCESS_DENIED": {
+      "action": "Peran Anda tidak memiliki akses ke halaman ini. Hubungi pemilik atau manager."
+    },
     "codeBlock": {
       "label": "Kode error dan referensi",
       "copy": "Salin kode",

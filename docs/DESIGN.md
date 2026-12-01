@@ -594,7 +594,7 @@ Aturan:
 | Ikon tombol sentuh | Ikon 20–24 px di dalam area 44–48 px (§2.3.2) |
 | Ikon nav (sidebar) | 20 px, garis `ink-soft`; aktif `ink-brand` + bar penanda |
 
-Ikon yang dipakai (nama Lucide; agar konsisten): beranda `house`, produk `package`, kategori `layers`, harga `tag`, stok `boxes`, laporan `chart-column`, pengguna `users`, perangkat `tablet-smartphone`, outlet `store`, pengaturan `settings`, cari `search`, scan `scan-barcode`, keranjang `shopping-cart`, bayar `banknote`, kartu `credit-card`, QRIS `qr-code`, transfer `landmark`, diskon `percent`, catatan `message-square-text`, hapus `trash-2`, tambah `plus`, kurang `minus`, tutup `x`, cetak `printer`, laci `archive`, waktu `clock`, meja `layout-grid`, bill `receipt-text`, split `split`, gabung `merge`, retur `undo-2`, PIN `key-round`, bahasa `languages`, notifikasi `bell`, profil `circle-user`, lainnya `ellipsis-vertical`.
+Ikon yang dipakai (nama Lucide; agar konsisten): beranda `house`, produk `package`, kategori `layers`, harga `tag`, stok `boxes`, laporan `chart-column`, pengguna `users`, perangkat `tablet-smartphone`, outlet `store`, pengaturan `settings`, cari `search`, scan `scan-barcode`, keranjang `shopping-cart`, bayar `banknote`, kartu `credit-card`, QRIS `qr-code`, transfer `landmark`, diskon `percent`, catatan `message-square-text`, hapus `trash-2`, tambah `plus`, kurang `minus`, tutup `x`, cetak `printer`, laci `archive`, waktu `clock`, meja `layout-grid`, bill `receipt-text`, split `split`, gabung `merge`, retur `undo-2`, PIN `key-round`, bahasa `languages`, notifikasi `bell`, profil `circle-user`, lainnya `ellipsis-vertical`, ciutkan sidebar `panel-left-close`, perluas sidebar `panel-left-open`.
 
 ### 2.8 Grid, Breakpoint, dan Dimensi Layout
 
@@ -626,6 +626,7 @@ Varian orientasi: `portrait:` / `landscape:` (media `(orientation: …)`) dipaka
 | `content-max` | 1440 px | Lebar maks. konten `/admin` (≥ 2xl dipusatkan) | `max-w-content` |
 | `form-max` | 720 px | Form tunggal | `max-w-form` |
 | `dialog-w` | sm 400 · md 520 · lg 720 · xl 960 | Lebar modal; di HP selalu **bottom sheet/penuh** | `max-w-dialog-md` |
+| `drawer-w` | 85% lebar layar, maks. 320 px (`--container-drawer`: 20rem) | Drawer navigasi `/admin` (CMP-13) | `max-w-drawer` |
 
 **Grid kolom:** HP 4 kolom (gutter 16), tablet 8 kolom (gutter 16–20), desktop 12 kolom (gutter 24). Kartu dashboard `/admin` mengikuti pola referensi: 3 kartu per baris ≥ `lg` (≥ 1024), 2 per baris `md`, 1 per baris < `md`.
 
@@ -865,12 +866,15 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 
 | Aspek | Spesifikasi |
 |---|---|
-| Sidebar (`/admin` ≥ lg) | Lebar `sidebar-w` 240; `surface`, border kanan `line`; atas: placeholder logo "Solva POS" (teks `h3`, `DOQ-12`) + pemilih outlet; tengah: daftar nav; bawah: profil pengguna (avatar 40 + nama + peran + menu ⋮) — mengikuti pola referensi |
+| Sidebar (`/admin` ≥ lg) | Lebar `sidebar-w` 240; `surface`, border kanan `line`; atas: penanda tenant (CMP-35, varian bar) + tombol ikon Perkecil di sampingnya; tengah: daftar nav bergrup (dapat di-scroll); bawah: profil pengguna (avatar 32 + nama + peran + menu ⋮ berisi Akun dan Keluar). Pemilih outlet ditunda. `DISEPAKATI` (user 2026-12-01; tata letak "hibrida": toggle bahasa tetap di header) |
 | Item nav | Tinggi 44 (mouse 40), padding-x 12, `radius-lg`, ikon 20 + label `label`, celah 12; tidak aktif: `ink-soft`; hover: `surface-hover`; **aktif**: `action-soft` + teks/ikon `ink-brand` + **bar penanda kiri 3 px `action`** (tidak hanya warna); lencana hitungan di kanan (mis. "Perlu perhatian" `danger`) |
-| Kelompok | Judul kelompok `label-sm` `ink-muted` (Penjualan, Katalog, Stok, Laporan, Pengaturan); jarak antar kelompok 16 |
+| Kelompok | Judul kelompok `label-sm` `ink-muted`; jarak antar kelompok 16. `/admin` memakai lima kelompok tetap, berurutan: **Beranda** (Dashboard; tanpa judul) · **Laporan** (Penjualan, Shift, Operasional) · **Katalog dan stok** (Katalog, Harga, Ketersediaan, Stok) · **Operasional** (Meja, Perhatian) · **Sistem** (Fitur, Audit, Pengaturan, Pengguna). Item yang izinnya tidak dimiliki pengguna tidak ditampilkan; kelompok tanpa item terlihat disembunyikan; item Akun tidak termasuk kelompok. Item Stok menuju halaman pertama yang diizinkan (`/admin/stock`, selain itu `/admin/stock/documents`). `DISEPAKATI` (user 2026-12-01) |
+| Breadcrumb (`/admin`) | Di atas isi halaman: `Kelompok › Halaman › Entitas`. Kelompok = teks biasa (bukan tautan); induk = tautan; halaman saat ini `aria-current="page"`; Dashboard dan Akun satu crumb tanpa kelompok. Label entitas berasal dari `loaderData.breadcrumbLabel` rute detail. Di bawah `sm` hanya tautan kembali ke induk terdekat. `DISEPAKATI` (user 2026-12-01) |
+| Judul tab (`/admin`) | `{Halaman} · {Tenant} · Admin`; detail: `{Entitas} · {Halaman} · {Tenant} · Admin`; akses ditolak: `Akses ditolak · {Tenant} · Admin`. Dihitung ulang tiap navigasi rute (tidak berubah saat bahasa diganti di tempat). `DISEPAKATI` (user 2026-12-01) |
 | Rail (`md`; `/pos` ≥ md) | Lebar 72; item 64 × 64: ikon 24 di atas label `caption` (12, **tidak disembunyikan**); aktif sama dengan sidebar; tooltip tidak diperlukan karena label tampil |
-| Perilaku | `/admin` ≥ xl: sidebar terbuka; `lg`: sidebar terbuka dapat diciutkan ke rail; `md`: rail + drawer penuh; `< md`: CMP-13. Pilihan ciut disimpan per pengguna |
-| Aksesibilitas | `<nav aria-label>`; `aria-current="page"` pada item aktif; urutan fokus: logo → nav → profil; skip-link "Lewati ke konten" |
+| Perilaku | `/admin`: `md` rail 72 px (dengan drawer berlabel penuh lewat tombol menu di header); `lg` ke atas sidebar 240 px yang dapat diciutkan ke rail (juga di `xl`); `< md`: CMP-13. Rail dapat di-scroll bila itemnya melebihi tinggi layar; profil dan tombol ciut menempel di dasar. Pilihan ciut disimpan sebagai cookie `admin_nav_collapsed` (`Path=/<slug>`, `SameSite=Lax`, 1 tahun, dibaca saat SSR sehingga tanpa kedip) per browser, bukan per akun. `DISEPAKATI` (user 2026-12-01; menggantikan "xl: sidebar selalu terbuka" dan "disimpan per pengguna") |
+| Ditunda | Lencana hitungan pada item nav, pemilih outlet di sidebar, command palette, bar penanda kiri 3 px pada item aktif (saat ini aktif = `action-soft` + teks `on-action-soft`), dan pintasan keyboard belum dikerjakan |
+| Aksesibilitas | Tiap daftar nav adalah `<nav aria-label>` dengan label unik (sidebar penuh, rail, bottom nav, breadcrumb); `aria-current="page"` pada item aktif; skip-link "Lewati ke konten" sebagai elemen fokus pertama menuju `<main>`; urutan fokus mengikuti DOM: skip-link → header → sidebar/rail (tenant, nav, ciutkan, profil) → konten; perubahan ciut diumumkan lewat wilayah `aria-live`; item aktif di-scroll ke tampilan |
 
 ### CMP-13 Bottom Navigation / Drawer (HP)
 
@@ -879,8 +883,8 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 | Bottom nav | Tinggi 64 + safe-area; maks. **5 item termasuk "Lainnya"** (daftar di bawah memakai 4); item min-lebar 64, ikon 24 + label `caption` 12 (selalu tampil); aktif: `ink-brand` + latar `action-soft` pil 56 × 32 di belakang ikon; `z-nav` |
 | `/pos` retail | Jual · Riwayat · Shift · Lainnya |
 | `/pos` F&B | Meja · Bill · Riwayat · Lainnya (tab "Jual" tidak ada; menu dibuka dari bill). Register `PELAYAN`: **Meja · Bill · Lainnya** (tanpa Riwayat/Shift) |
-| `/admin` HP | Beranda · Laporan · Stok · Lainnya |
-| "Lainnya" | Membuka **drawer** (kiri, lebar 85% maks. 320, `radius-modal` sisi kanan, scrim, fokus terkunci) berisi seluruh menu sidebar + profil + bahasa |
+| `/admin` HP | Beranda · Laporan · Katalog · Stok · Lainnya. Tab yang izinnya tidak dimiliki disembunyikan (slot tidak diisi); Laporan menuju laporan pertama yang diizinkan; Stok menuju `/admin/stock` bila punya `report.view`, selain itu `/admin/stock/documents`. `DISEPAKATI` (user 2026-12-01) |
+| "Lainnya" | Membuka **drawer** (kiri, lebar 85% maks. 320, `radius-modal` sisi kanan, scrim, fokus terkunci) berisi seluruh menu sidebar + profil + bahasa (ditambah penanda tenant dan tombol Keluar); dibangun di atas primitif dialog (fokus terkunci, Esc menutup, konten luar disembunyikan dari pembaca layar) |
 | Aksesibilitas | `<nav>`; item aktif `aria-current`; drawer `role="dialog"` modal; Esc menutup |
 
 ### CMP-14 Header / Top Bar
@@ -888,6 +892,7 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 | Aspek | Spesifikasi |
 |---|---|
 | `/admin` header | Tinggi `header-h` (64; HP 56); `surface`, border bawah `line`. Kiri: judul halaman `h1` (HP `h2`) + breadcrumb opsional; kanan: bahasa (ikon `languages` + kode `ID`/`EN`), lonceng notifikasi (icon button 44 + lencana `danger` = jumlah "perlu perhatian"), avatar menu (40) — mengikuti referensi (judul kiri; notifikasi + avatar kanan); **isi menu avatar**: **Akun saya** (SCR-A11), Bahasa, **Keluar** (hanya sesi tenant ini; cookie sesi per slug; **tanpa pengalih tenant**, `DOQ-24`). **Konteks tenant:** nama tenant tampil di sidebar (`lg+`, CMP-35 `bar`) atau di drawer dan header HP |
+| Varian `/admin` | Hamburger (hanya `md`–`lg`), penanda tenant ringkas (`< md`), breadcrumb satu baris (CMP-12), toggle bahasa (≥ `sm`). Nama pengguna dan Keluar tidak di header; keduanya ada di menu profil (sidebar/rail) dan di drawer. Banner "Koneksi bermasalah…" tampil di atas konten saat sesi gagal disegarkan (DESIGN §5.5.5). `DISEPAKATI` (user 2026-12-01) |
 | `/pos` top bar | Tinggi `topbar-pos-h` 56; `surface`. Kiri: **penanda tenant** (CMP-35 `bar`; HP: dua baris — nama tenant `caption` di atas, `OUT01 · POS02` di bawah) + label `OUT01 · POS02` + chip shift (`shift_open`); tengah (≥ md): nama kasir; kanan: **indikator koneksi/sinkron (CMP-17)**, lencana `pending`, **ikon status printer** (`printer` 44 px; keadaan: siap · tidak terhubung `printer`+`x` · ada cetak gagal dengan lencana angka `danger`; ketuk → SCR-P16 bagian printer dan daftar cetak gagal), menu pengguna (bahasa, kunci layar, tes printer, tutup shift). **Tidak ada logo besar** |
 | Lengket | `z-header`, selalu terlihat (kecuali layar bayar penuh di HP, tempat top bar diganti tombol "Kembali" + indikator koneksi tetap terlihat) |
 | Aksesibilitas | `<header>`; satu `h1` per halaman; menu pengguna pola menu-button ARIA |
@@ -2267,7 +2272,7 @@ Keputusan user (2026-11-18). Tujuan: kasir **selalu tahu apa yang harus dilakuka
 
 #### 5.5.2 Katalog Kode dan Kalimat Tindakan
 
-**22 kode** dari ARCHITECTURE §9.7.1 (stabil, katalog hanya bertambah; satu registri dipakai klien dan server). Kalimat tindakan (`id-ID`) mengikuti rujukan ARCHITECTURE dan menjadi kunci `error.<KODE>.action`; terjemahan `en-US` ada di kolom kanan. **Kode dan ID tidak diterjemahkan.** Klien yang menerima kode tak dikenal memperlakukannya menurut kelas dan tetap menampilkan `KODE#id`.
+**23 kode** (22 dari ARCHITECTURE §9.7.1 ditambah `ADMIN_ACCESS_DENIED`) (stabil, katalog hanya bertambah; satu registri dipakai klien dan server). Kalimat tindakan (`id-ID`) mengikuti rujukan ARCHITECTURE dan menjadi kunci `error.<KODE>.action`; terjemahan `en-US` ada di kolom kanan. **Kode dan ID tidak diterjemahkan.** Klien yang menerima kode tak dikenal memperlakukannya menurut kelas dan tetap menampilkan `KODE#id`.
 
 | Kode | Kelas | Tingkat / pola tampil | `id-ID` | `en-US` | Kode tampil? |
 |---|---|---|---|---|---|
@@ -2293,6 +2298,7 @@ Keputusan user (2026-11-18). Tujuan: kasir **selalu tahu apa yang harus dilakuka
 | `EVENTS_PENDING` | bisnis | T1, alasan tombol nonaktif | Masih ada perubahan bill yang belum terkirim. Tunggu sinkron selesai. | Some bill changes haven't been sent yet. Wait for the sync to finish. | Tidak |
 | `RATE_LIMITED` | otorisasi | T1, inline. **Login admin:** perkiraan menit; **pairing:** pesan generik | Terlalu banyak percobaan. Tunggu beberapa menit. (Login: **Coba lagi dalam sekitar {menit} menit.**) | Too many attempts. Wait a few minutes. (Login: **Try again in about {menit} minutes.**) | Tidak |
 | `FEATURE_DISABLED` | otorisasi | T1 / empty state `tanpa-akses` | Fitur ini tidak aktif untuk tenant Anda. | This feature isn't enabled for your tenant. | Tidak |
+| `ADMIN_ACCESS_DENIED` | otorisasi | Halaman akses ditolak di dalam shell `/admin` | Peran Anda tidak memiliki akses ke halaman ini. Hubungi pemilik atau manager. | Your role doesn't have access to this page. Contact an owner or manager. | **Ya** |
 
 Kode `reason_code` antrean "perlu perhatian" (mis. `SERIES_CONFLICT`, `SCHEMA_NOT_MIGRATABLE`) adalah kode **data**, bukan kode tampilan kasir (SCHEMA §4.6.3). **`429` dari pembatas laju pada API device** (push/pull/ping/resync) **bukan** `RATE_LIMITED`: ia tingkat T2 "Server sibuk" tanpa dialog (§5.2 #42); `RATE_LIMITED` hanya untuk jalur interaktif tanpa-login (login admin dan pairing). Kode baru wajib menambah satu baris ke tabel ini (kelas, tingkat, kalimat tindakan) sebelum dipakai (ARCHITECTURE §9.7.1).
 
@@ -2314,6 +2320,22 @@ Kode `reason_code` antrean "perlu perhatian" (mis. `SERIES_CONFLICT`, `SCHEMA_NO
 2. **Format ID:** server `YYYYMMDD-HHmmss-xxxxx`; **lokal/offline `D-YYYYMMDD-HHmmss-xxxxx`** (BR-LOG-005; UTC; 5 karakter acak tanpa huruf mirip) — terbaca jelas, mono, dapat dibacakan lewat telepon (§CMP-36).
 3. **Tidak ada halaman "Kesehatan Perangkat"** di MVP. Diagnostik untuk tenant hanya **antrean "perlu perhatian"** (SCR-P14 sisi device, SCR-A09 sisi manager) dan daftar device (SCR-A08, FR-DEV-004).
 4. Error render/`window.onerror` masuk **log device** (antrean ≤ 500, dikirim di latar; BR-LOG-010) dan **tidak** masuk "perlu perhatian".
+
+#### 5.5.5 Akses Back-office: Ditolak, Tanpa Izin, dan Sesi Basi (`/admin`)
+
+`DISEPAKATI` (user 2026-12-01).
+
+| Aspek | Spesifikasi |
+|---|---|
+| Rute ditolak | Pengguna yang membuka rute `/admin` yang izinnya tidak dimiliki dialihkan ke `/<slug>/admin/forbidden?from=<accessId>` dan melihat halaman "Akses ditolak" **di dalam shell** (sidebar tetap tampil). Penolakan memakai redirect, bukan error boundary; status HTTP halaman tetap 200 |
+| Isi halaman | Ikon kunci, judul "Akses ditolak", kalimat tindakan `error.ADMIN_ACCESS_DENIED.action`, blok kode `ADMIN_ACCESS_DENIED#<ref>` dengan tombol Salin (CMP-36), tombol utama "Kembali ke Beranda" |
+| Yang tidak ditampilkan | Nama izin yang kurang (hanya di log operasional level `warn`); tidak ada tombol "Minta akses" |
+| Nav dan breadcrumb | Tidak ada item nav yang ditandai aktif; breadcrumb satu crumb "Akses ditolak" |
+| Jejak | Satu entri log `warn` per tampilan halaman, dibatasi satu per menit untuk kombinasi anggota dan `accessId` yang sama (memuat ulang halaman tidak membanjiri log); pengulangan di dalam jendela itu dicatat pada level `debug` agar kode rujukan tetap punya baris log; **bukan** audit log |
+| Aksi ditolak server | Error `FORBIDDEN` dari query server function saat halaman `/admin` terbuka memicu pengalihan yang sama dan menimpa halaman yang sedang dipakai. Penolakan atas mutation tidak mengalihkan: halaman menampilkan toast kegagalan sendiri sehingga isian formulir yang belum disimpan tetap ada |
+| Tanpa izin back-office | Pengguna yang tidak punya izin untuk membuka halaman admin mana pun selain Dashboard melihat empty state di Dashboard ("Peran Anda tidak memiliki menu back-office" + tombol "Buka Terminal Kasir"); login tidak diblokir |
+| Sesi gagal disegarkan | Bila refetch sesi gagal (jaringan putus atau 5xx), shell memakai sesi terakhir yang valid untuk tenant yang sama (hanya di browser) dan menampilkan banner status "Koneksi bermasalah…" di atas konten; server tetap otoritas izin. `401` tetap ke login; tenant disuspend ke layar `TENANT_SUSPENDED` |
+| URL induk | `/admin/reports` dialihkan ke laporan pertama yang diizinkan (Penjualan, Shift, Operasional); bila tidak ada, ke halaman akses ditolak |
 
 ---
 

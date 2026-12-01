@@ -100,7 +100,8 @@ test.describe('F1-K07 K11 K12: Request ID logging, rate limits, global identity 
       const pageBeta = await aniCtx.newPage()
       await loginAdminUi(pageBeta, 'beta', state.users.ani.email, state.users.ani.password)
 
-      await pageBeta.getByRole('button', { name: /Sign out|Keluar/i }).click()
+      await pageBeta.getByRole('button', { name: /account menu|menu akun/i }).click()
+      await pageBeta.getByRole('menuitem', { name: /Sign out|Keluar/i }).click()
       await pageBeta.waitForURL(/\/beta\/admin\/login/)
 
       // acme stays authenticated

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BillReportTable } from '~/components/admin/fnb/BillReportTable'
@@ -15,6 +15,7 @@ import { Chip, Tabs, useToast, type DataTableColumn, type TabItem } from '~/comp
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getOpsReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type {
@@ -29,11 +30,7 @@ import type {
 } from '~/modules/reporting/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/operations')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('report.view')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('reportOperations'),
   component: AdminOperationsReportPage,
 })
 

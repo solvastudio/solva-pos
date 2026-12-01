@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute, redirect } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
@@ -14,16 +14,12 @@ import { Chip, useToast, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getShiftReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { adminGuard } from '~/lib/admin-nav/guard'
 import { formatDateTime, formatMoney, toMoney } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { ShiftReportRow } from '~/modules/reporting/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/shifts')({
-  beforeLoad: ({ params, context }) => {
-    if (!context.session?.permissions.includes('report.view')) {
-      throw redirect({ href: tenantHref(params.tenant, '/admin') })
-    }
-  },
+  beforeLoad: adminGuard('reportShifts'),
   component: AdminShiftReportPage,
 })
 

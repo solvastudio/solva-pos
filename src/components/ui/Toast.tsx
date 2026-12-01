@@ -54,7 +54,14 @@ function ToastIcon({ tone }: { tone: ToastTone }) {
   }
 }
 
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({
+  children,
+  bottomClassName = 'bottom-4',
+}: {
+  children: ReactNode
+  /** Tailwind class that positions the toast stack from the bottom edge; admin lifts it above the bottom nav. */
+  bottomClassName?: string
+}) {
   const { t } = useTranslation()
   const [items, setItems] = useState<ToastItem[]>([])
   const seqRef = useRef(0)
@@ -111,7 +118,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-toast flex flex-col items-center gap-2 px-4">
+      <div
+        className={cn(
+          'pointer-events-none fixed inset-x-0 z-toast flex flex-col items-center gap-2 px-4',
+          bottomClassName,
+        )}
+      >
         {items.map((item) => (
           <div
             key={item.id}
