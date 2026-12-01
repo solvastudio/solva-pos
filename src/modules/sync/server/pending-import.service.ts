@@ -150,6 +150,8 @@ export async function importPendingFile(
   let skipped = 0
   const errors: PendingImportErrorItem[] = []
 
+  // Sequential on purpose: commands must be applied in device_seq order (depends_on is checked
+  // against rows committed by earlier commands) and each command is its own idempotent transaction.
   for (const cmd of commands) {
     // Never overwrite fresh server staff_pin_state with stale offline ReportPinState rows
     if (cmd.type === 'ReportPinState') {

@@ -223,3 +223,60 @@ describe('savePaymentMethod: stale edits, locked code, and i18n error keys', () 
     })
   })
 })
+
+describe('savePaymentMethod: concurrent writers', () => {
+  it('lets only one of two simultaneous edits from the same version win', async () => {
+    const actor = await setup()
+    const created = await savePaymentMethod(actor, {
+      code: 'QRIS',
+      name: 'QRIS',
+      kind: 'NON_CASH',
+      requiresReference: false,
+      sortOrder: 1,
+      isActive: true,
+    })
+    const edit = (name: string) =>
+      savePaymentMethod(actor, {
+        id: created.id,
+        expectedVersion: created.version,
+        code: 'QRIS',
+        name,
+        kind: 'NON_CASH',
+        requiresReference: false,
+        sortOrder: 1,
+        isActive: true,
+      })
+
+    const results = await Promise.allSettled([edit('A'), edit('B')])
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(rejected).toHaveLength(1)
+    expect(rejected[0]!.reason).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'admin.settings.paymentMethods.errVersionConflict',
+    })
+  })
+
+  it('reports a duplicate code as a validation error when two creates race', async () => {
+    const actor = await setup()
+    const create = () =>
+      savePaymentMethod(actor, {
+        code: 'DANA',
+        name: 'DANA',
+        kind: 'NON_CASH',
+        requiresReference: false,
+        sortOrder: 2,
+        isActive: true,
+      })
+
+    const results = await Promise.allSettled([create(), create()])
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(rejected[0]!.reason).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'admin.settings.paymentMethods.errCodeDuplicate',
+    })
+  })
+})

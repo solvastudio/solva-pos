@@ -136,5 +136,7 @@ export {
 export {
   createAttentionItem,
   createDataFlag,
+  createDataFlags,
+  type CreateDataFlagParams,
   type DataFlagEntityType,
 } from './server/idempotency.repo'

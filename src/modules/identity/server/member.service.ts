@@ -16,8 +16,10 @@ import { assertActorMayActOnMember } from './member-act-guard'
 import {
   countActiveOwnersExcluding,
   findAppUserById,
-  revokeActiveMemberCodes,
   softDeleteAppUserAndOutlets,
+} from './app-user.repo'
+import {
+  revokeActiveMemberCodes,
 } from './member-code.repo'
 import { listActiveRolesOfUser } from './member-directory.repo'
 import { tombstoneStaffPinsByUser } from './pin.repo'

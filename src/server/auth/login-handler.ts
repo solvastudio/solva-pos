@@ -2,7 +2,6 @@ import '@tanstack/react-start/server-only'
 import { createHash } from 'node:crypto'
 import { normalizeSlug } from '~/lib/kernel'
 import {
-  checkActiveMembership,
   getTenantAuthMetadataBySlug,
   type TenantAuthMetadata,
 } from '~/modules/identity/public'
@@ -11,6 +10,7 @@ import { setContextField } from '~/server/logging/log-context'
 import { captureAuditRequestContext } from './audit-request-context'
 import { getAuthContext } from './auth-context'
 import { createTenantAuth } from './auth-factory'
+import { ensureMinDuration } from './ensure-min-duration'
 import {
   auditLoginBlocked,
   auditLoginFailed,
@@ -46,16 +46,6 @@ const noopLoginAttempt: LoginAttemptHook = () => {}
 
 export function hashLoginIdentifier(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 8)
-}
-
-async function ensureMinDuration(startedAt: number, minDelayMs: number): Promise<void> {
-  for (;;) {
-    const remaining = minDelayMs - (performance.now() - startedAt)
-    if (remaining <= 0) {
-      return
-    }
-    await new Promise((resolve) => setTimeout(resolve, Math.ceil(remaining)))
-  }
 }
 
 function copySetCookieHeaders(from: Headers, to: Headers): void {
@@ -143,6 +133,23 @@ async function handleLogin(
   const ip = getClientIp(request, deps?.remoteAddress)
   const nowMs = deps?.nowMs?.()
 
+  // Shared failure path: count the failure, audit it, and answer with the uniform 401 (plus tarpit).
+  const failLogin = async (reason: string): Promise<Response> => {
+    const failure = await recordLoginFailure({
+      email: normalizedEmail,
+      slug: tenant.slug,
+      ip,
+      nowMs,
+    })
+    auditLoginFailed(tenant, normalizedEmail, nowMs)
+    return rejectUniformLogin(startedAt, minDelayMs, {
+      usernameHash,
+      usernameLength,
+      reason,
+      extraDelayMs: failure.tarpitMs,
+    })
+  }
+
   // Step 2: Check progressive global account delay & IP+slug net BEFORE verifying credentials.
   const limitCheck = await checkLogin({
     email: normalizedEmail,
@@ -177,19 +184,7 @@ async function handleLogin(
     })
 
     if (!signInRes.ok) {
-      const failure = await recordLoginFailure({
-        email: normalizedEmail,
-        slug: tenant.slug,
-        ip,
-        nowMs,
-      })
-      auditLoginFailed(tenant, normalizedEmail, nowMs)
-      return rejectUniformLogin(startedAt, minDelayMs, {
-        usernameHash,
-        usernameLength,
-        reason: 'credentials_or_membership_rejected',
-        extraDelayMs: failure.tarpitMs,
-      })
+      return failLogin('credentials_or_membership_rejected')
     }
 
     const payload = (await signInRes.json().catch(() => null)) as {
@@ -197,37 +192,11 @@ async function handleLogin(
     } | null
     const authUserId = payload?.user?.id
     if (!authUserId) {
-      const failure = await recordLoginFailure({
-        email: normalizedEmail,
-        slug: tenant.slug,
-        ip,
-        nowMs,
-      })
-      auditLoginFailed(tenant, normalizedEmail, nowMs)
-      return rejectUniformLogin(startedAt, minDelayMs, {
-        usernameHash,
-        usernameLength,
-        reason: 'missing_user_payload',
-        extraDelayMs: failure.tarpitMs,
-      })
+      return failLogin('missing_user_payload')
     }
 
-    const isMember = await checkActiveMembership(tenant.tenantId, tenant.authOrgId, authUserId)
-    if (!isMember) {
-      const failure = await recordLoginFailure({
-        email: normalizedEmail,
-        slug: tenant.slug,
-        ip,
-        nowMs,
-      })
-      auditLoginFailed(tenant, normalizedEmail, nowMs)
-      return rejectUniformLogin(startedAt, minDelayMs, {
-        usernameHash,
-        usernameLength,
-        reason: 'membership_inactive',
-        extraDelayMs: failure.tarpitMs,
-      })
-    }
+    // Membership is enforced by the session.create.before hook in auth-factory.ts, so a
+    // successful sign-in already implies an active member of this tenant.
 
     recordLoginSuccess(normalizedEmail)
     auditLoginSucceeded(tenant, authUserId, normalizedEmail, nowMs)
@@ -268,25 +237,13 @@ async function handleLogin(
       },
       'login failed with exception',
     )
-    const failure = await recordLoginFailure({
-      email: normalizedEmail,
-      slug: tenant.slug,
-      ip,
-      nowMs,
-    })
-    auditLoginFailed(tenant, normalizedEmail, nowMs)
-    return rejectUniformLogin(startedAt, minDelayMs, {
-      usernameHash,
-      usernameLength,
-      reason: 'auth_exception',
-      extraDelayMs: failure.tarpitMs,
-    })
+    return failLogin('auth_exception')
   }
 }
 
 async function handleLogout(request: Request, tenant: TenantAuthMetadata): Promise<Response> {
   setContextField('tenantId', tenant.tenantId)
-  const signedIn = await getAuthContext(request, tenant.slug).catch(() => null)
+  const signedIn = await getAuthContext(request, tenant.slug, tenant).catch(() => null)
   const auth = createTenantAuth(tenant.slug, tenant.tenantId, tenant.authOrgId)
   const headers = new Headers()
 
@@ -311,7 +268,7 @@ async function handleLogout(request: Request, tenant: TenantAuthMetadata): Promi
 }
 
 async function handleGetSession(request: Request, tenant: TenantAuthMetadata): Promise<Response> {
-  const ctx = await getAuthContext(request, tenant.slug)
+  const ctx = await getAuthContext(request, tenant.slug, tenant)
   if (!ctx) {
     return Response.json({ session: null }, { status: 200 })
   }
@@ -340,7 +297,7 @@ async function handleChangePassword(
   request: Request,
   tenant: TenantAuthMetadata,
 ): Promise<Response> {
-  const ctx = await getAuthContext(request, tenant.slug)
+  const ctx = await getAuthContext(request, tenant.slug, tenant)
   if (!ctx) {
     return Response.json({ error: { code: 'UNAUTHORIZED' } }, { status: 401 })
   }

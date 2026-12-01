@@ -361,58 +361,77 @@ export type DataFlagEntityType =
   | 'BILL'
   | 'TRANSFER_LINE'
 
-/**
- * Idempotently records a non-blocking business/accounting discrepancy in `data_flag`
- * (`UNIQUE (tenant_id, entity_type, entity_id, flag_code)`).
- */
-export async function createDataFlag(
-  tx: TenantTx,
-  params: {
-    tenantId?: string
-    outletId: string
-    businessDate: string
-    flagCode: FlagCode
-    severity?: 'INFO' | 'WARN'
-    entityType: DataFlagEntityType
-    entityId: string
-    parentId?: string | null
-    diffAmount?: number | null
-    detail?: Record<string, unknown> | null
-    commandId?: string | null
-  },
-): Promise<boolean> {
-  let tenantId = params.tenantId
+export type CreateDataFlagParams = {
+  tenantId?: string
+  outletId: string
+  businessDate: string
+  flagCode: FlagCode
+  severity?: 'INFO' | 'WARN'
+  entityType: DataFlagEntityType
+  entityId: string
+  parentId?: string | null
+  diffAmount?: number | null
+  detail?: Record<string, unknown> | null
+  commandId?: string | null
+}
+
+async function resolveFlagTenantId(tx: TenantTx): Promise<string> {
+  const res = await tx.execute(
+    sql`SELECT NULLIF(current_setting('app.tenant_id', true), '')::text AS tid`,
+  )
+  const tenantId = (res.rows[0] as { tid?: string | null } | undefined)?.tid ?? undefined
   if (!tenantId) {
-    const res = await tx.execute(
-      sql`SELECT NULLIF(current_setting('app.tenant_id', true), '')::text AS tid`,
-    )
-    tenantId = (res.rows[0] as { tid?: string | null } | undefined)?.tid ?? undefined
-    if (!tenantId) {
-      throw new Error('createDataFlag requires active tenant context or tenantId')
-    }
+    throw new Error('createDataFlag requires active tenant context or tenantId')
   }
+  return tenantId
+}
+
+/**
+ * Idempotently records non-blocking business/accounting discrepancies in `data_flag` with ONE insert
+ * (`UNIQUE (tenant_id, entity_type, entity_id, flag_code)`; conflicts are skipped).
+ * Returns the number of rows actually inserted.
+ */
+export async function createDataFlags(
+  tx: TenantTx,
+  items: readonly CreateDataFlagParams[],
+): Promise<number> {
+  if (items.length === 0) return 0
+  const fallbackTenantId = items.some((item) => !item.tenantId)
+    ? await resolveFlagTenantId(tx)
+    : null
 
   const inserted = await tx
     .insert(dataFlag)
-    .values({
-      id: syncRepoIdGen.newId(),
-      tenantId,
-      outletId: params.outletId,
-      businessDate: params.businessDate,
-      flagCode: params.flagCode,
-      severity: params.severity ?? 'WARN',
-      entityType: params.entityType,
-      entityId: params.entityId,
-      parentId: params.parentId ?? null,
-      diffAmount: params.diffAmount ?? null,
-      detail: params.detail ?? null,
-      commandId: params.commandId ?? null,
-      status: 'OPEN',
-    })
+    .values(
+      items.map((params) => ({
+        id: syncRepoIdGen.newId(),
+        // Safe cast: `fallbackTenantId` is resolved above whenever any item lacks a tenantId.
+        tenantId: (params.tenantId ?? fallbackTenantId) as string,
+        outletId: params.outletId,
+        businessDate: params.businessDate,
+        flagCode: params.flagCode,
+        severity: params.severity ?? 'WARN',
+        entityType: params.entityType,
+        entityId: params.entityId,
+        parentId: params.parentId ?? null,
+        diffAmount: params.diffAmount ?? null,
+        detail: params.detail ?? null,
+        commandId: params.commandId ?? null,
+        status: 'OPEN' as const,
+      })),
+    )
     .onConflictDoNothing({
       target: [dataFlag.tenantId, dataFlag.entityType, dataFlag.entityId, dataFlag.flagCode],
     })
     .returning({ id: dataFlag.id })
 
-  return inserted.length === 1
+  return inserted.length
+}
+
+/** Single-item form of `createDataFlags`; resolves to true when a new row was inserted. */
+export async function createDataFlag(
+  tx: TenantTx,
+  params: CreateDataFlagParams,
+): Promise<boolean> {
+  return (await createDataFlags(tx, [params])) === 1
 }

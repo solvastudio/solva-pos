@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { getHasTransactionsPort } from '~/modules/catalog/server/ports'
+import { filterIdsWithTransactions, getHasTransactionsPort } from '~/modules/catalog/server/ports'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { appClient, withClient } from './helpers/db'
@@ -107,6 +107,10 @@ describe('sales & shift column-level grants, write-once guards, and immutability
       getHasTransactionsPort().hasTransactions(seeded.prodId, tx),
     )
     expect(beforeHasTx).toBe(false)
+    const unknownId = randomUUID()
+    expect(
+      await withTenant(tenantId, (tx) => filterIdsWithTransactions([seeded.prodId, seeded.skuId], tx)),
+    ).toEqual(new Set())
 
     // Execute app role checks using solva_app_login with app.tenant_id set
     await withClient(appClient, async (c) => {
@@ -209,6 +213,12 @@ describe('sales & shift column-level grants, write-once guards, and immutability
     )
     expect(afterHasProd).toBe(true)
     expect(afterHasSku).toBe(true)
+
+    // The batch form agrees with the single-id form, matches product and SKU ids, and ignores unknown ids.
+    const batchHits = await withTenant(tenantId, (tx) =>
+      filterIdsWithTransactions([seeded.prodId, seeded.skuId, unknownId], tx),
+    )
+    expect(batchHits).toEqual(new Set([seeded.prodId, seeded.skuId]))
 
     await expect(
       masterTx(tenantId, (c, v) =>

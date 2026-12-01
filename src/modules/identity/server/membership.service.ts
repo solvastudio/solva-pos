@@ -129,8 +129,13 @@ export async function resolveLoginAuditSubject(
 export async function loadMembership(
   tenantId: string,
   authUserId: string,
+  knownMeta?: TenantAuthMetadata,
 ): Promise<LoadedMembership | null> {
-  const meta = await getTenantAuthMetadataById(tenantId)
+  // Callers that already resolved the tenant pass it in to skip a duplicate lookup.
+  const meta =
+    knownMeta && knownMeta.tenantId === tenantId
+      ? knownMeta
+      : await getTenantAuthMetadataById(tenantId)
   if (!meta || meta.status !== 'ACTIVE') {
     return null
   }

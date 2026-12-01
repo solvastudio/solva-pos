@@ -140,6 +140,35 @@ export async function hasNonBaseActiveSkuUomForProductAndUom(
   return rows.length > 0
 }
 
+/**
+ * Batch form: returns keys `${productId}::${uomId}` for every product that has an active
+ * non-base SKU-UoM row, so callers can test a (product, target UoM) pair with a Set lookup.
+ */
+export async function listProductUomKeysWithNonBaseSkuUom(
+  tx: TenantTx,
+  tenantId: string,
+  productIds: readonly string[],
+): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const batch of chunkArray(productIds)) {
+    const rows = await tx
+      .selectDistinct({ productId: sku.productId, uomId: skuUom.uomId })
+      .from(skuUom)
+      .innerJoin(sku, and(eq(sku.tenantId, skuUom.tenantId), eq(sku.id, skuUom.skuId)))
+      .where(
+        and(
+          eq(skuUom.tenantId, tenantId),
+          inArray(sku.productId, batch),
+          eq(skuUom.isBase, false),
+          isNull(skuUom.deletedAt),
+          isNull(sku.deletedAt),
+        ),
+      )
+    for (const row of rows) out.add(`${row.productId}::${row.uomId}`)
+  }
+  return out
+}
+
 export async function upsertSkuUomRow(
   tx: TenantTx,
   w: MasterWriter,

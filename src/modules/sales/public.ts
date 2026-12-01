@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 
-export { hasSalesForProductOrSku } from './server/has-transactions'
+export { findIdsWithSales, hasSalesForProductOrSku } from './server/has-transactions'
 export {
   __clearBillPortForTests,
   getBillPort,

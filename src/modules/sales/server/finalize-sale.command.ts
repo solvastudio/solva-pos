@@ -14,6 +14,8 @@ import {
   CommandRejected,
   createAttentionItem,
   createDataFlag,
+  createDataFlags,
+  type CreateDataFlagParams,
   publishBillsChanged,
   type CommandContext,
   type CommandHandler,
@@ -476,9 +478,9 @@ async function raiseSaleFlags(
   const lineById = new Map(payload.lines.map((l) => [l.id, l] as const))
 
   // 5b. Negative stock balance (BR-STK-002): flag, do not reject (AP-02).
-  for (const neg of stock.negativeResults) {
+  const stockMinusFlags = stock.negativeResults.map((neg): CreateDataFlagParams => {
     const line = lineBySkuId.get(neg.skuId)
-    await createDataFlag(tx, {
+    return {
       tenantId,
       outletId: ctx.device.outletId,
       businessDate: s.business_date,
@@ -487,24 +489,32 @@ async function raiseSaleFlags(
       entityId: line ? line.id : s.id,
       commandId: ctx.commandId,
       detail: { sku_id: neg.skuId, qty_after: neg.qtyAfter },
-    })
+    }
+  })
+  if (stockMinusFlags.length > 0) {
+    await createDataFlags(tx, stockMinusFlags)
     raisedAdd(flags, 'STOK_MINUS')
   }
 
   // 5c. Menu without recipe (BR-RCP-006): flag TANPA_RESEP on SALE_LINE, do not reject.
-  for (const missingLineId of stock.missingRecipeLineIds ?? []) {
-    const line = lineById.get(missingLineId)
-    await createDataFlag(tx, {
-      tenantId,
-      outletId: ctx.device.outletId,
-      businessDate: s.business_date,
-      flagCode: 'TANPA_RESEP',
-      entityType: 'SALE_LINE',
-      entityId: missingLineId,
-      parentId: s.id,
-      commandId: ctx.commandId,
-      detail: line?.sku_id ? { sku_id: line.sku_id } : undefined,
-    })
+  const missingRecipeFlags = (stock.missingRecipeLineIds ?? []).map(
+    (missingLineId): CreateDataFlagParams => {
+      const line = lineById.get(missingLineId)
+      return {
+        tenantId,
+        outletId: ctx.device.outletId,
+        businessDate: s.business_date,
+        flagCode: 'TANPA_RESEP',
+        entityType: 'SALE_LINE',
+        entityId: missingLineId,
+        parentId: s.id,
+        commandId: ctx.commandId,
+        detail: line?.sku_id ? { sku_id: line.sku_id } : undefined,
+      }
+    },
+  )
+  if (missingRecipeFlags.length > 0) {
+    await createDataFlags(tx, missingRecipeFlags)
     raisedAdd(flags, 'TANPA_RESEP')
   }
   return flags

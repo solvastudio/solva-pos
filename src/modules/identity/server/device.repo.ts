@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { NoTenantTx, TenantTx } from '~/server/db'
 import { device, deviceSyncStatus, pairingCode } from './device-schema'
 import { cashMaster, outlet, tenant } from './schema'
@@ -304,6 +304,8 @@ export async function markDeviceRevoked(
 export async function listDevicesWithSyncStatusRows(
   tx: TenantTx,
   tenantId: string,
+  /** `null` means every outlet; callers must not pass an empty array. */
+  outletIds: readonly string[] | null = null,
 ): Promise<DeviceSyncListDbRow[]> {
   return tx
     .select({
@@ -339,7 +341,12 @@ export async function listDevicesWithSyncStatusRows(
       deviceSyncStatus,
       and(eq(deviceSyncStatus.tenantId, device.tenantId), eq(deviceSyncStatus.deviceId, device.id)),
     )
-    .where(eq(device.tenantId, tenantId))
+    .where(
+      and(
+        eq(device.tenantId, tenantId),
+        outletIds === null ? undefined : inArray(outlet.id, [...outletIds]),
+      ),
+    )
     .orderBy(sql`${device.revokedAt} IS NOT NULL`, desc(device.enrolledAt))
 }
 

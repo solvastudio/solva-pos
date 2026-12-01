@@ -207,6 +207,25 @@ export async function listActiveStaffPinDeviceIds(
   return rows.map((r) => r.id)
 }
 
+export async function hasActiveStaffPinsForDevice(
+  tx: TenantTx,
+  tenantId: string,
+  deviceId: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: staffPin.id })
+    .from(staffPin)
+    .where(
+      and(
+        eq(staffPin.tenantId, tenantId),
+        eq(staffPin.deviceId, deviceId),
+        isNull(staffPin.deletedAt),
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
 export async function upsertStaffPinRow(
   tx: TenantTx,
   w: MasterWriter,

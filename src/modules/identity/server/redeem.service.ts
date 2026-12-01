@@ -26,10 +26,12 @@ import {
 } from './code-crypto'
 import {
   activateAppUserRow,
-  atomicClaimMemberCode,
-  callAuthAccountMembershipCount,
   findAppUserById,
   findNonDeletedAppUserByAuthUserId,
+} from './app-user.repo'
+import {
+  atomicClaimMemberCode,
+  callAuthAccountMembershipCount,
   updateMemberCodeRedeemedAuthUser,
 } from './member-code.repo'
 import { listActiveRolesOfUser } from './member-directory.repo'

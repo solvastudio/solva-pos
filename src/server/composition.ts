@@ -32,6 +32,7 @@ import {
   finalizeSaleCommandHandler,
   getRecoveryCountersAndBindDevice,
   getShiftCashSalesAndRefundTotals,
+  findIdsWithSales,
   hasSalesForProductOrSku,
   registerBillPort,
   registerSaleStockPort,
@@ -108,6 +109,7 @@ export function composeServer(): void {
   registerSyncAuditWriter((tx, input, deps) => appendAudit(tx, input, deps))
   registerHasTransactionsPort({
     hasTransactions: hasSalesForProductOrSku,
+    hasTransactionsMany: findIdsWithSales,
   })
   registerShiftRecapSalesPort({
     getShiftCashTotals: getShiftCashSalesAndRefundTotals,

@@ -486,6 +486,23 @@ export async function listSkusByProductIds(
   return out
 }
 
+export async function listSkusByIds(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<SkuRow[]> {
+  if (skuIds.length === 0) return []
+  const out: SkuRow[] = []
+  for (const batch of chunkArray(skuIds)) {
+    const rows = await tx
+      .select(skuSelect)
+      .from(sku)
+      .where(and(eq(sku.tenantId, tenantId), inArray(sku.id, batch), isNull(sku.deletedAt)))
+    out.push(...rows)
+  }
+  return out
+}
+
 export async function listAllActiveSkus(
   tx: TenantTx,
   tenantId: string,

@@ -18,7 +18,10 @@ import {
   type IdentityAuthActor,
   type IdentityServiceDeps,
 } from './code-crypto'
-import { bumpAppUserVersion, countActiveOwnersExcluding } from './member-code.repo'
+import {
+  bumpAppUserVersion,
+  countActiveOwnersExcluding,
+} from './app-user.repo'
 import {
   findActiveMemberTarget,
   listActiveRolesOfUser,

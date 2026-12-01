@@ -10,7 +10,14 @@ import {
   visibleSkusForOutlet,
   type AvailabilityStatus,
 } from '../shared'
-import { auditDepsFrom, loadProductLabel, loadSkuLabel } from './audit-rows'
+import {
+  auditDepsFrom,
+  loadProductLabel,
+  loadProductLabels,
+  loadSkuLabel,
+  loadSkuLabels,
+  MAX_DETAILED_AUDIT_ITEMS,
+} from './audit-rows'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -32,8 +39,6 @@ import {
   listProductsByIds,
 } from './product.repo'
 import { findSkuById, listSkusByProductIds, type SkuRow } from './variant.repo'
-
-const MAX_DETAILED_AUDIT_ITEMS = 200
 
 const setProductAvailabilitySchema = z.object({
   outletId: z.string().uuid(),
@@ -407,6 +412,27 @@ async function resolveAvailabilityTargetLabel(
   return label ? { productId: target.productId, label } : null
 }
 
+/** Fills `cache` for all targets with two batch queries so the audit loop below only reads the cache. */
+async function warmAvailabilityLabelCache(
+  tx: TenantTx,
+  tenantId: string,
+  targets: ReadonlyArray<{ productId: string; skuId: string | null }>,
+  cache: AvailabilityLabelCache,
+): Promise<void> {
+  const skuIds = [
+    ...new Set(targets.flatMap((t) => (t.skuId && !cache.sku.has(t.skuId) ? [t.skuId] : []))),
+  ]
+  const productIds = [
+    ...new Set(
+      targets.flatMap((t) => (!t.skuId && !cache.product.has(t.productId) ? [t.productId] : [])),
+    ),
+  ]
+  const skuLabels = await loadSkuLabels(tx, tenantId, skuIds)
+  const productLabels = await loadProductLabels(tx, tenantId, productIds)
+  for (const id of skuIds) cache.sku.set(id, skuLabels.get(id) ?? null)
+  for (const id of productIds) cache.product.set(id, productLabels.get(id) ?? null)
+}
+
 async function buildAvailabilityBulkAuditEntries(
   tx: TenantTx,
   actor: CatalogActor,
@@ -423,6 +449,7 @@ async function buildAvailabilityBulkAuditEntries(
   const { outletId, reasonText, nowIso, batchId, saved, beforeData, cache } = params
   const detailCount = Math.min(saved.length, MAX_DETAILED_AUDIT_ITEMS)
   const entries: AuditEntryInput[] = []
+  await warmAvailabilityLabelCache(tx, actor.tenantId, saved.slice(0, detailCount), cache)
 
   for (let i = 0; i < detailCount; i += 1) {
     const row = saved[i]!

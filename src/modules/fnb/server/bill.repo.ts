@@ -88,6 +88,85 @@ export function newBillRepoId(): string {
   return billRepoIdGen.newId()
 }
 
+export type BillItemInsertRow = typeof billItem.$inferInsert
+export type BillItemModifierInsertRow = typeof billItemModifier.$inferInsert
+
+/** Maps a projection item to a `bill_item` insert row. `overrides` replaces any column of the default mapping. */
+export function buildBillItemInsertRow(args: {
+  tenantId: string
+  outletId: string
+  billId: string
+  item: BillProjectionItem
+  overrides?: Partial<BillItemInsertRow>
+}): BillItemInsertRow {
+  const { item } = args
+  return {
+    id: item.id,
+    tenantId: args.tenantId,
+    outletId: args.outletId,
+    billId: args.billId,
+    lineNo: item.lineNo,
+    skuId: item.skuId,
+    uomId: item.uomId,
+    skuCode: item.skuCode,
+    itemName: item.itemName,
+    uomCode: item.uomCode,
+    qty: item.qty,
+    conversionFactor: item.conversionFactor,
+    unitPrice: item.unitPrice,
+    priceSource: item.priceSource,
+    isOpenPrice: item.isOpenPrice,
+    taxable: item.taxable,
+    discountType: item.discountType,
+    discountPct: item.discountPct,
+    discountInput: item.discountInput,
+    discountApprovedBy: item.discountApprovedBy,
+    note: item.note,
+    status: item.status,
+    voidReasonCode: item.voidReasonCode,
+    voidReasonText: item.voidReasonText,
+    createdEventId: item.createdEventId,
+    ...args.overrides,
+  }
+}
+
+export function buildBillItemModifierInsertRows(args: {
+  tenantId: string
+  billItemId: string
+  modifiers: readonly BillProjectionItemModifier[]
+}): BillItemModifierInsertRow[] {
+  return args.modifiers.map((m) => ({
+    id: newBillRepoId(),
+    tenantId: args.tenantId,
+    billItemId: args.billItemId,
+    modifierId: m.modifierId,
+    name: m.name,
+    priceDelta: m.priceDelta,
+    qty: m.qty,
+  }))
+}
+
+const INSERT_CHUNK_SIZE = 500
+
+/** Inserts in chunks so one statement stays far below the 65535 bind-parameter limit. */
+export async function insertBillItemRows(
+  tx: TenantTx,
+  rows: readonly BillItemInsertRow[],
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
+    await tx.insert(billItem).values(rows.slice(i, i + INSERT_CHUNK_SIZE))
+  }
+}
+
+export async function insertBillItemModifierRows(
+  tx: TenantTx,
+  rows: readonly BillItemModifierInsertRow[],
+): Promise<void> {
+  for (let i = 0; i < rows.length; i += INSERT_CHUNK_SIZE) {
+    await tx.insert(billItemModifier).values(rows.slice(i, i + INSERT_CHUNK_SIZE))
+  }
+}
+
 export async function lockBillForUpdate(
   tx: TenantTx,
   tenantId: string,
@@ -138,38 +217,14 @@ export async function readBillLastEventSeq(
   return rows[0]?.lastEventSeq ?? null
 }
 
-export async function loadBillProjectionState(
-  tx: TenantTx,
-  tenantId: string,
+type BillItemSelectRow = typeof billItem.$inferSelect
+
+/** Pure mapping from DB rows to the projection state (no queries). */
+function buildBillProjectionState(
   row: BillRow,
-): Promise<BillProjectionState> {
-  const itemRows = await tx
-    .select()
-    .from(billItem)
-    .where(and(eq(billItem.tenantId, tenantId), eq(billItem.billId, row.id)))
-
-  const itemIds = itemRows.map((it) => it.id)
-  const modByItem = new Map<string, BillProjectionItemModifier[]>()
-  if (itemIds.length > 0) {
-    const modRows = await tx
-      .select()
-      .from(billItemModifier)
-      .where(and(eq(billItemModifier.tenantId, tenantId), inArray(billItemModifier.billItemId, itemIds)))
-    for (const m of modRows) {
-      let list = modByItem.get(m.billItemId)
-      if (!list) {
-        list = []
-        modByItem.set(m.billItemId, list)
-      }
-      list.push({
-        modifierId: m.modifierId,
-        name: m.name,
-        priceDelta: m.priceDelta,
-        qty: m.qty,
-      })
-    }
-  }
-
+  itemRows: readonly BillItemSelectRow[],
+  modByItem: ReadonlyMap<string, BillProjectionItemModifier[]>,
+): BillProjectionState {
   const items = new Map<string, BillProjectionItem>()
   for (const it of itemRows) {
     items.set(it.id, {
@@ -226,6 +281,69 @@ export async function loadBillProjectionState(
     items,
     appliedEventIds: new Set(),
   }
+}
+
+/** Loads the projection state of many bills with two queries (items, modifiers) regardless of the bill count. */
+export async function loadBillProjectionStates(
+  tx: TenantTx,
+  tenantId: string,
+  rows: readonly BillRow[],
+): Promise<Map<string, BillProjectionState>> {
+  const out = new Map<string, BillProjectionState>()
+  if (rows.length === 0) return out
+
+  const itemRows = await tx
+    .select()
+    .from(billItem)
+    .where(
+      and(eq(billItem.tenantId, tenantId), inArray(billItem.billId, rows.map((r) => r.id))),
+    )
+  const itemsByBill = new Map<string, BillItemSelectRow[]>()
+  for (const it of itemRows) {
+    const list = itemsByBill.get(it.billId)
+    if (list) list.push(it)
+    else itemsByBill.set(it.billId, [it])
+  }
+
+  const modByItem = new Map<string, BillProjectionItemModifier[]>()
+  if (itemRows.length > 0) {
+    const modRows = await tx
+      .select()
+      .from(billItemModifier)
+      .where(
+        and(
+          eq(billItemModifier.tenantId, tenantId),
+          inArray(billItemModifier.billItemId, itemRows.map((it) => it.id)),
+        ),
+      )
+    for (const m of modRows) {
+      let list = modByItem.get(m.billItemId)
+      if (!list) {
+        list = []
+        modByItem.set(m.billItemId, list)
+      }
+      list.push({
+        modifierId: m.modifierId,
+        name: m.name,
+        priceDelta: m.priceDelta,
+        qty: m.qty,
+      })
+    }
+  }
+
+  for (const row of rows) {
+    out.set(row.id, buildBillProjectionState(row, itemsByBill.get(row.id) ?? [], modByItem))
+  }
+  return out
+}
+
+export async function loadBillProjectionState(
+  tx: TenantTx,
+  tenantId: string,
+  row: BillRow,
+): Promise<BillProjectionState> {
+  const states = await loadBillProjectionStates(tx, tenantId, [row])
+  return states.get(row.id)!
 }
 
 export async function loadExistingBillEventIds(
@@ -448,49 +566,21 @@ export async function persistBillProjectionDiff(
     })
     .where(and(eq(bill.tenantId, tenantId), eq(bill.id, nextState.billId)))
 
+  const newItemRows: BillItemInsertRow[] = []
+  const newItemModifierRows: BillItemModifierInsertRow[] = []
   for (const [itemId, nextItem] of nextState.items.entries()) {
     const prevItem = prevState.items.get(itemId)
     if (!prevItem) {
-      await tx.insert(billItem).values({
-        id: nextItem.id,
-        tenantId,
-        outletId,
-        billId: nextState.billId,
-        lineNo: nextItem.lineNo,
-        skuId: nextItem.skuId,
-        uomId: nextItem.uomId,
-        skuCode: nextItem.skuCode,
-        itemName: nextItem.itemName,
-        uomCode: nextItem.uomCode,
-        qty: nextItem.qty,
-        conversionFactor: nextItem.conversionFactor,
-        unitPrice: nextItem.unitPrice,
-        priceSource: nextItem.priceSource,
-        isOpenPrice: nextItem.isOpenPrice,
-        taxable: nextItem.taxable,
-        discountType: nextItem.discountType,
-        discountPct: nextItem.discountPct,
-        discountInput: nextItem.discountInput,
-        discountApprovedBy: nextItem.discountApprovedBy,
-        note: nextItem.note,
-        status: nextItem.status,
-        voidReasonCode: nextItem.voidReasonCode,
-        voidReasonText: nextItem.voidReasonText,
-        createdEventId: nextItem.createdEventId,
-      })
-      if (nextItem.modifiers.length > 0) {
-        await tx.insert(billItemModifier).values(
-          nextItem.modifiers.map((m) => ({
-            id: billRepoIdGen.newId(),
-            tenantId,
-            billItemId: nextItem.id,
-            modifierId: m.modifierId,
-            name: m.name,
-            priceDelta: m.priceDelta,
-            qty: m.qty,
-          })),
-        )
-      }
+      newItemRows.push(
+        buildBillItemInsertRow({ tenantId, outletId, billId: nextState.billId, item: nextItem }),
+      )
+      newItemModifierRows.push(
+        ...buildBillItemModifierInsertRows({
+          tenantId,
+          billItemId: nextItem.id,
+          modifiers: nextItem.modifiers,
+        }),
+      )
       continue
     }
 
@@ -530,6 +620,9 @@ export async function persistBillProjectionDiff(
       }
     }
   }
+
+  await insertBillItemRows(tx, newItemRows)
+  await insertBillItemModifierRows(tx, newItemModifierRows)
 }
 
 export async function countOpenBillsOnTable(

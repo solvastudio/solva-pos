@@ -2,10 +2,12 @@ import '@tanstack/react-start/server-only'
 import { writeMaster } from '~/modules/sync/public'
 import { withNoTenant, withTenant } from '~/server/db'
 import {
-  deleteSettledOrOldMemberCodes,
   listActiveTenantIds,
   listOrphanPendingAppUsers,
-  softDeleteAppUserAndOutlets,
+  softDeleteAppUsersAndOutlets,
+} from './app-user.repo'
+import {
+  deleteSettledOrOldMemberCodes,
 } from './member-code.repo'
 
 const CLEANUP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
@@ -35,9 +37,7 @@ export async function purgeMemberCodes(
       const orphanIds = await listOrphanPendingAppUsers(tx, tenantId)
       if (orphanIds.length > 0) {
         await writeMaster(tx, { actorUserId: null }, async (w) => {
-          for (const orphanId of orphanIds) {
-            await softDeleteAppUserAndOutlets(tx, w, orphanId, nowIso)
-          }
+          await softDeleteAppUsersAndOutlets(tx, w, orphanIds, nowIso)
           return true
         })
         orphanProfilesDeleted += orphanIds.length

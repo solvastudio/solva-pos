@@ -1,5 +1,4 @@
 import '@tanstack/react-start/server-only'
-import { createHash } from 'node:crypto'
 import { ZodError } from 'zod'
 import {
   ContractError,
@@ -18,7 +17,6 @@ import { runtimeIdGenerator as syncIdGen } from '~/lib/runtime-id'
 import { withTenant, type TenantTx } from '~/server/db'
 import { getSyncPushMaxFailureAttempts, getSyncPushMaxTransientAttempts } from '~/server/env'
 import { createLogger } from '~/server/log'
-import { serializeError } from '~/server/logging/error-serializer'
 import { getContext, runWithContext } from '~/server/logging/log-context'
 import { getNotifier } from '~/server/notify/notifier'
 import {
@@ -47,10 +45,19 @@ import {
   insertAttentionRecord,
   recordCommandFailureAttempt,
 } from './idempotency.repo'
+import {
+  assertPayloadMatchesDeviceScope,
+  extractPgErrorCode,
+  isTransientPgError,
+  safeFailureDetail,
+  sanitizeDetail,
+  sha256Hex,
+} from './push-support'
+
+export { safeFailureDetail }
 
 const log = createLogger('sync.push')
 
-const TRANSIENT_PG_CODES = new Set(['55P03', '40001', '40P01', '57P01', '53300', '57014'])
 const ONLINE_ONLY_COMMANDS = new Set(['HandOverBill', 'AcceptBill', 'CancelBillHandover'])
 
 export interface PushRequestMeta {
@@ -81,53 +88,6 @@ class HashMismatchReplayError extends Error {
     super('HASH_MISMATCH')
     this.name = 'HashMismatchReplayError'
   }
-}
-
-function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
-}
-
-function extractPgErrorCode(err: unknown): string | null {
-  let curr: unknown = err
-  for (let i = 0; i < 5 && curr && typeof curr === 'object'; i += 1) {
-    const rec = curr as { code?: unknown; cause?: unknown }
-    if (typeof rec.code === 'string') {
-      return rec.code
-    }
-    curr = rec.cause
-  }
-  return null
-}
-
-function isTransientPgError(err: unknown): boolean {
-  const code = extractPgErrorCode(err)
-  return code !== null && (TRANSIENT_PG_CODES.has(code) || code.startsWith('08'))
-}
-
-function assertPayloadMatchesDeviceScope(payload: unknown, device: SyncDeviceIdentity): void {
-  if (!payload || typeof payload !== 'object') return
-  const candidates: Array<Record<string, unknown>> = [payload as Record<string, unknown>]
-  const nestedEntry = (payload as { entry?: unknown }).entry
-  if (nestedEntry && typeof nestedEntry === 'object') {
-    candidates.push(nestedEntry as Record<string, unknown>)
-  }
-
-  for (const obj of candidates) {
-    if (typeof obj.device_id === 'string' && obj.device_id !== device.deviceId) {
-      throw new CommandRejected('AUTHORIZATION', 'FORBIDDEN', 'device_id mismatch')
-    }
-    if (typeof obj.register_id === 'string' && obj.register_id !== device.registerId) {
-      throw new CommandRejected('AUTHORIZATION', 'FORBIDDEN', 'register_id mismatch')
-    }
-    if (typeof obj.outlet_id === 'string' && obj.outlet_id !== device.outletId) {
-      throw new CommandRejected('AUTHORIZATION', 'FORBIDDEN', 'outlet_id mismatch')
-    }
-  }
-}
-
-function sanitizeDetail(text: string | undefined): string | null {
-  if (!text) return null
-  return text.slice(0, 500)
 }
 
 type ClaimParams = Parameters<typeof claimIdempotencyRow>[1]
@@ -238,22 +198,6 @@ function attentionRecordParams(args: {
   }
 }
 
-
-/**
- * Builds a DB-safe diagnostic string for `attention_item.detail` (shown to managers).
- * Never uses `Error.message` directly: Drizzle query errors embed SQL parameters
- * (customer names, phones, amounts) in their message. `serializeError` already redacts
- * those (NFR-OBS-002), so we reuse it and only keep type + sanitized message per cause level.
- */
-export function safeFailureDetail(err: unknown): string {
-  const parts: string[] = []
-  let current: ReturnType<typeof serializeError> | undefined = serializeError(err)
-  for (let depth = 0; current && depth < 3; depth += 1) {
-    parts.push(`${current.type}: ${current.message}`)
-    current = current.cause
-  }
-  return parts.join(' <- ')
-}
 
 /** Parses a command payload; every failure is reported as a `CommandRejected`, never another error type. */
 function parseCommandOrReject(
@@ -501,6 +445,125 @@ interface ProcessSingleCommandParams {
   maxTransientAttempts?: number
 }
 
+/** Parks a rejected command in the attention queue (one transaction) and builds the push result item. */
+async function recordAttentionRejection(args: {
+  cmd: PushCommandEnvelope
+  device: SyncDeviceIdentity
+  meta: { appVersion: string | null; requestRef: string }
+  receivedAtIso: string
+  lockTimeoutMs: number | undefined
+  startedAt: number
+  payloadHash: string
+  payloadSize: number
+  reasonClass: 'STRUCTURAL' | 'AUTHORIZATION'
+  reasonCode: string
+  detail: string | null
+  attemptCount?: number
+}): Promise<PushResultItem> {
+  const {
+    cmd,
+    device,
+    meta,
+    receivedAtIso,
+    lockTimeoutMs,
+    startedAt,
+    payloadHash,
+    payloadSize,
+    reasonClass,
+    reasonCode,
+    detail,
+    attemptCount,
+  } = args
+    const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
+    await withTenant(
+      device.tenantId,
+      async (tx) => {
+        await insertAttentionRecord(
+          tx,
+          attentionRecordParams({
+            cmd,
+            device,
+            payloadHash,
+            payloadSize,
+            reasonClass,
+            reasonCode,
+            detail,
+            requestRef: meta.requestRef,
+            appVersion: meta.appVersion,
+            receivedAtIso,
+            durationMs,
+            attemptCount,
+          }),
+        )
+        await deleteCommandFailureAttempt(tx, device.tenantId, cmd.id)
+      },
+      { statementTimeoutMs: 10_000, lockTimeoutMs },
+    )
+
+    log.error(
+      {
+        commandId: cmd.id,
+        commandType: cmd.type,
+        schemaVersion: cmd.schema_version,
+        outcome: 'ATTENTION',
+        reason: reasonCode,
+        durationMs,
+      },
+      'command rejected to attention queue',
+    )
+    return {
+      id: cmd.id,
+      outcome: 'ATTENTION',
+      reason_class: reasonClass,
+      reason_code: reasonCode,
+      ref: meta.requestRef,
+    }
+}
+
+/** Shared tail of command processing: dependency check, device-scope guard, handler, idempotency ACK. */
+async function runHandlerAndAck(
+  tx: TenantTx,
+  args: {
+    handler: ServerCommandHandler<unknown>
+    cmd: PushCommandEnvelope
+    parsedPayload: unknown
+    device: SyncDeviceIdentity
+    appVersion: string | null
+    clockOffsetMs: number
+    receivedAtIso: string
+    requestRef: string
+    startedAt: number
+    status?: 'ACKED' | 'ACCEPTED_MANUAL'
+  },
+): Promise<Record<string, unknown>> {
+  const { handler, cmd, parsedPayload, device } = args
+  await assertDependenciesSatisfied(tx, device.tenantId, cmd.depends_on)
+
+  assertCommandAllowedForDevice(cmd, parsedPayload, device)
+
+  const cmdCtx = buildCommandContext({
+    cmd,
+    appVersion: args.appVersion,
+    clockOffsetMs: args.clockOffsetMs,
+    receivedAtIso: args.receivedAtIso,
+    requestRef: args.requestRef,
+    device,
+  })
+
+  const ackResult = await handler.handle(tx, cmdCtx, parsedPayload)
+  const durationMs = Math.max(0, Math.round(performance.now() - args.startedAt))
+  await completeIdempotencyAck(tx, {
+    tenantId: device.tenantId,
+    commandId: cmd.id,
+    ...(args.status ? { status: args.status } : {}),
+    result: ackResult,
+    processedAtIso: args.receivedAtIso,
+    durationMs,
+  })
+  await deleteCommandFailureAttempt(tx, device.tenantId, cmd.id)
+  return ackResult
+}
+
 async function processSingleCommand(params: ProcessSingleCommandParams): Promise<PushResultItem> {
   const {
     device,
@@ -539,57 +602,26 @@ async function processSingleCommand(params: ProcessSingleCommandParams): Promise
         }),
       )
 
-      const recordAttention = async (
+      const recordAttention = (
         reasonClass: 'STRUCTURAL' | 'AUTHORIZATION',
         reasonCode: string,
         detail: string | null,
         attemptCount?: number,
-      ): Promise<PushResultItem> => {
-        const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-        await withTenant(
-          device.tenantId,
-          async (tx) => {
-            await insertAttentionRecord(
-              tx,
-              attentionRecordParams({
-                cmd,
-                device,
-                payloadHash,
-                payloadSize,
-                reasonClass,
-                reasonCode,
-                detail,
-                requestRef: meta.requestRef,
-                appVersion: meta.appVersion,
-                receivedAtIso,
-                durationMs,
-                attemptCount,
-              }),
-            )
-            await deleteCommandFailureAttempt(tx, device.tenantId, cmd.id)
-          },
-          { statementTimeoutMs: 10_000, lockTimeoutMs },
-        )
-
-        log.error(
-          {
-            commandId: cmd.id,
-            commandType: cmd.type,
-            schemaVersion: cmd.schema_version,
-            outcome: 'ATTENTION',
-            reason: reasonCode,
-            durationMs,
-          },
-          'command rejected to attention queue',
-        )
-        return {
-          id: cmd.id,
-          outcome: 'ATTENTION',
-          reason_class: reasonClass,
-          reason_code: reasonCode,
-          ref: meta.requestRef,
-        }
-      }
+      ): Promise<PushResultItem> =>
+        recordAttentionRejection({
+          cmd,
+          device,
+          meta,
+          receivedAtIso,
+          lockTimeoutMs,
+          startedAt,
+          payloadHash,
+          payloadSize,
+          reasonClass,
+          reasonCode,
+          detail,
+          attemptCount,
+        })
 
       if (ONLINE_ONLY_COMMANDS.has(cmd.type)) {
         return recordAttention(
@@ -656,29 +688,17 @@ async function processSingleCommand(params: ProcessSingleCommandParams): Promise
               return attentionReplayItem(tx, device.tenantId, cmd.id, meta.requestRef)
             }
 
-            await assertDependenciesSatisfied(tx, device.tenantId, cmd.depends_on)
-
-            assertCommandAllowedForDevice(cmd, parsedPayload, device)
-
-            const cmdCtx = buildCommandContext({
+            const ackResult = await runHandlerAndAck(tx, {
+              handler,
               cmd,
+              parsedPayload,
+              device,
               appVersion: meta.appVersion,
               clockOffsetMs: reqClockOffsetMs,
               receivedAtIso,
               requestRef: meta.requestRef,
-              device,
+              startedAt,
             })
-
-            const ackResult = await handler.handle(tx, cmdCtx, parsedPayload)
-            const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-            await completeIdempotencyAck(tx, {
-              tenantId: device.tenantId,
-              commandId: cmd.id,
-              result: ackResult,
-              processedAtIso: receivedAtIso,
-              durationMs,
-            })
-            await deleteCommandFailureAttempt(tx, device.tenantId, cmd.id)
 
             return {
               id: cmd.id,
@@ -892,30 +912,18 @@ export async function processCommandAs(
       }
     }
 
-    await assertDependenciesSatisfied(tx, identity.tenantId, cmd.depends_on)
-
-    assertCommandAllowedForDevice(cmd, parsedPayload, identity)
-
-    const cmdCtx = buildCommandContext({
+    const ackResult = await runHandlerAndAck(tx, {
+      handler,
       cmd,
+      parsedPayload,
+      device: identity,
       appVersion: safeAppVersion,
       clockOffsetMs: opts.reqClockOffsetMs ?? 0,
       receivedAtIso,
       requestRef: opts.requestRef,
-      device: identity,
-    })
-
-    const ackResult = await handler.handle(tx, cmdCtx, parsedPayload)
-    const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-    await completeIdempotencyAck(tx, {
-      tenantId: identity.tenantId,
-      commandId: cmd.id,
+      startedAt,
       status: opts.markStatus ?? 'ACKED',
-      result: ackResult,
-      processedAtIso: receivedAtIso,
-      durationMs,
     })
-    await deleteCommandFailureAttempt(tx, identity.tenantId, cmd.id)
 
     return {
       replay: false,

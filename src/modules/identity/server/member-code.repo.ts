@@ -1,22 +1,13 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
-import type { MasterWriter } from '~/modules/sync/public'
-import type { NoTenantTx, TenantTx } from '~/server/db'
-import { OWNER_ROLE_CODE } from '../domain/default-roles'
-import { appUser, memberCode, outlet, role, userOutlet } from './schema'
+import { and, desc, eq, isNull, sql } from 'drizzle-orm'
+import type { TenantTx } from '~/server/db'
+import { lower } from './repo-utils'
+import { memberCode } from './schema'
+
+/** Row-level queries for `member_code`. User, role and outlet queries live in `app-user.repo.ts`. */
 
 export type MemberCodeKind = 'INVITE' | 'RESET'
 export type MemberCodeRevokeReason = 'CANCELED' | 'REPLACED'
-
-export interface AppUserDetailRow {
-  id: string
-  tenantId: string
-  authUserId: string | null
-  displayName: string
-  isActive: boolean
-  membershipStatus: string
-  deletedAt: string | null
-}
 
 export interface PendingInviteQueryRow {
   appUserId: string
@@ -33,344 +24,6 @@ export interface ClaimedMemberCodeRow {
   appUserId: string
   email: string
   issuedBy: string | null
-}
-
-export async function findAppUserById(
-  tx: TenantTx,
-  tenantId: string,
-  appUserId: string,
-): Promise<AppUserDetailRow | null> {
-  const rows = await tx
-    .select({
-      id: appUser.id,
-      tenantId: appUser.tenantId,
-      authUserId: appUser.authUserId,
-      displayName: appUser.displayName,
-      isActive: appUser.isActive,
-      membershipStatus: appUser.membershipStatus,
-      deletedAt: appUser.deletedAt,
-    })
-    .from(appUser)
-    .where(and(eq(appUser.tenantId, tenantId), eq(appUser.id, appUserId)))
-    .limit(1)
-
-  const row = rows[0]
-  if (!row) return null
-  return {
-    ...row,
-    id: String(row.id).toLowerCase(),
-    tenantId: String(row.tenantId).toLowerCase(),
-  }
-}
-
-export async function findNonDeletedAppUserByAuthUserId(
-  tx: TenantTx,
-  tenantId: string,
-  authUserId: string,
-): Promise<AppUserDetailRow | null> {
-  const rows = await tx
-    .select({
-      id: appUser.id,
-      tenantId: appUser.tenantId,
-      authUserId: appUser.authUserId,
-      displayName: appUser.displayName,
-      isActive: appUser.isActive,
-      membershipStatus: appUser.membershipStatus,
-      deletedAt: appUser.deletedAt,
-    })
-    .from(appUser)
-    .where(
-      and(
-        eq(appUser.tenantId, tenantId),
-        eq(appUser.authUserId, authUserId),
-        isNull(appUser.deletedAt),
-      ),
-    )
-    .limit(1)
-
-  const row = rows[0]
-  if (!row) return null
-  return {
-    ...row,
-    id: String(row.id).toLowerCase(),
-    tenantId: String(row.tenantId).toLowerCase(),
-  }
-}
-
-export async function existsActiveDisplayName(
-  tx: TenantTx,
-  tenantId: string,
-  displayName: string,
-  excludeAppUserId?: string,
-): Promise<boolean> {
-  const rows = await tx
-    .select({ id: appUser.id })
-    .from(appUser)
-    .where(
-      and(
-        eq(appUser.tenantId, tenantId),
-        eq(appUser.displayName, displayName),
-        isNull(appUser.deletedAt),
-        eq(appUser.isActive, true),
-        ...(excludeAppUserId ? [ne(appUser.id, excludeAppUserId)] : []),
-      ),
-    )
-    .limit(1)
-  return rows.length > 0
-}
-
-export async function findTenantRoleById(
-  tx: TenantTx,
-  tenantId: string,
-  roleId: string,
-): Promise<{ id: string; code: string } | null> {
-  const rows = await tx
-    .select({ id: role.id, code: role.code })
-    .from(role)
-    .where(and(eq(role.tenantId, tenantId), eq(role.id, roleId), isNull(role.deletedAt)))
-    .limit(1)
-  const row = rows[0]
-  if (!row) return null
-  return { id: String(row.id).toLowerCase(), code: row.code }
-}
-
-export async function countValidTenantOutlets(
-  tx: TenantTx,
-  tenantId: string,
-  outletIds: readonly string[],
-): Promise<number> {
-  if (outletIds.length === 0) return 0
-  const rows = await tx
-    .select({ id: outlet.id })
-    .from(outlet)
-    .where(
-      and(
-        eq(outlet.tenantId, tenantId),
-        inArray(outlet.id, [...outletIds]),
-        isNull(outlet.deletedAt),
-      ),
-    )
-  return rows.length
-}
-
-export async function insertPendingAppUserRow(
-  tx: TenantTx,
-  writer: MasterWriter,
-  params: { id: string; displayName: string; nowIso: string },
-): Promise<void> {
-  await tx.insert(appUser).values({
-    tenantId: writer.tenantId,
-    id: params.id,
-    authUserId: null,
-    displayName: params.displayName,
-    isActive: true,
-    membershipStatus: 'PENDING',
-    version: writer.version,
-    createdAt: params.nowIso,
-    updatedAt: params.nowIso,
-    createdBy: writer.actorUserId,
-    updatedBy: writer.actorUserId,
-  })
-}
-
-export async function insertUserOutletRows(
-  tx: TenantTx,
-  writer: MasterWriter,
-  rows: ReadonlyArray<{ id: string; userId: string; outletId: string | null; roleId: string }>,
-  nowIso: string,
-): Promise<void> {
-  if (rows.length === 0) return
-  await tx.insert(userOutlet).values(
-    rows.map((r) => ({
-      tenantId: writer.tenantId,
-      id: r.id,
-      userId: r.userId,
-      outletId: r.outletId,
-      roleId: r.roleId,
-      version: writer.version,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      createdBy: writer.actorUserId,
-      updatedBy: writer.actorUserId,
-    })),
-  )
-}
-
-export async function bumpAppUserVersion(
-  tx: TenantTx,
-  writer: MasterWriter,
-  appUserId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(appUser)
-    .set({
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(
-      and(
-        eq(appUser.tenantId, writer.tenantId),
-        eq(appUser.id, appUserId),
-        isNull(appUser.deletedAt),
-      ),
-    )
-}
-
-export async function bumpUserAndOutletsVersion(
-  tx: TenantTx,
-  writer: MasterWriter,
-  appUserId: string,
-  nowIso: string,
-): Promise<void> {
-  await bumpAppUserVersion(tx, writer, appUserId, nowIso)
-  await tx
-    .update(userOutlet)
-    .set({
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(
-      and(
-        eq(userOutlet.tenantId, writer.tenantId),
-        eq(userOutlet.userId, appUserId),
-        isNull(userOutlet.deletedAt),
-      ),
-    )
-}
-
-export async function activateAppUserRow(
-  tx: TenantTx,
-  writer: MasterWriter,
-  appUserId: string,
-  authUserId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(appUser)
-    .set({
-      authUserId,
-      membershipStatus: 'ACTIVE',
-      isActive: true,
-      deletedAt: null,
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(and(eq(appUser.tenantId, writer.tenantId), eq(appUser.id, appUserId)))
-
-  // Bump non-deleted outlet assignments so devices that polled while PENDING receive them.
-  await tx
-    .update(userOutlet)
-    .set({
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(
-      and(
-        eq(userOutlet.tenantId, writer.tenantId),
-        eq(userOutlet.userId, appUserId),
-        isNull(userOutlet.deletedAt),
-      ),
-    )
-}
-
-export async function softDeleteAppUserAndOutlets(
-  tx: TenantTx,
-  writer: MasterWriter,
-  appUserId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(userOutlet)
-    .set({
-      deletedAt: nowIso,
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(
-      and(
-        eq(userOutlet.tenantId, writer.tenantId),
-        eq(userOutlet.userId, appUserId),
-        isNull(userOutlet.deletedAt),
-      ),
-    )
-
-  await tx
-    .update(appUser)
-    .set({
-      isActive: false,
-      deletedAt: nowIso,
-      version: writer.version,
-      updatedAt: nowIso,
-      updatedBy: writer.actorUserId,
-    })
-    .where(and(eq(appUser.tenantId, writer.tenantId), eq(appUser.id, appUserId)))
-}
-
-export async function listUserOutletBindings(
-  tx: TenantTx,
-  tenantId: string,
-  appUserIds: readonly string[],
-): Promise<Array<{ userId: string; roleId: string; outletId: string | null }>> {
-  if (appUserIds.length === 0) return []
-  const rows = await tx
-    .select({
-      userId: userOutlet.userId,
-      roleId: userOutlet.roleId,
-      outletId: userOutlet.outletId,
-    })
-    .from(userOutlet)
-    .where(
-      and(
-        eq(userOutlet.tenantId, tenantId),
-        inArray(userOutlet.userId, [...appUserIds]),
-        isNull(userOutlet.deletedAt),
-      ),
-    )
-
-  return rows.map((r) => ({
-    userId: String(r.userId).toLowerCase(),
-    roleId: String(r.roleId).toLowerCase(),
-    outletId: r.outletId ? String(r.outletId).toLowerCase() : null,
-  }))
-}
-
-export async function countActiveOwnersExcluding(
-  tx: TenantTx,
-  tenantId: string,
-  excludeAppUserId: string,
-): Promise<number> {
-  const rows = await tx
-    .selectDistinct({ userId: appUser.id })
-    .from(appUser)
-    .innerJoin(
-      userOutlet,
-      and(
-        eq(userOutlet.tenantId, appUser.tenantId),
-        eq(userOutlet.userId, appUser.id),
-        isNull(userOutlet.deletedAt),
-      ),
-    )
-    .innerJoin(
-      role,
-      and(eq(role.tenantId, userOutlet.tenantId), eq(role.id, userOutlet.roleId), isNull(role.deletedAt)),
-    )
-    .where(
-      and(
-        eq(appUser.tenantId, tenantId),
-        eq(appUser.isActive, true),
-        eq(appUser.membershipStatus, 'ACTIVE'),
-        isNull(appUser.deletedAt),
-        eq(role.code, OWNER_ROLE_CODE),
-        ne(appUser.id, excludeAppUserId),
-      ),
-    )
-  return rows.length
 }
 
 export async function revokeActiveMemberCodes(
@@ -457,8 +110,8 @@ export async function lockLatestInviteCodeForUser(
     | undefined
   if (!row) return null
   return {
-    id: String(row.id).toLowerCase(),
-    email: String(row.email).toLowerCase(),
+    id: lower(row.id),
+    email: lower(row.email),
     usedAt: row.used_at ? String(row.used_at) : null,
     revokedAt: row.revoked_at ? String(row.revoked_at) : null,
     expiresAt: String(row.expires_at),
@@ -499,11 +152,11 @@ export async function listPendingInviteRows(
   return res.rows.map((r) => {
     const row = r as Record<string, unknown>
     return {
-      appUserId: String(row.app_user_id).toLowerCase(),
+      appUserId: lower(row.app_user_id),
       displayName: String(row.display_name),
-      codeId: String(row.code_id).toLowerCase(),
-      email: String(row.email).toLowerCase(),
-      issuedBy: row.issued_by ? String(row.issued_by).toLowerCase() : null,
+      codeId: lower(row.code_id),
+      email: lower(row.email),
+      issuedBy: row.issued_by ? lower(row.issued_by) : null,
       createdAt: String(row.created_at),
       expiresAt: String(row.expires_at),
     }
@@ -556,10 +209,10 @@ export async function atomicClaimMemberCode(
   const row = res.rows[0] as Record<string, unknown> | undefined
   if (!row) return null
   return {
-    id: String(row.id).toLowerCase(),
-    appUserId: String(row.app_user_id).toLowerCase(),
-    email: String(row.email).toLowerCase(),
-    issuedBy: row.issued_by ? String(row.issued_by).toLowerCase() : null,
+    id: lower(row.id),
+    appUserId: lower(row.app_user_id),
+    email: lower(row.email),
+    issuedBy: row.issued_by ? lower(row.issued_by) : null,
   }
 }
 
@@ -598,28 +251,4 @@ export async function deleteSettledOrOldMemberCodes(
         RETURNING id`,
   )
   return res.rows.length
-}
-
-export async function listOrphanPendingAppUsers(
-  tx: TenantTx,
-  tenantId: string,
-): Promise<string[]> {
-  const res = await tx.execute(
-    sql`SELECT au.id
-        FROM app_user au
-        WHERE au.tenant_id = ${tenantId}::uuid
-          AND au.membership_status = 'PENDING'
-          AND au.deleted_at IS NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM member_code mc
-            WHERE mc.tenant_id = au.tenant_id
-              AND mc.app_user_id = au.id
-          )`,
-  )
-  return res.rows.map((r) => String((r as { id: unknown }).id).toLowerCase())
-}
-
-export async function listActiveTenantIds(tx: NoTenantTx | TenantTx): Promise<string[]> {
-  const res = await tx.execute(sql`SELECT id FROM list_active_tenants()`)
-  return res.rows.map((r) => String((r as { id: unknown }).id).toLowerCase())
 }

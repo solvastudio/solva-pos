@@ -17,6 +17,8 @@ const ALLOWED_SYNC_SYMBOLS: ReadonlySet<string> = new Set([
   'CommandRejected',
   'CommandHandler',
   'createDataFlag',
+  'createDataFlags',
+  'CreateDataFlagParams',
   'buildFeedSource',
   'omitWireColumns',
   'FeedSource',

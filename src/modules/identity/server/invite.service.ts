@@ -19,18 +19,20 @@ import { assertActorMayActOnMember } from './member-act-guard'
 import {
   countValidTenantOutlets,
   existsActiveDisplayName,
-  findActiveInviteEmailForUser,
   findAppUserById,
   findNonDeletedAppUserByAuthUserId,
   findTenantRoleById,
-  insertMemberCodeRow,
   insertPendingAppUserRow,
   insertUserOutletRows,
-  listPendingInviteRows,
   listUserOutletBindings,
+  softDeleteAppUserAndOutlets,
+} from './app-user.repo'
+import {
+  findActiveInviteEmailForUser,
+  insertMemberCodeRow,
+  listPendingInviteRows,
   lockLatestInviteCodeForUser,
   revokeActiveMemberCodes,
-  softDeleteAppUserAndOutlets,
 } from './member-code.repo'
 import { assertActorMayAssignRoles } from './role-assign-guard'
 

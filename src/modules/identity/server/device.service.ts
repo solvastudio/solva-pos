@@ -11,6 +11,7 @@ import {
 } from '~/lib/kernel'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
+import { ensureMinDuration } from '~/server/auth/ensure-min-duration'
 import { getLimiters } from '~/server/auth/rate-limit/limiters'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { getPublicBaseUrl } from '~/server/env'
@@ -46,8 +47,8 @@ import {
 } from './device-auth'
 import { getEnrollmentCounterProvider } from './enrollment-counters.port'
 import {
+  hasActiveStaffPinsForDevice,
   listActiveCredentialsForOutlet,
-  listActiveStaffPinDeviceIds,
   tombstoneStaffPinsByDevice,
 } from './pin.repo'
 import { deriveStaffPinsForDevice } from './pin.service'
@@ -88,15 +89,6 @@ export interface EnrollDeviceDeps {
   minDelayMs?: number
   requestRef?: string
   tokenBytes?: Uint8Array
-}
-
-async function ensureMinDuration(startedAt: number, minMs: number): Promise<void> {
-  if (minMs <= 0) return
-  for (;;) {
-    const remaining = minMs - (performance.now() - startedAt)
-    if (remaining <= 0) return
-    await new Promise((resolve) => setTimeout(resolve, Math.ceil(remaining)))
-  }
 }
 
 export async function createPairingCode(
@@ -162,6 +154,158 @@ export async function createPairingCode(
   }
 }
 
+/** Transactional part of enrollment: claim the pairing code, bind the device, seed PIN rows and counters. */
+async function enrollDeviceInTx(
+  tx: TenantTx,
+  args: {
+    tenantId: string
+    codeHash: Buffer
+    nowIso: string
+    nowMs: number
+    deviceId: string
+    credential: string
+    credentialHash: Buffer
+    credentialExpiresAt: string
+    deviceName: string
+    userAgent: string | null
+    requestRef: string | undefined
+  },
+): Promise<EnrollResponse> {
+  const {
+    tenantId,
+    codeHash,
+    nowIso,
+    nowMs,
+    deviceId,
+    credential,
+    credentialHash,
+    credentialExpiresAt,
+    deviceName,
+    userAgent,
+    requestRef,
+  } = args
+  const claimed = await atomicClaimPairingCode(tx, tenantId, codeHash, nowIso)
+  if (!claimed) {
+    throw new AppError('VALIDATION_FAILED', 'sys.code.invalid')
+  }
+
+  const reg = await findRegisterWithOutletForDevice(tx, tenantId, claimed.registerId)
+  if (!reg || reg.status !== 'ACTIVE') {
+    throw new EnrollConflictError('REGISTER_INACTIVE')
+  }
+
+  const activeDev = await findActiveDeviceForRegister(tx, tenantId, reg.id)
+  if (activeDev) {
+    throw new EnrollConflictError('REGISTER_HAS_ACTIVE_DEVICE')
+  }
+
+  try {
+    await insertDeviceAndSyncStatus(tx, {
+      deviceId,
+      tenantId: tenantId,
+      registerId: reg.id,
+      name: deviceName,
+      credentialHash,
+      credentialIssuedAt: nowIso,
+      credentialExpiresAt,
+      pairingCodeId: claimed.id,
+      userAgent,
+      enrolledAt: nowIso,
+      enrolledBy: claimed.createdBy,
+    })
+  } catch (err: unknown) {
+    const pgErr = err as { code?: string; constraint?: string } | null
+    if (pgErr?.code === '23505' && pgErr.constraint === 'uq_device__active_register') {
+      throw new EnrollConflictError('REGISTER_HAS_ACTIVE_DEVICE')
+    }
+    throw err
+  }
+
+  const tenantMeta = await findTenantEnrollMeta(tx, tenantId)
+  if (!tenantMeta) {
+    throw new AppError('INTERNAL_ERROR', 'Missing tenant metadata during enrollment')
+  }
+
+  await appendAudit(
+    tx,
+    {
+      action: 'device.enrolled',
+      entityType: 'device',
+      entityId: deviceId,
+      entityLabel: deviceName,
+      outletId: reg.outletId,
+      registerId: reg.id,
+      deviceId,
+      actorUserId: claimed.createdBy,
+      requestRef: requestRef ?? getContext()?.reqId ?? null,
+      occurredAt: nowIso,
+      afterData: {
+        deviceName: deviceName,
+        registerCode: reg.code,
+      },
+    },
+    { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
+  )
+
+  const invoiceCounters = await getEnrollmentCounterProvider().getCountersAndBindDevice(
+    tx,
+    tenantId,
+    reg.id,
+    deviceId,
+  )
+
+  const pinCreds = await listActiveCredentialsForOutlet(tx, tenantId, reg.outletId)
+  if (pinCreds.length > 0) {
+    await writeMaster(tx, { actorUserId: claimed.createdBy }, async (w) => {
+      await deriveStaffPinsForDevice(tx, w, {
+        tenantId: tenantId,
+        deviceId,
+        outletId: reg.outletId,
+        nowIso,
+        credentials: pinCreds,
+      })
+      return true
+    })
+  }
+
+  log.info(
+    {
+      tenantId: tenantId,
+      deviceId,
+      registerId: reg.id,
+    },
+    'device enrolled',
+  )
+
+  return {
+    device_id: deviceId,
+    credential,
+    credential_expires_at: credentialExpiresAt,
+    tenant: {
+      id: tenantMeta.id,
+      slug: tenantMeta.slug,
+      name: tenantMeta.name,
+      default_locale: tenantMeta.defaultLocale === 'en-US' ? 'en-US' : 'id-ID',
+    },
+    outlet: {
+      id: reg.outletId,
+      code: reg.outletCode,
+      name: reg.outletName,
+      timezone: reg.outletTimezone,
+      day_cutoff_time: reg.outletDayCutoffTime.slice(0, 5),
+    },
+    register: {
+      id: reg.id,
+      code: reg.code,
+      name: reg.name,
+      register_type: reg.registerType === 'WAITER' ? 'WAITER' : 'CASHIER',
+      paper_width_mm: reg.paperWidthMm === 58 ? 58 : 80,
+    },
+    server_time: nowMs,
+    invoice_counters: invoiceCounters,
+  }
+}
+
 export async function enrollDevice(
   rawInput: unknown,
   ip: string,
@@ -212,128 +356,21 @@ export async function enrollDevice(
   const userAgent = parsedInput.data.user_agent?.trim() || null
 
   try {
-    return await withTenant(resolved.tenantId, async (tx) => {
-      const claimed = await atomicClaimPairingCode(tx, resolved.tenantId, codeHash, nowIso)
-      if (!claimed) {
-        throw new AppError('VALIDATION_FAILED', 'sys.code.invalid')
-      }
-
-      const reg = await findRegisterWithOutletForDevice(tx, resolved.tenantId, claimed.registerId)
-      if (!reg || reg.status !== 'ACTIVE') {
-        throw new EnrollConflictError('REGISTER_INACTIVE')
-      }
-
-      const activeDev = await findActiveDeviceForRegister(tx, resolved.tenantId, reg.id)
-      if (activeDev) {
-        throw new EnrollConflictError('REGISTER_HAS_ACTIVE_DEVICE')
-      }
-
-      try {
-        await insertDeviceAndSyncStatus(tx, {
-          deviceId,
-          tenantId: resolved.tenantId,
-          registerId: reg.id,
-          name: parsedInput.data.device_name,
-          credentialHash,
-          credentialIssuedAt: nowIso,
-          credentialExpiresAt,
-          pairingCodeId: claimed.id,
-          userAgent,
-          enrolledAt: nowIso,
-          enrolledBy: claimed.createdBy,
-        })
-      } catch (err: unknown) {
-        const pgErr = err as { code?: string; constraint?: string } | null
-        if (pgErr?.code === '23505' && pgErr.constraint === 'uq_device__active_register') {
-          throw new EnrollConflictError('REGISTER_HAS_ACTIVE_DEVICE')
-        }
-        throw err
-      }
-
-      const tenantMeta = await findTenantEnrollMeta(tx, resolved.tenantId)
-      if (!tenantMeta) {
-        throw new AppError('INTERNAL_ERROR', 'Missing tenant metadata during enrollment')
-      }
-
-      await appendAudit(
-        tx,
-        {
-          action: 'device.enrolled',
-          entityType: 'device',
-          entityId: deviceId,
-          entityLabel: parsedInput.data.device_name,
-          outletId: reg.outletId,
-          registerId: reg.id,
-          deviceId,
-          actorUserId: claimed.createdBy,
-          requestRef: deps?.requestRef ?? getContext()?.reqId ?? null,
-          occurredAt: nowIso,
-          afterData: {
-            deviceName: parsedInput.data.device_name,
-            registerCode: reg.code,
-          },
-        },
-        { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-      )
-
-      const invoiceCounters = await getEnrollmentCounterProvider().getCountersAndBindDevice(
-        tx,
-        resolved.tenantId,
-        reg.id,
+    return await withTenant(resolved.tenantId, (tx) =>
+      enrollDeviceInTx(tx, {
+        tenantId: resolved.tenantId,
+        codeHash,
+        nowIso,
+        nowMs,
         deviceId,
-      )
-
-      const pinCreds = await listActiveCredentialsForOutlet(tx, resolved.tenantId, reg.outletId)
-      if (pinCreds.length > 0) {
-        await writeMaster(tx, { actorUserId: claimed.createdBy }, async (w) => {
-          await deriveStaffPinsForDevice(tx, w, {
-            tenantId: resolved.tenantId,
-            deviceId,
-            outletId: reg.outletId,
-            nowIso,
-            credentials: pinCreds,
-          })
-          return true
-        })
-      }
-
-      log.info(
-        {
-          tenantId: resolved.tenantId,
-          deviceId,
-          registerId: reg.id,
-        },
-        'device enrolled',
-      )
-
-      return {
-        device_id: deviceId,
         credential,
-        credential_expires_at: credentialExpiresAt,
-        tenant: {
-          id: tenantMeta.id,
-          slug: tenantMeta.slug,
-          name: tenantMeta.name,
-          default_locale: tenantMeta.defaultLocale === 'en-US' ? 'en-US' : 'id-ID',
-        },
-        outlet: {
-          id: reg.outletId,
-          code: reg.outletCode,
-          name: reg.outletName,
-          timezone: reg.outletTimezone,
-          day_cutoff_time: reg.outletDayCutoffTime.slice(0, 5),
-        },
-        register: {
-          id: reg.id,
-          code: reg.code,
-          name: reg.name,
-          register_type: reg.registerType === 'WAITER' ? 'WAITER' : 'CASHIER',
-          paper_width_mm: reg.paperWidthMm === 58 ? 58 : 80,
-        },
-        server_time: nowMs,
-        invoice_counters: invoiceCounters,
-      }
-    })
+        credentialHash,
+        credentialExpiresAt,
+        deviceName: parsedInput.data.device_name,
+        userAgent,
+        requestRef: deps?.requestRef,
+      }),
+    )
   } catch (err: unknown) {
     if (err instanceof AppError && err.code === 'VALIDATION_FAILED') {
       await ensureMinDuration(startedAt, minDelayMs)
@@ -358,57 +395,11 @@ export async function revokeDevice(
   let credentialHashToInvalidate: Buffer | null = null
 
   await withTenant(actor.tenantId, async (tx) => {
-    const dev = await findDeviceForRevoke(tx, actor.tenantId, deviceId)
-    if (!dev) {
-      throw new AppError('VALIDATION_FAILED', 'Device not found')
-    }
-    requireActorPermission(actor, 'user.manage', { outletId: dev.outletId })
-
-    credentialHashToInvalidate = dev.credentialHash
-    if (dev.revokedAt !== null) {
-      return
-    }
-
-    await markDeviceRevoked(tx, {
-      tenantId: actor.tenantId,
-      deviceId,
-      revokedBy: actor.appUserId,
-      reasonCode,
-      nowIso,
-    })
-
-    const activePinIds = await listActiveStaffPinDeviceIds(tx, actor.tenantId, deviceId)
-    if (activePinIds.length > 0) {
-      await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-        await tombstoneStaffPinsByDevice(tx, w, actor.tenantId, deviceId, nowIso)
-        return true
-      })
-    }
-
-    await appendAudit(
-      tx,
-      {
-        action: 'device.revoked',
-        entityType: 'device',
-        entityId: dev.id,
-        entityLabel: dev.name,
-        outletId: dev.outletId,
-        registerId: dev.registerId,
-        deviceId: dev.id,
-        reasonCode,
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
-        beforeData: { name: dev.name },
-        afterData: { revoked: true, reasonCode },
-      },
-      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
-    )
+    const revoked = await revokeDeviceInTx(tx, actor, { deviceId, reasonCode, nowIso })
+    credentialHashToInvalidate = revoked.credentialHash
   })
 
-  invalidateDeviceAuthCacheByDeviceId(deviceId)
-  if (credentialHashToInvalidate) {
-    invalidateDeviceAuthCacheByHash(credentialHashToInvalidate)
-  }
+  invalidateRevokedDeviceAuthCaches(deviceId, credentialHashToInvalidate)
 }
 
 /**
@@ -438,8 +429,7 @@ export async function revokeDeviceInTx(
     nowIso: params.nowIso,
   })
 
-  const activePinIds = await listActiveStaffPinDeviceIds(tx, actor.tenantId, params.deviceId)
-  if (activePinIds.length > 0) {
+  if (await hasActiveStaffPinsForDevice(tx, actor.tenantId, params.deviceId)) {
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       await tombstoneStaffPinsByDevice(tx, w, actor.tenantId, params.deviceId, params.nowIso)
       return true
@@ -477,12 +467,12 @@ export function invalidateRevokedDeviceAuthCaches(deviceId: string, credentialHa
 
 export async function listDevices(actor: IdentityAuthActor): Promise<DeviceView[]> {
   requireActorPermission(actor, 'user.manage')
-  const allowedOutletIds = actor.outletIds === null ? null : new Set(actor.outletIds ?? [])
+  const allowedOutletIds = actor.outletIds === null ? null : [...new Set(actor.outletIds ?? [])]
+  if (allowedOutletIds !== null && allowedOutletIds.length === 0) return []
 
   return withTenantReadOnly(actor.tenantId, async (tx) => {
-    const rows = await listDevicesWithSyncStatusRows(tx, actor.tenantId)
+    const rows = await listDevicesWithSyncStatusRows(tx, actor.tenantId, allowedOutletIds)
     return rows
-      .filter((r) => allowedOutletIds === null || allowedOutletIds.has(r.outletId))
       .map((r) => ({
         id: r.id,
         outletId: r.outletId,

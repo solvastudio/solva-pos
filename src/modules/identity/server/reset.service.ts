@@ -15,8 +15,10 @@ import {
 } from './code-crypto'
 import { assertActorMayActOnMember } from './member-act-guard'
 import {
-  callAuthAccountMembershipCount,
   findAppUserById,
+} from './app-user.repo'
+import {
+  callAuthAccountMembershipCount,
   insertMemberCodeRow,
   revokeActiveMemberCodes,
 } from './member-code.repo'

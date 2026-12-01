@@ -2,10 +2,10 @@ import '@tanstack/react-start/server-only'
 import type { TenantTx } from '~/server/db'
 import { newIdFrom, type CatalogServiceDeps } from './auth'
 import { findCategoryById } from './category.repo'
-import { findProductById, type ProductRow } from './product.repo'
+import { findProductById, listProductsByIds, type ProductRow } from './product.repo'
 import type { SkuUomRow } from './sku-uom.repo'
 import { findUomById } from './uom.repo'
-import { findSkuById, type SkuRow } from './variant.repo'
+import { findSkuById, listSkusByIds, type SkuRow } from './variant.repo'
 
 /** Deps for `appendAudit` that reuse the service's clock and id generator. */
 export function auditDepsFrom(deps: CatalogServiceDeps | undefined, nowIso: string) {
@@ -148,4 +148,45 @@ export async function loadProductLabel(
 ): Promise<string | null> {
   const product = await findProductById(tx, tenantId, productId)
   return product?.name ?? null
+}
+
+/** Maximum number of per-row audit entries written by one bulk price/availability save. */
+export const MAX_DETAILED_AUDIT_ITEMS = 200
+
+/** Batch form of `loadSkuLabel`: two queries for any number of SKUs. Missing SKUs are absent from the map. */
+export async function loadSkuLabels(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<Map<string, { productId: string; label: string }>> {
+  const out = new Map<string, { productId: string; label: string }>()
+  const uniqueSkuIds = [...new Set(skuIds)]
+  if (uniqueSkuIds.length === 0) return out
+  const skus = await listSkusByIds(tx, tenantId, uniqueSkuIds)
+  const products = await listProductsByIds(tx, tenantId, [...new Set(skus.map((s) => s.productId))])
+  const productById = new Map(products.map((p) => [p.id, p] as const))
+  for (const sku of skus) {
+    const product = productById.get(sku.productId)
+    if (!product) continue
+    out.set(sku.id, {
+      productId: product.id,
+      label: sku.variantLabel ? `${product.name} — ${sku.variantLabel}` : product.name,
+    })
+  }
+  return out
+}
+
+/** Batch form of `loadProductLabel`. Missing products are absent from the map. */
+export async function loadProductLabels(
+  tx: TenantTx,
+  tenantId: string,
+  productIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const uniqueProductIds = [...new Set(productIds)]
+  if (uniqueProductIds.length === 0) return out
+  for (const product of await listProductsByIds(tx, tenantId, uniqueProductIds)) {
+    out.set(product.id, product.name)
+  }
+  return out
 }

@@ -13,12 +13,18 @@ import {
   type BillProjectionState,
 } from '../shared'
 import {
+  buildBillItemInsertRow,
+  buildBillItemModifierInsertRows,
   findMissingTablesInOutlet,
   insertBillEvents,
+  insertBillItemModifierRows,
+  insertBillItemRows,
   newBillRepoId,
+  type BillItemInsertRow,
+  type BillItemModifierInsertRow,
   type BillRow,
 } from './bill.repo'
-import { bill, billItem, billItemModifier } from './schema'
+import { bill, billItem } from './schema'
 
 async function allocateDeviceSeqBase(tx: TenantTx, tenantId: string, deviceId: string): Promise<number> {
   const res = await tx.execute<{ max_seq: string | number }>(sql`
@@ -260,44 +266,45 @@ export async function executeBillSplit(
     }
   })
 
-  for (const entry of childInitEvents) {
-    const { child, index, tableId } = entry
-    await tx.insert(bill).values({
-      id: child.child_bill_id,
-      tenantId,
-      outletId,
-      registerId: ctx.device.registerId,
-      deviceId: ctx.device.deviceId,
-      createdBy: evt.staff_id,
-      createdAtDevice: evt.created_at_device,
-      clockOffsetMs: evt.clock_offset_ms,
-      occurredAt: evt.occurred_at,
-      businessDate: evt.business_date,
-      receivedAt: ctx.receivedAtIso,
-      commandId: ctx.commandId,
-      schemaVersion: evt.schema_version,
-      appVersion: evt.app_version ?? ctx.appVersion,
-      tableId,
-      billRef: child.child_bill_ref,
-      status: 'OPEN',
-      leaseDeviceId: evt.device_id,
-      leaseRegisterId: evt.register_id,
-      handoverStatus: 'NONE',
-      lastContentSeq: 1,
-      parentBillId: parentState.billId,
-      splitMode: payload.split_mode,
-      shareIndex: payload.split_mode === 'EQUAL' ? (child.share_index ?? index + 1) : null,
-      shareCount: payload.split_mode === 'EQUAL' ? (child.share_count ?? payload.children.length) : null,
-      billDiscountType: parentState.billDiscountType,
-      billDiscountPct: parentState.billDiscountPct,
-      billDiscountInput:
-        parentState.billDiscountType === 'NOMINAL' ? (childBillNominalDiscounts[index] ?? 0) : null,
-      billDiscountApprovedBy: parentState.billDiscountApprovedBy,
-      customerName: child.customer_name !== undefined ? child.customer_name : parentState.customerName,
-      customerPhone: child.customer_phone !== undefined ? child.customer_phone : parentState.customerPhone,
-      lastEventSeq: 1,
-      lastEventAt: ctx.receivedAtIso,
-    })
+  if (childInitEvents.length > 0) {
+    await tx.insert(bill).values(
+      childInitEvents.map(({ child, index, tableId }) => ({
+        id: child.child_bill_id,
+        tenantId,
+        outletId,
+        registerId: ctx.device.registerId,
+        deviceId: ctx.device.deviceId,
+        createdBy: evt.staff_id,
+        createdAtDevice: evt.created_at_device,
+        clockOffsetMs: evt.clock_offset_ms,
+        occurredAt: evt.occurred_at,
+        businessDate: evt.business_date,
+        receivedAt: ctx.receivedAtIso,
+        commandId: ctx.commandId,
+        schemaVersion: evt.schema_version,
+        appVersion: evt.app_version ?? ctx.appVersion,
+        tableId,
+        billRef: child.child_bill_ref,
+        status: 'OPEN',
+        leaseDeviceId: evt.device_id,
+        leaseRegisterId: evt.register_id,
+        handoverStatus: 'NONE',
+        lastContentSeq: 1,
+        parentBillId: parentState.billId,
+        splitMode: payload.split_mode,
+        shareIndex: payload.split_mode === 'EQUAL' ? (child.share_index ?? index + 1) : null,
+        shareCount: payload.split_mode === 'EQUAL' ? (child.share_count ?? payload.children.length) : null,
+        billDiscountType: parentState.billDiscountType,
+        billDiscountPct: parentState.billDiscountPct,
+        billDiscountInput:
+          parentState.billDiscountType === 'NOMINAL' ? (childBillNominalDiscounts[index] ?? 0) : null,
+        billDiscountApprovedBy: parentState.billDiscountApprovedBy,
+        customerName: child.customer_name !== undefined ? child.customer_name : parentState.customerName,
+        customerPhone: child.customer_phone !== undefined ? child.customer_phone : parentState.customerPhone,
+        lastEventSeq: 1,
+        lastEventAt: ctx.receivedAtIso,
+      })),
+    )
   }
 
   // Insert child seq-1 bill_event rows before child bill_items so fk_bill_item__created_event is satisfied.
@@ -306,54 +313,44 @@ export async function executeBillSplit(
     childInitEvents.map((e) => e.eventRow),
   )
 
+  const childItemRows: BillItemInsertRow[] = []
+  const childModifierRows: BillItemModifierInsertRow[] = []
   for (const entry of childInitEvents) {
     const { child, childEventId } = entry
     for (const sp of child.items) {
       const src = activeItems.get(sp.source_bill_item_id)!
       const lineDiscInput = specLineDiscountByItemId.get(sp.item_id) ?? src.discountInput
-      await tx.insert(billItem).values({
-        id: sp.item_id,
-        tenantId,
-        outletId,
-        billId: child.child_bill_id,
-        lineNo: sp.line_no,
-        skuId: src.skuId,
-        uomId: src.uomId,
-        skuCode: src.skuCode,
-        itemName: src.itemName,
-        uomCode: src.uomCode,
-        qty: sp.qty,
-        conversionFactor: src.conversionFactor,
-        unitPrice: src.unitPrice,
-        priceSource: src.priceSource,
-        isOpenPrice: src.isOpenPrice,
-        taxable: src.taxable,
-        discountType: src.discountType,
-        discountPct: src.discountPct,
-        discountInput: src.discountType === 'NOMINAL' ? lineDiscInput : null,
-        discountApprovedBy: src.discountApprovedBy,
-        note: src.note,
-        status: 'ACTIVE',
-        originBillId: parentState.billId,
-        originItemId: src.id,
-        createdEventId: childEventId,
-      })
-
-      if (src.modifiers.length > 0) {
-        await tx.insert(billItemModifier).values(
-          src.modifiers.map((m) => ({
-            id: newBillRepoId(),
-            tenantId,
-            billItemId: sp.item_id,
-            modifierId: m.modifierId,
-            name: m.name,
-            priceDelta: m.priceDelta,
-            qty: m.qty,
-          })),
-        )
-      }
+      childItemRows.push(
+        buildBillItemInsertRow({
+          tenantId,
+          outletId,
+          billId: child.child_bill_id,
+          item: src,
+          overrides: {
+            id: sp.item_id,
+            lineNo: sp.line_no,
+            qty: sp.qty,
+            discountInput: src.discountType === 'NOMINAL' ? lineDiscInput : null,
+            status: 'ACTIVE',
+            voidReasonCode: null,
+            voidReasonText: null,
+            originBillId: parentState.billId,
+            originItemId: src.id,
+            createdEventId: childEventId,
+          },
+        }),
+      )
+      childModifierRows.push(
+        ...buildBillItemModifierInsertRows({
+          tenantId,
+          billItemId: sp.item_id,
+          modifiers: src.modifiers,
+        }),
+      )
     }
   }
+  await insertBillItemRows(tx, childItemRows)
+  await insertBillItemModifierRows(tx, childModifierRows)
 }
 
 /**
@@ -498,57 +495,48 @@ export async function executeBillMerge(
   const originByNewId = new Map(incomingItems.map((inc) => [inc.newItemId, inc] as const))
   const merged = mergeSimilarItems([...targetState.items.values()], incomingItems)
 
-  for (const upd of merged.updatedExisting) {
-    await tx
-      .update(billItem)
-      .set({ qty: upd.nextQty })
-      .where(and(eq(billItem.tenantId, tenantId), eq(billItem.id, upd.id)))
+  if (merged.updatedExisting.length > 0) {
+    await tx.execute(sql`
+      UPDATE bill_item AS bi
+      SET qty = v.qty::numeric
+      FROM (VALUES ${sql.join(
+        merged.updatedExisting.map((upd) => sql`(${upd.id}::uuid, ${upd.nextQty}::numeric)`),
+        sql`, `,
+      )}) AS v(id, qty)
+      WHERE bi.tenant_id = ${tenantId}::uuid AND bi.id = v.id
+    `)
   }
 
-  for (const added of merged.insertedNew) {
-    const srcMeta = originByNewId.get(added.id)
-    await tx.insert(billItem).values({
-      id: added.id,
-      tenantId,
-      outletId,
-      billId: targetState.billId,
-      lineNo: added.lineNo,
-      skuId: added.skuId,
-      uomId: added.uomId,
-      skuCode: added.skuCode,
-      itemName: added.itemName,
-      uomCode: added.uomCode,
-      qty: added.qty,
-      conversionFactor: added.conversionFactor,
-      unitPrice: added.unitPrice,
-      priceSource: added.priceSource,
-      isOpenPrice: added.isOpenPrice,
-      taxable: added.taxable,
-      discountType: added.discountType,
-      discountPct: added.discountPct,
-      discountInput: added.discountInput,
-      discountApprovedBy: added.discountApprovedBy,
-      note: added.note,
-      status: 'ACTIVE',
-      originBillId: srcMeta?.originBillId ?? null,
-      originItemId: srcMeta?.originItemId ?? null,
-      createdEventId: evt.id,
-    })
-
-    if (added.modifiers.length > 0) {
-      await tx.insert(billItemModifier).values(
-        added.modifiers.map((m) => ({
-          id: newBillRepoId(),
-          tenantId,
-          billItemId: added.id,
-          modifierId: m.modifierId,
-          name: m.name,
-          priceDelta: m.priceDelta,
-          qty: m.qty,
-        })),
-      )
-    }
-  }
+  await insertBillItemRows(
+    tx,
+    merged.insertedNew.map((added) => {
+      const srcMeta = originByNewId.get(added.id)
+      return buildBillItemInsertRow({
+        tenantId,
+        outletId,
+        billId: targetState.billId,
+        item: added,
+        overrides: {
+          status: 'ACTIVE',
+          voidReasonCode: null,
+          voidReasonText: null,
+          originBillId: srcMeta?.originBillId ?? null,
+          originItemId: srcMeta?.originItemId ?? null,
+          createdEventId: evt.id,
+        },
+      })
+    }),
+  )
+  await insertBillItemModifierRows(
+    tx,
+    merged.insertedNew.flatMap((added) =>
+      buildBillItemModifierInsertRows({
+        tenantId,
+        billItemId: added.id,
+        modifiers: added.modifiers,
+      }),
+    ),
+  )
 
   await tx
     .update(bill)

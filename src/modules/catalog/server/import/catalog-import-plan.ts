@@ -4,12 +4,12 @@ import type { ProductType } from '../../shared'
 import { newIdFrom, type CatalogActor, type CatalogServiceDeps } from '../auth'
 import { listActiveOutletIds } from '../availability.repo'
 import { listCategories, type CategoryRow } from '../category.repo'
-import { getHasTransactionsPort } from '../ports'
+import { filterIdsWithTransactions } from '../ports'
 import { listActivePriceEntriesBySkuIds } from '../price.repo'
 import { listProductsByCodes } from '../product.repo'
 import {
-  hasNonBaseActiveSkuUomForProductAndUom,
   listActiveSkuUomsByBarcodes,
+  listProductUomKeysWithNonBaseSkuUom,
   listSkuUomsBySkuIds,
 } from '../sku-uom.repo'
 import { listUoms } from '../uom.repo'
@@ -168,7 +168,21 @@ export async function loadImportSnapshot(
     // Validate baseUomId changes against HasTransactionsPort and non-base UOMs
     const uomByCode = new Map(existingUoms.map((u) => [u.code.toLowerCase(), u]))
     const prodByCode = new Map(existingProducts.map((p) => [p.code, p]))
-    const hasTransactionsPort = getHasTransactionsPort()
+
+    const baseUomChangeProductIds: string[] = []
+    for (const [code, pRows] of rowsByProduct) {
+      const existingProd = prodByCode.get(code)
+      const targetUom = uomByCode.get(pRows[0]!.baseUomCode)
+      if (existingProd && targetUom && existingProd.baseUomId !== targetUom.id) {
+        baseUomChangeProductIds.push(existingProd.id)
+      }
+    }
+    const productsWithTransactions = await filterIdsWithTransactions(baseUomChangeProductIds, tx)
+    const productUomKeysWithNonBase = await listProductUomKeysWithNonBaseSkuUom(
+      tx,
+      actor.tenantId,
+      baseUomChangeProductIds,
+    )
 
     for (const [code, pRows] of rowsByProduct) {
       const existingProd = prodByCode.get(code)
@@ -180,10 +194,9 @@ export async function loadImportSnapshot(
         continue
       }
       if (existingProd && existingProd.baseUomId !== targetUom.id) {
-        if (await hasTransactionsPort.hasTransactions(existingProd.id, tx)) {
-          col.push(pRows[0]!.rowNumber, 'uom_dasar', 'BASE_UOM_LOCKED', 'import.error.baseUomLocked')
-        } else if (
-          await hasNonBaseActiveSkuUomForProductAndUom(tx, actor.tenantId, existingProd.id, targetUom.id)
+        if (
+          productsWithTransactions.has(existingProd.id) ||
+          productUomKeysWithNonBase.has(`${existingProd.id}::${targetUom.id}`)
         ) {
           col.push(pRows[0]!.rowNumber, 'uom_dasar', 'BASE_UOM_LOCKED', 'import.error.baseUomLocked')
         }

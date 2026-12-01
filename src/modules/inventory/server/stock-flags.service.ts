@@ -1,5 +1,10 @@
 import '@tanstack/react-start/server-only'
-import { createDataFlag, resolveStockMinusFlags } from '~/modules/sync/public'
+import {
+  createDataFlag,
+  createDataFlags,
+  resolveStockMinusFlags,
+  type CreateDataFlagParams,
+} from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { nonNegativeSkuIds } from './sale-stock.repo'
 
@@ -54,17 +59,19 @@ export async function createStockMinusFlags(
     applied: readonly { movementId: string; skuId: string; isNegativeResult: boolean }[]
   },
 ): Promise<void> {
-  for (const a of input.applied) {
-    if (!a.isNegativeResult) continue
-    await createDataFlag(tx, {
-      tenantId: input.tenantId,
-      outletId: input.outletId,
-      businessDate: input.businessDate,
-      flagCode: 'STOK_MINUS',
-      entityType: 'STOCK_MOVEMENT',
-      entityId: a.movementId,
-      commandId: null,
-      detail: { sku_id: a.skuId },
-    })
-  }
+  const rows = input.applied
+    .filter((a) => a.isNegativeResult)
+    .map(
+      (a): CreateDataFlagParams => ({
+        tenantId: input.tenantId,
+        outletId: input.outletId,
+        businessDate: input.businessDate,
+        flagCode: 'STOK_MINUS',
+        entityType: 'STOCK_MOVEMENT',
+        entityId: a.movementId,
+        commandId: null,
+        detail: { sku_id: a.skuId },
+      }),
+    )
+  await createDataFlags(tx, rows)
 }

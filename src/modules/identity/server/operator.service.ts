@@ -15,14 +15,16 @@ import {
 } from './code-crypto'
 import { issueInviteCore, type PendingInviteItem, type ReissueInviteResult } from './invite.service'
 import {
-  findActiveInviteEmailForUser,
   findAppUserById,
+  listUserOutletBindings,
+  softDeleteAppUserAndOutlets,
+} from './app-user.repo'
+import {
+  findActiveInviteEmailForUser,
   insertMemberCodeRow,
   listPendingInviteRows,
-  listUserOutletBindings,
   lockLatestInviteCodeForUser,
   revokeActiveMemberCodes,
-  softDeleteAppUserAndOutlets,
 } from './member-code.repo'
 import {
   findTenantDetailRow,

@@ -5,10 +5,11 @@ import { filterMissingCatalogRefs, findMissingModifierId } from '~/modules/catal
 import { findMissingAppUserId } from '~/modules/identity/public'
 import {
   CommandRejected,
-  createDataFlag,
+  createDataFlags,
   publishBillsChanged,
   type CommandContext,
   type CommandHandler,
+  type CreateDataFlagParams,
 } from '~/modules/sync/public'
 import { registerAfterCommit, type TenantTx } from '~/server/db'
 import {
@@ -34,6 +35,7 @@ import {
   insertBillEvents,
   insertInitialBillRow,
   loadBillProjectionState,
+  loadBillProjectionStates,
   loadExistingBillEventIds,
   lockBillsForUpdate,
   persistBillProjectionDiff,
@@ -47,6 +49,212 @@ const SERVER_ONLY_EVENT_TYPES = new Set([
   'BILL_ACCEPTED',
   'BILL_HANDOVER_CANCELED',
 ])
+
+/** Steps 1: envelope scope, event-type boundary, and reference checks (throws `CommandRejected`). */
+async function validateEnvelopeAndReferences(
+  tx: TenantTx,
+  ctx: CommandContext,
+  payload: AppendBillEventsPayloadV1,
+): Promise<void> {
+  const tenantId = ctx.device.tenantId
+  const outletId = ctx.device.outletId
+
+  // 1. Envelope scope, event-type boundary, and reference checks
+  const staffIds: string[] = []
+  const tableIds: string[] = []
+  const skuIds: string[] = []
+  const uomIds: string[] = []
+  const modifierIds: string[] = []
+
+  for (const evt of payload.events) {
+    if (evt.bill_id !== payload.bill_id) {
+      throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', 'Event bill_id mismatch')
+    }
+    if (evt.device_id !== ctx.device.deviceId || evt.register_id !== ctx.device.registerId) {
+      throw new CommandRejected(
+        'AUTHORIZATION',
+        'FORBIDDEN',
+        'Bill event device_id/register_id does not match authenticated device',
+      )
+    }
+    if (SERVER_ONLY_EVENT_TYPES.has(evt.event_type)) {
+      throw new CommandRejected(
+        'STRUCTURAL',
+        'VALIDATION_FAILED',
+        `Event ${evt.event_type} cannot be appended via AppendBillEvents`,
+      )
+    }
+    staffIds.push(evt.staff_id)
+    if (evt.event_type === 'BILL_OPENED') {
+      tableIds.push(BillOpenedPayloadSchema.parse(evt.payload).table_id)
+    } else if (evt.event_type === 'TABLE_SET') {
+      tableIds.push(TableSetPayloadSchema.parse(evt.payload).table_id)
+    } else if (evt.event_type === 'ITEM_ADDED') {
+      const p = ItemAddedPayloadSchema.parse(evt.payload)
+      skuIds.push(p.sku_id)
+      uomIds.push(p.uom_id)
+      for (const m of p.modifiers) modifierIds.push(m.modifier_id)
+    } else if (evt.event_type === 'MODIFIER_SET') {
+      const p = ModifierSetPayloadSchema.parse(evt.payload)
+      for (const m of p.modifiers) modifierIds.push(m.modifier_id)
+    }
+  }
+
+  const missingUser = await findMissingAppUserId(tx, tenantId, staffIds)
+  if (missingUser) {
+    throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown staff_id ${missingUser}`)
+  }
+  const missingTable = await findMissingTablesInOutlet(tx, tenantId, outletId, tableIds)
+  if (missingTable) {
+    throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown table_id ${missingTable}`)
+  }
+  const catCheck = await filterMissingCatalogRefs(tx, { tenantId, skuIds, uomIds })
+  if (catCheck.missingSkuId) {
+    throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown sku_id ${catCheck.missingSkuId}`)
+  }
+  if (catCheck.missingUomId) {
+    throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown uom_id ${catCheck.missingUomId}`)
+  }
+  const missingMod = await findMissingModifierId(tx, tenantId, modifierIds)
+  if (missingMod) {
+    throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown modifier_id ${missingMod}`)
+  }
+}
+
+/** Step 2: drops events already stored (idempotent replay) and rejects id reuse for another bill/sequence. */
+async function selectPendingEvents(
+  tx: TenantTx,
+  tenantId: string,
+  payload: AppendBillEventsPayloadV1,
+): Promise<BillEventEnvelopeV1[]> {
+  // 2. Event-level idempotency check
+  const existingById = await loadExistingBillEventIds(
+    tx,
+    tenantId,
+    payload.events.map((e) => e.id),
+  )
+
+  const pendingEvents: BillEventEnvelopeV1[] = []
+  for (const evt of payload.events) {
+    const prior = existingById.get(evt.id)
+    if (prior) {
+      if (prior.billId !== evt.bill_id || prior.billSeq !== evt.bill_seq) {
+        throw new CommandRejected(
+          'STRUCTURAL',
+          'BILL_SEQ_CONFLICT',
+          `Event ${evt.id} already exists for a different bill or sequence`,
+        )
+      }
+      continue
+    }
+    pendingEvents.push(evt)
+  }
+  return pendingEvents
+}
+
+interface AppliedEvents {
+  prevState: BillProjectionState
+  nextState: BillProjectionState
+  hasPrebillPrinted: boolean
+  tableChangeEvent: BillEventEnvelopeV1 | null
+  handledSplitOrMerge: boolean
+}
+
+/**
+ * Step 6: applies the pending events to the projection in order. A split/merge event first flushes
+ * the projection diff and then runs its server-atomic step, so `prevState` advances inside the loop.
+ */
+async function applyPendingEvents(
+  tx: TenantTx,
+  ctx: CommandContext,
+  args: {
+    payload: AppendBillEventsPayloadV1
+    pendingEvents: readonly BillEventEnvelopeV1[]
+    lockedRow: BillRow | null
+    lockedBills: ReadonlyMap<string, BillRow>
+    sourceStatesById: ReadonlyMap<string, BillProjectionState>
+    initialState: BillProjectionState
+  },
+): Promise<AppliedEvents> {
+  const { payload, pendingEvents, lockedRow, lockedBills, sourceStatesById } = args
+  const tenantId = ctx.device.tenantId
+  const outletId = ctx.device.outletId
+  let prevState = args.initialState
+  let nextState = prevState
+  let hasPrebillPrinted = false
+  let tableChangeEvent: BillEventEnvelopeV1 | null = null
+  let handledSplitOrMerge = false
+
+  for (const evt of pendingEvents) {
+    if (evt.event_type === 'BILL_SPLIT') {
+      if (nextState !== prevState) {
+        await persistBillProjectionDiff(tx, {
+          tenantId,
+          outletId,
+          prevState,
+          nextState,
+          receivedAtIso: ctx.receivedAtIso,
+          hasPrebillPrinted,
+        })
+        hasPrebillPrinted = false
+      }
+      await executeBillSplit(tx, ctx, {
+        parentState: nextState,
+        parentRow: lockedRow,
+        evt,
+        lockedBills,
+      })
+      nextState = applyBillEvent(nextState, evt)
+      prevState = nextState
+      handledSplitOrMerge = true
+      continue
+    }
+
+    if (evt.event_type === 'BILL_MERGED') {
+      if (nextState !== prevState) {
+        await persistBillProjectionDiff(tx, {
+          tenantId,
+          outletId,
+          prevState,
+          nextState,
+          receivedAtIso: ctx.receivedAtIso,
+          hasPrebillPrinted,
+        })
+        hasPrebillPrinted = false
+      }
+      await executeBillMerge(tx, ctx, {
+        targetState: nextState,
+        targetRow: lockedRow,
+        evt,
+        lockedBills,
+        sourceStates: sourceStatesById,
+      })
+      const refreshed = await lockBillsForUpdate(tx, tenantId, [payload.bill_id])
+      const refreshedTarget = refreshed.get(payload.bill_id)
+      nextState = refreshedTarget
+        ? await loadBillProjectionState(tx, tenantId, refreshedTarget)
+        : applyBillEvent(nextState, evt)
+      prevState = nextState
+      handledSplitOrMerge = true
+      continue
+    }
+
+    try {
+      nextState = applyBillEvent(nextState, evt)
+    } catch (err) {
+      if (err instanceof BillProjectionError) {
+        const code = err.code === 'BILL_CLOSED' ? 'BILL_CLOSED' : 'VALIDATION_FAILED'
+        throw new CommandRejected('STRUCTURAL', code, err.message)
+      }
+      throw err
+    }
+    if (evt.event_type === 'PREBILL_PRINTED') hasPrebillPrinted = true
+    if (evt.event_type === 'BILL_OPENED' || evt.event_type === 'TABLE_SET') {
+      tableChangeEvent = evt
+    }
+  }
+  return { prevState, nextState, hasPrebillPrinted, tableChangeEvent, handledSplitOrMerge }
+}
 
 /**
  * Handles `AppendBillEvents` inside a single tenant transaction (ARCH §5.2, BR-FNB-005/010/012):
@@ -68,88 +276,10 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
     const outletId = ctx.device.outletId
 
     // 1. Envelope scope, event-type boundary, and reference checks
-    const staffIds: string[] = []
-    const tableIds: string[] = []
-    const skuIds: string[] = []
-    const uomIds: string[] = []
-    const modifierIds: string[] = []
-
-    for (const evt of payload.events) {
-      if (evt.bill_id !== payload.bill_id) {
-        throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', 'Event bill_id mismatch')
-      }
-      if (evt.device_id !== ctx.device.deviceId || evt.register_id !== ctx.device.registerId) {
-        throw new CommandRejected(
-          'AUTHORIZATION',
-          'FORBIDDEN',
-          'Bill event device_id/register_id does not match authenticated device',
-        )
-      }
-      if (SERVER_ONLY_EVENT_TYPES.has(evt.event_type)) {
-        throw new CommandRejected(
-          'STRUCTURAL',
-          'VALIDATION_FAILED',
-          `Event ${evt.event_type} cannot be appended via AppendBillEvents`,
-        )
-      }
-      staffIds.push(evt.staff_id)
-      if (evt.event_type === 'BILL_OPENED') {
-        tableIds.push(BillOpenedPayloadSchema.parse(evt.payload).table_id)
-      } else if (evt.event_type === 'TABLE_SET') {
-        tableIds.push(TableSetPayloadSchema.parse(evt.payload).table_id)
-      } else if (evt.event_type === 'ITEM_ADDED') {
-        const p = ItemAddedPayloadSchema.parse(evt.payload)
-        skuIds.push(p.sku_id)
-        uomIds.push(p.uom_id)
-        for (const m of p.modifiers) modifierIds.push(m.modifier_id)
-      } else if (evt.event_type === 'MODIFIER_SET') {
-        const p = ModifierSetPayloadSchema.parse(evt.payload)
-        for (const m of p.modifiers) modifierIds.push(m.modifier_id)
-      }
-    }
-
-    const missingUser = await findMissingAppUserId(tx, tenantId, staffIds)
-    if (missingUser) {
-      throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown staff_id ${missingUser}`)
-    }
-    const missingTable = await findMissingTablesInOutlet(tx, tenantId, outletId, tableIds)
-    if (missingTable) {
-      throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown table_id ${missingTable}`)
-    }
-    const catCheck = await filterMissingCatalogRefs(tx, { tenantId, skuIds, uomIds })
-    if (catCheck.missingSkuId) {
-      throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown sku_id ${catCheck.missingSkuId}`)
-    }
-    if (catCheck.missingUomId) {
-      throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown uom_id ${catCheck.missingUomId}`)
-    }
-    const missingMod = await findMissingModifierId(tx, tenantId, modifierIds)
-    if (missingMod) {
-      throw new CommandRejected('STRUCTURAL', 'UNKNOWN_REFERENCE', `Unknown modifier_id ${missingMod}`)
-    }
+    await validateEnvelopeAndReferences(tx, ctx, payload)
 
     // 2. Event-level idempotency check
-    const existingById = await loadExistingBillEventIds(
-      tx,
-      tenantId,
-      payload.events.map((e) => e.id),
-    )
-
-    const pendingEvents: BillEventEnvelopeV1[] = []
-    for (const evt of payload.events) {
-      const prior = existingById.get(evt.id)
-      if (prior) {
-        if (prior.billId !== evt.bill_id || prior.billSeq !== evt.bill_seq) {
-          throw new CommandRejected(
-            'STRUCTURAL',
-            'BILL_SEQ_CONFLICT',
-            `Event ${evt.id} already exists for a different bill or sequence`,
-          )
-        }
-        continue
-      }
-      pendingEvents.push(evt)
-    }
+    const pendingEvents = await selectPendingEvents(tx, tenantId, payload)
 
     if (pendingEvents.length === 0) {
       const currentSeq = (await readBillLastEventSeq(tx, tenantId, payload.bill_id)) ?? 0
@@ -298,87 +428,21 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
     )
 
     // 6. Apply pure projection reducer and execute any server-atomic BILL_SPLIT / BILL_MERGED
-    const sourceStatesById = new Map<string, BillProjectionState>()
-    for (const srcId of mergeSourceIds) {
-      const srcRow: BillRow | undefined = lockedBills.get(srcId)
-      if (srcRow) {
-        sourceStatesById.set(srcId, await loadBillProjectionState(tx, tenantId, srcRow))
-      }
-    }
+    const sourceRows = [...mergeSourceIds]
+      .map((srcId) => lockedBills.get(srcId))
+      .filter((row): row is BillRow => row !== undefined)
+    const sourceStatesById = await loadBillProjectionStates(tx, tenantId, sourceRows)
 
-    let nextState = prevState
-    let hasPrebillPrinted = false
-    let tableChangeEvent: BillEventEnvelopeV1 | null = null
-    let handledSplitOrMerge = false
-
-    for (const evt of pendingEvents) {
-      if (evt.event_type === 'BILL_SPLIT') {
-        if (nextState !== prevState) {
-          await persistBillProjectionDiff(tx, {
-            tenantId,
-            outletId,
-            prevState,
-            nextState,
-            receivedAtIso: ctx.receivedAtIso,
-            hasPrebillPrinted,
-          })
-          hasPrebillPrinted = false
-        }
-        await executeBillSplit(tx, ctx, {
-          parentState: nextState,
-          parentRow: lockedRow,
-          evt,
-          lockedBills,
-        })
-        nextState = applyBillEvent(nextState, evt)
-        prevState = nextState
-        handledSplitOrMerge = true
-        continue
-      }
-
-      if (evt.event_type === 'BILL_MERGED') {
-        if (nextState !== prevState) {
-          await persistBillProjectionDiff(tx, {
-            tenantId,
-            outletId,
-            prevState,
-            nextState,
-            receivedAtIso: ctx.receivedAtIso,
-            hasPrebillPrinted,
-          })
-          hasPrebillPrinted = false
-        }
-        await executeBillMerge(tx, ctx, {
-          targetState: nextState,
-          targetRow: lockedRow,
-          evt,
-          lockedBills,
-          sourceStates: sourceStatesById,
-        })
-        const refreshed = await lockBillsForUpdate(tx, tenantId, [payload.bill_id])
-        const refreshedTarget = refreshed.get(payload.bill_id)
-        nextState = refreshedTarget
-          ? await loadBillProjectionState(tx, tenantId, refreshedTarget)
-          : applyBillEvent(nextState, evt)
-        prevState = nextState
-        handledSplitOrMerge = true
-        continue
-      }
-
-      try {
-        nextState = applyBillEvent(nextState, evt)
-      } catch (err) {
-        if (err instanceof BillProjectionError) {
-          const code = err.code === 'BILL_CLOSED' ? 'BILL_CLOSED' : 'VALIDATION_FAILED'
-          throw new CommandRejected('STRUCTURAL', code, err.message)
-        }
-        throw err
-      }
-      if (evt.event_type === 'PREBILL_PRINTED') hasPrebillPrinted = true
-      if (evt.event_type === 'BILL_OPENED' || evt.event_type === 'TABLE_SET') {
-        tableChangeEvent = evt
-      }
-    }
+    const applied = await applyPendingEvents(tx, ctx, {
+      payload,
+      pendingEvents,
+      lockedRow,
+      lockedBills,
+      sourceStatesById,
+      initialState: prevState,
+    })
+    prevState = applied.prevState
+    const { nextState, hasPrebillPrinted, tableChangeEvent, handledSplitOrMerge } = applied
 
     if (!handledSplitOrMerge || nextState !== prevState || hasPrebillPrinted) {
       await persistBillProjectionDiff(tx, {
@@ -401,63 +465,38 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
     }
 
     // 7. Non-blocking unit_price modifier consistency verification (BR-PRC-006)
+    const unitPriceFlags: CreateDataFlagParams[] = []
     for (const evt of pendingEvents) {
-      if (evt.event_type === 'ITEM_ADDED') {
-        const p = ItemAddedPayloadSchema.parse(evt.payload)
-        if (p.base_unit_price !== undefined) {
-          const check = verifyBillItemUnitPrice(
-            toMoney(p.base_unit_price),
-            p.modifiers,
-            toMoney(p.unit_price),
-          )
-          if (!check.ok) {
-            await createDataFlag(tx, {
-              tenantId,
-              outletId,
-              businessDate: evt.business_date,
-              flagCode: 'SELISIH_HITUNG',
-              entityType: 'BILL',
-              entityId: payload.bill_id,
-              diffAmount: check.diffAmount,
-              commandId: ctx.commandId,
-              detail: {
-                event_id: evt.id,
-                item_id: p.item_id,
-                expected_unit_price: check.expectedUnitPrice,
-                actual_unit_price: p.unit_price,
-              },
-            })
-          }
-        }
-      } else if (evt.event_type === 'MODIFIER_SET') {
-        const p = ModifierSetPayloadSchema.parse(evt.payload)
-        if (p.base_unit_price !== undefined) {
-          const check = verifyBillItemUnitPrice(
-            toMoney(p.base_unit_price),
-            p.modifiers,
-            toMoney(p.unit_price),
-          )
-          if (!check.ok) {
-            await createDataFlag(tx, {
-              tenantId,
-              outletId,
-              businessDate: evt.business_date,
-              flagCode: 'SELISIH_HITUNG',
-              entityType: 'BILL',
-              entityId: payload.bill_id,
-              diffAmount: check.diffAmount,
-              commandId: ctx.commandId,
-              detail: {
-                event_id: evt.id,
-                item_id: p.item_id,
-                expected_unit_price: check.expectedUnitPrice,
-                actual_unit_price: p.unit_price,
-              },
-            })
-          }
-        }
-      }
+      if (evt.event_type !== 'ITEM_ADDED' && evt.event_type !== 'MODIFIER_SET') continue
+      const p =
+        evt.event_type === 'ITEM_ADDED'
+          ? ItemAddedPayloadSchema.parse(evt.payload)
+          : ModifierSetPayloadSchema.parse(evt.payload)
+      if (p.base_unit_price === undefined) continue
+      const check = verifyBillItemUnitPrice(
+        toMoney(p.base_unit_price),
+        p.modifiers,
+        toMoney(p.unit_price),
+      )
+      if (check.ok) continue
+      unitPriceFlags.push({
+        tenantId,
+        outletId,
+        businessDate: evt.business_date,
+        flagCode: 'SELISIH_HITUNG',
+        entityType: 'BILL',
+        entityId: payload.bill_id,
+        diffAmount: check.diffAmount,
+        commandId: ctx.commandId,
+        detail: {
+          event_id: evt.id,
+          item_id: p.item_id,
+          expected_unit_price: check.expectedUnitPrice,
+          actual_unit_price: p.unit_price,
+        },
+      })
     }
+    await createDataFlags(tx, unitPriceFlags)
 
     // 8. Double-bill table flag (EC-015)
     if (tableChangeEvent && nextState.tableId && nextState.status === 'OPEN') {

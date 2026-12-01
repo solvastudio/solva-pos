@@ -7,7 +7,7 @@ import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { resolvePrice, type PriceResolution } from '../shared'
-import { auditDepsFrom, loadSkuLabel } from './audit-rows'
+import { auditDepsFrom, loadSkuLabel, loadSkuLabels, MAX_DETAILED_AUDIT_ITEMS } from './audit-rows'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -29,8 +29,6 @@ import {
 import { findProductById } from './product.repo'
 import { findSkuUomBySkuAndUom, listSkuUomsBySkuIds } from './sku-uom.repo'
 import { findSkuById } from './variant.repo'
-
-const MAX_DETAILED_AUDIT_ITEMS = 200
 
 const setPriceSchema = z.object({
   skuId: z.string().uuid(),
@@ -339,15 +337,16 @@ async function appendPriceBulkAudit(
 ): Promise<void> {
   const { outletId, reasonText, nowIso, result, beforeMap } = params
   const auditSlice = result.slice(0, MAX_DETAILED_AUDIT_ITEMS)
-  const labelCache = new Map<string, { productId: string; label: string } | null>()
+  const labels = await loadSkuLabels(
+    tx,
+    actor.tenantId,
+    auditSlice.map((row) => row.skuId),
+  )
   const batchId = params.batchId ?? newIdFrom(deps)
   const entries: AuditEntryInput[] = []
 
   for (const row of auditSlice) {
-    if (!labelCache.has(row.skuId)) {
-      labelCache.set(row.skuId, await loadSkuLabel(tx, actor.tenantId, row.skuId))
-    }
-    const skuInfo = labelCache.get(row.skuId) ?? null
+    const skuInfo = labels.get(row.skuId) ?? null
     entries.push({
       action: 'price.changed',
       entityType: 'price_entry',

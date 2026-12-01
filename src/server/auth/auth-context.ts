@@ -1,7 +1,11 @@
 import '@tanstack/react-start/server-only'
 import type { Locale } from '~/i18n/resolve-locale'
 import { normalizeSlug, RESERVED_SLUGS, SLUG_PATTERN } from '~/lib/kernel'
-import { getTenantAuthMetadataBySlug, loadMembership } from '~/modules/identity/public'
+import {
+  getTenantAuthMetadataBySlug,
+  loadMembership,
+  type TenantAuthMetadata,
+} from '~/modules/identity/public'
 import type { PermissionCode } from '~/modules/identity/shared'
 import { AppError } from '~/server/error-classify'
 import { setContextField } from '~/server/logging/log-context'
@@ -71,8 +75,12 @@ export interface AuthContext {
  * caller's current RBAC membership. Always performs a live membership check so
  * suspended/removed users lose access immediately.
  */
-export async function getAuthContext(request: Request, slug: string): Promise<AuthContext | null> {
-  const meta = await getTenantAuthMetadataBySlug(slug)
+export async function getAuthContext(
+  request: Request,
+  slug: string,
+  knownMeta?: TenantAuthMetadata,
+): Promise<AuthContext | null> {
+  const meta = knownMeta ?? (await getTenantAuthMetadataBySlug(slug))
   if (!meta || meta.status !== 'ACTIVE') {
     return null
   }
@@ -93,7 +101,7 @@ export async function getAuthContext(request: Request, slug: string): Promise<Au
     return null
   }
 
-  const membership = await loadMembership(meta.tenantId, sessionRes.user.id)
+  const membership = await loadMembership(meta.tenantId, sessionRes.user.id, meta)
   if (!membership) {
     return null
   }

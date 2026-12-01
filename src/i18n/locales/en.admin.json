@@ -473,6 +473,7 @@
       "saved": "Changes saved.",
       "outletCreatedAccessHint": "The new outlet is not added automatically to members limited to specific outlets. Update their access on the Users page.",
       "failed": "Action failed. Check your input and try again.",
+      "errConcurrentChange": "This record was just changed by someone else. Reload the page and try again.",
       "tax": {
         "sectionTitle": "Outlet Tax & Charges",
         "nextTxBanner": "Applies to future transactions once terminals sync; effective-dated tax rates apply by business date.",

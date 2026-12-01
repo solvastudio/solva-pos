@@ -148,6 +148,12 @@ export async function queryOpsReport(
   }
 }
 
+type DashboardAttentionCountsDbRow = {
+  flags_count: string | number
+  gaps_count: string | number
+  att_count: string | number
+}
+
 export async function queryDashboardAttentionCounts(
   tx: TenantTx,
   input: {
@@ -170,7 +176,7 @@ export async function queryDashboardAttentionCounts(
     sql`, `,
   )
 
-  const countsRes = await tx.execute(sql`
+  const countsRes = await tx.execute<DashboardAttentionCountsDbRow>(sql`
     SELECT
       (
         SELECT COUNT(*)::bigint
@@ -196,13 +202,7 @@ export async function queryDashboardAttentionCounts(
       ) AS att_count
   `)
 
-  const row = (
-    countsRes.rows as Array<{
-      flags_count: string | number
-      gaps_count: string | number
-      att_count: string | number
-    }>
-  )[0]
+  const row = countsRes.rows[0]
   const dataFlagsCount = toSafeReportMoney(row?.flags_count ?? 0)
   const openGapsCount = toSafeReportMoney(row?.gaps_count ?? 0)
   const openAttentionCount = toSafeReportMoney(row?.att_count ?? 0)
@@ -215,13 +215,29 @@ export async function queryDashboardAttentionCounts(
   }
 }
 
+type StaleHargaDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  sale_id: string
+  invoice_no: string
+  sale_line_id: string
+  sku_code: string
+  item_name: string
+  qty: string
+  unit_price: string | number
+  diff_amount: string | number
+  customer_phone: string | null
+}
+
 async function queryStaleHarga(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsStaleHargaRow[]> {
   // 1. staleHarga (HARGA_STALE)
-  const staleRes = await tx.execute(sql`
+  const staleRes = await tx.execute<StaleHargaDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -248,23 +264,7 @@ async function queryStaleHarga(
     LIMIT 1000
   `)
 
-  const staleHarga: OpsStaleHargaRow[] = (
-    staleRes.rows as Array<{
-      flag_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      sale_id: string
-      invoice_no: string
-      sale_line_id: string
-      sku_code: string
-      item_name: string
-      qty: string
-      unit_price: string | number
-      diff_amount: string | number
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const staleHarga: OpsStaleHargaRow[] = staleRes.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -282,13 +282,29 @@ async function queryStaleHarga(
   return staleHarga
 }
 
+type ItemNonaktifTarifBedaDbRow = {
+  flag_id: string
+  flag_code: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  sale_id: string
+  invoice_no: string
+  sku_code: string | null
+  item_name: string | null
+  qty: string | null
+  unit_price: string | number | null
+  diff_amount: string | number | null
+  customer_phone: string | null
+}
+
 async function queryItemNonaktifTarifBeda(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsFlagLineRow[]> {
   // 2. itemNonaktifTarifBeda (ITEM_NONAKTIF, TARIF_BERBEDA)
-  const nonaktifRes = await tx.execute(sql`
+  const nonaktifRes = await tx.execute<ItemNonaktifTarifBedaDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.flag_code,
@@ -325,23 +341,7 @@ async function queryItemNonaktifTarifBeda(
     LIMIT 1000
   `)
 
-  const itemNonaktifTarifBeda: OpsFlagLineRow[] = (
-    nonaktifRes.rows as Array<{
-      flag_id: string
-      flag_code: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      sale_id: string
-      invoice_no: string
-      sku_code: string | null
-      item_name: string | null
-      qty: string | null
-      unit_price: string | number | null
-      diff_amount: string | number | null
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const itemNonaktifTarifBeda: OpsFlagLineRow[] = nonaktifRes.rows.map((r) => ({
     flagId: r.flag_id,
     flagCode: r.flag_code === 'TARIF_BERBEDA' ? 'TARIF_BERBEDA' : 'ITEM_NONAKTIF',
     outletId: r.outlet_id,
@@ -359,13 +359,26 @@ async function queryItemNonaktifTarifBeda(
   return itemNonaktifTarifBeda
 }
 
+type SelisihHitungDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  entity_type: string
+  entity_id: string
+  doc_no: string
+  diff_amount: string | number
+  detail: unknown
+  customer_phone: string | null
+}
+
 async function querySelisihHitung(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsSelisihHitungRow[]> {
   // 3. selisihHitung (SELISIH_HITUNG)
-  const selisihRes = await tx.execute(sql`
+  const selisihRes = await tx.execute<SelisihHitungDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -395,20 +408,7 @@ async function querySelisihHitung(
     LIMIT 1000
   `)
 
-  const selisihHitung: OpsSelisihHitungRow[] = (
-    selisihRes.rows as Array<{
-      flag_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      entity_type: string
-      entity_id: string
-      doc_no: string
-      diff_amount: string | number
-      detail: unknown
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const selisihHitung: OpsSelisihHitungRow[] = selisihRes.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -424,13 +424,25 @@ async function querySelisihHitung(
   return selisihHitung
 }
 
+type NomorKonflikDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  entity_type: string
+  entity_id: string
+  doc_no: string
+  detail: unknown
+  customer_phone: string | null
+}
+
 async function queryNomorKonflik(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsNomorKonflikRow[]> {
   // 4. nomorKonflik (NOMOR_KONFLIK)
-  const konflikRes = await tx.execute(sql`
+  const konflikRes = await tx.execute<NomorKonflikDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -459,19 +471,7 @@ async function queryNomorKonflik(
     LIMIT 1000
   `)
 
-  const nomorKonflik: OpsNomorKonflikRow[] = (
-    konflikRes.rows as Array<{
-      flag_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      entity_type: string
-      entity_id: string
-      doc_no: string
-      detail: unknown
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const nomorKonflik: OpsNomorKonflikRow[] = konflikRes.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -490,13 +490,29 @@ async function queryNomorKonflik(
   return nomorKonflik
 }
 
+type GapInvoiceDbRow = {
+  gap_id: string
+  outlet_id: string
+  outlet_code: string
+  register_id: string
+  register_code: string
+  doc_type: string
+  period: string
+  seq_from: number
+  seq_to: number
+  origin: string
+  status: string
+  reason_text: string | null
+  detected_at: string
+}
+
 async function queryGapInvoice(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsGapInvoiceRow[]> {
   // 5. gapInvoice (invoice_gap status <> 'FILLED')
-  const gapRes = await tx.execute(sql`
+  const gapRes = await tx.execute<GapInvoiceDbRow>(sql`
     SELECT
       g.id AS gap_id,
       g.outlet_id,
@@ -521,23 +537,7 @@ async function queryGapInvoice(
     LIMIT 1000
   `)
 
-  const gapInvoice: OpsGapInvoiceRow[] = (
-    gapRes.rows as Array<{
-      gap_id: string
-      outlet_id: string
-      outlet_code: string
-      register_id: string
-      register_code: string
-      doc_type: string
-      period: string
-      seq_from: number
-      seq_to: number
-      origin: string
-      status: string
-      reason_text: string | null
-      detected_at: string
-    }>
-  ).map((r) => ({
+  const gapInvoice: OpsGapInvoiceRow[] = gapRes.rows.map((r) => ({
     gapId: r.gap_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -555,13 +555,28 @@ async function queryGapInvoice(
   return gapInvoice
 }
 
+type AttentionDbRow = {
+  attention_id: string
+  outlet_id: string
+  outlet_code: string
+  register_id: string
+  register_code: string | null
+  command_id: string
+  command_type: string
+  reason_class: string
+  reason_code: string
+  status: string
+  payload: unknown
+  created_at: string
+}
+
 async function queryAttention(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsAttentionRow[]> {
   // 6. attention (attention_item status IN ('OPEN', 'ESCALATED'))
-  const attRes = await tx.execute(sql`
+  const attRes = await tx.execute<AttentionDbRow>(sql`
     SELECT
       a.id AS attention_id,
       a.outlet_id,
@@ -585,22 +600,7 @@ async function queryAttention(
     LIMIT 1000
   `)
 
-  const attention: OpsAttentionRow[] = (
-    attRes.rows as Array<{
-      attention_id: string
-      outlet_id: string
-      outlet_code: string
-      register_id: string
-      register_code: string | null
-      command_id: string
-      command_type: string
-      reason_class: string
-      reason_code: string
-      status: string
-      payload: unknown
-      created_at: string
-    }>
-  ).map((r) => {
+  const attention: OpsAttentionRow[] = attRes.rows.map((r) => {
     const summary = extractAttentionSummaryFields(r.command_type, r.payload)
     return {
       attentionId: r.attention_id,
@@ -621,13 +621,29 @@ async function queryAttention(
   return attention
 }
 
+type ItemTidakTersediaDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  sale_id: string
+  invoice_no: string
+  sale_line_id: string
+  sku_code: string
+  item_name: string
+  qty: string
+  unit_price: string | number
+  line_gross: string | number
+  customer_phone: string | null
+}
+
 async function queryItemTidakTersedia(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsItemUnavailableRow[]> {
   // 7. itemTidakTersedia (ITEM_TIDAK_TERSEDIA)
-  const unavailRes = await tx.execute(sql`
+  const unavailRes = await tx.execute<ItemTidakTersediaDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -654,23 +670,7 @@ async function queryItemTidakTersedia(
     LIMIT 1000
   `)
 
-  const itemTidakTersedia: OpsItemUnavailableRow[] = (
-    unavailRes.rows as Array<{
-      flag_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      sale_id: string
-      invoice_no: string
-      sale_line_id: string
-      sku_code: string
-      item_name: string
-      qty: string
-      unit_price: string | number
-      line_gross: string | number
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const itemTidakTersedia: OpsItemUnavailableRow[] = unavailRes.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -688,13 +688,30 @@ async function queryItemTidakTersedia(
   return itemTidakTersedia
 }
 
+type OpenPriceDbRow = {
+  sale_line_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  sale_id: string
+  invoice_no: string
+  sku_code: string
+  item_name: string
+  qty: string
+  unit_price: string | number
+  line_gross: string | number
+  cashier_id: string
+  cashier_name: string
+  customer_phone: string | null
+}
+
 async function queryOpenPrice(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsOpenPriceRow[]> {
   // 8. openPrice (sale_line.is_open_price = true on PAID sales)
-  const openPriceRes = await tx.execute(sql`
+  const openPriceRes = await tx.execute<OpenPriceDbRow>(sql`
     SELECT
       sl.id AS sale_line_id,
       sl.outlet_id,
@@ -723,24 +740,7 @@ async function queryOpenPrice(
     LIMIT 1000
   `)
 
-  const openPrice: OpsOpenPriceRow[] = (
-    openPriceRes.rows as Array<{
-      sale_line_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      sale_id: string
-      invoice_no: string
-      sku_code: string
-      item_name: string
-      qty: string
-      unit_price: string | number
-      line_gross: string | number
-      cashier_id: string
-      cashier_name: string
-      customer_phone: string | null
-    }>
-  ).map((r) => ({
+  const openPrice: OpsOpenPriceRow[] = openPriceRes.rows.map((r) => ({
     saleLineId: r.sale_line_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -759,13 +759,29 @@ async function queryOpenPrice(
   return openPrice
 }
 
+type OrphanBillsDbRow = {
+  bill_id: string
+  outlet_id: string
+  outlet_code: string
+  table_code: string
+  bill_ref: string
+  status: string
+  lease_device_id: string
+  lease_device_name: string
+  device_revoked_at: string | null
+  age_hours: string | number
+  estimated_total: string | number
+  item_count: string | number
+  last_event_at: string
+}
+
 async function queryOrphanBills(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsOrphanBillRow[]> {
   // 9. orphanBills: OPEN/SPLIT bills stale > 24h OR leased by a revoked device (RSK-04)
-  const orphanRes = await tx.execute(sql`
+  const orphanRes = await tx.execute<OrphanBillsDbRow>(sql`
     SELECT
       b.id AS bill_id,
       b.outlet_id,
@@ -797,23 +813,7 @@ async function queryOrphanBills(
     LIMIT 1000
   `)
 
-  const orphanBills: OpsOrphanBillRow[] = (
-    orphanRes.rows as Array<{
-      bill_id: string
-      outlet_id: string
-      outlet_code: string
-      table_code: string
-      bill_ref: string
-      status: string
-      lease_device_id: string
-      lease_device_name: string
-      device_revoked_at: string | null
-      age_hours: string | number
-      estimated_total: string | number
-      item_count: string | number
-      last_event_at: string
-    }>
-  ).map((r) => ({
+  const orphanBills: OpsOrphanBillRow[] = orphanRes.rows.map((r) => ({
     billId: r.bill_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -831,13 +831,27 @@ async function queryOrphanBills(
   return orphanBills
 }
 
+type DuplicateBillsDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  bill_id: string
+  detail: unknown
+  bill_ref: string | null
+  bill_status: string | null
+  table_id: string | null
+  table_code: string | null
+  lease_device_name: string | null
+}
+
 async function queryDuplicateBills(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
 ): Promise<OpsDuplicateBillRow[]> {
   // 10. duplicateBills (BILL_GANDA_MEJA flags raised when multiple independent open bills share a table)
-  const dupRes = await tx.execute(sql`
+  const dupRes = await tx.execute<DuplicateBillsDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -863,21 +877,7 @@ async function queryDuplicateBills(
     LIMIT 1000
   `)
 
-  const duplicateBills: OpsDuplicateBillRow[] = (
-    dupRes.rows as Array<{
-      flag_id: string
-      outlet_id: string
-      outlet_code: string
-      business_date: string
-      bill_id: string
-      detail: unknown
-      bill_ref: string | null
-      bill_status: string | null
-      table_id: string | null
-      table_code: string | null
-      lease_device_name: string | null
-    }>
-  ).map((r) => ({
+  const duplicateBills: OpsDuplicateBillRow[] = dupRes.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
