@@ -210,7 +210,7 @@
       "verifyChainButton": "Verify chain",
       "verifyOk": "Hash chain intact ({{checked}} entries verified).",
       "verifyBroken": "Chain broken at seq #{{seq}} ({{reason}}).",
-      "exportButton": "Download CSV",
+      "exportButton": "Export CSV",
       "exportNeedsRange": "Pick a date range (90 days at most) to download.",
       "exportRangeTooLong": "The date range can be 90 days at most.",
       "exportRangeInvalid": "The date range is not valid.",

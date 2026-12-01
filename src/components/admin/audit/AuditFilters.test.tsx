@@ -115,4 +115,20 @@ describe('admin/audit AuditFilters search box', () => {
     })
     expect(searchInput().value).toBe('es')
   })
+
+  it('5. renders the shared Export CSV button and triggers onExport', () => {
+    const onExport = vi.fn()
+    render(
+      <AuditFilters
+        value={EMPTY_AUDIT_FILTERS}
+        options={undefined}
+        onChange={vi.fn()}
+        onExport={onExport}
+        onVerify={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ekspor CSV' }))
+    expect(onExport).toHaveBeenCalledTimes(1)
+  })
 })

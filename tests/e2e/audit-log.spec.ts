@@ -57,7 +57,7 @@ test.describe('Audit log (BR-AUD-004..009)', () => {
       await expect(page.getByRole('status').last()).toContainText(/Rantai hash utuh|Chain.*intact|valid/i)
 
       // 5. Export without date range shows alert; with date range hits streaming CSV endpoint.
-      await page.getByRole('button', { name: /Unduh CSV|Download CSV/i }).click()
+      await page.getByRole('button', { name: /Ekspor CSV|Export CSV/i }).click()
       await expect(page.getByRole('alert')).toBeVisible()
 
       const today = new Date().toISOString().slice(0, 10)

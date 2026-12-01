@@ -210,7 +210,7 @@
       "verifyChainButton": "Verifikasi rantai",
       "verifyOk": "Rantai hash utuh ({{checked}} entri terverifikasi).",
       "verifyBroken": "Rantai rusak pada seq #{{seq}} ({{reason}}).",
-      "exportButton": "Unduh CSV",
+      "exportButton": "Ekspor CSV",
       "exportNeedsRange": "Pilih rentang tanggal (maksimal 90 hari) untuk mengunduh.",
       "exportRangeTooLong": "Rentang tanggal maksimal 90 hari.",
       "exportRangeInvalid": "Rentang tanggal tidak valid.",

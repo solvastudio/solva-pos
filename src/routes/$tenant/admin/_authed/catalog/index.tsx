@@ -2,13 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { CategoryManager } from '~/components/admin/catalog/CategoryManager'
 import { ProductTable } from '~/components/admin/catalog/ProductTable'
 import { UomManager } from '~/components/admin/catalog/UomManager'
 import {
   Button,
   Dialog,
-  Download,
   Input,
   Plus,
   Search,
@@ -120,15 +120,7 @@ function CatalogListPage() {
             {t('admin.catalog.categoriesUomsButton')}
           </Button>
           {canManageTenantWide && canEditMaster ? (
-            <Button
-              type="button"
-              variant="secondary"
-              loading={exporting}
-              onClick={handleExport}
-            >
-              <Download className="size-4" />
-              {t('admin.catalog.exportButton')}
-            </Button>
+            <ExportCsvButton size="lg" loading={exporting} onClick={handleExport} />
           ) : null}
           {canEditMaster ? (
             <>

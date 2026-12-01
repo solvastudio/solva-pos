@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Card, Download, Field, Input, Select } from '~/components/ui'
+import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
+import { Button, Card, Field, Input, Select } from '~/components/ui'
 import type { ReportGroupBy } from '~/modules/reporting/shared'
 
 export interface ReportOutletOption {
@@ -115,17 +116,11 @@ export function ReportFilters({
             {t('admin.report.showButton')}
           </Button>
           {onExportCsv ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
+            <ExportCsvButton
               loading={loading}
               disabled={loading || busy}
-              leadingIcon={<Download className="size-4" aria-hidden="true" />}
               onClick={() => void onExportCsv()}
-            >
-              {t('admin.report.exportCsvButton')}
-            </Button>
+            />
           ) : null}
         </div>
       </form>
