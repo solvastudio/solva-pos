@@ -176,6 +176,7 @@ export const dataFlag = pgTable(
   },
   (t) => [
     unique('uq_data_flag__tenant_entity_code').on(t.tenantId, t.entityType, t.entityId, t.flagCode),
+    index('ix_data_flag__tenant_code_bdate').on(t.tenantId, t.flagCode, t.businessDate),
     foreignKey({
       columns: [t.tenantId, t.commandId],
       foreignColumns: [idempotencyCommand.tenantId, idempotencyCommand.commandId],

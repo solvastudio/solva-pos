@@ -494,6 +494,10 @@ export const memberCode = pgTable(
       .where(sql`${t.usedAt} IS NULL AND ${t.revokedAt} IS NULL`),
     index('ix_member_code__user_kind_created').on(t.appUserId, t.kind, sql`${t.createdAt} DESC`),
     index('ix_member_code__expires_at').on(t.expiresAt),
+    index('ix_member_code__tenant_settled').on(
+      t.tenantId,
+      sql`COALESCE(${t.usedAt}, ${t.revokedAt}, ${t.expiresAt})`,
+    ),
     foreignKey({
       columns: [t.tenantId],
       foreignColumns: [tenant.id],

@@ -68,6 +68,8 @@ export const auditLog = pgTable(
     index('ix_audit_log__tenant_action').on(t.tenantId, t.action, t.recordedAt),
     index('ix_audit_log__tenant_actor').on(t.tenantId, t.actorUserId, t.recordedAt),
     index('ix_audit_log__tenant_root').on(t.tenantId, t.rootEntityType, t.rootEntityId),
+    index('ix_audit_log__tenant_outlet_seq').on(t.tenantId, t.outletId, t.chainSeq),
+    index('ix_audit_log__tenant_occurred').on(t.tenantId, t.occurredAt),
     check('ck_audit_log__chain_seq', sql`${t.chainSeq} > 0`),
     check(
       'ck_audit_log__approver_not_actor',

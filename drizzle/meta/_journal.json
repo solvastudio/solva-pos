@@ -316,6 +316,20 @@
       "when": 1795962814866,
       "tag": "0044_permission_audit_view_sensitive",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796036181320,
+      "tag": "0045_report_and_purge_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1796038471508,
+      "tag": "0046_audit_label_trgm",
+      "breakpoints": true
     }
   ]
 }
