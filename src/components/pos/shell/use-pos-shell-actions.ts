@@ -76,10 +76,12 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
 
   async function handleLockScreen() {
     if (db && sessionStaff) {
+      // Locking must never fail on a clock read: fall back to the device clock.
+      const clock = await getMeta(db, 'clock').catch(() => undefined)
       await setMeta(db, 'idle_lock', {
         locked: true,
         locked_staff_id: sessionStaff.staffId,
-        locked_at: new Date().toISOString(),
+        locked_at: new Date(Date.now() + (clock?.offset_ms ?? 0)).toISOString(),
       })
     }
     clearSession()

@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { ReturnLineCard } from '~/components/pos/returns/ReturnLineCard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -9,18 +10,14 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
 import { Segmented } from '~/components/ui/Segmented'
 import { Select } from '~/components/ui/Select'
-import { Check, Minus, Plus, Search, WifiOff } from '~/components/ui/icons'
+import { Check, Search, WifiOff } from '~/components/ui/icons'
 import type { ReturnDisposition } from '~/lib/contracts'
-import type { InvoiceLookupResponse } from '~/lib/contracts/invoice-lookup'
 import {
-  addQty,
   businessDate,
   cmpQty,
   formatMoney,
-  normalizeQty,
   parseQty,
   toMoney,
-  type CashRoundingUnit,
   type IsoInstant,
   type OutletTimezone,
 } from '~/lib/kernel'
@@ -31,15 +28,19 @@ import { getOutlet, listActivePaymentMethods } from '~/pos/data/master.repo'
 import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
 import { findLocalSaleByInvoiceNo, getSaleWithDetails } from '~/pos/data/sale.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
-import {
-  checkReturnEligibility,
-  computeRemainingReturnQty,
-} from '~/pos/domain/return-eligibility'
+import { checkReturnEligibility } from '~/pos/domain/return-eligibility'
+import { stepReturnQty } from '~/pos/domain/return-qty-step'
 import {
   createCreditNote,
   CreateCreditNoteError,
   type CreateCreditNoteResult,
 } from '~/pos/usecases/sales/create-credit-note'
+import {
+  normalizeLocalSale,
+  normalizeRemoteInvoice,
+  type NormalizedLine,
+  type NormalizedSource,
+} from '~/pos/domain/return-source'
 
 const LazySupervisorPinDialog = lazy(() =>
   import('~/components/pos/SupervisorPinDialog').then((m) => ({
@@ -54,33 +55,7 @@ export interface ReturnScreenProps {
   bootResult: BootResult
 }
 
-interface NormalizedLine {
-  saleLineId: string
-  itemName: string
-  uomCode: string
-  soldQty: string
-  returnedQty: string
-  remainingQty: string
-  returnedNet: number
-  returnedSc: number
-  returnedTax: number
-  originalNet: number
-  serviceAlloc: number
-  taxAlloc: number
-}
-
-interface NormalizedSource {
-  sourceKind: 'LOCAL' | 'REMOTE'
-  localSaleId?: string
-  remoteInvoice?: InvoiceLookupResponse
-  invoiceNo: string
-  status: 'PAID' | 'VOID'
-  businessDate: string
-  cashRoundingUnit: CashRoundingUnit
-  priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
-  originalNonCashMethod: { id: string; code: string; name: string } | null
-  lines: NormalizedLine[]
-}
+// NormalizedLine and NormalizedSource live in ~/pos/domain/return-source.
 
 const RETURN_REASONS = [
   'DAMAGED',
@@ -107,7 +82,8 @@ export function ReturnScreen({
   const [source, setSource] = useState<NormalizedSource | null>(null)
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [outletTimezone, setOutletTimezone] = useState<OutletTimezone>('Asia/Jakarta')
-  const [outletCutoff, setOutletCutoff] = useState<string>('04:00')
+  const [outletCutoff, setOutletCutoff] = useState<string>('00:00')
+  const [outletReady, setOutletReady] = useState(false)
 
   const [qtyDrafts, setQtyDrafts] = useState<Record<string, string>>({})
   const [dispositions, setDispositions] = useState<Record<string, ReturnDisposition>>({})
@@ -133,54 +109,37 @@ export function ReturnScreen({
       if (outlet?.day_cutoff_time) {
         setOutletCutoff(outlet.day_cutoff_time.slice(0, 5))
       }
+      setOutletReady(true)
     })
     return () => {
       cancelled = true
     }
   }, [shell.db, shell.device])
 
-  async function loadLocalSaleSource(id: string) {
-    if (!shell.db) return false
+  const lookupSeqRef = useRef(0)
+
+  function applySource(next: NormalizedSource) {
+    setSource(next)
+    setQtyDrafts({})
+    setDispositions({})
+    setDoneResult(null)
+  }
+
+  async function readLocalSaleSource(id: string): Promise<NormalizedSource | null> {
+    if (!shell.db) return null
     const details = await getSaleWithDetails(shell.db, id)
-    if (!details) return false
+    if (!details) return null
     const priorMap = await getLocalReturnedSumsBySaleLine(
       shell.db,
       details.lines.map((l) => l.id),
     )
-    const nonCash = details.payments.find((p) => p.method_kind === 'NON_CASH') ?? null
-    const lines: NormalizedLine[] = details.lines.map((l) => {
-      const prior = priorMap.get(l.id) ?? { qty: '0', net: 0, sc: 0, tax: 0 }
-      return {
-        saleLineId: l.id,
-        itemName: l.item_name,
-        uomCode: l.uom_code,
-        soldQty: l.qty,
-        returnedQty: prior.qty,
-        remainingQty: normalizeQty(computeRemainingReturnQty(l.qty, prior.qty)),
-        returnedNet: prior.net,
-        returnedSc: prior.sc,
-        returnedTax: prior.tax,
-        originalNet: l.line_net - l.bill_discount_alloc,
-        serviceAlloc: l.service_alloc,
-        taxAlloc: l.tax_alloc,
-      }
-    })
-    setSource({
-      sourceKind: 'LOCAL',
-      localSaleId: details.sale.id,
-      invoiceNo: details.sale.invoice_no,
-      status: details.sale.status,
-      businessDate: details.sale.business_date,
-      cashRoundingUnit: details.sale.cash_rounding_unit as CashRoundingUnit,
-      priceTaxMode: details.sale.price_tax_mode,
-      originalNonCashMethod: nonCash
-        ? { id: nonCash.method_id, code: nonCash.method_code, name: nonCash.method_name }
-        : null,
-      lines,
-    })
-    setQtyDrafts({})
-    setDispositions({})
-    setDoneResult(null)
+    return normalizeLocalSale(details, priorMap)
+  }
+
+  async function loadLocalSaleSource(id: string) {
+    const next = await readLocalSaleSource(id)
+    if (!next) return false
+    applySource(next)
     return true
   }
 
@@ -188,64 +147,46 @@ export function ReturnScreen({
     if (!shell.db) return
     const invoiceNo = invoiceNoRaw.trim()
     if (!invoiceNo) return
+    lookupSeqRef.current += 1
+    const seq = lookupSeqRef.current
     setLookupStatus('loading')
     setErrorMsg(null)
 
-    const local = await findLocalSaleByInvoiceNo(shell.db, invoiceNo)
-    if (local) {
-      const ok = await loadLocalSaleSource(local.id)
-      setLookupStatus(ok ? 'idle' : 'not_found')
-      return
-    }
+    try {
+      const local = await findLocalSaleByInvoiceNo(shell.db, invoiceNo)
+      if (local) {
+        const next = await readLocalSaleSource(local.id)
+        if (seq !== lookupSeqRef.current) return
+        if (next) {
+          applySource(next)
+          setLookupStatus('idle')
+        } else {
+          setLookupStatus('not_found')
+        }
+        return
+      }
 
-    const remote = await fetchRemoteInvoice(shell.db, invoiceNo)
-    if (remote.kind === 'ok') {
-      const inv = remote.data
-      const nonCash = inv.sale.payments.find((p) => p.method_kind === 'NON_CASH') ?? null
-      const lines: NormalizedLine[] = inv.lines.map((l) => ({
-        saleLineId: l.id,
-        itemName: l.item_name,
-        uomCode: l.uom_code,
-        soldQty: l.qty,
-        returnedQty: l.returned_so_far.qty,
-        remainingQty: normalizeQty(computeRemainingReturnQty(l.qty, l.returned_so_far.qty)),
-        returnedNet: l.returned_so_far.net,
-        returnedSc: l.returned_so_far.sc,
-        returnedTax: l.returned_so_far.tax,
-        originalNet: l.line_net - l.bill_discount_alloc,
-        serviceAlloc: l.service_alloc,
-        taxAlloc: l.tax_alloc,
-      }))
-      setSource({
-        sourceKind: 'REMOTE',
-        remoteInvoice: inv,
-        invoiceNo: inv.sale.invoice_no,
-        status: inv.sale.status,
-        businessDate: inv.sale.business_date,
-        cashRoundingUnit: inv.sale.cash_rounding_unit as CashRoundingUnit,
-        priceTaxMode: inv.sale.price_tax_mode,
-        originalNonCashMethod: nonCash
-          ? { id: nonCash.method_id, code: nonCash.method_code, name: nonCash.method_name }
-          : null,
-        lines,
-      })
-      setQtyDrafts({})
-      setDispositions({})
-      setDoneResult(null)
-      setLookupStatus('idle')
-      return
-    }
+      const remote = await fetchRemoteInvoice(shell.db, invoiceNo)
+      if (seq !== lookupSeqRef.current) return
+      if (remote.kind === 'ok') {
+        applySource(normalizeRemoteInvoice(remote.data))
+        setLookupStatus('idle')
+        return
+      }
 
-    setSource(null)
-    if (remote.kind === 'offline') setLookupStatus('offline')
-    else if (remote.kind === 'not_found') setLookupStatus('not_found')
-    else setLookupStatus('error')
+      setSource(null)
+      if (remote.kind === 'offline') setLookupStatus('offline')
+      else if (remote.kind === 'not_found') setLookupStatus('not_found')
+      else setLookupStatus('error')
+    } catch {
+      if (seq === lookupSeqRef.current) setLookupStatus('error')
+    }
   }
 
   useEffect(() => {
     if (!shell.db) return
     if (saleId && saleId !== 'lookup') {
-      void loadLocalSaleSource(saleId)
+      void loadLocalSaleSource(saleId).catch(() => setLookupStatus('error'))
     } else if (initialInvoiceNo) {
       void runInvoiceLookup(initialInvoiceNo)
     }
@@ -261,13 +202,13 @@ export function ReturnScreen({
     )
 
   const eligibility = useMemo(() => {
-    if (!source) return null
+    if (!source || !outletReady) return null
     return checkReturnEligibility({
       invoiceStatus: source.status,
       invoiceBusinessDate: source.businessDate,
       todayBusinessDate,
     })
-  }, [source, todayBusinessDate])
+  }, [source, todayBusinessDate, outletReady])
 
   const cashMethod = useMemo(
     () => paymentMethods.find((m) => m.kind === 'CASH') ?? null,
@@ -335,25 +276,12 @@ export function ReturnScreen({
   }, [source, selectedLineInputs, activeRefundMethod])
 
   function stepLineQty(line: NormalizedLine, delta: number) {
-    const curStr = qtyDrafts[line.saleLineId] ?? '0'
-    let cur: ReturnType<typeof parseQty>
-    try {
-      cur = parseQty(curStr || '0')
-    } catch {
-      cur = parseQty('0')
-    }
-    const max = parseQty(line.remainingQty)
-    const nextRaw =
-      delta > 0
-        ? addQty(cur, parseQty(String(delta)))
-        : parseQty(String(Math.max(0, Number(curStr || '0') + delta)))
-    const clamped =
-      cmpQty(nextRaw, parseQty('0')) < 0
-        ? parseQty('0')
-        : cmpQty(nextRaw, max) > 0
-          ? max
-          : nextRaw
-    setQtyDrafts((prev) => ({ ...prev, [line.saleLineId]: normalizeQty(clamped) }))
+    const next = stepReturnQty(
+      qtyDrafts[line.saleLineId] ?? '0',
+      delta,
+      parseQty(line.remainingQty),
+    )
+    setQtyDrafts((prev) => ({ ...prev, [line.saleLineId]: next }))
   }
 
   async function handleApproved(res: { approverId: string; reason: string }) {
@@ -393,7 +321,7 @@ export function ReturnScreen({
       if (err instanceof CreateCreditNoteError && err.code === 'SHIFT_REQUIRED') {
         setErrorMsg(t('pos.return.errorShiftRequired'))
       } else {
-        setErrorMsg(err instanceof Error ? err.message : t('pos.return.errorGeneric'))
+        setErrorMsg(t('pos.return.errorGeneric'))
       }
     }
   }
@@ -549,81 +477,22 @@ export function ReturnScreen({
                 {errorMsg ? <p className="text-body text-danger-ink">{errorMsg}</p> : null}
 
                 <div className="flex flex-col gap-3">
-                  {source.lines.map((line) => {
-                    const exhausted = cmpQty(parseQty(line.remainingQty), parseQty('0')) <= 0
-                    const disp = dispositions[line.saleLineId] ?? 'KEMBALI_STOK'
-                    return (
-                      <Card key={line.saleLineId} className="flex flex-col gap-3 p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-label font-semibold text-ink">{line.itemName}</p>
-                            <p className="text-caption text-ink-soft">
-                              {t('pos.return.lineSoldLabel', {
-                                sold: `${line.soldQty} ${line.uomCode}`,
-                                returned: line.returnedQty,
-                                remaining: `${line.remainingQty} ${line.uomCode}`,
-                              })}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={exhausted || !eligibility?.ok}
-                              aria-label={`${t('pos.return.qtyReturnLabel')} -`}
-                              onClick={() => stepLineQty(line, -1)}
-                            >
-                              <Minus className="size-4" />
-                            </Button>
-                            <Input
-                              className="w-24 text-center font-mono"
-                              disabled={exhausted || !eligibility?.ok}
-                              value={qtyDrafts[line.saleLineId] ?? '0'}
-                              aria-label={`${t('pos.return.qtyReturnLabel')} ${line.itemName}`}
-                              onChange={(e) =>
-                                setQtyDrafts((prev) => ({
-                                  ...prev,
-                                  [line.saleLineId]: e.target.value,
-                                }))
-                              }
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="sm"
-                              disabled={exhausted || !eligibility?.ok}
-                              aria-label={`${t('pos.return.qtyReturnLabel')} +`}
-                              onClick={() => stepLineQty(line, 1)}
-                            >
-                              <Plus className="size-4" />
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-caption text-ink-soft">
-                            {t('pos.return.dispositionLabel')}
-                          </span>
-                          <Segmented
-                            ariaLabel={`${t('pos.return.dispositionLabel')} ${line.itemName}`}
-                            size="sm"
-                            value={disp}
-                            onChange={(v) =>
-                              setDispositions((prev) => ({
-                                ...prev,
-                                [line.saleLineId]: v as ReturnDisposition,
-                              }))
-                            }
-                            options={[
-                              { value: 'KEMBALI_STOK', label: t('pos.return.dispositionRestock') },
-                              { value: 'BUANG', label: t('pos.return.dispositionDiscard') },
-                            ]}
-                          />
-                        </div>
-                      </Card>
-                    )
-                  })}
+                  {source.lines.map((line) => (
+                    <ReturnLineCard
+                      key={line.saleLineId}
+                      line={line}
+                      qtyDraft={qtyDrafts[line.saleLineId] ?? '0'}
+                      disposition={dispositions[line.saleLineId] ?? 'KEMBALI_STOK'}
+                      eligibilityOk={Boolean(eligibility?.ok)}
+                      onStep={(delta) => stepLineQty(line, delta)}
+                      onQtyChange={(value) =>
+                        setQtyDrafts((prev) => ({ ...prev, [line.saleLineId]: value }))
+                      }
+                      onDispositionChange={(value) =>
+                        setDispositions((prev) => ({ ...prev, [line.saleLineId]: value }))
+                      }
+                    />
+                  ))}
                 </div>
 
                 <Card className="flex flex-col gap-3 p-4">

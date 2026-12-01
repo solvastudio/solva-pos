@@ -11,6 +11,7 @@ import { formatMoney, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import {
   getLocalBillWithItems,
+  getLocalBillsWithItems,
   listLocalBills,
   type LocalBillWithItems,
 } from '~/pos/data/bill.repo'
@@ -55,14 +56,11 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
       setTablesById(new Map(tables.map((tb) => [tb.id, tb])))
       const eligible = filterMergeCandidates(allBills, billId, device.device_id)
       setCandidates(eligible)
-      const pairs = await Promise.all(eligible.map(async (c) => [c.id, await getLocalBillWithItems(db, c.id)] as const))
-      if (!cancelled) {
-        const nextMap = new Map<string, LocalBillWithItems>()
-        for (const [id, d] of pairs) {
-          if (d) nextMap.set(id, d)
-        }
-        setCandidateDetails(nextMap)
-      }
+      const details = await getLocalBillsWithItems(
+        db,
+        eligible.map((c) => c.id),
+      )
+      if (!cancelled) setCandidateDetails(details)
     })
     return () => {
       cancelled = true

@@ -195,8 +195,10 @@ export async function applyOutboxResults(
     [db.outbox_command, db.sale, db.credit_note, db.shift, db.cash_movement],
     async (tx) => {
       const outboxTable = tx.table<OutboxCommandRow, string>('outbox_command')
-      for (const item of results) {
-        const current = await outboxTable.get(item.id)
+      const currentRows = await outboxTable.bulkGet(results.map((r) => r.id))
+      for (let i = 0; i < results.length; i += 1) {
+        const item = results[i]!
+        const current = currentRows[i]
         if (!current) continue
 
         if (item.outcome === 'ACK') {
@@ -248,16 +250,18 @@ export async function revertSendingToPending(
 ): Promise<void> {
   if (ids.length === 0) return
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const id of ids) {
-      const current = await db.outbox_command.get(id)
+    const rows = await db.outbox_command.bulkGet([...ids])
+    const next: OutboxCommandRow[] = []
+    for (const current of rows) {
       if (!current) continue
-      const nextAttempts = opts.incrementAttempts ? current.attempts + 1 : current.attempts
-      await db.outbox_command.update(id, {
+      next.push({
+        ...current,
         status: 'PENDING',
-        attempts: nextAttempts,
+        attempts: opts.incrementAttempts ? current.attempts + 1 : current.attempts,
         ...(opts.nextRetryAtIso !== undefined ? { next_retry_at: opts.nextRetryAtIso } : {}),
       })
     }
+    await db.outbox_command.bulkPut(next)
   })
 }
 
@@ -270,14 +274,15 @@ export async function markSendingSchemaHeld(
 ): Promise<void> {
   if (ids.length === 0) return
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const id of ids) {
-      await db.outbox_command.update(id, {
+    await db.outbox_command
+      .where('id')
+      .anyOf([...ids])
+      .modify({
         status: 'PENDING',
         last_error_class: 'SCHEMA',
         last_error_code: code,
         next_retry_at: null,
       })
-    }
   })
 }
 
@@ -297,13 +302,14 @@ export async function holdCommandsAboveServerSchema(
   if (toHold.length === 0) return 0
 
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const row of toHold) {
-      await db.outbox_command.update(row.id, {
+    await db.outbox_command
+      .where('id')
+      .anyOf(toHold.map((row) => row.id))
+      .modify({
         last_error_class: 'SCHEMA',
         last_error_code: 'SERVER_BEHIND',
         next_retry_at: null,
       })
-    }
   })
   return toHold.length
 }
@@ -328,12 +334,13 @@ export async function releaseEligibleSchemaHolds(
   if (eligible.length === 0) return 0
 
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const row of eligible) {
-      await db.outbox_command.update(row.id, {
+    await db.outbox_command
+      .where('id')
+      .anyOf(eligible.map((row) => row.id))
+      .modify({
         last_error_class: null,
         last_error_code: null,
       })
-    }
   })
   return eligible.length
 }
@@ -345,9 +352,13 @@ export async function applyPullCommandUpdates(
 ): Promise<void> {
   if (updates.length === 0) return
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const upd of updates) {
-      if (upd.status === 'ACKED') {
-        await db.outbox_command.update(upd.id, {
+    const ackedIds = updates.filter((u) => u.status === 'ACKED').map((u) => u.id)
+    const attentionIds = updates.filter((u) => u.status === 'NEEDS_ATTENTION').map((u) => u.id)
+    if (ackedIds.length > 0) {
+      await db.outbox_command
+        .where('id')
+        .anyOf(ackedIds)
+        .modify({
           status: 'ACKED',
           acked_at: ackedAtIso,
           next_retry_at: null,
@@ -355,11 +366,12 @@ export async function applyPullCommandUpdates(
           last_error_code: null,
           last_error_ref: null,
         })
-      } else if (upd.status === 'NEEDS_ATTENTION') {
-        await db.outbox_command.update(upd.id, {
-          status: 'NEEDS_ATTENTION',
-        })
-      }
+    }
+    if (attentionIds.length > 0) {
+      await db.outbox_command
+        .where('id')
+        .anyOf(attentionIds)
+        .modify({ status: 'NEEDS_ATTENTION' })
     }
   })
 }
@@ -554,8 +566,10 @@ export async function applyCommandUpdatesInDb(
     async (tx) => {
       const outboxTable: Table<OutboxCommandRow, string> = tx.table('outbox_command')
 
-      for (const upd of updates) {
-        const current = await outboxTable.get(upd.id)
+      const currentRows = await outboxTable.bulkGet(updates.map((u) => u.id))
+      for (let i = 0; i < updates.length; i += 1) {
+        const upd = updates[i]!
+        const current = currentRows[i]
         if (!current) continue
 
         if (upd.status === 'ACCEPTED_MANUAL' || upd.status === 'ACKED') {

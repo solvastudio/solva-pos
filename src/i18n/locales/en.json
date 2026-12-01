@@ -544,7 +544,9 @@
       "emptySearch": "No products match \"{{query}}\".",
       "gridAria": "Product catalog",
       "taxMissingTitle": "Tax rate not configured",
-      "taxMissingBody": "No active tax rate covers today's business date. Sync master data or contact an administrator."
+      "taxMissingBody": "No active tax rate covers today's business date. Sync master data or contact an administrator.",
+      "catalogLoadFailed": "Unable to load the catalog. Reload the page or sync again.",
+      "uomMissing": "The base unit of {{name}} has not synced yet. Sync master data and try again."
     },
     "cart": {
       "title": "Cart",

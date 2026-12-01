@@ -110,6 +110,23 @@ export async function getStaffPinRecord(
   return row && !row.deleted_at ? row : null
 }
 
+/** Batch form of `getStaffPinRecord`: first row per user, omitted when that row is soft-deleted. */
+export async function listStaffPinRecordsByUserIds(
+  db: SolvaDb,
+  userIds: readonly string[],
+): Promise<Map<string, StaffPinRecord>> {
+  const out = new Map<string, StaffPinRecord>()
+  if (userIds.length === 0) return out
+  const seen = new Set<string>()
+  const rows = await db.staff_pin.where('user_id').anyOf([...userIds]).toArray()
+  for (const row of rows) {
+    if (seen.has(row.user_id)) continue
+    seen.add(row.user_id)
+    if (!row.deleted_at) out.set(row.user_id, row)
+  }
+  return out
+}
+
 export async function getStaffPinStateRecord(
   db: SolvaDb,
   userId: string,

@@ -60,13 +60,9 @@ export async function executeRetentionChunk(
       'rw',
       [db.sale, db.sale_line, db.sale_line_modifier, db.sale_payment],
       async () => {
-        const lineIds: string[] = []
-        for (const sid of saleIds) {
-          const lines = await db.sale_line.where('sale_id').equals(sid).primaryKeys()
-          lineIds.push(...lines)
-          await db.sale_line.where('sale_id').equals(sid).delete()
-          await db.sale_payment.where('sale_id').equals(sid).delete()
-        }
+        const lineIds = await db.sale_line.where('sale_id').anyOf(saleIds).primaryKeys()
+        await db.sale_line.where('sale_id').anyOf(saleIds).delete()
+        await db.sale_payment.where('sale_id').anyOf(saleIds).delete()
         if (lineIds.length > 0) {
           await db.sale_line_modifier.where('sale_line_id').anyOf(lineIds).delete()
         }
@@ -88,10 +84,8 @@ export async function executeRetentionChunk(
       'rw',
       [db.credit_note, db.credit_note_line, db.credit_note_refund],
       async () => {
-        for (const cid of cnIds) {
-          await db.credit_note_line.where('credit_note_id').equals(cid).delete()
-          await db.credit_note_refund.where('credit_note_id').equals(cid).delete()
-        }
+        await db.credit_note_line.where('credit_note_id').anyOf(cnIds).delete()
+        await db.credit_note_refund.where('credit_note_id').anyOf(cnIds).delete()
         await db.credit_note.bulkDelete(cnIds)
       },
     )

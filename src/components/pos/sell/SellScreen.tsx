@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { CartPanel } from '~/components/pos/sell/CartPanel'
+import { resolveCatalogPrice, skuUomKey } from '~/components/pos/sell/catalog-pricing'
+import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/components/pos/sell/catalog-search-index'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import type { DiscountTarget } from '~/components/pos/sell/DiscountDialog'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
@@ -90,6 +92,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     bootResult.kind === 'READY' && bootResult.tenant?.name ? bootResult.tenant.name : tenant
 
   const { openShift } = useShift(db, device?.register_id ?? null)
+  // Read inside the catalog effect without making a shift change reload the whole catalog.
+  const openShiftIdRef = useRef<string | null>(null)
+  openShiftIdRef.current = openShift?.id ?? null
 
   const cart = useCart((s) => s.cart)
   const lines = useCartLines()
@@ -192,7 +197,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
             await posCartStore.getState().hydrate(db, {
               registerId: device.register_id,
               staffId: sessionStaff.staffId,
-              shiftId: openShift?.id ?? null,
+              shiftId: openShiftIdRef.current,
               config: cfgRes.config,
               cashRoundingUnit: cfgRes.cashRoundingUnit,
               taxRateId: cfgRes.taxRateId,
@@ -206,7 +211,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           for (const su of skuUoms) {
             const uom = uomById.get(su.uom_id)
             if (!uom) continue
-            const pKey = `${su.sku_id}::${su.uom_id}`
+            const pKey = skuUomKey(su.sku_id, su.uom_id)
             const price = prices.get(pKey) ?? { kind: 'NO_PRICE' as const }
             const opt: SellSkuUomOption = { skuUom: su, uom, price }
             const list = uomOpts.get(su.sku_id)
@@ -220,14 +225,10 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
                 entry.skus.find((s) => s.is_default) ?? entry.skus[0]
               if (!defaultSku) return null
               const baseUom = uomById.get(entry.product.base_uom_id) ?? null
-              const pKey = `${defaultSku.id}::${entry.product.base_uom_id}`
-              const rawPrice = prices.get(pKey)
-              const price: PriceResolution = entry.product.is_open_price
-                ? {
-                    kind: 'OPEN_PRICE',
-                    suggested: rawPrice?.kind === 'PRICE' ? rawPrice.price : null,
-                  }
-                : rawPrice ?? { kind: 'NO_PRICE' }
+              const price: PriceResolution = resolveCatalogPrice(
+                entry.product,
+                prices.get(skuUomKey(defaultSku.id, entry.product.base_uom_id)),
+              )
               return {
                 product: entry.product,
                 defaultSku,
@@ -246,30 +247,31 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           setCatalogItems(builtItems)
         }
       },
-    )
+    ).catch(() => {
+      if (!cancelled) setFeedbackError(t('pos.sell.catalogLoadFailed'))
+    })
 
     return () => {
       cancelled = true
     }
-  }, [db, device, openShift?.id, sessionStaff])
+  }, [db, device, sessionStaff, t])
 
   useEffect(() => {
     posCartStore.getState().updateConfig({ shiftId: openShift?.id ?? null })
   }, [openShift?.id])
 
+  const searchIndex = useMemo(() => buildCatalogSearchIndex(catalogItems), [catalogItems])
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return catalogItems.filter((item) => {
-      if (selectedCategoryId && item.product.category_id !== selectedCategoryId) {
-        return false
-      }
-      if (!q) return true
-      if (item.product.name.toLowerCase().includes(q)) return true
-      if (item.product.code.toLowerCase().includes(q)) return true
-      if (item.product.search_tokens.some((tok) => tok.includes(q))) return true
-      return item.skus.some((s) => s.sku_code.toLowerCase().includes(q))
-    })
-  }, [catalogItems, searchQuery, selectedCategoryId])
+    return searchIndex
+      .filter((entry) => {
+        if (selectedCategoryId && entry.item.product.category_id !== selectedCategoryId) {
+          return false
+        }
+        return matchesCatalogQuery(entry, q)
+      })
+      .map((entry) => entry.item)
+  }, [searchIndex, searchQuery, selectedCategoryId])
 
   const handleResolvedAdd = useCallback(
     (resolved: ResolvedCartItem) => {
@@ -337,6 +339,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     [catalogItems, db, device, handleResolvedAdd, t, uomOptionsBySku],
   )
 
+  const handleBarcodeScanRef = useRef(handleBarcodeScan)
+  useEffect(() => {
+    handleBarcodeScanRef.current = handleBarcodeScan
+  }, [handleBarcodeScan])
+
   useEffect(() => {
     const wedge = new WedgeBuffer()
     const onKeyDown = (e: KeyboardEvent) => {
@@ -358,50 +365,65 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         ) {
           setSearchQuery('')
         }
-        void handleBarcodeScan(res.matched)
+        void handleBarcodeScanRef.current(res.matched)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleBarcodeScan])
+  }, [])
 
-  function buildItemForSku(
-    product: ProductRecord,
-    sku: SkuRecord,
-    price: PriceResolution,
-  ): ResolvedCartItem {
-    const uomOpts = uomOptionsBySku.get(sku.id) ?? []
-    const baseOpt = uomOpts.find((o) => o.uom.id === product.base_uom_id) ?? uomOpts[0]
-    return {
-      skuId: sku.id,
-      productId: product.id,
-      uomId: product.base_uom_id,
-      skuCode: sku.sku_code,
-      itemName: product.name,
-      variantLabel: sku.variant_label ?? undefined,
-      uomCode: baseOpt?.uom.code ?? 'pcs',
-      conversionFactor: baseOpt?.skuUom.conversion_factor ?? '1',
-      taxable: product.taxable,
-      allowFraction: baseOpt?.uom.allow_fraction ?? false,
-      price,
-    }
-  }
+  const buildItemForSku = useCallback(
+    (product: ProductRecord, sku: SkuRecord, price: PriceResolution): ResolvedCartItem | null => {
+      const uomOpts = uomOptionsBySku.get(sku.id) ?? []
+      const baseOpt = uomOpts.find((o) => o.uom.id === product.base_uom_id)
+      // Never invent a unit code or factor: the cart line is copied into the sale snapshot.
+      if (!baseOpt) return null
+      return {
+        skuId: sku.id,
+        productId: product.id,
+        uomId: product.base_uom_id,
+        skuCode: sku.sku_code,
+        itemName: product.name,
+        variantLabel: sku.variant_label ?? undefined,
+        uomCode: baseOpt.uom.code,
+        conversionFactor: baseOpt.skuUom.conversion_factor,
+        taxable: product.taxable,
+        allowFraction: baseOpt.uom.allow_fraction,
+        price,
+      }
+    },
+    [uomOptionsBySku],
+  )
 
-  function handleSelectProduct(item: SellCatalogItem) {
-    if (item.skus.length > 1) {
-      const options: VariantPickerOption[] = item.skus.map((sku) => {
-        const key = `${sku.id}::${item.product.base_uom_id}`
-        const raw = priceMap.get(key)
-        const price: PriceResolution = item.product.is_open_price
-          ? { kind: 'OPEN_PRICE', suggested: raw?.kind === 'PRICE' ? raw.price : null }
-          : raw ?? { kind: 'NO_PRICE' }
-        return { sku, price }
-      })
-      setVariantModal({ product: item.product, options })
-      return
-    }
-    handleResolvedAdd(buildItemForSku(item.product, item.defaultSku, item.price))
-  }
+  const addItemForSku = useCallback(
+    (product: ProductRecord, sku: SkuRecord, price: PriceResolution) => {
+      const resolved = buildItemForSku(product, sku, price)
+      if (!resolved) {
+        setFeedbackError(t('pos.sell.uomMissing', { name: product.name }))
+        return
+      }
+      handleResolvedAdd(resolved)
+    },
+    [buildItemForSku, handleResolvedAdd, t],
+  )
+
+  const handleSelectProduct = useCallback(
+    (item: SellCatalogItem) => {
+      if (item.skus.length > 1) {
+        const options: VariantPickerOption[] = item.skus.map((sku) => ({
+          sku,
+          price: resolveCatalogPrice(
+            item.product,
+            priceMap.get(skuUomKey(sku.id, item.product.base_uom_id)),
+          ),
+        }))
+        setVariantModal({ product: item.product, options })
+        return
+      }
+      addItemForSku(item.product, item.defaultSku, item.price)
+    },
+    [addItemForSku, priceMap],
+  )
 
   const handlePay = useCallback(() => {
     if (!openShift || configBlocked || lines.length === 0) return
@@ -434,7 +456,6 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     onRemoveSelected: () => {
       if (selectedLineId) posCartStore.getState().removeLine(selectedLineId)
     },
-    onConfirm: () => {},
     onEscape: () => {
       if (openPriceModal) setOpenPriceModal(null)
       else if (discountModal) setDiscountModal(null)
@@ -448,10 +469,12 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
 
   async function handleLockScreen() {
     if (db && sessionStaff) {
+      // Locking must never fail on a clock read: fall back to the device clock.
+      const clock = await getMeta(db, 'clock').catch(() => undefined)
       await setMeta(db, 'idle_lock', {
         locked: true,
         locked_staff_id: sessionStaff.staffId,
-        locked_at: new Date().toISOString(),
+        locked_at: new Date(Date.now() + (clock?.offset_ms ?? 0)).toISOString(),
       })
     }
     clearSession()
@@ -613,7 +636,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
               if (!open) setVariantModal(null)
             }}
             onSelectSku={(opt) => {
-              handleResolvedAdd(buildItemForSku(variantModal.product, opt.sku, opt.price))
+              addItemForSku(variantModal.product, opt.sku, opt.price)
             }}
           />
         </Suspense>

@@ -40,6 +40,7 @@ import { ProductAvailabilityTab } from './ProductAvailabilityTab'
 import { ProductPricesTab } from './ProductPricesTab'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
+import { useProductFormFields } from './use-product-form-fields'
 
 export interface ProductFormProps {
   tenantSlug: string
@@ -55,11 +56,7 @@ export interface ProductFormProps {
   canViewAuditSensitive?: boolean
 }
 
-interface DraftAttribute {
-  id: string
-  name: string
-  valuesRaw: string
-}
+// DraftAttribute is exported by ./use-product-form-fields.
 
 export function ProductForm({
   tenantSlug,
@@ -81,20 +78,32 @@ export function ProductForm({
   const prod = detail?.product ?? null
 
   const [activeTab, setActiveTab] = useState('info')
-  const [name, setName] = useState(prod?.name ?? '')
-  const [code, setCode] = useState(prod?.code ?? '')
-  const [categoryId, setCategoryId] = useState(prod?.categoryId ?? categories[0]?.id ?? '')
-  const [productType, setProductType] = useState<ProductType>(prod?.productType ?? 'RETAIL')
-  const [baseUomId, setBaseUomId] = useState(prod?.baseUomId ?? uoms[0]?.id ?? '')
-  const [barcode, setBarcode] = useState('')
-  const [trackStock, setTrackStock] = useState(prod?.trackStock ?? true)
-  const [taxable, setTaxable] = useState(prod?.taxable ?? true)
-  const [isOpenPrice, setIsOpenPrice] = useState(prod?.isOpenPrice ?? false)
-  const [isActive, setIsActive] = useState(prod?.isActive ?? true)
-  const [hasVariants, setHasVariants] = useState(prod?.hasVariants ?? false)
-  const [draftAttrs, setDraftAttrs] = useState<DraftAttribute[]>([
-    { id: 'attr-1', name: '', valuesRaw: '' },
-  ])
+  const {
+    name,
+    setName,
+    code,
+    setCode,
+    categoryId,
+    setCategoryId,
+    productType,
+    setProductType,
+    baseUomId,
+    setBaseUomId,
+    barcode,
+    setBarcode,
+    trackStock,
+    setTrackStock,
+    taxable,
+    setTaxable,
+    isOpenPrice,
+    setIsOpenPrice,
+    isActive,
+    setIsActive,
+    hasVariants,
+    setHasVariants,
+    draftAttrs,
+    setDraftAttrs,
+  } = useProductFormFields(prod, categories, uoms)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)

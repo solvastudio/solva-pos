@@ -544,7 +544,9 @@
       "emptySearch": "Tidak ada produk yang cocok dengan \"{{query}}\".",
       "gridAria": "Katalog produk",
       "taxMissingTitle": "Tarif pajak belum dikonfigurasi",
-      "taxMissingBody": "Tidak ada tarif pajak aktif untuk tanggal bisnis hari ini. Sinkronkan master data atau hubungi admin."
+      "taxMissingBody": "Tidak ada tarif pajak aktif untuk tanggal bisnis hari ini. Sinkronkan master data atau hubungi admin.",
+      "catalogLoadFailed": "Katalog gagal dimuat. Muat ulang halaman atau sinkronkan ulang.",
+      "uomMissing": "Satuan dasar produk {{name}} belum tersinkron. Sinkronkan master data lalu coba lagi."
     },
     "cart": {
       "title": "Keranjang",

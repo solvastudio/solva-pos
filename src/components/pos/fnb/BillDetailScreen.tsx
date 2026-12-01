@@ -5,6 +5,7 @@ import { roundCashDue } from '~/lib/kernel'
 import { calcEqualSplit, type CartLineInput } from '~/lib/sales-calc'
 import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
+import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
 import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
 import { HandoverDialog } from '~/components/pos/fnb/HandoverDialog'
 import { ModifierSheet } from '~/components/pos/fnb/ModifierSheet'
@@ -19,7 +20,6 @@ import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
 import { useToast } from '~/components/ui/Toast'
 import { CircleAlert } from '~/components/ui/icons'
-import type { PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import {
   addBillItem,
@@ -33,11 +33,7 @@ import {
   setBillTable,
   voidBillItem,
 } from '~/pos/data/bill.repo'
-import {
-  listProductModifierGroupsWithOptions,
-  type ProductModifierGroupWithOptions,
-} from '~/pos/data/table.repo'
-import type { ProductRecord } from '~/pos/db/types'
+import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
 import { canAddItem, canEditBill, canHandOver, canPay } from '~/pos/domain/bill-guards'
 import { computeBillTotals } from '~/pos/domain/bill-totals'
 import type { CartDiscount, CartState, ResolvedCartItem } from '~/pos/domain/cart'
@@ -106,37 +102,26 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState(false)
 
-  // Modal states
-  const [variantModal, setVariantModal] = useState<{
-    product: ProductRecord
-    options: Array<{ sku: SellCatalogItem['defaultSku']; price: PriceResolution }>
-  } | null>(null)
-  const [openPriceItem, setOpenPriceItem] = useState<ResolvedCartItem | null>(null)
-  const [modModal, setModModal] = useState<
-    | {
-        mode: 'ADD'
-        resolved: ResolvedCartItem
-        openPriceOverride?: number
-        groups: ProductModifierGroupWithOptions[]
-      }
-    | {
-        mode: 'EDIT'
-        billItemId: string
-        itemName: string
-        baseUnitPrice: number
-        groups: ProductModifierGroupWithOptions[]
-        initialSelected: BillItemModifierInput[]
-      }
-    | null
-  >(null)
-  const [voidModalItem, setVoidModalItem] = useState<BillPanelItemView | null>(null)
-  const [customerOpen, setCustomerOpen] = useState(false)
-  const [tableModalOpen, setTableModalOpen] = useState(false)
-  const [discountModalTarget, setDiscountModalTarget] = useState<
-    { kind: 'BILL' } | { kind: 'ITEM'; item: BillPanelItemView } | null
-  >(null)
-  const [handoverOpen, setHandoverOpen] = useState(false)
-  const [handoverError, setHandoverError] = useState<string | null>(null)
+  const {
+    variantModal,
+    setVariantModal,
+    openPriceItem,
+    setOpenPriceItem,
+    modModal,
+    setModModal,
+    voidModalItem,
+    setVoidModalItem,
+    customerOpen,
+    setCustomerOpen,
+    tableModalOpen,
+    setTableModalOpen,
+    discountModalTarget,
+    setDiscountModalTarget,
+    handoverOpen,
+    setHandoverOpen,
+    handoverError,
+    setHandoverError,
+  } = useBillDetailModals()
 
   const activeSource = useMemo(() => {
     if (localBill && (!snapshotBill || localBill.bill.last_event_seq >= snapshotBill.last_event_seq)) {

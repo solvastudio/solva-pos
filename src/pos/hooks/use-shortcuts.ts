@@ -9,7 +9,7 @@ export interface SellShortcutHandlers {
   onIncrementSelected: () => void
   onDecrementSelected: () => void
   onRemoveSelected: () => void
-  onConfirm: () => void
+  onConfirm?: () => void
   onEscape: () => void
   onOpenShortcuts: () => void
 }
@@ -77,7 +77,7 @@ export function useSellShortcuts(handlers: SellShortcutHandlers): void {
         e.preventDefault()
         handlers.onRemoveSelected()
       } else if (e.key === 'Enter') {
-        handlers.onConfirm()
+        handlers.onConfirm?.()
       }
     }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ProductCard } from './ProductCard'
 import type { SellCatalogItem } from './types'
@@ -20,7 +20,7 @@ function computeColumns(width: number): number {
   return 1
 }
 
-export function ProductGrid({ items, searchQuery, onSelectItem }: ProductGridProps) {
+function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps) {
   const { t } = useTranslation()
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
@@ -91,3 +91,7 @@ export function ProductGrid({ items, searchQuery, onSelectItem }: ProductGridPro
     </div>
   )
 }
+
+
+/** Memoized so cart changes in the parent do not re-render the windowed grid. */
+export const ProductGrid = memo(ProductGridImpl)

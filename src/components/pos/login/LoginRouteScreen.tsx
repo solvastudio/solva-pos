@@ -14,7 +14,7 @@ import type { BootResult } from '~/pos/boot/boot'
 import { getOutlet, listRegisters } from '~/pos/data/master.repo'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
 import {
-  getStaffPinRecord,
+  listStaffPinRecordsByUserIds,
   listPosStaffWithPins,
   listStaffPinStatesForDevice,
   type PosStaffSummary,
@@ -82,12 +82,15 @@ export function LoginRouteScreen({
       listRegisters(db, device.outlet_id),
     ])
 
-    const pinRecords = await Promise.all(staffList.map((s) => getStaffPinRecord(db, s.userId)))
+    const pinRecords = await listStaffPinRecordsByUserIds(
+      db,
+      staffList.map((s) => s.userId),
+    )
     const epochs = new Map<string, number>()
-    staffList.forEach((s, i) => {
-      const rec = pinRecords[i]
+    for (const s of staffList) {
+      const rec = pinRecords.get(s.userId)
       if (rec) epochs.set(s.userId, rec.pin_epoch)
-    })
+    }
 
     const reg = regs.find((r) => r.id === device.register_id)
     if (outlet && reg) {

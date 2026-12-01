@@ -115,38 +115,29 @@ export function OutletsSection({
     },
   })
 
-  function openCreate() {
-    setEditing(null)
-    setLegalEntityId(entities[0]?.id ?? '')
-    setCode('')
-    setName('')
-    setAddress('')
-    setPhone('')
-    setTimezone('Asia/Jakarta')
-    setDayCutoffTime('00:00')
-    setPriceTaxMode('')
-    setTaxProfile('NONE')
-    setIsActive(true)
+  function applyForm(row: OutletView | null) {
+    setEditing(row)
+    setLegalEntityId(row ? row.legalEntityId : (entities[0]?.id ?? ''))
+    setCode(row?.code ?? '')
+    setName(row?.name ?? '')
+    setAddress(row?.address ?? '')
+    setPhone(row?.phone ?? '')
+    setTimezone(row?.timezone ?? 'Asia/Jakarta')
+    setDayCutoffTime(row?.dayCutoffTime ?? '00:00')
+    setPriceTaxMode(row?.priceTaxMode ?? '')
+    setTaxProfile(row?.taxProfile ?? 'NONE')
+    setIsActive(row?.isActive ?? true)
     setFieldErrors({})
     setFormError(null)
     setDialogOpen(true)
   }
 
+  function openCreate() {
+    applyForm(null)
+  }
+
   function openEdit(row: OutletView) {
-    setEditing(row)
-    setLegalEntityId(row.legalEntityId)
-    setCode(row.code)
-    setName(row.name)
-    setAddress(row.address ?? '')
-    setPhone(row.phone ?? '')
-    setTimezone(row.timezone)
-    setDayCutoffTime(row.dayCutoffTime)
-    setPriceTaxMode(row.priceTaxMode)
-    setTaxProfile(row.taxProfile)
-    setIsActive(row.isActive)
-    setFieldErrors({})
-    setFormError(null)
-    setDialogOpen(true)
+    applyForm(row)
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
