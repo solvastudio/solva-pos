@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '~/i18n'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -374,5 +374,41 @@ describe('components/ui primitives and accessibility', () => {
       />,
     )
     expect(container.querySelector('[aria-busy="true"]')).toBeInTheDocument()
+  })
+
+  it('DataTable mobile cards honor mobileSpan full and render mobileActions in a bottom footer', async () => {
+    interface Member {
+      id: string
+      name: string
+      email: string
+      role: string
+    }
+    const cols = [
+      { id: 'name', header: 'Name', cell: (r: Member) => r.name },
+      { id: 'email', header: 'Email', cell: (r: Member) => r.email, mobileSpan: 'full' as const },
+      { id: 'role', header: 'Role', cell: (r: Member) => r.role },
+    ] as const
+    const rows: Member[] = [{ id: '1', name: 'Ari', email: 'ari@example.com', role: 'Cashier' }]
+
+    const { container } = render(
+      <DataTable
+        caption="Members"
+        columns={cols}
+        rows={rows}
+        getRowKey={(r) => r.id}
+        emptyTitle="No members"
+        mobileActions={(r) => <button type="button">Edit {r.name}</button>}
+      />,
+    )
+
+    const mobileCard = container.querySelector<HTMLElement>('ul > li')
+    expect(mobileCard).not.toBeNull()
+    const emailTerm = within(mobileCard!).getByText('Email').closest('div')
+    expect(emailTerm).toHaveClass('col-span-2')
+    const footer = mobileCard?.lastElementChild
+    expect(footer).toHaveClass('border-t')
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Edit Ari' }))
+
+    await expectZeroAxeViolations(container)
   })
 })

@@ -14,6 +14,8 @@ export interface DataTableColumn<T> {
   readonly stickyFirst?: boolean
   readonly hideOnMobileCard?: boolean
   readonly mobileLabel?: string
+  /** Spans both columns on the mobile card grid (useful for long values such as email). */
+  readonly mobileSpan?: 'full'
   readonly sortValue?: (row: T) => string | number
   readonly cell: (row: T) => ReactNode
 }
@@ -212,28 +214,24 @@ export function DataTable<T>({
           return (
             <li
               key={getRowKey(row)}
-              className="rounded-card border border-line bg-surface p-4 flex flex-col gap-2"
+              className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4"
             >
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                <div className="max-w-full flex-1 break-words text-body font-semibold text-ink">
-                  {mobileTitle ? mobileTitle(row) : firstCol?.cell(row)}
-                </div>
-                {mobileActions ? (
-                  <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
-                    {mobileActions(row)}
-                  </div>
-                ) : null}
+              <div className="min-w-0 break-words text-title font-semibold text-ink">
+                {mobileTitle ? mobileTitle(row) : firstCol?.cell(row)}
               </div>
               {bodyCols.length > 0 ? (
-                <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-line-subtle pt-2">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-line-subtle pt-3">
                   {bodyCols.map((col) => (
-                    <div key={col.id} className="min-w-0">
-                      <dt className="text-caption text-ink-soft truncate">
+                    <div
+                      key={col.id}
+                      className={cn('min-w-0', col.mobileSpan === 'full' && 'col-span-2')}
+                    >
+                      <dt className="truncate text-caption text-ink-soft">
                         {col.mobileLabel ?? col.header}
                       </dt>
                       <dd
                         className={cn(
-                          'text-body-sm text-ink break-words',
+                          'mt-0.5 text-body-sm text-ink break-words',
                           col.numeric && 'tabular-nums',
                         )}
                       >
@@ -242,6 +240,11 @@ export function DataTable<T>({
                     </div>
                   ))}
                 </dl>
+              ) : null}
+              {mobileActions ? (
+                <div className="flex flex-wrap items-center gap-2 border-t border-line-subtle pt-2.5">
+                  {mobileActions(row)}
+                </div>
               ) : null}
             </li>
           )

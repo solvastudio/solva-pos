@@ -48,7 +48,7 @@ function AdminUsersPage() {
       value: 'users',
       label: t('admin.users.tabUsers'),
       content: (
-        <div className="mt-6">
+        <div className="mt-2 sm:mt-4">
           <UsersTab
             tenantSlug={slug}
             tenantName={name}
@@ -63,7 +63,7 @@ function AdminUsersPage() {
       value: 'roles',
       label: t('admin.users.tabRoles'),
       content: (
-        <div className="mt-6">
+        <div className="mt-2 sm:mt-4">
           <RolesTab
             tenantSlug={slug}
             canEditRoles={canEditRoles}
@@ -77,7 +77,7 @@ function AdminUsersPage() {
       value: 'registers',
       label: t('admin.users.tabRegisters'),
       content: (
-        <div className="mt-6">
+        <div className="mt-2 sm:mt-4">
           <RegistersTab tenantSlug={slug} />
         </div>
       ),
@@ -86,7 +86,7 @@ function AdminUsersPage() {
       value: 'devices',
       label: t('admin.users.tabDevices'),
       content: (
-        <div className="mt-6">
+        <div className="mt-2 sm:mt-4">
           <DevicesTab tenantSlug={slug} />
         </div>
       ),
@@ -94,7 +94,7 @@ function AdminUsersPage() {
   ]
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       <h1 className="text-h1 font-semibold text-ink">{t('admin.users.title')}</h1>
       <Tabs
         items={tabItems}

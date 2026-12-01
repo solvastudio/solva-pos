@@ -199,77 +199,85 @@ export function UsersTab({
 
   function renderMemberActions(row: MemberDirectoryView) {
     return (
-      <div className="flex flex-wrap items-center justify-end gap-1 whitespace-nowrap">
-        {row.membershipStatus === 'PENDING' && canInvite ? (
-          <Button
-            variant="ghost"
-            size="md"
-            className="px-3"
-            onClick={() => cancelInviteMutation.mutate(row.appUserId)}
-          >
-            {t('admin.users.actionCancelInvite')}
-          </Button>
-        ) : (
-          <>
-            <Tooltip
-              content={
-                row.pinStatus === 'unset'
-                  ? t('admin.users.actionSetPin')
-                  : t('admin.users.actionResetPin')
-              }
+      <div className="flex w-full flex-wrap items-center justify-between gap-2 whitespace-nowrap md:w-auto md:justify-end">
+        <div className="flex flex-wrap items-center gap-1">
+          {row.membershipStatus === 'PENDING' && canInvite ? (
+            <Button
+              variant="ghost"
+              size="md"
+              className="px-2.5"
+              onClick={() => cancelInviteMutation.mutate(row.appUserId)}
             >
-              <Button
-                variant="ghost"
-                size="md"
-                className="px-3"
-                onClick={() => setPinTarget(row)}
+              {t('admin.users.actionCancelInvite')}
+            </Button>
+          ) : (
+            <>
+              <Tooltip
+                content={
+                  row.pinStatus === 'unset'
+                    ? t('admin.users.actionSetPin')
+                    : t('admin.users.actionResetPin')
+                }
               >
-                {row.pinStatus === 'unset'
-                  ? t('admin.users.actionSetPinShort')
-                  : t('admin.users.actionResetPinShort')}
-              </Button>
-            </Tooltip>
-            <Tooltip content={t('admin.users.actionChangeAccess')}>
-              <Button
-                variant="ghost"
-                size="md"
-                className="px-3"
-                onClick={() => setEditingMember(row)}
-              >
-                {t('admin.users.actionChangeAccessShort')}
-              </Button>
-            </Tooltip>
-            {canReset ? (
-              <Tooltip content={t('admin.users.actionReset')}>
-                <IconButton
+                <Button
                   variant="ghost"
                   size="md"
-                  label={t('admin.users.actionReset')}
-                  icon={<KeyRound className="size-4" />}
-                  onClick={() => setResetTarget(row)}
-                />
+                  className="px-2.5"
+                  onClick={() => setPinTarget(row)}
+                >
+                  {row.pinStatus === 'unset'
+                    ? t('admin.users.actionSetPinShort')
+                    : t('admin.users.actionResetPinShort')}
+                </Button>
               </Tooltip>
-            ) : null}
-            {canRemove ? (
-              <Tooltip content={t('admin.users.actionRemove', { tenant: tenantName })}>
-                <IconButton
-                  variant="danger-ghost"
+              <Tooltip content={t('admin.users.actionChangeAccess')}>
+                <Button
+                  variant="ghost"
                   size="md"
-                  label={t('admin.users.actionRemove', { tenant: tenantName })}
-                  icon={<Trash2 className="size-4" />}
-                  onClick={() => setRemoveTarget(row)}
-                />
+                  className="px-2.5"
+                  onClick={() => setEditingMember(row)}
+                >
+                  {t('admin.users.actionChangeAccessShort')}
+                </Button>
               </Tooltip>
-            ) : null}
-          </>
-        )}
-        {canViewAudit ? (
-          <AuditHistoryButton
-            entityType="app_user"
-            entityId={row.appUserId}
-            canViewSensitive={canViewAuditSensitive}
-          />
-        ) : null}
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {row.membershipStatus !== 'PENDING' || !canInvite ? (
+            <>
+              {canReset ? (
+                <Tooltip content={t('admin.users.actionReset')}>
+                  <IconButton
+                    variant="ghost"
+                    size="md"
+                    label={t('admin.users.actionReset')}
+                    icon={<KeyRound className="size-4" />}
+                    onClick={() => setResetTarget(row)}
+                  />
+                </Tooltip>
+              ) : null}
+              {canRemove ? (
+                <Tooltip content={t('admin.users.actionRemove', { tenant: tenantName })}>
+                  <IconButton
+                    variant="danger-ghost"
+                    size="md"
+                    label={t('admin.users.actionRemove', { tenant: tenantName })}
+                    icon={<Trash2 className="size-4" />}
+                    onClick={() => setRemoveTarget(row)}
+                  />
+                </Tooltip>
+              ) : null}
+            </>
+          ) : null}
+          {canViewAudit ? (
+            <AuditHistoryButton
+              entityType="app_user"
+              entityId={row.appUserId}
+              canViewSensitive={canViewAuditSensitive}
+            />
+          ) : null}
+        </div>
       </div>
     )
   }
@@ -292,6 +300,7 @@ export function UsersTab({
     {
       id: 'email',
       header: t('admin.users.colEmail'),
+      mobileSpan: 'full',
       cell: (row) => row.email ?? t('common.dash'),
     },
     {
@@ -398,6 +407,7 @@ export function UsersTab({
             <Button
               variant="primary"
               size="md"
+              className="w-full sm:w-auto sm:ml-auto"
               leadingIcon={<Plus className="size-4" aria-hidden="true" />}
               onClick={openInviteDialog}
             >

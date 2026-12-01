@@ -40,7 +40,10 @@ export function Tabs({
       <div
         role="radiogroup"
         aria-label={ariaLabel}
-        className={cn('flex flex-wrap items-center gap-2', className)}
+        className={cn(
+          'flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0',
+          className,
+        )}
       >
         {items.map((item) => {
           const active = item.value === value
@@ -76,7 +79,7 @@ export function Tabs({
     <RadixTabs.Root value={value} onValueChange={onValueChange} className={className}>
       <RadixTabs.List
         aria-label={ariaLabel}
-        className="flex flex-wrap items-center gap-2"
+        className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0"
       >
         {items.map((item) => (
           <RadixTabs.Trigger
