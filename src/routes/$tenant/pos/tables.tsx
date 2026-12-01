@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { fnbRouteGuard } from '~/pos/session/fnb-gate'
 
 const LazyTablesScreen = lazy(() =>
   import('~/components/pos/fnb/TablesScreen').then((m) => ({
@@ -9,6 +10,7 @@ const LazyTablesScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/tables')({
   ssr: false,
+  beforeLoad: fnbRouteGuard,
   component: PosTablesRouteComponent,
 })
 

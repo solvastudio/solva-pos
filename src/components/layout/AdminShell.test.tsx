@@ -44,6 +44,7 @@ import { AdminShell } from './AdminShell'
 const TEST_SESSION: AdminSessionView = {
   tenantId: 'tenant-1',
   tenantSlug: 'acme',
+  businessType: 'BOTH',
   appUserId: 'user-1',
   email: 'owner@acme.test',
   displayName: 'Owner',
@@ -137,6 +138,26 @@ describe('AdminShell', () => {
 
     const stock = fullNav().getByRole('link', { name: 'Stok & Persediaan' })
     expect(stock.getAttribute('href')).toBe('/acme/admin/stock/documents')
+  })
+
+  it('hides the F&B tables item for a RETAIL tenant and shows it for BOTH', () => {
+    const { unmount } = render(
+      <AdminShell
+        session={{ ...TEST_SESSION, permissions: ['catalog.manage'], businessType: 'RETAIL' }}
+      >
+        <p>Konten Admin</p>
+      </AdminShell>,
+    )
+    expect(fullNav().queryByRole('link', { name: 'Meja F&B' })).toBeNull()
+    expect(fullNav().getByRole('link', { name: 'Harga' })).toBeTruthy()
+    unmount()
+
+    render(
+      <AdminShell session={{ ...TEST_SESSION, permissions: ['catalog.manage'], businessType: 'BOTH' }}>
+        <p>Konten Admin</p>
+      </AdminShell>,
+    )
+    expect(fullNav().getByRole('link', { name: 'Meja F&B' })).toBeTruthy()
   })
 
   it('marks only the matching item as the current page', () => {

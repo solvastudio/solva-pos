@@ -32,4 +32,32 @@ describe('pos/session/nav', () => {
     expect(isRouteForbiddenForWaiter('/warung/pos/bill/123')).toBe(false)
     expect(isRouteForbiddenForWaiter('/warung/pos/more')).toBe(false)
   })
+
+  it('leaves out Tables and Bills for a non-waiter register when F&B is disabled', () => {
+    const retailNav = buildPosNavSpecs({
+      cleanSlug: 'warung',
+      registerType: 'CASHIER',
+      shiftOpen: false,
+      fnbEnabled: false,
+    })
+    expect(retailNav.map((n) => n.key)).toEqual(['sell', 'history', 'shift', 'more'])
+    expect(retailNav.find((n) => n.key === 'shift')?.href).toBe('/warung/pos/shift/open')
+  })
+
+  it('keeps every tab when F&B is enabled or the flag is omitted, and never touches a waiter register', () => {
+    const keys = (fnbEnabled?: boolean) =>
+      buildPosNavSpecs({ cleanSlug: 'warung', registerType: 'CASHIER', shiftOpen: true, fnbEnabled }).map(
+        (n) => n.key,
+      )
+    expect(keys(true)).toEqual(['sell', 'tables', 'bills', 'history', 'shift', 'more'])
+    expect(keys(undefined)).toEqual(['sell', 'tables', 'bills', 'history', 'shift', 'more'])
+
+    const waiter = buildPosNavSpecs({
+      cleanSlug: 'warung',
+      registerType: 'WAITER',
+      shiftOpen: false,
+      fnbEnabled: false,
+    })
+    expect(waiter.map((n) => n.key)).toEqual(['tables', 'bills', 'more'])
+  })
 })

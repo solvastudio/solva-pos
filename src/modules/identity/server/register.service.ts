@@ -40,6 +40,7 @@ import {
   type RegisterDbRow,
   type RegisterPrefixDbRow,
 } from './register.repo'
+import { assertTenantAllowsFnb } from './business-type.service'
 
 function buildRegisterView(
   row: RegisterDbRow,
@@ -128,6 +129,10 @@ export async function createRegister(
   const prefixRowId = identityIdGen.newId()
 
   return withTenant(actor.tenantId, async (tx) => {
+    if (parsed.registerType === 'WAITER') {
+      await assertTenantAllowsFnb(tx, actor.tenantId)
+    }
+
     const outletRow = await findOutletById(tx, actor.tenantId, parsed.outletId)
     if (!outletRow) {
       throw new AppError('VALIDATION_FAILED', 'Outlet not found')
@@ -225,6 +230,11 @@ export async function updateRegister(
       throw new AppError('VALIDATION_FAILED', 'Register not found')
     }
     requireActorPermission(actor, 'user.manage', { outletId: existing.outletId })
+
+    const reactivating = parsed.status === 'ACTIVE' && existing.status !== 'ACTIVE'
+    if (reactivating && existing.registerType === 'WAITER') {
+      await assertTenantAllowsFnb(tx, actor.tenantId)
+    }
 
     if (parsed.registerType !== undefined && parsed.registerType !== existing.registerType) {
       throw new AppError('VALIDATION_FAILED', 'admin.users.register.typeLocked')

@@ -171,6 +171,7 @@ export function RoleDetailPanel({ tenantSlug, role, onDuplicate, onDeleted }: Ro
           selected={draft.permissions}
           onToggle={draft.togglePermission}
           isDisabled={(code) => locked || !actor.permissions.has(code)}
+          hiddenModules={actor.hiddenPermissionModules}
         />
       </div>
 

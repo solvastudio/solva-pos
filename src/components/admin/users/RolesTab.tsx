@@ -3,7 +3,12 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Plus, Skeleton, useToast } from '~/components/ui'
 import { cn } from '~/lib/cn'
-import type { PermissionCode, RoleMatrixView } from '~/modules/identity/shared'
+import {
+  businessTypeAllowsFnb,
+  type BusinessType,
+  type PermissionCode,
+  type RoleMatrixView,
+} from '~/modules/identity/shared'
 import { rolesQueryOptions } from '~/queries/identity.queries'
 import { RoleDetailPanel } from './RoleDetailPanel'
 import { RoleFormDialog } from './RoleFormDialog'
@@ -14,6 +19,8 @@ export interface RolesTabProps {
   canEditRoles: boolean
   actorPermissions: readonly PermissionCode[]
   actorDiscountLimitPct: number
+  /** Tenant business type; RETAIL hides the F&B permission module. Defaults to BOTH. */
+  businessType?: BusinessType
 }
 
 interface FormDialogState {
@@ -27,6 +34,7 @@ export function RolesTab({
   canEditRoles,
   actorPermissions,
   actorDiscountLimitPct,
+  businessType = 'BOTH',
 }: RolesTabProps) {
   const actor = useMemo<RoleActor>(() => {
     const permissions = new Set(actorPermissions)
@@ -35,8 +43,9 @@ export function RolesTab({
       discountLimitPct: actorDiscountLimitPct,
       canEditRoles,
       canViewMembers: permissions.has('user.manage'),
+      hiddenPermissionModules: businessTypeAllowsFnb(businessType) ? [] : ['fnb'],
     }
-  }, [actorPermissions, actorDiscountLimitPct, canEditRoles])
+  }, [actorPermissions, actorDiscountLimitPct, canEditRoles, businessType])
 
   return (
     <RoleActorProvider value={actor}>

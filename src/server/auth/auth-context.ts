@@ -6,7 +6,7 @@ import {
   loadMembership,
   type TenantAuthMetadata,
 } from '~/modules/identity/public'
-import type { PermissionCode } from '~/modules/identity/shared'
+import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
 import { AppError } from '~/server/error-classify'
 import { setContextField } from '~/server/logging/log-context'
 import { createTenantAuth } from './auth-factory'
@@ -55,6 +55,8 @@ export function assertAnyPermission(auth: AuthContext, codes: readonly Permissio
 export interface AuthContext {
   tenantId: string
   tenantSlug: string
+  /** Business type read live from the tenant row on every request (never cached). */
+  businessType: BusinessType
   authOrgId: string
   authUserId: string
   appUserId: string
@@ -116,6 +118,7 @@ export async function getAuthContext(
   return {
     tenantId: meta.tenantId,
     tenantSlug: meta.slug,
+    businessType: meta.businessType,
     authOrgId: meta.authOrgId,
     authUserId: sessionRes.user.id,
     appUserId: membership.appUserId,

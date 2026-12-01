@@ -1,4 +1,4 @@
-import type { PermissionCode } from '~/modules/identity/shared'
+import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
 
 /** Path below the tenant slug, always starting with a slash (for example `/admin/stock`). */
 export type AdminPath = `/${string}`
@@ -58,6 +58,22 @@ export const ADMIN_ACCESS: Readonly<Record<AdminAccessId, readonly PermissionCod
 export function canAccess(id: AdminAccessId, permissions: readonly PermissionCode[]): boolean {
   const required = ADMIN_ACCESS[id]
   return required.length === 0 || required.some((code) => permissions.includes(code))
+}
+
+/**
+ * Pages that exist only for some business types (BR-TEN-013). An id that is not listed here is
+ * available for every type. Permissions are checked separately by `canAccess`.
+ */
+export const ADMIN_BUSINESS_TYPES: Readonly<
+  Partial<Record<AdminAccessId, readonly BusinessType[]>>
+> = {
+  tables: ['FNB', 'BOTH'],
+}
+
+/** False when the tenant's business type does not use the page (for example Tables in a RETAIL tenant). */
+export function isAvailableForBusinessType(id: AdminAccessId, businessType: BusinessType): boolean {
+  const allowed = ADMIN_BUSINESS_TYPES[id]
+  return !allowed || allowed.includes(businessType)
 }
 
 export const ADMIN_NAV_GROUP_IDS = [
@@ -205,8 +221,11 @@ export function getAdminNavDef(id: AdminNavId): AdminNavDef {
 export function adminNavHref(
   def: AdminNavDef,
   permissions: readonly PermissionCode[],
+  businessType: BusinessType = 'BOTH',
 ): AdminPath | null {
-  const target = def.targets.find((t) => canAccess(t.access, permissions))
+  const target = def.targets.find(
+    (t) => canAccess(t.access, permissions) && isAvailableForBusinessType(t.access, businessType),
+  )
   return target ? target.path : null
 }
 
@@ -226,13 +245,14 @@ export interface AdminNavGroupEntry {
  */
 export function adminNavGroupsFor(
   permissions: readonly PermissionCode[],
+  businessType: BusinessType = 'BOTH',
 ): readonly AdminNavGroupEntry[] {
   const groups: AdminNavGroupEntry[] = []
   for (const group of ADMIN_NAV_GROUP_IDS) {
     const items: AdminNavEntry[] = []
     for (const def of ADMIN_NAV_DEFS) {
       if (def.group !== group) continue
-      const path = adminNavHref(def, permissions)
+      const path = adminNavHref(def, permissions, businessType)
       if (path) items.push({ def, path })
     }
     if (items.length > 0) groups.push({ group, items })
@@ -244,9 +264,10 @@ export function adminNavGroupsFor(
 export function firstAllowedNavPath(
   ids: readonly AdminNavId[],
   permissions: readonly PermissionCode[],
+  businessType: BusinessType = 'BOTH',
 ): AdminPath | null {
   for (const id of ids) {
-    const path = adminNavHref(getAdminNavDef(id), permissions)
+    const path = adminNavHref(getAdminNavDef(id), permissions, businessType)
     if (path) return path
   }
   return null
@@ -263,6 +284,9 @@ export function isAdminNavActive(pathname: string, base: string, exact = false):
 }
 
 /** True when the caller may open at least one page besides the dashboard. */
-export function hasBackOfficeAccess(permissions: readonly PermissionCode[]): boolean {
-  return adminNavGroupsFor(permissions).some((g) => g.group !== 'home')
+export function hasBackOfficeAccess(
+  permissions: readonly PermissionCode[],
+  businessType: BusinessType = 'BOTH',
+): boolean {
+  return adminNavGroupsFor(permissions, businessType).some((g) => g.group !== 'home')
 }

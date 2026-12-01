@@ -18,9 +18,11 @@ import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { businessTypeAllowsFnb } from '~/modules/identity/shared'
 import type {
   OpsAttentionRow,
   OpsFlagLineRow,
+  OpsFnbOnRetailRow,
   OpsGapInvoiceRow,
   OpsItemUnavailableRow,
   OpsNomorKonflikRow,
@@ -39,6 +41,9 @@ function AdminOperationsReportPage() {
   const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const { session } = Route.useRouteContext()
+  // RETAIL tenants do not use F&B bills; the two bill tabs are hidden for them.
+  const fnbEnabled = businessTypeAllowsFnb(session?.businessType ?? 'BOTH')
 
   const defaults = getDefaultReportDateRange()
   const [selectedOutletId, setSelectedOutletId] = useState('')
@@ -304,6 +309,26 @@ function AdminOperationsReportPage() {
     },
   ]
 
+  const fnbOnRetailColumns: readonly DataTableColumn<OpsFnbOnRetailRow>[] = [
+    { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
+    { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
+    {
+      id: 'table',
+      header: t('admin.report.ops.colTable'),
+      cell: (r) => <span className="font-mono">{r.tableCode ?? t('common.dash')}</span>,
+    },
+    {
+      id: 'billRef',
+      header: t('admin.report.ops.colBillRef'),
+      cell: (r) => <span className="font-mono">{r.billRef ?? r.billId.slice(0, 8)}</span>,
+    },
+    {
+      id: 'device',
+      header: t('admin.report.ops.colDevice'),
+      cell: (r) => r.leaseDeviceName ?? t('common.dash'),
+    },
+  ]
+
   const openPriceColumns: readonly DataTableColumn<OpsOpenPriceRow>[] = [
     { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
     { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
@@ -473,24 +498,54 @@ function AdminOperationsReportPage() {
             </div>
           ),
         },
-        {
-          value: 'orphanBills',
-          label: t('admin.report.ops.tabOrphanBills', { count: sec.orphanBills.length }),
-          content: (
-            <div className="mt-4">
-              <BillReportTable mode="ORPHAN" orphanRows={sec.orphanBills} />
-            </div>
-          ),
-        },
-        {
-          value: 'duplicateBills',
-          label: t('admin.report.ops.tabDuplicateBills', { count: sec.duplicateBills.length }),
-          content: (
-            <div className="mt-4">
-              <BillReportTable mode="DUPLICATE" duplicateRows={sec.duplicateBills} />
-            </div>
-          ),
-        },
+        ...(fnbEnabled
+          ? [
+              {
+                value: 'orphanBills',
+                label: t('admin.report.ops.tabOrphanBills', { count: sec.orphanBills.length }),
+                content: (
+                  <div className="mt-4">
+                    <BillReportTable mode="ORPHAN" orphanRows={sec.orphanBills} />
+                  </div>
+                ),
+              },
+              {
+                value: 'duplicateBills',
+                label: t('admin.report.ops.tabDuplicateBills', {
+                  count: sec.duplicateBills.length,
+                }),
+                content: (
+                  <div className="mt-4">
+                    <BillReportTable mode="DUPLICATE" duplicateRows={sec.duplicateBills} />
+                  </div>
+                ),
+              },
+            ]
+          : []),
+        ...(sec.fnbOnRetail.length > 0
+          ? [
+              {
+                value: 'fnbOnRetail',
+                label: t('admin.report.ops.tabFnbOnRetail', { count: sec.fnbOnRetail.length }),
+                content: (
+                  <div className="mt-4 flex flex-col gap-3">
+                    <p className="text-body-sm text-ink-soft">
+                      {t('admin.report.ops.fnbOnRetailHint')}
+                    </p>
+                    <DataTableCmp10
+                      caption={t('admin.report.ops.tabFnbOnRetail', {
+                        count: sec.fnbOnRetail.length,
+                      })}
+                      columns={fnbOnRetailColumns}
+                      rows={sec.fnbOnRetail}
+                      getRowKey={(r) => r.flagId}
+                      emptyTitle={t('admin.report.ops.emptyTitle')}
+                    />
+                  </div>
+                ),
+              },
+            ]
+          : []),
       ]
     : []
 

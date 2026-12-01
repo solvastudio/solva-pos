@@ -1,0 +1,2 @@
+ALTER TABLE "tenant" ADD COLUMN "business_type" text DEFAULT 'BOTH' NOT NULL;--> statement-breakpoint
+ALTER TABLE "tenant" ADD CONSTRAINT "ck_tenant__business_type" CHECK ("tenant"."business_type" IN ('FNB', 'RETAIL', 'BOTH'));

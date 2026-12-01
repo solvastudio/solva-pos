@@ -11,8 +11,10 @@ import {
   type DataTableColumn,
 } from '~/components/ui'
 import {
+  businessTypeAllowsFnb,
   formatPeriodMmYy,
   nextMonthFirstDay,
+  type BusinessType,
   type RegisterView,
 } from '~/modules/identity/shared'
 import { outletsQueryOptions, registersQueryOptions } from '~/queries/identity.queries'
@@ -22,11 +24,13 @@ import { EditRegisterDialog } from './EditRegisterDialog'
 
 export interface RegistersTabProps {
   tenantSlug: string
+  /** Tenant business type; RETAIL cannot add waiter registers. Defaults to BOTH. */
+  businessType?: BusinessType
 }
 
 const LOCALE_FOLLOW_OUTLET = '__FOLLOW__'
 
-export function RegistersTab({ tenantSlug }: RegistersTabProps) {
+export function RegistersTab({ tenantSlug, businessType = 'BOTH' }: RegistersTabProps) {
   const { t } = useTranslation()
 
   const { data: registers = [], isLoading } = useQuery(registersQueryOptions(tenantSlug))
@@ -186,6 +190,7 @@ export function RegistersTab({ tenantSlug }: RegistersTabProps) {
         outlets={outlets}
         todayYmd={todayYmd}
         localeOptions={localeOptions}
+        fnbEnabled={businessTypeAllowsFnb(businessType)}
       />
 
       {editing ? (

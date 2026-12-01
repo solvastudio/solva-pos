@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusinessTypeInfo } from '~/components/admin/settings/BusinessTypeInfo'
 import { LegalEntitiesSection } from '~/components/admin/settings/LegalEntitiesSection'
 import { OutletsSection } from '~/components/admin/settings/OutletsSection'
 import { PaymentMethodsTable } from '~/components/admin/settings/PaymentMethodsTable'
@@ -212,6 +213,7 @@ function AdminSettingsPage() {
       label: t('admin.settings.tabGeneral'),
       content: (
         <div className="mt-6 flex flex-col gap-10">
+          <BusinessTypeInfo businessType={session?.businessType ?? 'BOTH'} />
           <LegalEntitiesSection
             tenantSlug={slug}
             canManageTenantWide={canManageTenantWide}

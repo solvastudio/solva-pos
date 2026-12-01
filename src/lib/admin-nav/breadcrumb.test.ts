@@ -95,6 +95,12 @@ describe('buildAdminCrumbs', () => {
     ])
   })
 
+  it('titles the feature unavailable page with a single current crumb', () => {
+    expect(shape('/acme/admin/unavailable')).toEqual([
+      ['page', 'admin.unavailable.title', null, true],
+    ])
+  })
+
   it('returns nothing for other tenants, other apps and unknown pages', () => {
     expect(crumbs('/acme/pos')).toEqual([])
     expect(crumbs('/other/admin/catalog')).toEqual([])

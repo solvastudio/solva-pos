@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { fnbRouteGuard } from '~/pos/session/fnb-gate'
 
 const LazyBillDetailScreen = lazy(() =>
   import('~/components/pos/fnb/BillDetailScreen').then((m) => ({
@@ -9,6 +10,7 @@ const LazyBillDetailScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/bill/$billId')({
   ssr: false,
+  beforeLoad: (ctx) => fnbRouteGuard(ctx),
   component: PosBillDetailRouteComponent,
 })
 

@@ -7,6 +7,7 @@ import {
   type OpsAttentionRow,
   type OpsDuplicateBillRow,
   type OpsFlagLineRow,
+  type OpsFnbOnRetailRow,
   type OpsGapInvoiceRow,
   type OpsItemUnavailableRow,
   type OpsNomorKonflikRow,
@@ -112,6 +113,7 @@ export async function queryOpsReport(
         openPrice: [],
         orphanBills: [],
         duplicateBills: [],
+        fnbOnRetail: [],
       },
     }
   }
@@ -131,6 +133,7 @@ export async function queryOpsReport(
   const openPrice = await queryOpenPrice(tx, input, outletIdSqlList)
   const orphanBills = await queryOrphanBills(tx, input, outletIdSqlList)
   const duplicateBills = await queryDuplicateBills(tx, input, outletIdSqlList)
+  const fnbOnRetail = await queryFnbOnRetail(tx, input, outletIdSqlList)
 
   return {
     sections: {
@@ -144,6 +147,7 @@ export async function queryOpsReport(
       openPrice,
       orphanBills,
       duplicateBills,
+      fnbOnRetail,
     },
   }
 }
@@ -891,4 +895,59 @@ async function queryDuplicateBills(
     leaseDeviceName: r.lease_device_name,
   }))
   return duplicateBills
+}
+
+type FnbOnRetailDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  bill_id: string
+  bill_ref: string | null
+  bill_status: string | null
+  table_code: string | null
+  lease_device_name: string | null
+}
+
+async function queryFnbOnRetail(
+  tx: TenantTx,
+  input: OpsReportQueryInput,
+  outletIdSqlList: SQL,
+): Promise<OpsFnbOnRetailRow[]> {
+  // 11. fnbOnRetail (TIPE_USAHA_BERUBAH flags: F&B bills accepted while the tenant is RETAIL)
+  const res = await tx.execute<FnbOnRetailDbRow>(sql`
+    SELECT
+      df.id AS flag_id,
+      df.outlet_id,
+      o.code AS outlet_code,
+      to_char(df.business_date, 'YYYY-MM-DD') AS business_date,
+      df.entity_id AS bill_id,
+      b.bill_ref,
+      b.status AS bill_status,
+      ft.code AS table_code,
+      d.name AS lease_device_name
+    FROM data_flag df
+    JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
+    LEFT JOIN bill b ON b.tenant_id = df.tenant_id AND b.id = df.entity_id
+    LEFT JOIN fnb_table ft ON ft.tenant_id = df.tenant_id AND ft.id = b.table_id
+    LEFT JOIN device d ON d.tenant_id = df.tenant_id AND d.id = b.lease_device_id
+    WHERE df.tenant_id = ${input.tenantId}::uuid
+      AND df.flag_code = 'TIPE_USAHA_BERUBAH'
+      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND df.outlet_id IN (${outletIdSqlList})
+    ORDER BY df.business_date DESC, o.code ASC, b.bill_ref ASC
+    LIMIT 1000
+  `)
+
+  return res.rows.map((r) => ({
+    flagId: r.flag_id,
+    outletId: r.outlet_id,
+    outletCode: r.outlet_code,
+    businessDate: r.business_date,
+    billId: r.bill_id,
+    billRef: r.bill_ref,
+    tableCode: r.table_code,
+    billStatus: r.bill_status,
+    leaseDeviceName: r.lease_device_name,
+  }))
 }

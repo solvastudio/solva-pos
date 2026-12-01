@@ -42,7 +42,7 @@ export function AdminShell({ session, sessionStale = false, children }: AdminShe
   const { signingOut, signOut } = useAdminSignOut(slug)
   const appVersion = typeof APP_VERSION === 'string' ? APP_VERSION : 'dev'
 
-  const groups = adminNavGroupViews(session.permissions)
+  const groups = adminNavGroupViews(session.permissions, session.businessType)
   const bottomTabs = adminBottomTabsFor(session.permissions)
   const crumbs = buildAdminCrumbs({
     pathname,

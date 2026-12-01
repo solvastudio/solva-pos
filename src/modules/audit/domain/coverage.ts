@@ -21,7 +21,15 @@ export const AUDIT_COVERAGE: Readonly<Record<string, AuditCoverage>> = {
   modifier_group: { kind: 'semantic', actions: ['modifier.changed'] },
   modifier_group_product: { kind: 'semantic', actions: ['modifier.changed'] },
   modifier: { kind: 'semantic', actions: ['modifier.changed'] },
-  tenant: { kind: 'semantic', actions: ['tenant.created', 'tenant.status_changed', 'tenant.renamed'] },
+  tenant: {
+    kind: 'semantic',
+    actions: [
+      'tenant.created',
+      'tenant.status_changed',
+      'tenant.renamed',
+      'tenant.business_type_changed',
+    ],
+  },
   tax_rate_history: { kind: 'semantic', actions: ['tax_rate.changed'] },
   cash_master: { kind: 'semantic', actions: ['register.created', 'register.recovered'] },
   register_invoice_prefix: { kind: 'semantic', actions: ['invoice_prefix.changed'] },

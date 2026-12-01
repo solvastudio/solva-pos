@@ -18,6 +18,7 @@ import {
   ShoppingCart,
 } from '~/components/ui/icons'
 import { cn } from '~/lib/cn'
+import { usePosFnbEnabled } from '~/pos/hooks/use-pos-fnb-enabled'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { buildPosNavSpecs, type PosNavKey } from '~/pos/session/nav'
 
@@ -67,13 +68,14 @@ export function PosWorkspaceShell({
   const { indicator } = useSyncState()
   const navigate = useNavigate()
   const cleanSlug = tenantSlug.toLowerCase()
+  const fnbEnabled = usePosFnbEnabled(cleanSlug)
 
   const navItems: Array<{
     key: PosNavKey
     label: string
     href: string
     icon: typeof ShoppingCart
-  }> = buildPosNavSpecs({ cleanSlug, registerType, shiftOpen }).map((spec) => ({
+  }> = buildPosNavSpecs({ cleanSlug, registerType, shiftOpen, fnbEnabled }).map((spec) => ({
     key: spec.key,
     label: String(t(spec.labelKey as never)),
     href: spec.href,

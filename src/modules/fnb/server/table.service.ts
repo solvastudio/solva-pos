@@ -8,6 +8,7 @@ import {
 } from '~/lib/contracts'
 import { runtimeIdGenerator as fnbIdGen } from '~/lib/runtime-id'
 import { appendAudit } from '~/modules/audit/public'
+import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -80,6 +81,7 @@ export async function listTables(
   }
 
   return withTenantReadOnly(actor.tenantId, async (tx) => {
+    await assertTenantAllowsFnb(tx, actor.tenantId)
     const rows = await listTablesWithBillFlags(tx, actor.tenantId, outletId)
     if (actor.outletIds === null) return rows
     const allowed = new Set(actor.outletIds ?? [])
@@ -101,6 +103,7 @@ export async function createTable(
 
   try {
     return await withTenant(actor.tenantId, async (tx) => {
+      await assertTenantAllowsFnb(tx, actor.tenantId)
       const exists = await outletExistsForTenant(tx, actor.tenantId, parsed.outletId)
       if (!exists) {
         throw new AppError('VALIDATION_FAILED', 'Outlet not found')
@@ -164,6 +167,7 @@ export async function updateTable(
 
   try {
     return await withTenant(actor.tenantId, async (tx) => {
+      await assertTenantAllowsFnb(tx, actor.tenantId)
       const existing = await findTableById(tx, actor.tenantId, parsed.id)
       if (!existing) {
         throw new AppError('VALIDATION_FAILED', 'Table not found')
@@ -238,6 +242,7 @@ export async function deactivateOrDeleteTable(
   const nowIso = nowIsoFrom(deps)
 
   return withTenant(actor.tenantId, async (tx) => {
+    await assertTenantAllowsFnb(tx, actor.tenantId)
     const existing = await findTableById(tx, actor.tenantId, tableId)
     if (!existing) {
       throw new AppError('VALIDATION_FAILED', 'Table not found')

@@ -186,4 +186,21 @@ describe('RolesTab', () => {
     expect(await screen.findByText(/Role name is required/i)).toBeTruthy()
     expect(updateRoleMock).not.toHaveBeenCalled()
   })
+
+  it('shows the F&B permission module for a BOTH tenant', async () => {
+    const user = userEvent.setup()
+    renderTab({ businessType: 'BOTH' })
+    await user.click(await screen.findByRole('button', { name: /Kepala Dapur/ }))
+    await screen.findByLabelText('Role name')
+    expect(screen.getByText('F&B')).toBeTruthy()
+  })
+
+  it('hides the F&B permission module for a RETAIL tenant', async () => {
+    const user = userEvent.setup()
+    renderTab({ businessType: 'RETAIL' })
+    await user.click(await screen.findByRole('button', { name: /Kepala Dapur/ }))
+    await screen.findByLabelText('Role name')
+    expect(screen.queryByText('F&B')).toBeNull()
+    expect(screen.getByText('Sales')).toBeTruthy()
+  })
 })

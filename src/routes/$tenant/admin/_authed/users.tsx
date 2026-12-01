@@ -69,6 +69,7 @@ function AdminUsersPage() {
             canEditRoles={canEditRoles}
             actorPermissions={permissions}
             actorDiscountLimitPct={session?.discountLimitPct ?? 0}
+            businessType={session?.businessType}
           />
         </div>
       ),
@@ -78,7 +79,7 @@ function AdminUsersPage() {
       label: t('admin.users.tabRegisters'),
       content: (
         <div className="mt-2 sm:mt-4">
-          <RegistersTab tenantSlug={slug} />
+          <RegistersTab tenantSlug={slug} businessType={session?.businessType} />
         </div>
       ),
     },

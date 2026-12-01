@@ -49,6 +49,7 @@ const LEGACY_ACTION_GROUP: Readonly<Record<LegacyAuditAction, AuditGroup>> = {
   'tenant.created': 'PLATFORM',
   'tenant.status_changed': 'PLATFORM',
   'tenant.renamed': 'PLATFORM',
+  'tenant.business_type_changed': 'PLATFORM',
   'fnb_table.changed': 'SETTINGS',
   'modifier.changed': 'CATALOG',
   'recipe.changed': 'CATALOG',

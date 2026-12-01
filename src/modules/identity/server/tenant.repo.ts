@@ -2,10 +2,16 @@ import '@tanstack/react-start/server-only'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { NoTenantTx, TenantTx } from '~/server/db'
+import {
+  FNB_ONLY_ROLE_CODES,
+  parseBusinessType,
+  type BusinessType,
+} from '../domain/business-type'
 import { OWNER_ROLE_CODE, ROLE_DEFAULTS } from '../domain/default-roles'
 import { organization, session } from './auth-schema'
 import {
   appUser,
+  cashMaster,
   paymentMethod,
   role,
   rolePermission,
@@ -20,6 +26,7 @@ export interface PlatformTenantSummaryRow {
   name: string
   slug: string
   status: TenantLifecycleStatus
+  businessType: BusinessType
   createdAt: string
 }
 
@@ -28,6 +35,7 @@ export interface TenantDetailRow {
   name: string
   slug: string
   status: TenantLifecycleStatus
+  businessType: BusinessType
   authOrgId: string | null
   createdAt: string
 }
@@ -43,13 +51,14 @@ export interface TenantMemberOverviewRow {
 
 export async function insertTenantAndSyncRows(
   tx: TenantTx,
-  params: { id: string; name: string; slug: string; nowIso: string },
+  params: { id: string; name: string; slug: string; businessType: BusinessType; nowIso: string },
 ): Promise<void> {
   await tx.insert(tenant).values({
     id: params.id,
     name: params.name,
     slug: params.slug,
     status: 'ACTIVE',
+    businessType: params.businessType,
     defaultLocale: 'id-ID',
     currency: 'IDR',
     version: 1,
@@ -63,48 +72,18 @@ export async function insertTenantAndSyncRows(
   )
 }
 
-export async function seedDefaultTenantMasterRows(
-  tx: TenantTx,
-  writer: MasterWriter,
-  params: {
-    newId: () => string
-    ownerAppUserId: string
-    ownerDisplayName: string
-    nowIso: string
-  },
-): Promise<{ ownerRoleId: string }> {
-  let ownerRoleId = ''
-  const roleRows: Array<{
-    tenantId: string
-    id: string
-    code: string
-    name: string
-    isSystem: boolean
-    discountLimitPct: string
-    version: number
-    createdAt: string
-    updatedAt: string
-    createdBy: null
-    updatedBy: null
-  }> = []
-  const rolePermRows: Array<{
-    tenantId: string
-    id: string
-    roleId: string
-    permissionCode: string
-    version: number
-    createdAt: string
-    updatedAt: string
-    createdBy: null
-    updatedBy: null
-  }> = []
+type RoleInsertRow = typeof role.$inferInsert & { id: string }
+type RolePermissionInsertRow = typeof rolePermission.$inferInsert
 
-  for (const def of ROLE_DEFAULTS) {
-    const roleId = params.newId()
-    if (def.code === OWNER_ROLE_CODE) {
-      ownerRoleId = roleId
-    }
-    roleRows.push({
+function buildDefaultRoleRows(
+  def: (typeof ROLE_DEFAULTS)[number],
+  writer: MasterWriter,
+  newId: () => string,
+  nowIso: string,
+): { role: RoleInsertRow; permissions: RolePermissionInsertRow[] } {
+  const roleId = newId()
+  return {
+    role: {
       tenantId: writer.tenantId,
       id: roleId,
       code: def.code,
@@ -112,24 +91,75 @@ export async function seedDefaultTenantMasterRows(
       isSystem: true,
       discountLimitPct: def.discountLimitPct,
       version: writer.version,
-      createdAt: params.nowIso,
-      updatedAt: params.nowIso,
+      createdAt: nowIso,
+      updatedAt: nowIso,
       createdBy: null,
       updatedBy: null,
-    })
-    for (const perm of def.permissions) {
-      rolePermRows.push({
-        tenantId: writer.tenantId,
-        id: params.newId(),
-        roleId,
-        permissionCode: perm,
-        version: writer.version,
-        createdAt: params.nowIso,
-        updatedAt: params.nowIso,
-        createdBy: null,
-        updatedBy: null,
-      })
+    },
+    permissions: def.permissions.map((perm) => ({
+      tenantId: writer.tenantId,
+      id: newId(),
+      roleId,
+      permissionCode: perm,
+      version: writer.version,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      createdBy: null,
+      updatedBy: null,
+    })),
+  }
+}
+
+/**
+ * Creates the default F&B-only roles (WAITER) that a RETAIL tenant was seeded without. A role that
+ * already exists with the same code (default or custom) is left untouched, so this is idempotent.
+ */
+export async function ensureFnbDefaultRoles(
+  tx: TenantTx,
+  writer: MasterWriter,
+  params: { newId: () => string; nowIso: string },
+): Promise<void> {
+  for (const def of ROLE_DEFAULTS) {
+    if (!FNB_ONLY_ROLE_CODES.includes(def.code)) continue
+    const existing = await tx
+      .select({ id: role.id })
+      .from(role)
+      .where(
+        and(eq(role.tenantId, writer.tenantId), eq(role.code, def.code), isNull(role.deletedAt)),
+      )
+      .limit(1)
+    if (existing.length > 0) continue
+    const built = buildDefaultRoleRows(def, writer, params.newId, params.nowIso)
+    await tx.insert(role).values(built.role)
+    await tx.insert(rolePermission).values(built.permissions)
+  }
+}
+
+export async function seedDefaultTenantMasterRows(
+  tx: TenantTx,
+  writer: MasterWriter,
+  params: {
+    newId: () => string
+    ownerAppUserId: string
+    ownerDisplayName: string
+    businessType: BusinessType
+    nowIso: string
+  },
+): Promise<{ ownerRoleId: string }> {
+  let ownerRoleId = ''
+  const roleRows: RoleInsertRow[] = []
+  const rolePermRows: RolePermissionInsertRow[] = []
+
+  for (const def of ROLE_DEFAULTS) {
+    if (params.businessType === 'RETAIL' && FNB_ONLY_ROLE_CODES.includes(def.code)) {
+      continue
     }
+    const built = buildDefaultRoleRows(def, writer, params.newId, params.nowIso)
+    if (def.code === OWNER_ROLE_CODE) {
+      ownerRoleId = built.role.id
+    }
+    roleRows.push(built.role)
+    rolePermRows.push(...built.permissions)
   }
 
   await tx.insert(role).values(roleRows)
@@ -208,6 +238,7 @@ export async function findTenantDetailRow(
       name: tenant.name,
       slug: tenant.slug,
       status: tenant.status,
+      businessType: tenant.businessType,
       authOrgId: tenant.authOrgId,
       createdAt: tenant.createdAt,
     })
@@ -222,9 +253,24 @@ export async function findTenantDetailRow(
     name: row.name,
     slug: row.slug,
     status: row.status as TenantLifecycleStatus,
+    businessType: parseBusinessType(row.businessType),
     authOrgId: row.authOrgId,
     createdAt: row.createdAt,
   }
+}
+
+/** Business type of the tenant, read live (never cached); `null` when the row is not visible. */
+export async function findTenantBusinessType(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<BusinessType | null> {
+  const rows = await tx
+    .select({ businessType: tenant.businessType })
+    .from(tenant)
+    .where(eq(tenant.id, tenantId))
+    .limit(1)
+  const row = rows[0]
+  return row ? parseBusinessType(row.businessType) : null
 }
 
 export async function updateTenantStatusRow(
@@ -259,6 +305,41 @@ export async function updateTenantNameRow(
     .where(eq(tenant.id, writer.tenantId))
 }
 
+export async function updateTenantBusinessTypeRow(
+  tx: TenantTx,
+  writer: MasterWriter,
+  nextType: BusinessType,
+  nowIso: string,
+): Promise<void> {
+  await tx
+    .update(tenant)
+    .set({
+      businessType: nextType,
+      version: writer.version,
+      updatedAt: nowIso,
+    })
+    .where(eq(tenant.id, writer.tenantId))
+}
+
+/** Registers of kind WAITER that are still ACTIVE; they must be deactivated before a move to RETAIL. */
+export async function countActiveWaiterRegisters(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<number> {
+  const rows = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(cashMaster)
+    .where(
+      and(
+        eq(cashMaster.tenantId, tenantId),
+        eq(cashMaster.registerType, 'WAITER'),
+        eq(cashMaster.status, 'ACTIVE'),
+        isNull(cashMaster.deletedAt),
+      ),
+    )
+  return Number(rows[0]?.n ?? 0)
+}
+
 export async function deleteAllOrgSessions(tx: TenantTx, authOrgId: string): Promise<void> {
   await tx.delete(session).where(eq(session.activeOrganizationId, authOrgId))
 }
@@ -267,7 +348,7 @@ export async function listTenantsViaDefiner(
   tx: NoTenantTx,
 ): Promise<PlatformTenantSummaryRow[]> {
   const res = await tx.execute(
-    sql`SELECT id, name, slug, status, created_at FROM list_tenants_for_platform()`,
+    sql`SELECT id, name, slug, status, business_type, created_at FROM list_tenants_for_platform()`,
   )
   return res.rows.map((r) => {
     const row = r as Record<string, unknown>
@@ -279,6 +360,7 @@ export async function listTenantsViaDefiner(
       name: String(row.name),
       slug: String(row.slug),
       status: String(row.status) as TenantLifecycleStatus,
+      businessType: parseBusinessType(row.business_type),
       createdAt,
     }
   })

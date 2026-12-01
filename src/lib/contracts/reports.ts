@@ -354,6 +354,19 @@ export interface OpsDuplicateBillRow {
   readonly leaseDeviceName: string | null
 }
 
+/** A bill accepted from a device while the tenant's business type no longer uses F&B (flag TIPE_USAHA_BERUBAH). */
+export interface OpsFnbOnRetailRow {
+  readonly flagId: string
+  readonly outletId: string
+  readonly outletCode: string
+  readonly businessDate: string
+  readonly billId: string
+  readonly billRef: string | null
+  readonly tableCode: string | null
+  readonly billStatus: string | null
+  readonly leaseDeviceName: string | null
+}
+
 export interface OpsReportSections {
   readonly staleHarga: readonly OpsStaleHargaRow[]
   readonly itemNonaktifTarifBeda: readonly OpsFlagLineRow[]
@@ -365,6 +378,7 @@ export interface OpsReportSections {
   readonly openPrice: readonly OpsOpenPriceRow[]
   readonly orphanBills: readonly OpsOrphanBillRow[]
   readonly duplicateBills: readonly OpsDuplicateBillRow[]
+  readonly fnbOnRetail: readonly OpsFnbOnRetailRow[]
 }
 
 export interface OpsReportResult {

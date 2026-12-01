@@ -51,6 +51,7 @@ import { Route as TenantAdminAuthedForbiddenRouteImport } from './routes/$tenant
 import { Route as TenantAdminAuthedPricesRouteImport } from './routes/$tenant/admin/_authed/prices'
 import { Route as TenantAdminAuthedSettingsRouteImport } from './routes/$tenant/admin/_authed/settings'
 import { Route as TenantAdminAuthedTablesRouteImport } from './routes/$tenant/admin/_authed/tables'
+import { Route as TenantAdminAuthedUnavailableRouteImport } from './routes/$tenant/admin/_authed/unavailable'
 import { Route as TenantAdminAuthedUsersRouteImport } from './routes/$tenant/admin/_authed/users'
 import { Route as TenantAdminApiAuditExportRouteImport } from './routes/$tenant/admin/api/audit-export'
 import { Route as TenantPosDevArgonBenchRouteImport } from './routes/$tenant/pos/_dev/argon-bench'
@@ -308,6 +309,12 @@ const TenantAdminAuthedTablesRoute = TenantAdminAuthedTablesRouteImport.update({
   path: '/tables',
   getParentRoute: () => TenantAdminAuthedRoute,
 } as any)
+const TenantAdminAuthedUnavailableRoute =
+  TenantAdminAuthedUnavailableRouteImport.update({
+    id: '/unavailable',
+    path: '/unavailable',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
 const TenantAdminAuthedUsersRoute = TenantAdminAuthedUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -561,6 +568,7 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
+  '/$tenant/admin/unavailable': typeof TenantAdminAuthedUnavailableRoute
   '/$tenant/admin/users': typeof TenantAdminAuthedUsersRoute
   '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/argon-bench': typeof TenantPosDevArgonBenchRoute
@@ -641,6 +649,7 @@ export interface FileRoutesByTo {
   '/$tenant/admin/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/tables': typeof TenantAdminAuthedTablesRoute
+  '/$tenant/admin/unavailable': typeof TenantAdminAuthedUnavailableRoute
   '/$tenant/admin/users': typeof TenantAdminAuthedUsersRoute
   '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/argon-bench': typeof TenantPosDevArgonBenchRoute
@@ -725,6 +734,7 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/prices': typeof TenantAdminAuthedPricesRoute
   '/$tenant/admin/_authed/settings': typeof TenantAdminAuthedSettingsRoute
   '/$tenant/admin/_authed/tables': typeof TenantAdminAuthedTablesRoute
+  '/$tenant/admin/_authed/unavailable': typeof TenantAdminAuthedUnavailableRoute
   '/$tenant/admin/_authed/users': typeof TenantAdminAuthedUsersRoute
   '/$tenant/admin/api/audit-export': typeof TenantAdminApiAuditExportRoute
   '/$tenant/pos/_dev/argon-bench': typeof TenantPosDevArgonBenchRoute
@@ -810,6 +820,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
+    | '/$tenant/admin/unavailable'
     | '/$tenant/admin/users'
     | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/argon-bench'
@@ -890,6 +901,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/prices'
     | '/$tenant/admin/settings'
     | '/$tenant/admin/tables'
+    | '/$tenant/admin/unavailable'
     | '/$tenant/admin/users'
     | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/argon-bench'
@@ -973,6 +985,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/_authed/prices'
     | '/$tenant/admin/_authed/settings'
     | '/$tenant/admin/_authed/tables'
+    | '/$tenant/admin/_authed/unavailable'
     | '/$tenant/admin/_authed/users'
     | '/$tenant/admin/api/audit-export'
     | '/$tenant/pos/_dev/argon-bench'
@@ -1336,6 +1349,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedTablesRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/unavailable': {
+      id: '/$tenant/admin/_authed/unavailable'
+      path: '/unavailable'
+      fullPath: '/$tenant/admin/unavailable'
+      preLoaderRoute: typeof TenantAdminAuthedUnavailableRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/_authed/users': {
       id: '/$tenant/admin/_authed/users'
       path: '/users'
@@ -1682,6 +1702,7 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedPricesRoute: typeof TenantAdminAuthedPricesRoute
   TenantAdminAuthedSettingsRoute: typeof TenantAdminAuthedSettingsRoute
   TenantAdminAuthedTablesRoute: typeof TenantAdminAuthedTablesRoute
+  TenantAdminAuthedUnavailableRoute: typeof TenantAdminAuthedUnavailableRoute
   TenantAdminAuthedUsersRoute: typeof TenantAdminAuthedUsersRoute
   TenantAdminAuthedIndexRoute: typeof TenantAdminAuthedIndexRoute
   TenantAdminAuthedCatalogProductIdRoute: typeof TenantAdminAuthedCatalogProductIdRoute
@@ -1706,6 +1727,7 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedPricesRoute: TenantAdminAuthedPricesRoute,
   TenantAdminAuthedSettingsRoute: TenantAdminAuthedSettingsRoute,
   TenantAdminAuthedTablesRoute: TenantAdminAuthedTablesRoute,
+  TenantAdminAuthedUnavailableRoute: TenantAdminAuthedUnavailableRoute,
   TenantAdminAuthedUsersRoute: TenantAdminAuthedUsersRoute,
   TenantAdminAuthedIndexRoute: TenantAdminAuthedIndexRoute,
   TenantAdminAuthedCatalogProductIdRoute:

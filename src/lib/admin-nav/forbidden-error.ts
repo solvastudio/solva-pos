@@ -1,9 +1,18 @@
 import { parsePublicCode } from '~/lib/contracts/error-codes'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 
+function publicCodeOf(error: unknown): string | null {
+  return error instanceof Error ? (parsePublicCode(error.message.trim())?.code ?? null) : null
+}
+
 /** True when the error carries the public `FORBIDDEN#<ref>` code produced by `publicErrorMiddleware`. */
 export function isForbiddenError(error: unknown): boolean {
-  return error instanceof Error && parsePublicCode(error.message.trim())?.code === 'FORBIDDEN'
+  return publicCodeOf(error) === 'FORBIDDEN'
+}
+
+/** True when the error carries `FEATURE_DISABLED#<ref>`: the tenant's business type does not use the feature. */
+export function isFeatureDisabledError(error: unknown): boolean {
+  return publicCodeOf(error) === 'FEATURE_DISABLED'
 }
 
 export interface AdminForbiddenHandlerDeps {
@@ -15,15 +24,21 @@ export interface AdminForbiddenHandlerDeps {
 
 const ADMIN_PATH = /^\/([^/]+)\/admin(?:\/|$)/
 
+function isOn(rest: string, page: string): boolean {
+  return rest === page || rest.startsWith(`${page}/`)
+}
+
 /**
- * Builds the global `onError` handler for the query cache. A forbidden server response to a
- * query while a back-office page is open sends the member to the access denied page.
+ * Builds the global `onError` handler for the query cache. While a back-office page is open, a
+ * forbidden query sends the member to the access denied page, and a `FEATURE_DISABLED` query to the
+ * feature unavailable page.
  */
 export function createAdminForbiddenHandler(deps: AdminForbiddenHandlerDeps) {
   let navigating = false
 
   return (error: unknown): void => {
-    if (navigating || !isForbiddenError(error)) return
+    const featureDisabled = isFeatureDisabledError(error)
+    if (navigating || (!featureDisabled && !isForbiddenError(error))) return
 
     const pathname = deps.getPathname()
     const match = ADMIN_PATH.exec(pathname)
@@ -31,12 +46,11 @@ export function createAdminForbiddenHandler(deps: AdminForbiddenHandlerDeps) {
 
     const slug = match[1]!
     const rest = pathname.slice(`/${slug}/admin`.length)
-    const onLogin = rest === '/login' || rest.startsWith('/login/')
-    const onForbidden = rest === '/forbidden' || rest.startsWith('/forbidden/')
-    if (onLogin || onForbidden) return
+    if (isOn(rest, '/login') || isOn(rest, '/forbidden') || isOn(rest, '/unavailable')) return
 
     navigating = true
-    void Promise.resolve(deps.navigate(tenantHref(slug, '/admin/forbidden'))).finally(() => {
+    const target = featureDisabled ? '/admin/unavailable' : '/admin/forbidden'
+    void Promise.resolve(deps.navigate(tenantHref(slug, target))).finally(() => {
       navigating = false
     })
   }

@@ -42,3 +42,31 @@ export async function flagDoubleTableBillsIfNeeded(
     },
   })
 }
+
+/**
+ * Flags a bill with `TIPE_USAHA_BERUBAH` when it arrives from a tenant whose business type no longer
+ * uses F&B (for example a stale device). The bill itself is accepted as a fact (AP-02); the flag is
+ * idempotent per bill. Returns true when a new flag row was inserted.
+ */
+export async function flagFnbOnRetailTenant(
+  tx: TenantTx,
+  params: {
+    tenantId: string
+    outletId: string
+    billId: string
+    businessDate: string
+    commandId: string
+  },
+): Promise<boolean> {
+  return createDataFlag(tx, {
+    tenantId: params.tenantId,
+    outletId: params.outletId,
+    businessDate: params.businessDate,
+    flagCode: 'TIPE_USAHA_BERUBAH',
+    severity: 'WARN',
+    entityType: 'BILL',
+    entityId: params.billId,
+    commandId: params.commandId,
+    detail: { tenant_business_type: 'RETAIL' },
+  })
+}

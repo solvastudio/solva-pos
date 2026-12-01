@@ -77,6 +77,11 @@
       "title": "Access denied",
       "backToDashboard": "Back to dashboard"
     },
+    "unavailable": {
+      "title": "Feature not available",
+      "body": "This tenant's business type does not use that feature. Contact the platform operator if the business type needs to change.",
+      "backToDashboard": "Back to dashboard"
+    },
     "dashboard": {
       "title": "Back-office Dashboard",
       "welcome": "Signed in as {{name}}",
@@ -180,6 +185,8 @@
         "tabOpenPrice": "Open Price ({{count}})",
         "tabOrphanBills": "Orphan Bills ({{count}})",
         "tabDuplicateBills": "Duplicate Table Bills ({{count}})",
+        "tabFnbOnRetail": "F&B Bills on a Retail Tenant ({{count}})",
+        "fnbOnRetailHint": "Bills were accepted from a device that has not yet followed the Retail business type. The data is valid and stored; check that device so it pulls the latest configuration.",
         "colDate": "Date",
         "colOutlet": "Outlet",
         "colInvoice": "Document No.",
@@ -357,6 +364,7 @@
         "user_pin_credential": "user PIN"
       },
       "field": {
+        "tenant": { "businessType": "Business type" },
         "generic": {
           "name": "Name",
           "code": "Code",
@@ -476,6 +484,7 @@
         "tenant_created": "Tenant created",
         "tenant_status_changed": "Tenant status changed",
         "tenant_renamed": "Tenant renamed",
+        "tenant_business_type_changed": "Tenant business type changed",
         "fnb_table_changed": "Table changed",
         "modifier_changed": "Modifier changed",
         "recipe_changed": "Recipe changed",
@@ -511,7 +520,10 @@
         "empty": "-",
         "enum": {
           "AVAILABLE": "Available",
-          "UNAVAILABLE": "Unavailable"
+          "UNAVAILABLE": "Unavailable",
+          "FNB": "F&B",
+          "RETAIL": "Retail",
+          "BOTH": "F&B + Retail"
         }
       }
     },
@@ -522,6 +534,15 @@
       "tabTax": "Tax & Charges",
       "tabReceipt": "Receipt",
       "tabPaymentMethods": "Payment Methods",
+      "businessType": {
+        "title": "Business type",
+        "hint": "Set by the platform operator. Contact the operator if the business type needs to change. F&B table and bill data is not deleted when the type changes; it is only hidden.",
+        "value": {
+          "FNB": "F&B",
+          "RETAIL": "Retail",
+          "BOTH": "F&B + Retail"
+        }
+      },
       "selectOutletLabel": "Select outlet",
       "saved": "Changes saved.",
       "outletCreatedAccessHint": "The new outlet is not added automatically to members limited to specific outlets. Update their access on the Users page.",
@@ -1469,11 +1490,15 @@
       "colName": "Name",
       "colSlug": "Slug",
       "colStatus": "Status",
+      "colBusinessType": "Business type",
       "colAction": "Manage",
       "openDetail": "Open",
       "statusACTIVE": "ACTIVE",
       "statusSUSPENDED": "SUSPENDED",
-      "statusCLOSED": "CLOSED"
+      "statusCLOSED": "CLOSED",
+      "businessTypeFNB": "F&B",
+      "businessTypeRETAIL": "Retail",
+      "businessTypeBOTH": "F&B + Retail"
     },
     "create": {
       "title": "Create tenant",
@@ -1484,6 +1509,10 @@
       "urlPreviewLabel": "Admin URL preview",
       "ownerNameLabel": "Initial Owner name",
       "ownerEmailLabel": "Initial Owner email",
+      "businessTypeLabel": "Business type",
+      "businessTypeHint": "Controls which menus and features are shown: F&B (tables and bills), Retail, or both. It can be changed later on the tenant detail page.",
+      "businessTypePlaceholder": "Choose a business type",
+      "businessTypeRequired": "Choose a business type first.",
       "submit": "Create tenant",
       "failed": "Could not create tenant. Verify slug uniqueness and input constraints.",
       "createdTitle": "Tenant created",
@@ -1502,6 +1531,11 @@
       "suspend": "Suspend",
       "closePermanent": "Close tenant",
       "statusUpdated": "Tenant status updated.",
+      "businessTypeTitle": "Business type",
+      "businessTypeHint": "F&B table and bill data is not deleted when the type changes; it is only hidden. Moving to Retail is refused while bills are open or waiter registers are active.",
+      "businessTypeSubmit": "Save business type",
+      "businessTypeSaved": "Business type updated.",
+      "businessTypeBlocked": "Cannot move to Retail: {{openBills}} bill(s) are still open and {{waiters}} waiter register(s) are still active. Settle the bills and deactivate the waiter registers first.",
       "invitesTitle": "Pending invitations",
       "noInvites": "No pending invitations.",
       "reissue": "Reissue code",

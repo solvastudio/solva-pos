@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { parseCommandPayload, type AppendBillEventsPayloadV1 } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
 import { filterMissingCatalogRefs, findMissingModifierId } from '~/modules/catalog/public'
-import { findMissingAppUserId } from '~/modules/identity/public'
+import { findMissingAppUserId, findTenantBusinessType } from '~/modules/identity/public'
 import {
   CommandRejected,
   createDataFlags,
@@ -26,7 +26,7 @@ import {
   type BillEventEnvelopeV1,
   type BillProjectionState,
 } from '../shared'
-import { flagDoubleTableBillsIfNeeded } from './bill-flags.service'
+import { flagDoubleTableBillsIfNeeded, flagFnbOnRetailTenant } from './bill-flags.service'
 import {
   closeSplitParentIfAllChildrenSettled,
   envelopeToInsertRow,
@@ -506,6 +506,17 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
         billId: payload.bill_id,
         tableId: nextState.tableId,
         businessDate: tableChangeEvent.business_date,
+        commandId: ctx.commandId,
+      })
+    }
+
+    // 9. The tenant no longer uses F&B (BR-TEN-014): the bill is a fact, so keep it and flag it once.
+    if ((await findTenantBusinessType(tx, tenantId)) === 'RETAIL') {
+      await flagFnbOnRetailTenant(tx, {
+        tenantId,
+        outletId,
+        billId: payload.bill_id,
+        businessDate: pendingEvents[0]!.business_date,
         commandId: ctx.commandId,
       })
     }

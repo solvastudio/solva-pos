@@ -77,6 +77,11 @@
       "title": "Akses ditolak",
       "backToDashboard": "Kembali ke Beranda"
     },
+    "unavailable": {
+      "title": "Fitur tidak tersedia",
+      "body": "Tipe usaha tenant ini tidak memakai fitur tersebut. Hubungi operator platform bila tipe usaha perlu diubah.",
+      "backToDashboard": "Kembali ke Beranda"
+    },
     "dashboard": {
       "title": "Beranda Back-office",
       "welcome": "Masuk sebagai {{name}}",
@@ -180,6 +185,8 @@
         "tabOpenPrice": "Open Price ({{count}})",
         "tabOrphanBills": "Bill Orphan ({{count}})",
         "tabDuplicateBills": "Bill Ganda Meja ({{count}})",
+        "tabFnbOnRetail": "Bill F&B di Tenant Retail ({{count}})",
+        "fnbOnRetailHint": "Bill diterima dari perangkat yang belum mengikuti tipe usaha Retail. Datanya tetap sah dan tersimpan; periksa perangkat tersebut agar menarik konfigurasi terbaru.",
         "colDate": "Tanggal",
         "colOutlet": "Outlet",
         "colInvoice": "No. Dokumen",
@@ -357,6 +364,7 @@
         "user_pin_credential": "PIN pengguna"
       },
       "field": {
+        "tenant": { "businessType": "Tipe usaha" },
         "generic": {
           "name": "Nama",
           "code": "Kode",
@@ -476,6 +484,7 @@
         "tenant_created": "Tenant dibuat",
         "tenant_status_changed": "Status tenant diubah",
         "tenant_renamed": "Tenant diganti nama",
+        "tenant_business_type_changed": "Tipe usaha tenant diubah",
         "fnb_table_changed": "Perubahan meja",
         "modifier_changed": "Perubahan modifier",
         "recipe_changed": "Perubahan resep",
@@ -511,7 +520,10 @@
         "empty": "-",
         "enum": {
           "AVAILABLE": "Tersedia",
-          "UNAVAILABLE": "Tidak tersedia"
+          "UNAVAILABLE": "Tidak tersedia",
+          "FNB": "F&B",
+          "RETAIL": "Retail",
+          "BOTH": "F&B + Retail"
         }
       }
     },
@@ -522,6 +534,15 @@
       "tabTax": "Pajak & Biaya",
       "tabReceipt": "Struk",
       "tabPaymentMethods": "Metode Bayar",
+      "businessType": {
+        "title": "Tipe usaha",
+        "hint": "Diatur oleh operator platform. Hubungi operator bila tipe usaha perlu diubah. Data meja dan bill F&B tidak dihapus saat tipe berubah; hanya disembunyikan.",
+        "value": {
+          "FNB": "F&B",
+          "RETAIL": "Retail",
+          "BOTH": "F&B + Retail"
+        }
+      },
       "selectOutletLabel": "Pilih outlet",
       "saved": "Perubahan tersimpan.",
       "outletCreatedAccessHint": "Outlet baru belum otomatis masuk ke akses anggota yang dibatasi outlet tertentu. Atur di halaman Pengguna.",
@@ -1469,11 +1490,15 @@
       "colName": "Nama",
       "colSlug": "Slug",
       "colStatus": "Status",
+      "colBusinessType": "Tipe usaha",
       "colAction": "Kelola",
       "openDetail": "Buka",
       "statusACTIVE": "AKTIF",
       "statusSUSPENDED": "DITANGGUHKAN",
-      "statusCLOSED": "DITUTUP"
+      "statusCLOSED": "DITUTUP",
+      "businessTypeFNB": "F&B",
+      "businessTypeRETAIL": "Retail",
+      "businessTypeBOTH": "F&B + Retail"
     },
     "create": {
       "title": "Buat tenant baru",
@@ -1484,6 +1509,10 @@
       "urlPreviewLabel": "Pratinjau alamat admin",
       "ownerNameLabel": "Nama Owner pertama",
       "ownerEmailLabel": "Email Owner pertama",
+      "businessTypeLabel": "Tipe usaha",
+      "businessTypeHint": "Menentukan menu dan fitur yang tampil: F&B (meja dan bill), Retail, atau keduanya. Dapat diubah nanti di halaman detail tenant.",
+      "businessTypePlaceholder": "Pilih tipe usaha",
+      "businessTypeRequired": "Pilih tipe usaha terlebih dahulu.",
       "submit": "Buat tenant",
       "failed": "Tidak dapat membuat tenant. Periksa keunikan slug dan ketentuan isian.",
       "createdTitle": "Tenant berhasil dibuat",
@@ -1502,6 +1531,11 @@
       "suspend": "Tangguhkan",
       "closePermanent": "Tutup permanen",
       "statusUpdated": "Status tenant diperbarui.",
+      "businessTypeTitle": "Tipe usaha",
+      "businessTypeHint": "Data meja dan bill F&B tidak dihapus saat tipe diubah; hanya disembunyikan. Pindah ke Retail ditolak selama masih ada bill terbuka atau register pelayan aktif.",
+      "businessTypeSubmit": "Simpan tipe usaha",
+      "businessTypeSaved": "Tipe usaha diperbarui.",
+      "businessTypeBlocked": "Tidak dapat pindah ke Retail: {{openBills}} bill masih terbuka dan {{waiters}} register pelayan masih aktif. Selesaikan bill dan nonaktifkan register pelayan terlebih dahulu.",
       "invitesTitle": "Undangan tertunda",
       "noInvites": "Tidak ada undangan tertunda.",
       "reissue": "Terbitkan ulang kode",

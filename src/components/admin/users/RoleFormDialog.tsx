@@ -194,6 +194,7 @@ export function RoleFormDialog({
                 selected={permissions}
                 onToggle={togglePermission}
                 isDisabled={(code) => !actor.permissions.has(code)}
+                hiddenModules={actor.hiddenPermissionModules}
               />
             </div>
             {errors.permissions ? (

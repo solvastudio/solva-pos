@@ -1,11 +1,18 @@
 import { redirect } from '@tanstack/react-router'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
-import type { PermissionCode } from '~/modules/identity/shared'
-import { canAccess, firstAllowedNavPath, type AdminAccessId } from './access'
+import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
+import {
+  canAccess,
+  firstAllowedNavPath,
+  isAvailableForBusinessType,
+  type AdminAccessId,
+} from './access'
 
 interface GuardArgs {
   params: { tenant: string }
-  context: { session?: { permissions: readonly PermissionCode[] } | null }
+  context: {
+    session?: { permissions: readonly PermissionCode[]; businessType?: BusinessType } | null
+  }
 }
 
 /** URL of the access denied page; `from` only carries the access id for the operational log. */
@@ -13,15 +20,25 @@ export function adminForbiddenHref(tenant: string, from: AdminAccessId): string 
   return `${tenantHref(tenant, '/admin/forbidden')}?from=${from}`
 }
 
+/** URL of the page shown when the tenant's business type does not use the requested page. */
+export function adminUnavailableHref(tenant: string, from: AdminAccessId): string {
+  return `${tenantHref(tenant, '/admin/unavailable')}?from=${from}`
+}
+
 /**
  * Route `beforeLoad` for a guarded back-office page. A member without any of the permissions
- * listed for `id` in `ADMIN_ACCESS` is redirected to the access denied page.
+ * listed for `id` in `ADMIN_ACCESS` is redirected to the access denied page; a member who may
+ * open the page but whose tenant's business type does not use it goes to the unavailable page.
  */
 export function adminGuard(id: AdminAccessId) {
   return ({ params, context }: GuardArgs): void => {
     const permissions = context.session?.permissions ?? []
-    if (canAccess(id, permissions)) return
-    throw redirect({ href: adminForbiddenHref(params.tenant, id) })
+    if (!canAccess(id, permissions)) {
+      throw redirect({ href: adminForbiddenHref(params.tenant, id) })
+    }
+    if (!isAvailableForBusinessType(id, context.session?.businessType ?? 'BOTH')) {
+      throw redirect({ href: adminUnavailableHref(params.tenant, id) })
+    }
   }
 }
 

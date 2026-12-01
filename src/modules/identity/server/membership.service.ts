@@ -3,6 +3,7 @@ import { isLocale, type Locale } from '~/i18n/resolve-locale'
 import { writeMaster } from '~/modules/sync/public'
 import { withNoTenant, withTenantReadOnly, withTenant } from '~/server/db'
 import { AppError } from '~/server/error-classify'
+import { parseBusinessType, type BusinessType } from '../domain/business-type'
 import { isPermissionCode, type PermissionCode } from '../domain/permissions'
 import { findAuthUserByEmail } from './auth-account.repo'
 import {
@@ -23,6 +24,7 @@ export interface TenantAuthMetadata {
   status: string
   authOrgId: string
   defaultLocale: Locale
+  businessType: BusinessType
 }
 
 export interface LoadedMembership {
@@ -66,6 +68,7 @@ export async function getTenantAuthMetadataById(
     status: row.status,
     authOrgId: row.authOrgId,
     defaultLocale: isLocale(row.defaultLocale) ? row.defaultLocale : 'id-ID',
+    businessType: parseBusinessType(row.businessType),
   }
 }
 

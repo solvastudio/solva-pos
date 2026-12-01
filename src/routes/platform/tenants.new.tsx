@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PlatformShell } from '~/components/layout/PlatformShell'
 import { SpaLink } from '~/components/layout/SpaLink'
-import { Button, Card, Check, CircleAlert, Field, Input } from '~/components/ui'
+import { Button, Card, Check, CircleAlert, Field, Input, Select } from '~/components/ui'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 
 interface CreatedTenantSummary {
@@ -30,6 +30,8 @@ function PlatformNewTenantPage() {
   const [slug, setSlug] = useState('')
   const [ownerDisplayName, setOwnerDisplayName] = useState('')
   const [ownerEmail, setOwnerEmail] = useState('')
+  // Empty until the operator chooses; there is deliberately no default type.
+  const [businessType, setBusinessType] = useState('')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [created, setCreated] = useState<CreatedTenantSummary | null>(null)
@@ -52,6 +54,10 @@ function PlatformNewTenantPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!businessType) {
+      setErrorMessage(t('platform.create.businessTypeRequired'))
+      return
+    }
     setErrorMessage(null)
     setSubmitting(true)
 
@@ -65,6 +71,7 @@ function PlatformNewTenantPage() {
           slug,
           ownerDisplayName,
           ownerEmail,
+          businessType,
         }),
       })
 
@@ -214,7 +221,26 @@ function PlatformNewTenantPage() {
                 />
               </Field>
 
-              <Button type="submit" loading={submitting} className="mt-2">
+              <Field
+                label={t('platform.create.businessTypeLabel')}
+                hint={t('platform.create.businessTypeHint')}
+                htmlFor="tenant-business-type"
+              >
+                <Select
+                  id="tenant-business-type"
+                  value={businessType}
+                  onValueChange={setBusinessType}
+                  placeholder={t('platform.create.businessTypePlaceholder')}
+                  disabled={submitting}
+                  options={[
+                    { value: 'FNB', label: t('platform.tenants.businessTypeFNB') },
+                    { value: 'RETAIL', label: t('platform.tenants.businessTypeRETAIL') },
+                    { value: 'BOTH', label: t('platform.tenants.businessTypeBOTH') },
+                  ]}
+                />
+              </Field>
+
+              <Button type="submit" loading={submitting} disabled={!businessType} className="mt-2">
                 {t('platform.create.submit')}
               </Button>
             </form>

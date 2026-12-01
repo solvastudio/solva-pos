@@ -5,7 +5,7 @@ import type { Locale } from '~/i18n/resolve-locale'
 import { parseNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
 import { normalizeSlug } from '~/lib/kernel'
 import { setAppUserPreferredLocale } from '~/modules/identity/public'
-import type { PermissionCode } from '~/modules/identity/shared'
+import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
 import { extractRequestTenantSlug, getAuthContext } from '~/server/auth/auth-context'
 import { authMiddleware } from '~/server/auth/auth-middleware'
 import { publicErrorMiddleware } from '../middleware'
@@ -13,6 +13,8 @@ import { publicErrorMiddleware } from '../middleware'
 export interface AdminSessionView {
   tenantId: string
   tenantSlug: string
+  /** Tenant business type (BR-TEN-013); decides which F&B pages and menus are offered. */
+  businessType: BusinessType
   appUserId: string
   email: string
   displayName: string
@@ -55,6 +57,7 @@ export const getSessionFn = createServerFn({ method: 'GET' })
     return {
       tenantId: ctx.tenantId,
       tenantSlug: ctx.tenantSlug,
+      businessType: ctx.businessType,
       appUserId: ctx.appUserId,
       email: ctx.email,
       displayName: ctx.displayName,

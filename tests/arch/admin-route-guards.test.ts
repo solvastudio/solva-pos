@@ -11,6 +11,7 @@ const UNGUARDED = new Map<string, string>([
   ['index.tsx', 'dashboard: every member may open it'],
   ['account.tsx', 'account page: every member may open it'],
   ['forbidden.tsx', 'landing page of denied navigations; guarding it would loop'],
+  ['unavailable.tsx', 'landing page of business-type refusals; guarding it would loop'],
 ])
 
 // The exact guard call each route must contain. A plain "has a guard" check would let a route

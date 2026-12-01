@@ -82,6 +82,7 @@ TanStack Start + React + TypeScript + TanStack Query · Tailwind v4 (tanpa shadc
 - **UI:** semua teks lewat kunci i18n (tanpa string literal); token desain lewat variabel/utilitas Tailwind, bukan hex/`px` arbitrer (DESIGN Bab 8).
 - **Audit master data:** tiap penulisan master baru wajib punya spesifikasi audit (`AuditEntitySpec` di `server/audit-specs.ts` modul itu) dan terdaftar di `AUDIT_COVERAGE` (BR-AUD-004); `tests/arch/audit-coverage.test.ts` menjaganya. Entri audit tidak pernah diubah; kolom konteks baru ikut hash kanonik berversi (SCHEMA §4.6.5).
 - **Rute `/admin` baru:** daftarkan `accessId` dan izinnya di `src/lib/admin-nav/access.ts`, pasang `adminGuard('<accessId>')` di `beforeLoad`; jangan menulis string izin di rute. Penolakan = redirect ke halaman akses ditolak (`/<slug>/admin/forbidden`). Dijaga `tests/arch/admin-route-guards.test.ts` (ARCHITECTURE §8.7).
+- **Tipe usaha tenant (`FNB`/`RETAIL`/`BOTH`, `tenant.business_type`):** fitur F&B dikendalikan tipe ini, **bukan** feature flag. Halaman admin yang hanya untuk F&B didaftarkan di `ADMIN_BUSINESS_TYPES` (`src/lib/admin-nav/access.ts`); operasi admin F&B di server memanggil `assertTenantAllowsFnb` (kode `FEATURE_DISABLED`); rute F&B POS memakai `fnbRouteGuard`. Jalur push offline **tidak menolak**: perintah bill diterima sebagai fakta dan di-flag `TIPE_USAHA_BERUBAH`. Hanya operator platform yang mengubah tipe (BR-TEN-013..015). POS mengimpor tipe dari `~/lib/business-type`, bukan dari `identity/shared`.
 
 ## Konvensi kerja
 

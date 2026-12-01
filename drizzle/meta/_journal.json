@@ -330,6 +330,27 @@
       "when": 1796038471508,
       "tag": "0046_audit_label_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1796134935407,
+      "tag": "0047_tenant_business_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1796134949171,
+      "tag": "0048_platform_list_business_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1796136644858,
+      "tag": "0049_data_flag_business_type_code",
+      "breakpoints": true
     }
   ]
 }

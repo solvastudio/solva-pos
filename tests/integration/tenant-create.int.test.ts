@@ -284,7 +284,7 @@ describe('platform tenant lifecycle: createTenant, rename, status, and operator 
     })
   })
 
-  it('scenario 7 & 8: operator issues reset code for multi-tenant Owner and listTenants exposes only 5 summary columns', async () => {
+  it('scenario 7 & 8: operator issues reset code for multi-tenant Owner and listTenants exposes only 6 summary columns', async () => {
     const op = makeOperator()
     const slugA = uniqueSlug('ct7a')
     const slugB = uniqueSlug('ct7b')
@@ -363,6 +363,13 @@ describe('platform tenant lifecycle: createTenant, rename, status, and operator 
     const list = await listTenants(op)
     const foundA = list.find((t) => t.id === tenantA.tenantId)
     expect(foundA).toBeDefined()
-    expect(Object.keys(foundA!).sort()).toEqual(['createdAt', 'id', 'name', 'slug', 'status'])
+    expect(Object.keys(foundA!).sort()).toEqual([
+      'businessType',
+      'createdAt',
+      'id',
+      'name',
+      'slug',
+      'status',
+    ])
   })
 })

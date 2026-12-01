@@ -611,6 +611,7 @@ Batas isolasi RLS (BR-TNT-001). Kelas **M** (versi dan locale bawaan diunduh). L
 | `status` | `text` | `string` | NN, DEF `'ACTIVE'`, CHK IN (`ACTIVE`,`SUSPENDED`,`CLOSED`) | Tenant tidak dihapus; `SUSPENDED/CLOSED` ditolak saat sync (billing di luar MVP). **Sudah memadai** untuk membedakan tenant ditangguhkan dari slug tak dikenal (lihat "Slug tenant"); kolom `suspended_at` **tidak ditambahkan** (waktu perubahan status ada di `updated_at` dan `audit_log`). |
 | `default_locale` | `text` | `string` | NN, DEF `'id-ID'`, CHK IN (`id-ID`,`en-US`) | Prioritas ke-3 pemilihan bahasa (BR-I18N-002). |
 | `currency` | `char(3)` | `string` | NN, DEF `'IDR'`, CHK `= 'IDR'` | BR-MNY-001. |
+| `business_type` | `text` | `string` | NN, DEF `'BOTH'`, CHK IN (`FNB`,`RETAIL`,`BOTH`) | Tipe usaha tenant (BR-TEN-013): menentukan menu admin, tab POS, dan perintah F&B yang diterima server. Bawaan `BOTH` membuat tenant lama tidak berubah (migrasi additive); kewajiban "operator harus memilih" ditegakkan di API dan form `/platform`, bukan di database. Hanya operator platform yang mengubahnya. Ikut baris `tenant` pada pull ke device. Fungsi `list_tenants_for_platform()` mengembalikannya. |
 | `auth_org_id` | `text` | `string` | UQ, NULL | Tautan ke *organization* Better Auth (BR-AUT-001). Tabel Better Auth di luar kamus. Kebenaran identitas URL tetap `tenant.slug`; slug *organization* BA, bila dipakai, hanya salinan. |
 | `version` | `bigint` | `number` | NN | Distamp dari `tenant_sync` miliknya sendiri. |
 | `created_at`, `updated_at` | `timestamptz` | `string` | NN, DEF `now()` | — |
@@ -1998,7 +1999,7 @@ Kondisi bisnis yang **diterima sebagai fakta** tetapi perlu terlihat manager/lap
 | `id` | `uuid` | `string` | PK | UUIDv7 server. |
 | `tenant_id`, `outlet_id` | `uuid` | `string` | NN, FK | — |
 | `business_date` | `date` | `string` | NN | Tanggal bisnis dokumen sumber (filter R-04). |
-| `flag_code` | `text` | `string` | NN, CHK IN (`HARGA_STALE`,`ITEM_NONAKTIF`,`ITEM_TIDAK_TERSEDIA`,`TARIF_BERBEDA`,`SELISIH_HITUNG`,`NOMOR_KONFLIK`,`STOK_MINUS`,`TANPA_RESEP`,`BILL_GANDA_MEJA`,`SELISIH_TRANSFER`) | Katalog Lampiran A. |
+| `flag_code` | `text` | `string` | NN, CHK IN (`HARGA_STALE`,`ITEM_NONAKTIF`,`ITEM_TIDAK_TERSEDIA`,`TARIF_BERBEDA`,`SELISIH_HITUNG`,`NOMOR_KONFLIK`,`STOK_MINUS`,`TANPA_RESEP`,`BILL_GANDA_MEJA`,`SELISIH_TRANSFER`,`TIPE_USAHA_BERUBAH`) | Katalog Lampiran A. |
 | `severity` | `text` | `string` | NN, DEF `'WARN'`, CHK IN (`INFO`,`WARN`) | — |
 | `entity_type` | `text` | `string` | NN, CHK IN (`SALE`,`SALE_LINE`,`CREDIT_NOTE`,`STOCK_MOVEMENT`,`BILL`,`TRANSFER_LINE`) | Dokumen yang ditandai. |
 | `entity_id` | `uuid` | `string` | NN | — |
@@ -2492,7 +2493,7 @@ Prinsip arah (AP-04): **master satu arah turun** (server → device) lewat pull 
 
 | Tabel | Filter unduhan | Store Dexie | Catatan |
 |---|---|---|---|
-| `tenant` (baris sendiri) | — | `meta.tenant` (di database tenant) | Locale bawaan. Peta slug→`tenant_id` hanya di registry `solva-registry` (§4.6.9). |
+| `tenant` (baris sendiri) | — | `meta.tenant` (di database tenant) | Locale bawaan dan tipe usaha (`business_type`, BR-TEN-013/015; bawaan `BOTH` sebelum pull pertama). Peta slug→`tenant_id` hanya di registry `solva-registry` (§4.6.9). |
 | `legal_entity` | seluruh tenant | `legal_entity` | Header struk, snapshot NPWP/PKP. |
 | `outlet`, `outlet_receipt_setting` | outlet device | idem | Mode harga/pajak/SC, struk. |
 | `register_invoice_prefix` | **register device ini** | `register_invoice_prefix` | Prefiks nomor invoice berlaku-mulai; dipilih menurut `business_date` (§4.1.5). |
@@ -2957,7 +2958,7 @@ Fase mengikuti PRD Bab 13 (kapan tabel pertama dibutuhkan). Tabel server dan sto
 | OQ-S25 | Tempat versi minimum klien | **TERJAWAB 2026-11-19** — A: kolom di baris `app_release` terbaru | `app_release` |
 | OQ-S26 | Cakupan & bentuk feature flag | **TERJAWAB 2026-11-19** — per tenant, boolean + `params` opsional, berlaku setelah siklus pull | `feature_flag` |
 | OQ-S24 | Bentuk prefiks invoice (2–16 karakter, hubung di dalam, bukan berakhir `NK`, wajib `CASHIER`, unik lintas riwayat, kode terkunci) | **TERJAWAB 2026-11-19** — semua asumsi diterima | `register_invoice_prefix`, `cash_master`, `sale`, `credit_note` |
-| OQ-S41 | Kolom tipe usaha pada `tenant` (FNB/RETAIL/BOTH) | **PERLU KONFIRMASI** — asumsi: kolom `NOT NULL` default `BOTH` lewat migrasi additive; perubahan hanya oleh operator platform; nilai ikut `ConfigSnapshot` pull. Lihat PRD OQ-38 | `tenant` |
+| OQ-S41 | ~~Kolom tipe usaha pada `tenant` (FNB/RETAIL/BOTH)~~ | **TERJAWAB 2026-12-01** — kolom `business_type` `NOT NULL` bawaan `BOTH` lewat migrasi additive; hanya operator platform yang mengubah; ikut baris `tenant` pada pull; flag baru `TIPE_USAHA_BERUBAH` (§A.3). Lihat PRD BR-TEN-013..015 | `tenant`, `data_flag` |
 
 ---
 
@@ -3297,12 +3298,15 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 | `TANPA_RESEP` | Menu F&B tanpa resep → tanpa konsumsi/HPP | — | BR-RCP-006 |
 | `BILL_GANDA_MEJA` | Beberapa open bill pada meja yang sama dari device berbeda | — | BR-FNB-007 |
 | `SELISIH_TRANSFER` | Qty/nilai terima ≠ kirim | `value_variance ≠ 0` | BR-TRF-003 |
+| `TIPE_USAHA_BERUBAH` | Bill F&B diterima dari tenant yang tipe usahanya kini `RETAIL` (mis. device basi) | Perintah `AppendBillEvents` diterima sebagai fakta; satu flag per bill (`entity_type = 'BILL'`, idempoten) | BR-TEN-014, AP-02, BR-SYN-030 |
 
 ### A.4 Kode aksi audit (`audit_log.action`) — contoh awal (BR-AUD-001)
 
 `sale.void`, `discount.override`, `price.changed`, `availability.changed`, `return.created`, `role.changed`, `role.created`, `role.deleted`, `permission.changed`, `pin.reset`, `pin.locked`, `member.invited`, `member.invite_canceled`, `member.invite_reissued`, `member.accepted`, `member.removed`, `member.reset_issued`, `member.password_reset`, `device.enrolled`, `device.revoked`, `register.created`, `register.recovered`, `gr.posted`, `gr.reversed`, `transfer.sent`, `transfer.received`, `stocktake.posted`, `shift.force_closed`, `shift.variance`, `cash.movement`, `gap.explained`, `tax_rate.changed`, `outlet.changed`, `invoice_prefix.changed`, `feature_flag.changed`, `release_policy.changed`, `pending.exported`, `drawer.opened`, `attention.resolved`, `user.changed`, `catalog.changed`, **`screen.unlock_override`** (PRD: **hanya** override supervisor dan penguncian PIN salah berulang yang diaudit; kunci/buka biasa oleh staf yang sama tidak diaudit, BR-AUT-015 butir 5).
 
 **Tambahan (rev. 0.18):** aksi **generik** untuk master `<entity_type>.created`, `<entity_type>.updated`, `<entity_type>.deleted` dengan `entity_type` dari katalog entitas audit (awal: `product`, `sku`, `sku_uom`, `uom`, `category`, `supplier`; fase berikutnya: `legal_entity`, `outlet`, `outlet_receipt_setting`, `payment_method`). Aksi autentikasi: `auth.login_succeeded`, `auth.logout`, `auth.password_changed`, `auth.login_failed_burst`, `auth.login_blocked`. Kode lama tetap valid untuk dibaca selamanya (BR-AUD-002); aksi `catalog.changed` untuk produk/kategori/UOM digantikan aksi generik pada entri baru.
+
+**Tambahan (tipe usaha):** `tenant.business_type_changed` — operator platform mengubah tipe usaha tenant (kanal `PLATFORM`; `before_data` dan `after_data` memuat `businessType`; `after_data` juga `operatorId`). Tidak ada entri bila tipe yang diminta sama dengan tipe saat ini.
 
 ---
 

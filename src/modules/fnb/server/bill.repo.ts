@@ -643,6 +643,17 @@ export async function countOpenBillsOnTable(
   return Number(res.rows[0]?.cnt ?? 0)
 }
 
+/** Number of OPEN bills of the tenant across all outlets; checked before a move to RETAIL. */
+export async function countOpenBills(tx: TenantTx, tenantId: string): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM bill
+    WHERE tenant_id = ${tenantId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
+}
+
 export async function updateBillHandoverPending(
   tx: TenantTx,
   params: {

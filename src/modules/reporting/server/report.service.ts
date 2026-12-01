@@ -469,6 +469,20 @@ export async function exportReportCsv(
       null,
     ])
   }
+  for (const r of res.sections.fnbOnRetail) {
+    rows.push([
+      'TIPE_USAHA_BERUBAH',
+      r.outletCode,
+      r.businessDate,
+      r.billRef ?? r.billId,
+      r.tableCode ?? '',
+      r.leaseDeviceName ?? '',
+      '',
+      null,
+      r.billStatus ?? '',
+      null,
+    ])
+  }
 
   return {
     filename,

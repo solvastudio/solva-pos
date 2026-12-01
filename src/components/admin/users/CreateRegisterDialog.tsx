@@ -33,6 +33,8 @@ export interface CreateRegisterDialogProps {
   outlets: OutletList
   todayYmd: string
   localeOptions: readonly { value: string; label: string }[]
+  /** False for a RETAIL tenant: only cashier registers can be created. Defaults to true. */
+  fnbEnabled?: boolean
 }
 
 export function CreateRegisterDialog({
@@ -42,6 +44,7 @@ export function CreateRegisterDialog({
   outlets,
   todayYmd,
   localeOptions,
+  fnbEnabled = true,
 }: CreateRegisterDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -244,20 +247,22 @@ export function CreateRegisterDialog({
           </Field>
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <span className="text-label font-medium text-ink">
-            {t('admin.users.register.typeLabel')}
-          </span>
-          <Segmented
-            ariaLabel={t('admin.users.register.typeLabel')}
-            value={registerType}
-            onChange={(v) => setRegisterType(v as RegisterType)}
-            options={[
-              { value: 'CASHIER', label: t('admin.users.register.typeCASHIER') },
-              { value: 'WAITER', label: t('admin.users.register.typeWAITER') },
-            ]}
-          />
-        </div>
+        {fnbEnabled ? (
+          <div className="flex flex-col gap-1.5">
+            <span className="text-label font-medium text-ink">
+              {t('admin.users.register.typeLabel')}
+            </span>
+            <Segmented
+              ariaLabel={t('admin.users.register.typeLabel')}
+              value={registerType}
+              onChange={(v) => setRegisterType(v as RegisterType)}
+              options={[
+                { value: 'CASHIER', label: t('admin.users.register.typeCASHIER') },
+                { value: 'WAITER', label: t('admin.users.register.typeWAITER') },
+              ]}
+            />
+          </div>
+        ) : null}
 
         {registerType === 'WAITER' ? (
           <div className="flex items-start gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink">

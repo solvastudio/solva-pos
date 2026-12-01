@@ -10,6 +10,7 @@ interface TenantListRow {
   name: string
   slug: string
   status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED'
+  businessType: 'FNB' | 'RETAIL' | 'BOTH'
   createdAt: string
 }
 
@@ -88,6 +89,7 @@ function PlatformTenantsPage() {
                 <th className="px-4 py-3">{t('platform.tenants.colName')}</th>
                 <th className="px-4 py-3">{t('platform.tenants.colSlug')}</th>
                 <th className="px-4 py-3">{t('platform.tenants.colStatus')}</th>
+                <th className="px-4 py-3">{t('platform.tenants.colBusinessType')}</th>
                 <th className="px-4 py-3 text-right">{t('platform.tenants.colAction')}</th>
               </tr>
             </thead>
@@ -98,6 +100,9 @@ function PlatformTenantsPage() {
                   <td className="px-4 py-3 font-mono text-body-sm text-ink-soft">/{tenant.slug}</td>
                   <td className="px-4 py-3 text-body-sm text-ink">
                     {t(`platform.tenants.status${tenant.status}`)}
+                  </td>
+                  <td className="px-4 py-3 text-body-sm text-ink">
+                    {t(`platform.tenants.businessType${tenant.businessType}`)}
                   </td>
                   <td className="px-4 py-3 text-right">
                     <SpaLink

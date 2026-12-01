@@ -18,6 +18,7 @@ export type AdminCrumbLabelKey =
   | 'admin.breadcrumb.stockDocuments'
   | 'admin.breadcrumb.detail'
   | 'admin.forbidden.title'
+  | 'admin.unavailable.title'
 
 export interface AdminCrumb {
   /** `group` crumbs are plain text and never part of the page title. */
@@ -88,6 +89,7 @@ export function buildAdminCrumbs(input: AdminCrumbInput): readonly AdminCrumb[] 
   if (rest.length > 1 && rest.endsWith('/')) rest = rest.slice(0, -1)
 
   if (rest === '/admin/forbidden') return [pageCrumb('admin.forbidden.title', null, true)]
+  if (rest === '/admin/unavailable') return [pageCrumb('admin.unavailable.title', null, true)]
 
   const sub = SUBPAGES.find((s) => s.path === rest)
   if (sub) {

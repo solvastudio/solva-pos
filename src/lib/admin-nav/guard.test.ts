@@ -1,7 +1,13 @@
 import { isRedirect } from '@tanstack/react-router'
 import { describe, expect, it } from 'vitest'
 import type { PermissionCode } from '~/modules/identity/shared'
-import { adminForbiddenHref, adminGuard, reportsIndexRedirect, stockOverviewGuard } from './guard'
+import {
+  adminForbiddenHref,
+  adminGuard,
+  adminUnavailableHref,
+  reportsIndexRedirect,
+  stockOverviewGuard,
+} from './guard'
 
 function thrown(fn: () => void): unknown {
   try {
@@ -52,6 +58,39 @@ describe('adminGuard', () => {
 
   it('lower-cases the tenant slug in the denied URL', () => {
     expect(adminForbiddenHref('ACME', 'audit')).toBe('/acme/admin/forbidden?from=audit')
+  })
+
+  it('sends a RETAIL tenant to the unavailable page for an F&B-only page', () => {
+    const error = thrown(() =>
+      adminGuard('tables')({
+        params: { tenant: 'acme' },
+        context: { session: { permissions: ['catalog.manage'], businessType: 'RETAIL' } },
+      }),
+    )
+    expect(isRedirect(error)).toBe(true)
+    expect(redirectTarget(error)).toBe('/acme/admin/unavailable?from=tables')
+  })
+
+  it('lets FNB, BOTH and a session without a type through an F&B-only page', () => {
+    for (const businessType of ['FNB', 'BOTH', undefined] as const) {
+      expect(() =>
+        adminGuard('tables')({
+          params: { tenant: 'acme' },
+          context: { session: { permissions: ['catalog.manage'], businessType } },
+        }),
+      ).not.toThrow()
+    }
+  })
+
+  it('checks permission before business type', () => {
+    const error = thrown(() =>
+      adminGuard('tables')({
+        params: { tenant: 'acme' },
+        context: { session: { permissions: ['report.view'], businessType: 'RETAIL' } },
+      }),
+    )
+    expect(redirectTarget(error)).toBe('/acme/admin/forbidden?from=tables')
+    expect(adminUnavailableHref('ACME', 'tables')).toBe('/acme/admin/unavailable?from=tables')
   })
 })
 

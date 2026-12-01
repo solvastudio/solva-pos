@@ -6,14 +6,22 @@ import { writeMaster } from '~/modules/sync/public'
 import { withNoTenant, withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { identityIdGen, type IdentityServiceDeps } from './code-crypto'
+import {
+  DEFAULT_BUSINESS_TYPE,
+  isBusinessType,
+  type BusinessType,
+} from '../domain/business-type'
 import { issueInviteCore } from './invite.service'
 import {
+  countActiveWaiterRegisters,
   deleteAllOrgSessions,
+  ensureFnbDefaultRoles,
   findTenantDetailRow,
   insertOrganizationAndLinkTenant,
   insertTenantAndSyncRows,
   listTenantsViaDefiner,
   seedDefaultTenantMasterRows,
+  updateTenantBusinessTypeRow,
   updateTenantNameRow,
   updateTenantStatusRow,
   type PlatformTenantSummaryRow,
@@ -33,6 +41,8 @@ export interface CreateTenantInput {
   slug: string
   ownerEmail: string
   ownerDisplayName: string
+  /** Optional here (defaults to BOTH); the platform API requires the operator to choose. */
+  businessType?: BusinessType
 }
 
 export interface CreateTenantResult {
@@ -95,6 +105,11 @@ export async function createTenant(
   }
   const slug = slugCheck.slug
 
+  const businessType = input.businessType ?? DEFAULT_BUSINESS_TYPE
+  if (!isBusinessType(businessType)) {
+    throw new AppError('VALIDATION_FAILED', 'Invalid business type')
+  }
+
   const parsedEmail = emailSchema.safeParse(input.ownerEmail)
   if (!parsedEmail.success) {
     throw new AppError('VALIDATION_FAILED', 'Invalid owner email address')
@@ -123,6 +138,7 @@ export async function createTenant(
         id: newTenantId,
         name,
         slug,
+        businessType,
         nowIso,
       })
 
@@ -131,6 +147,7 @@ export async function createTenant(
           newId: () => identityIdGen.newId(),
           ownerAppUserId,
           ownerDisplayName,
+          businessType,
           nowIso,
         })
       })
@@ -164,6 +181,7 @@ export async function createTenant(
           afterData: {
             slug,
             name,
+            businessType,
             operatorId: op.platformUserId,
           },
           actorUserId: null,
@@ -321,6 +339,97 @@ export async function renameTenant(
       ...existing,
       name: nextName,
     }
+  })
+
+  invalidateTenantCache(updated.slug)
+  return updated
+}
+
+export interface BusinessTypeBlockReasons {
+  openBills: number
+  activeWaiterRegisters: number
+}
+
+/** Thrown when a move to RETAIL is refused; carries the counts the operator must clear first. */
+export class BusinessTypeChangeBlockedError extends Error {
+  readonly reasons: BusinessTypeBlockReasons
+
+  constructor(reasons: BusinessTypeBlockReasons) {
+    super('Business type change is blocked')
+    this.name = 'BusinessTypeChangeBlockedError'
+    this.reasons = reasons
+  }
+}
+
+export interface BusinessTypeChangePorts {
+  /** Number of OPEN bills of the tenant; owned by the F&B module and injected to keep the layering. */
+  countOpenBills: (tx: TenantTx) => Promise<number>
+}
+
+/**
+ * Moves a tenant to another business type. A move to RETAIL is refused while an F&B bill is OPEN or
+ * an active WAITER register exists. F&B data is never deleted. Moving to the current type is a no-op.
+ */
+export async function setTenantBusinessType(
+  op: PlatformOperatorActor,
+  tenantId: string,
+  rawNext: string,
+  ports: BusinessTypeChangePorts,
+  deps?: IdentityServiceDeps,
+): Promise<TenantDetailRow> {
+  if (!isUuid(tenantId)) {
+    throw new AppError('VALIDATION_FAILED', 'Invalid tenant id')
+  }
+  if (!isBusinessType(rawNext)) {
+    throw new AppError('VALIDATION_FAILED', 'Invalid business type')
+  }
+  const next: BusinessType = rawNext
+  const nowIso = (deps?.nowIso ?? (() => new Date().toISOString()))()
+
+  const updated = await withTenant(tenantId, async (tx) => {
+    const existing = await findTenantDetailRow(tx, tenantId)
+    if (!existing) {
+      throw new AppError('VALIDATION_FAILED', 'Tenant not found')
+    }
+    if (existing.businessType === next) {
+      return existing
+    }
+
+    if (next === 'RETAIL') {
+      // shortcut: the counts are read before writeMaster locks tenant_sync, so a device may push a
+      // bill in between; that bill is still accepted and flagged (AP-02), nothing is lost.
+      const openBills = await ports.countOpenBills(tx)
+      const activeWaiterRegisters = await countActiveWaiterRegisters(tx, tenantId)
+      if (openBills > 0 || activeWaiterRegisters > 0) {
+        throw new BusinessTypeChangeBlockedError({ openBills, activeWaiterRegisters })
+      }
+    }
+
+    await writeMaster(tx, { actorUserId: null }, async (w) => {
+      await updateTenantBusinessTypeRow(tx, w, next, nowIso)
+      // A RETAIL tenant was seeded without the F&B-only roles; give them back when it leaves RETAIL.
+      if (existing.businessType === 'RETAIL') {
+        await ensureFnbDefaultRoles(tx, w, { newId: () => identityIdGen.newId(), nowIso })
+      }
+      return true
+    })
+
+    await appendAudit(
+      tx,
+      {
+        action: 'tenant.business_type_changed',
+        entityType: 'tenant',
+        entityId: tenantId,
+        beforeData: { businessType: existing.businessType },
+        afterData: { businessType: next, operatorId: op.platformUserId },
+        actorUserId: null,
+        channel: 'PLATFORM',
+        occurredAt: nowIso,
+      },
+      { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
+    )
+
+    return { ...existing, businessType: next }
   })
 
   invalidateTenantCache(updated.slug)

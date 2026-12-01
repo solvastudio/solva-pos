@@ -81,7 +81,7 @@ function AdminDashboardPage() {
     return null
   }
 
-  if (!hasBackOfficeAccess(session.permissions)) {
+  if (!hasBackOfficeAccess(session.permissions, session.businessType)) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-h1 font-semibold text-ink">{t('admin.dashboard.title')}</h1>

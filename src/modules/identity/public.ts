@@ -47,17 +47,23 @@ export {
   type OwnerPermissionBackfillResult,
 } from './server/owner-permission-backfill'
 export {
+  BusinessTypeChangeBlockedError,
   createTenant,
   getTenantDetail,
   listTenants,
   renameTenant,
+  setTenantBusinessType,
   setTenantStatus,
   validateTenantDisplayName,
+  type BusinessTypeBlockReasons,
+  type BusinessTypeChangePorts,
   type CreateTenantDeps,
   type CreateTenantInput,
   type CreateTenantResult,
   type PlatformOperatorActor,
 } from './server/tenant.service'
+export { assertTenantAllowsFnb } from './server/business-type.service'
+export { findTenantBusinessType } from './server/tenant.repo'
 export type {
   PlatformTenantSummaryRow,
   TenantDetailRow,

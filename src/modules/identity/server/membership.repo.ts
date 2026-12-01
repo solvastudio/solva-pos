@@ -13,6 +13,7 @@ export interface TenantAuthMetaRow {
   status: string
   authOrgId: string | null
   defaultLocale: string
+  businessType: string
 }
 
 export interface OrgMemberRow {
@@ -49,6 +50,7 @@ export async function findTenantAuthMetaById(
       status: tenant.status,
       authOrgId: tenant.authOrgId,
       defaultLocale: tenant.defaultLocale,
+      businessType: tenant.businessType,
     })
     .from(tenant)
     .where(eq(tenant.id, tenantId))
@@ -62,6 +64,7 @@ export async function findTenantAuthMetaById(
     status: row.status,
     authOrgId: row.authOrgId,
     defaultLocale: row.defaultLocale,
+    businessType: row.businessType,
   }
 }
 

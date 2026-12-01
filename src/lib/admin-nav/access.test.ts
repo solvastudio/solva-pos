@@ -3,6 +3,7 @@ import type { PermissionCode } from '~/modules/identity/shared'
 import {
   ADMIN_ACCESS,
   ADMIN_ACCESS_IDS,
+  ADMIN_BUSINESS_TYPES,
   ADMIN_NAV_DEFS,
   ADMIN_NAV_GROUP_IDS,
   adminNavGroupsFor,
@@ -12,6 +13,7 @@ import {
   getAdminNavDef,
   hasBackOfficeAccess,
   isAdminNavActive,
+  isAvailableForBusinessType,
 } from './access'
 
 const perms = (...codes: PermissionCode[]): PermissionCode[] => codes
@@ -132,5 +134,36 @@ describe('lib/admin-nav/access', () => {
   it('reports back-office access as soon as one more page is visible', () => {
     expect(hasBackOfficeAccess(perms('report.view'))).toBe(true)
     expect(hasBackOfficeAccess(perms('inventory.manage'))).toBe(true)
+  })
+
+  it('offers Tables only to FNB and BOTH tenants and every other page to all types', () => {
+    expect(isAvailableForBusinessType('tables', 'FNB')).toBe(true)
+    expect(isAvailableForBusinessType('tables', 'BOTH')).toBe(true)
+    expect(isAvailableForBusinessType('tables', 'RETAIL')).toBe(false)
+    for (const id of ADMIN_ACCESS_IDS) {
+      if (id === 'tables') continue
+      expect(isAvailableForBusinessType(id, 'RETAIL')).toBe(true)
+    }
+  })
+
+  it('only restricts ids that really exist', () => {
+    for (const id of Object.keys(ADMIN_BUSINESS_TYPES)) {
+      expect((ADMIN_ACCESS_IDS as readonly string[]).includes(id)).toBe(true)
+    }
+  })
+
+  it('hides the Tables item for a RETAIL tenant and keeps it otherwise', () => {
+    const caller = perms('catalog.manage')
+    const ids = (type: 'FNB' | 'RETAIL' | 'BOTH') =>
+      adminNavGroupsFor(caller, type).flatMap((g) => g.items.map((i) => i.def.id))
+
+    expect(ids('BOTH')).toContain('tables')
+    expect(ids('FNB')).toContain('tables')
+    expect(ids('RETAIL')).not.toContain('tables')
+    expect(ids('RETAIL')).toContain('prices')
+  })
+
+  it('still reports back-office access for a RETAIL tenant when other pages remain', () => {
+    expect(hasBackOfficeAccess(perms('catalog.manage'), 'RETAIL')).toBe(true)
   })
 })

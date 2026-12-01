@@ -1,4 +1,5 @@
 import type { Transaction } from 'dexie'
+import { parseBusinessType } from '~/lib/business-type'
 import { buildSearchTokens } from '~/modules/catalog/shared'
 import { SolvaDb } from '../db/solva-db'
 import { MASTER_STORE_NAMES, type MasterStoreName } from '../db/schema-v1'
@@ -65,6 +66,7 @@ export async function applyMasterRows(
           id: row.id,
           name,
           default_locale: locale,
+          business_type: parseBusinessType(row.payload.business_type),
         })
       }
       continue

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { fnbRouteGuard } from '~/pos/session/fnb-gate'
 
 const LazySplitScreen = lazy(() =>
   import('~/components/pos/fnb/SplitScreen').then((m) => ({ default: m.SplitScreen })),
@@ -7,6 +8,7 @@ const LazySplitScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/bill/$billId_/split')({
   ssr: false,
+  beforeLoad: (ctx) => fnbRouteGuard(ctx),
   component: PosBillSplitRouteComponent,
 })
 

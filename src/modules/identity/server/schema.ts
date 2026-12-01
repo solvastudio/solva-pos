@@ -30,6 +30,7 @@ export const tenant = pgTable(
     status: text('status').notNull().default('ACTIVE'),
     defaultLocale: text('default_locale').notNull().default('id-ID'),
     currency: char('currency', { length: 3 }).notNull().default('IDR'),
+    businessType: text('business_type').notNull().default('BOTH'),
     authOrgId: text('auth_org_id'),
     version: moneyBigint('version').notNull().default(1),
     createdAt: isoTimestamptz('created_at').notNull().default(sql`now()`),
@@ -43,6 +44,7 @@ export const tenant = pgTable(
     check('ck_tenant__status', sql`${t.status} IN ('ACTIVE', 'SUSPENDED', 'CLOSED')`),
     check('ck_tenant__default_locale', sql`${t.defaultLocale} IN ('id-ID', 'en-US')`),
     check('ck_tenant__currency', sql`${t.currency} = 'IDR'`),
+    check('ck_tenant__business_type', sql`${t.businessType} IN ('FNB', 'RETAIL', 'BOTH')`),
     check('ck_tenant__version', sql`${t.version} > 0`),
   ],
 )

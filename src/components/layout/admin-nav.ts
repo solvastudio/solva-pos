@@ -22,7 +22,7 @@ import {
   type AdminNavId,
   type AdminPath,
 } from '~/lib/admin-nav/access'
-import type { PermissionCode } from '~/modules/identity/shared'
+import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
 
 type NavIcon = ComponentType<{ className?: string }>
 
@@ -71,8 +71,9 @@ export interface AdminNavGroupView {
 /** Sidebar groups the caller may see, ready to render. */
 export function adminNavGroupViews(
   permissions: readonly PermissionCode[],
+  businessType: BusinessType = 'BOTH',
 ): readonly AdminNavGroupView[] {
-  return adminNavGroupsFor(permissions).map(({ group, items }) => ({
+  return adminNavGroupsFor(permissions, businessType).map(({ group, items }) => ({
     id: group,
     labelKey: group === 'home' ? null : (`admin.nav.group.${group}` as const),
     items: items.map(({ def, path }) => ({

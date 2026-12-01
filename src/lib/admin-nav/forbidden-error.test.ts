@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAdminForbiddenHandler, isForbiddenError } from './forbidden-error'
+import {
+  createAdminForbiddenHandler,
+  isFeatureDisabledError,
+  isForbiddenError,
+} from './forbidden-error'
 
 const FORBIDDEN = new Error('FORBIDDEN#20261201-101500-ab12c')
+const DISABLED = new Error('FEATURE_DISABLED#20261201-101500-ab12c')
 
 function setup(pathname: string, navigate = vi.fn((_href: string) => Promise.resolve())) {
   const handler = createAdminForbiddenHandler({ getPathname: () => pathname, navigate })
@@ -20,6 +25,15 @@ describe('isForbiddenError', () => {
     expect(isForbiddenError(new Error('boom'))).toBe(false)
     expect(isForbiddenError('FORBIDDEN#abc')).toBe(false)
     expect(isForbiddenError(null)).toBe(false)
+  })
+})
+
+describe('isFeatureDisabledError', () => {
+  it('recognises FEATURE_DISABLED and nothing else', () => {
+    expect(isFeatureDisabledError(DISABLED)).toBe(true)
+    expect(isFeatureDisabledError(FORBIDDEN)).toBe(false)
+    expect(isFeatureDisabledError(new Error('boom'))).toBe(false)
+    expect(isFeatureDisabledError(null)).toBe(false)
   })
 })
 
@@ -67,5 +81,26 @@ describe('createAdminForbiddenHandler', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     handler(FORBIDDEN)
     expect(navigate).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends a FEATURE_DISABLED query to the feature unavailable page', () => {
+    const { handler, navigate } = setup('/acme/admin/tables')
+    handler(DISABLED)
+    expect(navigate).toHaveBeenCalledWith('/acme/admin/unavailable')
+  })
+
+  it('does not redirect again from the access denied or unavailable pages', () => {
+    for (const path of ['/acme/admin/forbidden', '/acme/admin/unavailable']) {
+      const { handler, navigate } = setup(path)
+      handler(DISABLED)
+      handler(FORBIDDEN)
+      expect(navigate).not.toHaveBeenCalled()
+    }
+  })
+
+  it('keeps sending FORBIDDEN to the access denied page', () => {
+    const { handler, navigate } = setup('/acme/admin/stock')
+    handler(FORBIDDEN)
+    expect(navigate).toHaveBeenCalledWith('/acme/admin/forbidden')
   })
 })

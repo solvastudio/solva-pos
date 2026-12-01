@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PlatformShell } from '~/components/layout/PlatformShell'
 import { SpaLink } from '~/components/layout/SpaLink'
-import { Button, Card, Check, CircleAlert, Field, Input, Skeleton } from '~/components/ui'
+import { Button, Card, Check, CircleAlert, Field, Input, Select, Skeleton } from '~/components/ui'
 
 interface TenantViewPayload {
   tenant: {
@@ -11,6 +11,7 @@ interface TenantViewPayload {
     name: string
     slug: string
     status: 'ACTIVE' | 'SUSPENDED' | 'CLOSED'
+    businessType: 'FNB' | 'RETAIL' | 'BOTH'
   }
   members: Array<{
     id: string
@@ -40,6 +41,7 @@ function PlatformTenantDetailPage() {
   const [operatorEmail, setOperatorEmail] = useState<string | null>(null)
   const [data, setData] = useState<TenantViewPayload | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [typeValue, setTypeValue] = useState('')
   const [feedback, setFeedback] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [issuedCode, setIssuedCode] = useState<{ label: string; code: string } | null>(null)
@@ -55,6 +57,7 @@ function PlatformTenantDetailPage() {
       const payload = (await res.json()) as TenantViewPayload
       setData(payload)
       setRenameValue(payload.tenant.name)
+      setTypeValue(payload.tenant.businessType)
     }
   }, [tenantId])
 
@@ -111,6 +114,41 @@ function PlatformTenantDetailPage() {
         return
       }
       setFeedback(t('platform.detail.statusUpdated'))
+      await refresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleBusinessType(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setErrorMsg(null)
+    setFeedback(null)
+    setBusy(true)
+    try {
+      const res = await fetch(`/platform/api/tenants/${tenantId}/business-type`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessType: typeValue }),
+      })
+      if (res.status === 409) {
+        const body = (await res.json()) as {
+          error?: { openBills?: number; activeWaiterRegisters?: number }
+        }
+        setErrorMsg(
+          t('platform.detail.businessTypeBlocked', {
+            openBills: body.error?.openBills ?? 0,
+            waiters: body.error?.activeWaiterRegisters ?? 0,
+          }),
+        )
+        return
+      }
+      if (!res.ok) {
+        setErrorMsg(t('platform.detail.actionFailed'))
+        return
+      }
+      setFeedback(t('platform.detail.businessTypeSaved'))
       await refresh()
     } finally {
       setBusy(false)
@@ -185,7 +223,8 @@ function PlatformTenantDetailPage() {
           <div>
             <h1 className="text-h1 font-semibold text-ink">{data.tenant.name}</h1>
             <p className="mt-1 font-mono text-body-sm text-ink-soft">
-              /{data.tenant.slug} · {t(`platform.tenants.status${data.tenant.status}`)}
+              /{data.tenant.slug} · {t(`platform.tenants.status${data.tenant.status}`)} ·{' '}
+              {t(`platform.tenants.businessType${data.tenant.businessType}`)}
             </p>
           </div>
 
@@ -265,6 +304,42 @@ function PlatformTenantDetailPage() {
               </div>
             </Card>
           </div>
+
+          <Card className="p-6">
+            <h2 className="text-title font-semibold text-ink">
+              {t('platform.detail.businessTypeTitle')}
+            </h2>
+            <p className="mt-1 text-body-sm text-ink-soft">
+              {t('platform.detail.businessTypeHint')}
+            </p>
+            <form
+              onSubmit={(e) => void handleBusinessType(e)}
+              className="mt-4 flex flex-wrap items-end gap-3"
+            >
+              <div className="min-w-0 flex-1">
+                <Field label={t('platform.create.businessTypeLabel')} htmlFor="detail-business-type">
+                  <Select
+                    id="detail-business-type"
+                    value={typeValue}
+                    onValueChange={setTypeValue}
+                    disabled={busy}
+                    options={[
+                      { value: 'FNB', label: t('platform.tenants.businessTypeFNB') },
+                      { value: 'RETAIL', label: t('platform.tenants.businessTypeRETAIL') },
+                      { value: 'BOTH', label: t('platform.tenants.businessTypeBOTH') },
+                    ]}
+                  />
+                </Field>
+              </div>
+              <Button
+                type="submit"
+                loading={busy}
+                disabled={busy || !typeValue || typeValue === data.tenant.businessType}
+              >
+                {t('platform.detail.businessTypeSubmit')}
+              </Button>
+            </form>
+          </Card>
 
           <Card className="p-6">
             <h2 className="text-title font-semibold text-ink">{t('platform.detail.invitesTitle')}</h2>

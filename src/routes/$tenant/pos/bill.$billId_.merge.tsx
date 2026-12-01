@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
+import { fnbRouteGuard } from '~/pos/session/fnb-gate'
 
 const LazyMergeScreen = lazy(() =>
   import('~/components/pos/fnb/MergeScreen').then((m) => ({ default: m.MergeScreen })),
@@ -7,6 +8,7 @@ const LazyMergeScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/bill/$billId_/merge')({
   ssr: false,
+  beforeLoad: (ctx) => fnbRouteGuard(ctx),
   component: PosBillMergeRouteComponent,
 })
 

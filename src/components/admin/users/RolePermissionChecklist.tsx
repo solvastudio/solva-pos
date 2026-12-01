@@ -21,18 +21,24 @@ export interface RolePermissionChecklistProps {
   selected: ReadonlySet<PermissionCode>
   onToggle: (code: PermissionCode, checked: boolean) => void
   isDisabled: (code: PermissionCode) => boolean
+  /** Permission modules not offered for this tenant (hidden, never removed from the role). */
+  hiddenModules?: readonly PermissionModule[]
 }
 
 export function RolePermissionChecklist({
   selected,
   onToggle,
   isDisabled,
+  hiddenModules = [],
 }: RolePermissionChecklistProps) {
   const { t } = useTranslation()
 
   return (
     <div className="columns-1 gap-3 sm:columns-2">
       {MODULE_ORDER.map((moduleName) => {
+        if (hiddenModules.includes(moduleName)) {
+          return null
+        }
         const items = PERMISSION_DEFINITIONS.filter((d) => d.module === moduleName)
         if (items.length === 0) {
           return null

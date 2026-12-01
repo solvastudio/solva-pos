@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
+  BusinessTypeChangeBlockedError,
   cancelOwnerInvite,
   createTenant,
   getPlatformTenantView,
@@ -10,8 +11,11 @@ import {
   listTenants,
   reissueOwnerInvite,
   renameTenant,
+  setTenantBusinessType,
   setTenantStatus,
 } from '~/modules/identity/public'
+import { countOpenBills } from '~/modules/fnb/public'
+import { BUSINESS_TYPES } from '~/modules/identity/shared'
 import { createLogger } from '~/server/log'
 import { getContext } from '~/server/logging/log-context'
 import { newRefId } from '~/server/logging/log-time'
@@ -33,6 +37,12 @@ const createTenantSchema = z.object({
   slug: z.string(),
   ownerEmail: z.string(),
   ownerDisplayName: z.string(),
+  // No default: the operator must pick the type explicitly.
+  businessType: z.enum(BUSINESS_TYPES),
+})
+
+const businessTypeSchema = z.object({
+  businessType: z.enum(BUSINESS_TYPES),
 })
 
 const statusSchema = z.object({
@@ -290,6 +300,26 @@ export async function handlePlatformApi(
       const body = renameSchema.parse(await request.json())
       const updated = await renameTenant(op, renameMatch[1]!, body.name)
       return Response.json({ tenant: updated }, { status: 200 })
+    }
+
+    const businessTypeMatch = /^\/tenants\/([^/]+)\/business-type$/.exec(subpath)
+    if (method === 'POST' && businessTypeMatch) {
+      const body = businessTypeSchema.parse(await request.json())
+      const tenantId = businessTypeMatch[1]!
+      try {
+        const updated = await setTenantBusinessType(op, tenantId, body.businessType, {
+          countOpenBills: (tx) => countOpenBills(tx, tenantId),
+        })
+        return Response.json({ tenant: updated }, { status: 200 })
+      } catch (err: unknown) {
+        if (err instanceof BusinessTypeChangeBlockedError) {
+          return Response.json(
+            { error: { code: 'BUSINESS_TYPE_BLOCKED', ...err.reasons } },
+            { status: 409 },
+          )
+        }
+        throw err
+      }
     }
 
     const invitesMatch = /^\/tenants\/([^/]+)\/invites$/.exec(subpath)

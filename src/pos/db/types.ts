@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { BUSINESS_TYPES } from '~/lib/business-type'
 
 const LOCAL_REF_PATTERN = /^D-\d{8}-\d{6}-[a-hj-km-np-z2-9]{5}$/
 
@@ -145,6 +146,7 @@ export const META_SCHEMAS = {
     id: z.string().min(1),
     name: z.string().min(1),
     default_locale: z.enum(['id-ID', 'en-US']),
+    business_type: z.enum(BUSINESS_TYPES).optional(),
   }),
   sync_protocol_version: z.number().int().positive(),
   device_flags: z.object({

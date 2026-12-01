@@ -1,0 +1,2 @@
+ALTER TABLE "data_flag" DROP CONSTRAINT "ck_data_flag__flag_code";--> statement-breakpoint
+ALTER TABLE "data_flag" ADD CONSTRAINT "ck_data_flag__flag_code" CHECK (flag_code IN ('HARGA_STALE', 'ITEM_NONAKTIF', 'ITEM_TIDAK_TERSEDIA', 'TARIF_BERBEDA', 'SELISIH_HITUNG', 'NOMOR_KONFLIK', 'STOK_MINUS', 'TANPA_RESEP', 'BILL_GANDA_MEJA', 'SELISIH_TRANSFER', 'TIPE_USAHA_BERUBAH'));

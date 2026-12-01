@@ -1,5 +1,6 @@
 export * from './domain/permissions'
 export * from './domain/default-roles'
+export * from './domain/business-type'
 export * from './domain/role-rules'
 export * from './domain/role-validation'
 export * from './domain/invoice-prefix'

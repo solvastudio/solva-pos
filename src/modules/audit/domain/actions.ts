@@ -45,6 +45,7 @@ export const LEGACY_AUDIT_ACTIONS = [
   'tenant.created',
   'tenant.status_changed',
   'tenant.renamed',
+  'tenant.business_type_changed',
   'fnb_table.changed',
   'modifier.changed',
   'recipe.changed',
