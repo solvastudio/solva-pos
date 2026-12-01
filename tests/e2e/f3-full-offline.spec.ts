@@ -79,7 +79,8 @@ test.describe('F3-K01 full offline scenario', () => {
 
     // Partial return: 1 Kopi Hitam from sale 3 (two lines), approved by supervisor Sari.
     await navPos(page, 'Riwayat')
-    await page.getByText(/OUT01-POS01-1126-000003/).first().click({ timeout: 15_000 })
+    // The invoice period (MMYY) follows the real clock, so it must not be hardcoded.
+    await page.getByText(/OUT01-POS01-\d{4}-000003/).first().click({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Retur Barang', exact: true }).click({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Jumlah retur +', exact: true }).first().click({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Proses Retur', exact: true }).click({ timeout: 15_000 })

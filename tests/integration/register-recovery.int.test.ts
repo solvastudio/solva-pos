@@ -81,13 +81,19 @@ async function setupRecoveryEnv(slug: string) {
     dayCutoffTime: '00:00',
     priceTaxMode: 'EXCLUSIVE',
   })
-  const reg = await createRegister(actor, {
-    outletId: outlet.id,
-    code: 'POS02',
-    name: 'POS 2',
-    registerType: 'CASHIER',
-    invoicePrefix: 'OUT01-POS02',
-  })
+  // The invoice prefix becomes effective in the month of this clock; it must match the fixed
+  // recovery date below or the test breaks whenever the real month changes.
+  const reg = await createRegister(
+    actor,
+    {
+      outletId: outlet.id,
+      code: 'POS02',
+      name: 'POS 2',
+      registerType: 'CASHIER',
+      invoicePrefix: 'OUT01-POS02',
+    },
+    { nowIso: RECOVERY_NOW },
+  )
   const p = await createPairingCode(actor, reg.id)
   const dev = await enrollDevice({ slug, code: p.code, device_name: 'OldPOS' }, '10.10.0.1', {
     minDelayMs: 0,
