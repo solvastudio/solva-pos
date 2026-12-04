@@ -1,5 +1,4 @@
 import '@tanstack/react-start/server-only'
-import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import {
   PushCommandEnvelope,
@@ -14,6 +13,7 @@ import type { PendingImportErrorItem, PendingImportResult } from '../shared'
 import { findDeviceAndRegisterForImport } from './attention.repo'
 import { hasSyncActorPermission, type SyncAdminActor } from './attention.service'
 import { processCommandAs } from './push.service'
+import { sha256Hex } from './push-support'
 
 const log = createLogger('sync.pending_import')
 
@@ -28,10 +28,6 @@ const PendingHeaderSchema = z.object({
   count: z.number().int().nonnegative(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/i),
 })
-
-function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex')
-}
 
 /**
  * Server-side importer for offline-exported `.jsonl` recovery files (`FLOW-16`).

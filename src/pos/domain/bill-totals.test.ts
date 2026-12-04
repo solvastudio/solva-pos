@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeBillTotals } from './bill-totals'
+import { computeBillTotals, sumActiveLineGross } from './bill-totals'
 
 describe('pos/domain/bill-totals', () => {
   const sampleItems = [
@@ -84,5 +84,22 @@ describe('pos/domain/bill-totals', () => {
     })
     expect(res3b.calc.taxAmount).toBe(11745)
     expect(res3b.calc.grandTotal).toBe(135068)
+  })
+})
+
+describe('sumActiveLineGross', () => {
+  it('rounds each active line half-up with the kernel and skips other statuses', () => {
+    const total = sumActiveLineGross([
+      // Float gives 0.0715 * 25000 = 1787.4999…, which Math.round turns into 1787.
+      { qty: '0.0715', unit_price: 25000, status: 'ACTIVE' },
+      { qty: '2', unit_price: 8000, status: 'ACTIVE' },
+      { qty: '1', unit_price: 99999, status: 'VOIDED' },
+      { qty: '1', unit_price: 77777, status: 'MOVED' },
+    ])
+    expect(total).toBe(1788 + 16000)
+  })
+
+  it('returns zero for no active items', () => {
+    expect(sumActiveLineGross([])).toBe(0)
   })
 })

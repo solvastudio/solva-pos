@@ -33,6 +33,7 @@ import type {
   FnbTableRecord,
 } from '~/pos/db/types'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
+import { useCatalogRevision } from '~/pos/hooks/use-catalog-revision'
 
 type PosShell = ReturnType<typeof usePosShellActions>
 
@@ -44,6 +45,7 @@ export function useBillDetailData(params: {
   pendingQueueCount: number
 }) {
   const { billId, db, device, sessionStaff, pendingQueueCount } = params
+  const catalogRevision = useCatalogRevision(db, device?.outlet_id ?? null)
 
   const [localBill, setLocalBill] = useState<LocalBillWithItems | null>(null)
   const [snapshotBill, setSnapshotBill] = useState<BillSnapshotRecord | null>(null)
@@ -173,7 +175,8 @@ export function useBillDetailData(params: {
       subLocal.unsubscribe()
       subSnap.unsubscribe()
     }
-  }, [billId, db, device, sessionStaff])
+    // catalogRevision: load products and prices again after a sync pull rebuilt the catalog.
+  }, [billId, db, device, sessionStaff, catalogRevision])
 
   useEffect(() => {
     if (!db) return

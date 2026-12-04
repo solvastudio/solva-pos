@@ -173,6 +173,58 @@ describe('pos/db/catalog-index', () => {
     }
   })
 
+  // The sell-screen search index includes barcodes; the moving catalog cursor triggers the reload.
+  it('notifies listeners after a pull that only changes barcodes', async () => {
+    const db = await openTenantDb(TENANT)
+    await db.meta.put({
+      key: 'device',
+      value: {
+        device_id: 'd1',
+        credential: 'cred',
+        credential_expires_at: '2027-01-01T00:00:00Z',
+        tenant_id: TENANT,
+        slug: 'acme',
+        register_id: 'r1',
+        outlet_id: OUTLET,
+        register_type: 'CASHIER',
+      },
+    })
+
+    const events: number[] = []
+    const unsub = subscribeCatalogIndex((e) => events.push(e.cursor))
+
+    try {
+      await stagePullRows(db, [
+        {
+          cycle_id: 'c-bc',
+          entity: 'sku_uom_barcode',
+          op: 'upsert',
+          id: 'bc-1',
+          version: 7,
+          payload: {
+            sku_uom_id: 'su-1',
+            barcode: '8991001000002',
+            barcode_key: '8991001000002',
+            is_primary: true,
+            sort_order: 0,
+            deleted_at: null,
+          },
+        },
+      ])
+
+      await applyPullCycle(db, {
+        cycleId: 'c-bc',
+        finalCursor: { version: 7, id: 'bc-1' },
+        catalogCursor: 7,
+        immediate: true,
+      })
+
+      expect(events).toEqual([7])
+    } finally {
+      unsub()
+    }
+  })
+
   it('builds 5,000 SKUs availability index well within 100ms', async () => {
     const db = await openTenantDb(TENANT)
     const products = Array.from({ length: 1250 }, (_, i) => ({

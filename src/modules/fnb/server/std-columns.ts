@@ -5,10 +5,6 @@ import { isoTimestamptz, moneyBigint, uuidId } from '~/server/db/columns'
 export const FNB_APP_VERSION_SEMVER_LITERAL = '^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$'
 export const FNB_TABLE_CODE_LITERAL = '^[A-Za-z0-9\\-_.]{1,10}$'
 
-export function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}
-
 /**
  * Standard Class M columns for F&B master tables synced in master feeds (`fnb_table`).
  */

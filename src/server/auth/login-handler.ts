@@ -10,6 +10,7 @@ import { setContextField } from '~/server/logging/log-context'
 import { captureAuditRequestContext } from './audit-request-context'
 import { getAuthContext } from './auth-context'
 import { createTenantAuth } from './auth-factory'
+import { copySetCookieHeaders } from './copy-set-cookie-headers'
 import { ensureMinDuration } from './ensure-min-duration'
 import {
   auditLoginBlocked,
@@ -46,20 +47,6 @@ const noopLoginAttempt: LoginAttemptHook = () => {}
 
 export function hashLoginIdentifier(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 8)
-}
-
-function copySetCookieHeaders(from: Headers, to: Headers): void {
-  const getSetCookie = (from as Headers & { getSetCookie?: () => string[] }).getSetCookie
-  if (typeof getSetCookie === 'function') {
-    for (const cookie of getSetCookie.call(from)) {
-      to.append('Set-Cookie', cookie)
-    }
-    return
-  }
-  const single = from.get('set-cookie')
-  if (single) {
-    to.append('Set-Cookie', single)
-  }
 }
 
 async function rejectUniformLogin(

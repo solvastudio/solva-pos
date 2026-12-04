@@ -5,7 +5,7 @@ import { findCategoryById } from './category.repo'
 import { findProductById, listProductsByIds, type ProductRow } from './product.repo'
 import type { SkuUomBarcodeRow } from './sku-uom-barcode.repo'
 import { findSkuUomById, type SkuUomRow } from './sku-uom.repo'
-import { findUomById } from './uom.repo'
+import { findUomById, listUoms } from './uom.repo'
 import { findSkuById, listSkusByIds, type SkuRow } from './variant.repo'
 
 /** Deps for `appendAudit` that reuse the service's clock and id generator. */
@@ -68,16 +68,28 @@ export async function toSkuAuditRow(
   tenantId: string,
   row: SkuRow,
 ): Promise<SkuAuditRow> {
-  const product = await findProductById(tx, tenantId, row.productId)
-  return {
+  const [audit] = await toSkuAuditRows(tx, tenantId, [row])
+  return audit!
+}
+
+/** Batch form of `toSkuAuditRow`: one product query for any number of SKUs. Keeps the input order. */
+export async function toSkuAuditRows(
+  tx: TenantTx,
+  tenantId: string,
+  rows: readonly SkuRow[],
+): Promise<SkuAuditRow[]> {
+  if (rows.length === 0) return []
+  const products = await listProductsByIds(tx, tenantId, [...new Set(rows.map((r) => r.productId))])
+  const productNameById = new Map(products.map((p) => [p.id, p.name] as const))
+  return rows.map((row) => ({
     id: row.id,
     productId: row.productId,
-    productName: product?.name ?? '',
+    productName: productNameById.get(row.productId) ?? '',
     skuCode: row.skuCode,
     variantLabel: row.variantLabel,
     isDefault: row.isDefault,
     isActive: row.isActive,
-  }
+  }))
 }
 
 export interface SkuUomAuditRow {
@@ -95,18 +107,34 @@ export async function toSkuUomAuditRow(
   tenantId: string,
   row: SkuUomRow,
 ): Promise<SkuUomAuditRow> {
-  const sku = await findSkuById(tx, tenantId, row.skuId)
-  const product = sku ? await findProductById(tx, tenantId, sku.productId) : null
-  const uom = await findUomById(tx, tenantId, row.uomId)
-  return {
-    id: row.id,
-    productId: sku?.productId ?? '',
-    productName: product?.name ?? '',
-    variantLabel: sku?.variantLabel ?? null,
-    uomCode: uom?.code ?? '',
-    conversionFactor: row.conversionFactor,
-    isBase: row.isBase,
-  }
+  const [audit] = await toSkuUomAuditRows(tx, tenantId, [row])
+  return audit!
+}
+
+/** Batch form of `toSkuUomAuditRow`: three queries for any number of rows. Keeps the input order. */
+export async function toSkuUomAuditRows(
+  tx: TenantTx,
+  tenantId: string,
+  rows: readonly SkuUomRow[],
+): Promise<SkuUomAuditRow[]> {
+  if (rows.length === 0) return []
+  const skus = await listSkusByIds(tx, tenantId, [...new Set(rows.map((r) => r.skuId))])
+  const skuById = new Map(skus.map((s) => [s.id, s] as const))
+  const products = await listProductsByIds(tx, tenantId, [...new Set(skus.map((s) => s.productId))])
+  const productNameById = new Map(products.map((p) => [p.id, p.name] as const))
+  const uomCodeById = new Map((await listUoms(tx, tenantId)).map((u) => [u.id, u.code] as const))
+  return rows.map((row) => {
+    const sku = skuById.get(row.skuId)
+    return {
+      id: row.id,
+      productId: sku?.productId ?? '',
+      productName: sku ? (productNameById.get(sku.productId) ?? '') : '',
+      variantLabel: sku?.variantLabel ?? null,
+      uomCode: uomCodeById.get(row.uomId) ?? '',
+      conversionFactor: row.conversionFactor,
+      isBase: row.isBase,
+    }
+  })
 }
 
 export interface SkuUomBarcodeAuditRow {

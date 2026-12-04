@@ -9,31 +9,21 @@ import type { DiscountTarget } from '~/components/pos/sell/DiscountDialog'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
 import { ProductGrid } from '~/components/pos/sell/ProductGrid'
 import { SearchBar } from '~/components/pos/sell/SearchBar'
-import type { SellCatalogItem, SellSkuUomOption } from '~/components/pos/sell/types'
+import type { SellCatalogItem } from '~/components/pos/sell/types'
+import { useSellCatalog } from '~/components/pos/sell/use-sell-catalog'
 import type { VariantPickerOption } from '~/components/pos/sell/VariantPickerDialog'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
 import { CircleAlert, TriangleAlert } from '~/components/ui/icons'
-import { getEstimatesBulk } from '~/pos/data/stock.repo'
 import { businessDate, toMoney, type OutletTimezone } from '~/lib/kernel'
 import { BARCODE_MAX_LENGTH, type PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
-import {
-  createCatalogScanDeps,
-  findByBarcode,
-  getStockSnapshotsMap,
-  listAllActiveBarcodes,
-  listAllSkuUoms,
-  listAllVisibleProducts,
-  listOutletPricesForProducts,
-} from '~/pos/data/catalog.repo'
+import { createCatalogScanDeps, findByBarcode } from '~/pos/data/catalog.repo'
 import {
   getOutlet,
   getRoleForUserAtOutlet,
   listActiveStaff,
-  listCategories,
   listRegisters,
-  listUoms,
 } from '~/pos/data/master.repo'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
 import { recordUnknownBarcode } from '~/pos/data/unknown-barcode.repo'
@@ -107,13 +97,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const [staffName, setStaffName] = useState('')
   const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
   const [roleLimitPct, setRoleLimitPct] = useState('0')
-  const [categories, setCategories] = useState<Awaited<ReturnType<typeof listCategories>>>([])
-  const [catalogItems, setCatalogItems] = useState<SellCatalogItem[]>([])
-  const [uomOptionsBySku, setUomOptionsBySku] = useState<Map<string, SellSkuUomOption[]>>(new Map())
-  const [barcodesBySkuId, setBarcodesBySkuId] = useState<ReadonlyMap<string, readonly string[]>>(
-    new Map(),
-  )
-  const [priceMap, setPriceMap] = useState<Map<string, PriceResolution>>(new Map())
+  const { catalog, loadFailed: catalogLoadFailed } = useSellCatalog(db, device?.outlet_id ?? null)
+  const { categories, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap } = catalog
   const [configBlocked, setConfigBlocked] = useState(false)
   const [clockState, setClockState] = useState<{ trustedNowMs: number; maxSeenMs: number }>({
     trustedNowMs: Date.now(),
@@ -138,6 +123,10 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
   useEffect(() => {
+    if (catalogLoadFailed) setFeedbackError(t('pos.sell.catalogLoadFailed'))
+  }, [catalogLoadFailed, t])
+
+  useEffect(() => {
     if (!db || !device || !sessionStaff) return
     let cancelled = false
 
@@ -147,30 +136,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
       listActiveStaff(db),
       getRoleForUserAtOutlet(db, sessionStaff.staffId, device.outlet_id),
       getMeta(db, 'clock'),
-      listCategories(db),
-      listUoms(db),
-      listAllVisibleProducts(db, device.outlet_id),
-      listAllSkuUoms(db),
-      listOutletPricesForProducts(db, device.outlet_id),
-      getStockSnapshotsMap(db),
-      listAllActiveBarcodes(db),
     ]).then(
-      async ([
-        outlet,
-        regs,
-        staffList,
-        role,
-        clock,
-        cats,
-        uoms,
-        entries,
-        skuUoms,
-        prices,
-        stocks,
-        barcodeRows,
-      ]) => {
+      async ([outlet, regs, staffList, role, clock]) => {
         if (cancelled) return
-        const estimates = await getEstimatesBulk(db, [...stocks.keys()])
 
         const staffRec = staffList.find((s) => s.id === sessionStaff.staffId)
         setStaffName(staffRec?.display_name ?? '')
@@ -213,56 +181,6 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           } else {
             setConfigBlocked(true)
           }
-
-          const uomById = new Map(uoms.map((u) => [u.id, u]))
-          const uomOpts = new Map<string, SellSkuUomOption[]>()
-          for (const su of skuUoms) {
-            const uom = uomById.get(su.uom_id)
-            if (!uom) continue
-            const pKey = skuUomKey(su.sku_id, su.uom_id)
-            const price = prices.get(pKey) ?? { kind: 'NO_PRICE' as const }
-            const opt: SellSkuUomOption = { skuUom: su, uom, price }
-            const list = uomOpts.get(su.sku_id)
-            if (list) list.push(opt)
-            else uomOpts.set(su.sku_id, [opt])
-          }
-
-          const builtItems: SellCatalogItem[] = entries
-            .map((entry): SellCatalogItem | null => {
-              const defaultSku =
-                entry.skus.find((s) => s.is_default) ?? entry.skus[0]
-              if (!defaultSku) return null
-              const baseUom = uomById.get(entry.product.base_uom_id) ?? null
-              const price: PriceResolution = resolveCatalogPrice(
-                entry.product,
-                prices.get(skuUomKey(defaultSku.id, entry.product.base_uom_id)),
-              )
-              return {
-                product: entry.product,
-                defaultSku,
-                skus: entry.skus,
-                baseUom,
-                price,
-                // Estimate = server snapshot − local sales not yet ACKed (BR-STK-005).
-                stockQty: estimates.get(defaultSku.id) ?? null,
-              }
-            })
-            .filter((x): x is SellCatalogItem => x !== null)
-
-          setCategories(cats)
-          setUomOptionsBySku(uomOpts)
-          const skuIdBySkuUomId = new Map(skuUoms.map((su) => [su.id, su.sku_id]))
-          const bcBySku = new Map<string, string[]>()
-          for (const r of barcodeRows) {
-            const skuId = skuIdBySkuUomId.get(r.sku_uom_id)
-            if (!skuId) continue
-            const list = bcBySku.get(skuId)
-            if (list) list.push(r.barcode)
-            else bcBySku.set(skuId, [r.barcode])
-          }
-          setBarcodesBySkuId(bcBySku)
-          setPriceMap(prices)
-          setCatalogItems(builtItems)
         }
       },
     ).catch(() => {

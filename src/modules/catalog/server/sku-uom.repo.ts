@@ -245,23 +245,6 @@ export async function tombstoneSkuUomRow(
   return rows.length > 0
 }
 
-export async function tombstoneSkuUomsBySku(
-  tx: TenantTx,
-  w: MasterWriter,
-  skuId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(skuUom)
-    .set({
-      deletedAt: nowIso,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(and(eq(skuUom.tenantId, w.tenantId), eq(skuUom.skuId, skuId), isNull(skuUom.deletedAt)))
-}
-
 export async function tombstoneSkuUomsBySkus(
   tx: TenantTx,
   w: MasterWriter,

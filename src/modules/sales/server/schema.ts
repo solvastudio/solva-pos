@@ -33,6 +33,7 @@ import {
   moneyBigint,
   percentNumeric,
   qtyNumeric,
+  sqlInList,
   uuidId,
 } from '~/server/db/columns'
 import {
@@ -41,10 +42,6 @@ import {
   stdTCColumns,
   stdTColumns,
 } from './std-columns'
-
-function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}
 
 export const sale = pgTable(
   'sale',

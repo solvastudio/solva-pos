@@ -10,7 +10,10 @@ import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { transfer as transferTable, transferLine as transferLineTable } from './schema'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
-import { createStockMinusFlags, createTransferVarianceFlag, resolveStockMinus } from './stock-flags.service'
+import { createStockMinusFlags, createTransferVarianceFlags, resolveStockMinus } from './stock-flags.service'
+
+/** Rows per set-based UPDATE; keeps bind parameters far below the PostgreSQL limit of 65,535. */
+const LINE_UPDATE_BATCH = 1000
 
 export interface TransferLineInput {
   readonly skuId: string
@@ -228,10 +231,12 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
       applied: applied.applied,
     })
     const valueBySource = new Map(applied.applied.map((a) => [a.sourceId, toMoney(-a.valueDelta)]))
-    for (const l of lines) {
+    const sentRows = lines.map((l) => sql`(${l.id}::uuid, ${valueBySource.get(l.id) ?? 0}::bigint)`)
+    for (let i = 0; i < sentRows.length; i += LINE_UPDATE_BATCH) {
       await tx.execute(sql`
-        UPDATE transfer_line SET value_sent = ${valueBySource.get(l.id) ?? 0}::bigint
-        WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${l.id}::uuid
+        UPDATE transfer_line AS l SET value_sent = v.value_sent
+        FROM (VALUES ${sql.join(sentRows.slice(i, i + LINE_UPDATE_BATCH), sql`, `)}) AS v(id, value_sent)
+        WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.id = v.id
       `)
     }
     await tx
@@ -330,24 +335,33 @@ export async function receiveTransfer(
       await applyMovements(tx, { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso }, intents)
     }
 
-    for (const c of computed) {
+    const receivedRows = computed.map(
+      (c) =>
+        sql`(${c.id}::uuid, ${c.received}::numeric, ${c.valueReceived}::bigint, ${c.qtyVariance}::numeric, ${c.valueVariance}::bigint)`,
+    )
+    for (let i = 0; i < receivedRows.length; i += LINE_UPDATE_BATCH) {
       await tx.execute(sql`
-        UPDATE transfer_line
-        SET qty_received_base = ${c.received}::numeric, value_received = ${c.valueReceived}::bigint,
-            qty_variance_base = ${c.qtyVariance}::numeric, value_variance = ${c.valueVariance}::bigint
-        WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${c.id}::uuid
+        UPDATE transfer_line AS l
+        SET qty_received_base = v.qty_received_base, value_received = v.value_received,
+            qty_variance_base = v.qty_variance_base, value_variance = v.value_variance
+        FROM (VALUES ${sql.join(receivedRows.slice(i, i + LINE_UPDATE_BATCH), sql`, `)})
+          AS v(id, qty_received_base, value_received, qty_variance_base, value_variance)
+        WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.id = v.id
       `)
-      if (Number(c.qtyVariance) !== 0 || c.valueVariance !== 0) {
-        await createTransferVarianceFlag(tx, {
+    }
+    await createTransferVarianceFlags(
+      tx,
+      computed
+        .filter((c) => Number(c.qtyVariance) !== 0 || c.valueVariance !== 0)
+        .map((c) => ({
           tenantId: actor.tenantId,
           outletId: cur.toOutletId,
           businessDate: cur.businessDate,
           transferLineId: c.id,
           valueVariance: c.valueVariance,
           qtyVariance: c.qtyVariance,
-        })
-      }
-    }
+        })),
+    )
 
     const totalVariance = computed.reduce((acc, c) => acc + c.valueVariance, 0)
     await tx

@@ -3,6 +3,7 @@ import { Button } from '~/components/ui/Button'
 import { Check, CircleAlert } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { BillSnapshotRecord } from '~/pos/db/types'
+import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { formatTimeHhMm } from './TableCard'
 
 export interface IncomingBillsListProps {
@@ -53,11 +54,7 @@ export function IncomingBillsList({
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {bills.map((b) => {
-            const activeItems = b.items.filter((i) => i.status === 'ACTIVE')
-            const estGross = activeItems.reduce(
-              (acc, it) => acc + Math.round(Number(it.qty) * it.unit_price),
-              0,
-            )
+            const estGross = sumActiveLineGross(b.items)
             const tableCode = tableCodeById.get(b.table_id) ?? b.table_id
             const acceptedAllowed = canAcceptFn(b)
             return (

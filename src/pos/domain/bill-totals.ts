@@ -1,5 +1,14 @@
-import { roundCashDue, toMoney, ZERO, type CashRoundingUnit, type Money } from '~/lib/kernel'
 import {
+  addMoney,
+  parseQty,
+  roundCashDue,
+  toMoney,
+  ZERO,
+  type CashRoundingUnit,
+  type Money,
+} from '~/lib/kernel'
+import {
+  calcLineGross,
   calcSale,
   type DiscountInput,
   type SaleCalc,
@@ -103,4 +112,19 @@ export function computeBillTotals(input: {
     roundingDelta,
     activeItemCount: activeItems.length,
   }
+}
+
+/**
+ * Sum of `R(unitPrice * qty)` over ACTIVE items, rounded per line by the kernel (BR-MNY-005).
+ * Used for bill estimates on table cards and lists, where discounts and tax are not shown.
+ */
+export function sumActiveLineGross(
+  items: ReadonlyArray<Pick<BillItemTotalFields, 'qty' | 'unit_price' | 'status'>>,
+): Money {
+  let total = ZERO
+  for (const it of items) {
+    if (it.status !== 'ACTIVE') continue
+    total = addMoney(total, calcLineGross(toMoney(it.unit_price), parseQty(it.qty)))
+  }
+  return total
 }

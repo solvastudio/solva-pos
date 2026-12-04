@@ -13,12 +13,8 @@ import {
   SHIFT_RECAP_STATUS,
   SHIFT_STATUS,
 } from '~/lib/contracts'
-import { isoTimestamptz, moneyBigint, uuidId } from '~/server/db/columns'
+import { isoTimestamptz, moneyBigint, sqlInList, uuidId } from '~/server/db/columns'
 import { APP_VERSION_SEMVER_LITERAL, stdTColumns } from './std-columns'
-
-function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}
 
 export const cashCashier = pgTable(
   'cash_cashier',

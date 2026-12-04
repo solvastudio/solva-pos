@@ -11,7 +11,7 @@ import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation, uniqueViolationConstraint } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { createLogger } from '~/server/log'
-import { auditDepsFrom, toProductAuditRow, toSkuAuditRow, toSkuUomBarcodeAuditRow } from './audit-rows'
+import { auditDepsFrom, toProductAuditRow, toSkuAuditRows, toSkuUomBarcodeAuditRow } from './audit-rows'
 import { PRODUCT_AUDIT_SPEC, SKU_AUDIT_SPEC, SKU_UOM_BARCODE_AUDIT_SPEC } from './audit-specs'
 import { barcodeKey } from '../domain/barcode'
 import {
@@ -522,8 +522,10 @@ export async function updateProduct(
         }
       }
       const skuById = new Map(productSkus.map((s) => [s.id, s]))
-      const beforeSkuAudits = await Promise.all(
-        skuRenames.map((r) => toSkuAuditRow(tx, actor.tenantId, skuById.get(r.id)!)),
+      const beforeSkuAudits = new Map(
+        (await toSkuAuditRows(tx, actor.tenantId, skuRenames.map((r) => skuById.get(r.id)!))).map(
+          (a) => [a.id, a] as const,
+        ),
       )
 
       const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing)
@@ -569,19 +571,19 @@ export async function updateProduct(
 
       if (result.renamedSkus.length > 0) {
         const batchId = newIdFrom(deps)
-        const skuEntries = await Promise.all(
-          result.renamedSkus.map(async (after, i) =>
+        const afterSkuAudits = await toSkuAuditRows(tx, actor.tenantId, result.renamedSkus)
+        const entries = afterSkuAudits
+          .map((after) =>
             buildEntityChangeEntry(SKU_AUDIT_SPEC, {
               verb: 'updated',
-              before: beforeSkuAudits[i]!,
-              after: await toSkuAuditRow(tx, actor.tenantId, after),
+              before: beforeSkuAudits.get(after.id)!,
+              after,
               actorUserId: actor.appUserId,
               occurredAt: nowIso,
               batchId,
             }),
-          ),
-        )
-        const entries = skuEntries.filter((e): e is AuditEntryInput => e !== null)
+          )
+          .filter((e): e is AuditEntryInput => e !== null)
         if (entries.length > 0) {
           await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
         }

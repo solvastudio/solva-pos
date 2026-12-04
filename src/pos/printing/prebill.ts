@@ -3,9 +3,11 @@ import {
   formatNumberPlain,
   normalizeQty,
   parseQty,
+  toMoney,
   type LocaleId,
   type OutletTimezone,
 } from '~/lib/kernel'
+import { calcLineGross } from '~/lib/sales-calc'
 import type { OutletReceiptSettingRecord, OutletRecord } from '~/pos/db/types'
 import type { BillDiscountFields, BillItemTotalFields, BillTotalsView } from '../domain/bill-totals'
 import type { ReceiptDoc, ReceiptNode } from './receipt-doc'
@@ -85,7 +87,7 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
   const activeItems = input.items.filter((i) => i.status === 'ACTIVE')
   activeItems.forEach((item, idx) => {
     const lineCalc = input.totals.calc.lines[idx]
-    const gross = lineCalc?.lineGross ?? Math.round(Number(item.qty) * item.unit_price)
+    const gross = lineCalc?.lineGross ?? calcLineGross(toMoney(item.unit_price), parseQty(item.qty))
     nodes.push({ t: 'text', text: item.item_name, align: 'left' })
     const qtyText = normalizeQty(parseQty(item.qty))
     nodes.push({

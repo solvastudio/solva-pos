@@ -12,6 +12,7 @@ import { listLocalBills, observeLocalBills, openBill } from '~/pos/data/bill.rep
 import { listBillSnapshots, observeBillSnapshots } from '~/pos/data/bill-snapshot.repo'
 import { listActiveTables } from '~/pos/data/table.repo'
 import type { BillRecord, BillSnapshotRecord, FnbTableRecord } from '~/pos/db/types'
+import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { groupBillsByTable, type DerivedTableStatus } from '~/pos/domain/table-status'
 
 export interface TablesScreenProps {
@@ -93,10 +94,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
       if (!first) continue
       const snap = snapById.get(first.billId)
       if (snap) {
-        const gross = snap.items
-          .filter((i) => i.status === 'ACTIVE')
-          .reduce((acc, i) => acc + Math.round(Number(i.qty) * i.unit_price), 0)
-        map.set(tableId, gross)
+        map.set(tableId, sumActiveLineGross(snap.items))
       }
     }
     return map

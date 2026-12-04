@@ -15,11 +15,7 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { COMMAND_TYPE, FLAG_CODE } from '~/lib/contracts'
-import { isoTimestamptz, moneyBigint, uuidId } from '~/server/db/columns'
-
-function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}
+import { isoTimestamptz, moneyBigint, sqlInList, uuidId } from '~/server/db/columns'
 
 export const tenantSync = pgTable(
   'tenant_sync',

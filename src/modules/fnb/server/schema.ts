@@ -26,12 +26,12 @@ import {
   moneyBigint,
   percentNumeric,
   qtyNumeric,
+  sqlInList,
   uuidId,
 } from '~/server/db/columns'
 import {
   FNB_APP_VERSION_SEMVER_LITERAL,
   FNB_TABLE_CODE_LITERAL,
-  sqlInList,
   stdFnbMColumns,
   stdFnbTColumns,
 } from './std-columns'

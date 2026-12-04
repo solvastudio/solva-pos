@@ -18,6 +18,7 @@ import {
 import { mergeBillsLocal } from '~/pos/data/bill-merge.repo'
 import { listActiveTables } from '~/pos/data/table.repo'
 import type { BillRecord, FnbTableRecord } from '~/pos/db/types'
+import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { canMergeBillsTarget, filterMergeCandidates } from '~/pos/domain/merge-candidates'
 
 export interface MergeScreenProps {
@@ -143,10 +144,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
             {candidates.map((cand) => {
               const detail = candidateDetails.get(cand.id)
               const activeItems = detail?.items.filter((i) => i.status === 'ACTIVE') ?? []
-              const sum = activeItems.reduce(
-                (acc, i) => acc + Math.round(Number(i.qty) * i.unit_price),
-                0,
-              )
+              const sum = sumActiveLineGross(activeItems)
               const tb = tablesById.get(cand.table_id)
               const checked = selectedIds.has(cand.id)
               return (

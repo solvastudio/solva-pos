@@ -177,25 +177,6 @@ export async function tombstonePriceEntriesForSkuUom(
     )
 }
 
-export async function tombstonePriceEntriesForSku(
-  tx: TenantTx,
-  w: MasterWriter,
-  skuId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(priceEntry)
-    .set({
-      deletedAt: nowIso,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(
-      and(eq(priceEntry.tenantId, w.tenantId), eq(priceEntry.skuId, skuId), isNull(priceEntry.deletedAt)),
-    )
-}
-
 export async function tombstonePriceEntriesForSkus(
   tx: TenantTx,
   w: MasterWriter,

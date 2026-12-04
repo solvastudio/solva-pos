@@ -126,3 +126,11 @@ export const uuidId = customType<{ data: string; driverData: string }>({
     return value
   },
 })
+
+/**
+ * Quoted value list for a `CHECK (column IN (...))` clause in Drizzle schemas. Only for static enum
+ * arrays defined in code; never pass user input, because values are not escaped.
+ */
+export function sqlInList(values: readonly string[]): string {
+  return values.map((v) => `'${v}'`).join(', ')
+}

@@ -1,6 +1,5 @@
 import '@tanstack/react-start/server-only'
 import {
-  createDataFlag,
   createDataFlags,
   resolveStockMinusFlags,
   type CreateDataFlagParams,
@@ -22,28 +21,33 @@ export async function resolveStockMinus(
   return resolveStockMinusFlags(tx, { ...input, skuIds })
 }
 
-export async function createTransferVarianceFlag(
+export async function createTransferVarianceFlags(
   tx: TenantTx,
-  input: {
+  inputs: readonly {
     tenantId: string
     outletId: string
     businessDate: string
     transferLineId: string
     valueVariance: number
     qtyVariance: string
-  },
+  }[],
 ): Promise<void> {
-  await createDataFlag(tx, {
-    tenantId: input.tenantId,
-    outletId: input.outletId,
-    businessDate: input.businessDate,
-    flagCode: 'SELISIH_TRANSFER',
-    entityType: 'TRANSFER_LINE',
-    entityId: input.transferLineId,
-    diffAmount: input.valueVariance,
-    detail: { qty_variance: input.qtyVariance },
-    commandId: null,
-  })
+  await createDataFlags(
+    tx,
+    inputs.map(
+      (input): CreateDataFlagParams => ({
+        tenantId: input.tenantId,
+        outletId: input.outletId,
+        businessDate: input.businessDate,
+        flagCode: 'SELISIH_TRANSFER',
+        entityType: 'TRANSFER_LINE',
+        entityId: input.transferLineId,
+        diffAmount: input.valueVariance,
+        detail: { qty_variance: input.qtyVariance },
+        commandId: null,
+      }),
+    ),
+  )
 }
 
 /**

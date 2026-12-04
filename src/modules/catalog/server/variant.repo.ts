@@ -323,25 +323,6 @@ export async function updateSkuRow(
   return rows[0] ?? null
 }
 
-export async function tombstoneSkuRow(
-  tx: TenantTx,
-  w: MasterWriter,
-  id: string,
-  nowIso: string,
-): Promise<boolean> {
-  const rows = await tx
-    .update(sku)
-    .set({
-      deletedAt: nowIso,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(and(eq(sku.tenantId, w.tenantId), eq(sku.id, id), isNull(sku.deletedAt)))
-    .returning({ id: sku.id })
-  return rows.length > 0
-}
-
 export async function insertSkuAttributeValueRow(
   tx: TenantTx,
   tenantId: string,
@@ -369,25 +350,6 @@ export async function insertSkuAttributeValueRow(
         updatedBy: actorUserId,
       },
     })
-}
-
-export async function tombstoneSkuAttributeValuesForSku(
-  tx: TenantTx,
-  tenantId: string,
-  actorUserId: string | null,
-  skuId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(skuAttributeValue)
-    .set({ deletedAt: nowIso, updatedAt: nowIso, updatedBy: actorUserId })
-    .where(
-      and(
-        eq(skuAttributeValue.tenantId, tenantId),
-        eq(skuAttributeValue.skuId, skuId),
-        isNull(skuAttributeValue.deletedAt),
-      ),
-    )
 }
 
 export async function tombstoneSkuAttributeValuesForSkus(

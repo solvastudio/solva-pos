@@ -11,13 +11,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 import { MODIFIER_ADJUST_TYPE, MODIFIER_SELECTION_TYPE } from '~/lib/contracts'
-import { moneyBigint, qtyNumeric, uuidId } from '~/server/db/columns'
+import { moneyBigint, qtyNumeric, sqlInList, uuidId } from '~/server/db/columns'
 import { product, sku } from './schema'
 import { stdMColumns, stdSColumns } from './std-columns'
-
-function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}
 
 /**
  * F&B modifier groups (Class M, full tenant feed). SCHEMA §4.2.9.

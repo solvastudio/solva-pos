@@ -10,7 +10,7 @@ import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
-import { auditDepsFrom, toSkuAuditRow } from './audit-rows'
+import { auditDepsFrom, toSkuAuditRow, toSkuAuditRows } from './audit-rows'
 import { SKU_AUDIT_SPEC } from './audit-specs'
 import {
   generateSkus,
@@ -33,12 +33,12 @@ import {
   type CatalogActor,
   type CatalogServiceDeps,
 } from './auth'
-import { tombstoneAvailabilityForSku } from './availability.repo'
+import { tombstoneAvailabilityForSkus } from './availability.repo'
 import { getHasTransactionsPort } from './ports'
-import { tombstonePriceEntriesForSku } from './price.repo'
+import { tombstonePriceEntriesForSkus } from './price.repo'
 import { findProductById } from './product.repo'
 import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
-import { listSkuUomsBySkuIds, tombstoneSkuUomsBySku, upsertSkuUomRow } from './sku-uom.repo'
+import { listSkuUomsBySkuIds, tombstoneSkuUomsBySkus, upsertSkuUomRow } from './sku-uom.repo'
 import {
   findSkuById,
   insertAttributeValueRow,
@@ -49,8 +49,8 @@ import {
   listSkuAttributeValueLinks,
   listSkusByProduct,
   tombstoneAttributeValueRow,
-  tombstoneSkuAttributeValuesForSku,
-  tombstoneSkuRow,
+  tombstoneSkuAttributeValuesForSkus,
+  tombstoneSkuRows,
   updateAttributeValueRow,
   updateSkuRow,
   type AttributeValueRow,
@@ -279,11 +279,11 @@ export async function addAttributeValue(
       if (result.createdSkus.length > 0) {
         const batchId = newIdFrom(deps)
         const entries: AuditEntryInput[] = []
-        for (const skuRow of result.createdSkus) {
+        for (const after of await toSkuAuditRows(tx, actor.tenantId, result.createdSkus)) {
           const entry = buildEntityChangeEntry(SKU_AUDIT_SPEC, {
             verb: 'created',
             before: null,
-            after: await toSkuAuditRow(tx, actor.tenantId, skuRow),
+            after,
             actorUserId: actor.appUserId,
             occurredAt: nowIso,
             batchId,
@@ -358,24 +358,21 @@ export async function removeAttributeValue(
     }
 
     const skuById = new Map(skus.map((s) => [s.id, s]))
-    const beforeSkus = await Promise.all(
-      affectedSkuIds
-        .map((id) => skuById.get(id))
-        .filter((s): s is SkuRow => Boolean(s))
-        .map((s) => toSkuAuditRow(tx, actor.tenantId, s)),
+    const beforeSkus = await toSkuAuditRows(
+      tx,
+      actor.tenantId,
+      affectedSkuIds.map((id) => skuById.get(id)).filter((s): s is SkuRow => Boolean(s)),
     )
 
     const affectedSkuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, affectedSkuIds)
     const affectedSkuUomIds = affectedSkuUoms.map((u) => u.id)
 
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-      for (const skuId of affectedSkuIds) {
-        await tombstonePriceEntriesForSku(tx, w, skuId, nowIso)
-        await tombstoneSkuUomsBySku(tx, w, skuId, nowIso)
-        await tombstoneAvailabilityForSku(tx, w, skuId, nowIso)
-        await tombstoneSkuAttributeValuesForSku(tx, w.tenantId, w.actorUserId, skuId, nowIso)
-        await tombstoneSkuRow(tx, w, skuId, nowIso)
-      }
+      await tombstonePriceEntriesForSkus(tx, w, affectedSkuIds, nowIso)
+      await tombstoneSkuUomsBySkus(tx, w, affectedSkuIds, nowIso)
+      await tombstoneAvailabilityForSkus(tx, w, affectedSkuIds, nowIso)
+      await tombstoneSkuAttributeValuesForSkus(tx, w.tenantId, w.actorUserId, affectedSkuIds, nowIso)
+      await tombstoneSkuRows(tx, w, affectedSkuIds, nowIso)
       await tombstoneBarcodesBySkuUomIds(tx, w, affectedSkuUomIds, nowIso)
       await tombstoneAttributeValueRow(tx, w.tenantId, w.actorUserId, targetVal.id, nowIso)
     })
@@ -524,10 +521,11 @@ export async function renameAttributeValue(
       const touchedIds = Array.from(new Set([...labelById.keys(), ...codeById.keys()]))
 
       const skuById = new Map(ctx.skus.map((s) => [s.id, s]))
-      const beforeAudits = new Map<string, Awaited<ReturnType<typeof toSkuAuditRow>>>()
-      for (const id of touchedIds) {
-        beforeAudits.set(id, await toSkuAuditRow(tx, actor.tenantId, skuById.get(id)!))
-      }
+      const beforeAudits = new Map(
+        (await toSkuAuditRows(tx, actor.tenantId, touchedIds.map((id) => skuById.get(id)!))).map(
+          (a) => [a.id, a] as const,
+        ),
+      )
 
       const { version, result } = await writeMaster(
         tx,
@@ -560,11 +558,11 @@ export async function renameAttributeValue(
       if (result.length > 0) {
         const batchId = newIdFrom(deps)
         const entries: AuditEntryInput[] = []
-        for (const after of result) {
+        for (const after of await toSkuAuditRows(tx, actor.tenantId, result)) {
           const entry = buildEntityChangeEntry(SKU_AUDIT_SPEC, {
             verb: 'updated',
             before: beforeAudits.get(after.id)!,
-            after: await toSkuAuditRow(tx, actor.tenantId, after),
+            after,
             actorUserId: actor.appUserId,
             occurredAt: nowIso,
             batchId,

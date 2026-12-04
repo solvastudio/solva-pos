@@ -232,29 +232,31 @@ export async function tombstoneAvailabilityForProduct(
     )
 }
 
-export async function tombstoneAvailabilityForSku(
+export async function tombstoneAvailabilityForSkus(
   tx: TenantTx,
   w: MasterWriter,
-  skuId: string,
+  skuIds: readonly string[],
   nowIso: string,
 ): Promise<void> {
-  await tx
-    .update(itemOutletAvailability)
-    .set({
-      deletedAt: nowIso,
-      changedAt: nowIso,
-      changedBy: w.actorUserId,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(
-      and(
-        eq(itemOutletAvailability.tenantId, w.tenantId),
-        eq(itemOutletAvailability.skuId, skuId),
-        isNull(itemOutletAvailability.deletedAt),
-      ),
-    )
+  for (const batch of chunkArray(skuIds)) {
+    await tx
+      .update(itemOutletAvailability)
+      .set({
+        deletedAt: nowIso,
+        changedAt: nowIso,
+        changedBy: w.actorUserId,
+        version: w.version,
+        updatedAt: nowIso,
+        updatedBy: w.actorUserId,
+      })
+      .where(
+        and(
+          eq(itemOutletAvailability.tenantId, w.tenantId),
+          inArray(itemOutletAvailability.skuId, batch),
+          isNull(itemOutletAvailability.deletedAt),
+        ),
+      )
+  }
 }
 
 /**

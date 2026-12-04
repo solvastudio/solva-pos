@@ -33,8 +33,3 @@ export const GOODS_RECEIPT_STATUSES = ['DRAFT', 'POSTED'] as const
 export const TRANSFER_STATUSES = ['DRAFT', 'SENT', 'RECEIVED', 'CANCELED'] as const
 export const STOCKTAKE_STATUSES = ['DRAFT', 'POSTED', 'CANCELED'] as const
 export const STOCKTAKE_SCOPES = ['ALL', 'SELECTED'] as const
-
-/** Value list for the CHECK `IN (...)` clause. */
-export function sqlInList(values: readonly string[]): string {
-  return values.map((v) => `'${v}'`).join(', ')
-}

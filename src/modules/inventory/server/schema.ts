@@ -1,12 +1,11 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, qtyNumeric, uuidId } from '~/server/db/columns'
+import { isoTimestamptz, moneyBigint, qtyNumeric, sqlInList, uuidId } from '~/server/db/columns'
 import {
   COST_BASIS,
   GOODS_RECEIPT_DOC_TYPES,
   GOODS_RECEIPT_STATUSES,
   MOVEMENT_TYPES,
-  sqlInList,
   STOCK_SOURCE_TYPES,
   STOCKTAKE_SCOPES,
   STOCKTAKE_STATUSES,

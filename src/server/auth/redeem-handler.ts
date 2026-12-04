@@ -11,6 +11,8 @@ import { createLogger } from '~/server/log'
 import { setContextField } from '~/server/logging/log-context'
 import { createTenantAuth } from './auth-factory'
 import { captureAuditRequestContext } from './audit-request-context'
+import { copySetCookieHeaders } from './copy-set-cookie-headers'
+import { ensureMinDuration } from './ensure-min-duration'
 import { checkSameOrigin } from './origin-check'
 import { getClientIp } from './rate-limit/client-ip'
 import { getLimiters } from './rate-limit/limiters'
@@ -29,26 +31,6 @@ export interface RedeemHandlerDeps extends RedeemDeps {
 
 function hashEmailForLog(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 8)
-}
-
-async function ensureMinDuration(startedAt: number, minMs: number): Promise<void> {
-  for (;;) {
-    const remaining = minMs - (performance.now() - startedAt)
-    if (remaining <= 0) return
-    await new Promise((resolve) => setTimeout(resolve, Math.ceil(remaining)))
-  }
-}
-
-function copySetCookieHeaders(from: Headers, to: Headers): void {
-  const getSetCookie = (from as Headers & { getSetCookie?: () => string[] }).getSetCookie
-  if (typeof getSetCookie === 'function') {
-    for (const cookie of getSetCookie.call(from)) {
-      to.append('Set-Cookie', cookie)
-    }
-    return
-  }
-  const single = from.get('set-cookie')
-  if (single) to.append('Set-Cookie', single)
 }
 
 async function rejectUniformRedeem(startedAt: number, minMs: number): Promise<Response> {

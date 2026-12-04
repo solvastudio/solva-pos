@@ -8,7 +8,7 @@ import {
   getProductSkuStates,
 } from '~/modules/catalog/public'
 import { getTaxRateHistory } from '~/modules/identity/public'
-import { createDataFlag, type CommandContext } from '~/modules/sync/public'
+import { createDataFlags, type CommandContext, type CreateDataFlagParams } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 
 /**
@@ -21,6 +21,8 @@ export async function evaluateSaleBusinessFlags(
   payload: FinalizeSalePayloadV1,
 ): Promise<FlagCode[]> {
   const raisedFlags = new Set<FlagCode>()
+  // Collected first and written with one INSERT at the end.
+  const pendingFlags: CreateDataFlagParams[] = []
   const s = payload.sale
   const tenantId = ctx.device.tenantId
   const outletId = ctx.device.outletId
@@ -52,7 +54,7 @@ export async function evaluateSaleBusinessFlags(
   for (const line of eligibleLines) {
     const skuState = skuStates.get(line.sku_id) ?? null
     if (!skuState || !skuState.productActive || !skuState.skuActive) {
-      await createDataFlag(tx, {
+      pendingFlags.push({
         tenantId,
         outletId,
         businessDate: s.business_date,
@@ -75,7 +77,7 @@ export async function evaluateSaleBusinessFlags(
           parseQty('1'),
         )
         const signedDiff = line.unit_price < priceRes.price ? -diffMag : diffMag
-        await createDataFlag(tx, {
+        pendingFlags.push({
           tenantId,
           outletId,
           businessDate: s.business_date,
@@ -99,7 +101,7 @@ export async function evaluateSaleBusinessFlags(
       const afterCursor = s.catalog_cursor === null || avail.version > s.catalog_cursor
       const changedMs = parseIsoUtcMs(avail.changedAt)
       if (afterCursor && occurredMs >= changedMs) {
-        await createDataFlag(tx, {
+        pendingFlags.push({
           tenantId,
           outletId,
           businessDate: s.business_date,
@@ -123,7 +125,7 @@ export async function evaluateSaleBusinessFlags(
     const expected = selectTaxRate(history, s.tax_profile, outletId, s.business_date)
     const expectedRateStr = expected ? expected.rate : '0.0000'
     if (Number(expectedRateStr) !== Number(s.tax_rate)) {
-      await createDataFlag(tx, {
+      pendingFlags.push({
         tenantId,
         outletId,
         businessDate: s.business_date,
@@ -140,5 +142,6 @@ export async function evaluateSaleBusinessFlags(
     }
   }
 
+  await createDataFlags(tx, pendingFlags)
   return [...raisedFlags]
 }

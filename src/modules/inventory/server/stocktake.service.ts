@@ -13,6 +13,9 @@ import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { applyAdjustment, emptyBalance, type StockBalance } from '../domain/costing'
 import { resolveStockMinus } from './stock-flags.service'
 
+/** Rows per set-based UPDATE; keeps bind parameters far below the PostgreSQL limit of 65,535. */
+const LINE_UPDATE_BATCH = 1000
+
 interface StocktakeHead {
   readonly id: string
   readonly outletId: string
@@ -126,12 +129,19 @@ export async function saveStocktakeCounts(
     const cur = await lockStocktake(tx, actor.tenantId, id)
     requireActorPermission(actor, 'inventory.manage', { outletId: cur.outletId })
     if (cur.status !== 'DRAFT') throw new AppError('VALIDATION_FAILED', 'admin.stock.err.stocktakeClosed')
+    // A repeated line id keeps its last value.
+    const qtyByLineId = new Map<string, Qty>()
     for (const c of counts) {
       const q = parseQty(c.countedQty)
       if (Number(q) < 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.countNegative')
+      qtyByLineId.set(c.lineId, q)
+    }
+    const rows = [...qtyByLineId].map(([lineId, qty]) => sql`(${lineId}::uuid, ${qty}::numeric)`)
+    for (let i = 0; i < rows.length; i += LINE_UPDATE_BATCH) {
       await tx.execute(sql`
-        UPDATE stocktake_line SET counted_qty = ${q}::numeric
-        WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${c.lineId}::uuid AND stocktake_id = ${id}::uuid
+        UPDATE stocktake_line AS l SET counted_qty = v.qty
+        FROM (VALUES ${sql.join(rows.slice(i, i + LINE_UPDATE_BATCH), sql`, `)}) AS v(id, qty)
+        WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.stocktake_id = ${id}::uuid AND l.id = v.id
       `)
     }
   })
@@ -230,12 +240,16 @@ export async function postStocktake(actor: IdentityAuthActor, id: string): Promi
     const valueBySource = new Map(result.applied.map((a) => [a.sourceId, a.valueDelta]))
 
     let total = 0
-    for (const { line } of deltaLines) {
+    const valueRows = deltaLines.map(({ line }) => {
       const v: Money = toMoney(valueBySource.get(line.id) ?? 0)
       total += v
+      return sql`(${line.id}::uuid, ${v}::bigint)`
+    })
+    for (let i = 0; i < valueRows.length; i += LINE_UPDATE_BATCH) {
       await tx.execute(sql`
-        UPDATE stocktake_line SET delta_value = ${v}::bigint
-        WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${line.id}::uuid
+        UPDATE stocktake_line AS l SET delta_value = v.delta_value
+        FROM (VALUES ${sql.join(valueRows.slice(i, i + LINE_UPDATE_BATCH), sql`, `)}) AS v(id, delta_value)
+        WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.id = v.id
       `)
     }
     await tx

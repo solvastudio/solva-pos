@@ -23,7 +23,8 @@ import {
   auditDepsFrom,
   toProductAuditRow,
   toSkuAuditRow,
-  toSkuUomAuditRow,
+  toSkuAuditRows,
+  toSkuUomAuditRows,
 } from './audit-rows'
 import { PRODUCT_AUDIT_SPEC, SKU_AUDIT_SPEC, SKU_UOM_AUDIT_SPEC } from './audit-specs'
 import {
@@ -40,21 +41,23 @@ import {
   upsertAvailabilityRow,
 } from './availability.repo'
 import { getSkuStockReaderPort } from './ports'
-import { listActivePriceEntriesBySku, upsertPriceEntryRow } from './price.repo'
+import { listActivePriceEntriesBySku, upsertPriceEntryBatch } from './price.repo'
 import { findProductById, updateProductRow } from './product.repo'
-import { listSkuUomsBySkuIds, upsertSkuUomRow, type SkuUomRow } from './sku-uom.repo'
+import { listSkuUomsBySkuIds, upsertSkuUomBatch, type SkuUomRow } from './sku-uom.repo'
 import {
   insertAttributeValueRow,
   insertProductAttributeRow,
+  insertSkuAttributeValueBatch,
   insertSkuAttributeValueRow,
-  insertSkuRow,
   listAttributeValuesByAttributes,
   listProductAttributes,
+  listSkusByIds,
   listSkusByProduct,
   tombstoneAttributeValueRows,
   tombstoneProductAttributeRows,
   tombstoneSkuAttributeValuesForSkus,
   updateSkuRow,
+  upsertSkuBatch,
   type SkuRow,
 } from './variant.repo'
 
@@ -178,67 +181,84 @@ export async function convertToVariants(
             })
           }
 
-          const createdSkus: SkuRow[] = []
-          const createdUoms: SkuUomRow[] = []
-          let copiedPrices = 0
-          for (let idx = 0; idx < toCreate.length; idx += 1) {
-            const spec = toCreate[idx]!
-            const skuRow = await insertSkuRow(tx, w, {
-              id: newIdFrom(deps),
-              productId: prod.id,
-              skuCode: spec.skuCode,
-              variantLabel: spec.variantLabel,
-              isDefault: false,
-              isActive: true,
-              sortOrder: oldSku.sortOrder + 1 + idx,
-              nowIso,
-            })
-            for (const valId of spec.valueIds) {
-              await insertSkuAttributeValueRow(tx, w.tenantId, w.actorUserId, {
+          const skuItems = toCreate.map((spec, idx) => ({
+            id: newIdFrom(deps),
+            productId: prod.id,
+            skuCode: spec.skuCode,
+            variantLabel: spec.variantLabel,
+            isDefault: false,
+            isActive: true,
+            sortOrder: oldSku.sortOrder + 1 + idx,
+            nowIso,
+          }))
+          await upsertSkuBatch(tx, w, skuItems)
+          await insertSkuAttributeValueBatch(
+            tx,
+            w.tenantId,
+            w.actorUserId,
+            toCreate.flatMap((spec, idx) =>
+              spec.valueIds.map((valId) => ({
                 id: newIdFrom(deps),
-                skuId: skuRow.id,
+                skuId: skuItems[idx]!.id,
                 attributeValueId: valId,
                 nowIso,
-              })
-            }
-            createdUoms.push(
-              await upsertSkuUomRow(tx, w, {
+              })),
+            ),
+          )
+          // Derived units and prices are copied; barcodes are not (BR-CAT-028).
+          await upsertSkuUomBatch(
+            tx,
+            w,
+            skuItems.flatMap((s) => [
+              {
                 id: newIdFrom(deps),
-                skuId: skuRow.id,
+                skuId: s.id,
                 uomId: prod.baseUomId,
                 conversionFactor: '1',
                 isBase: true,
                 nowIso,
-              }),
-            )
-            // Derived units and prices are copied; barcodes are not (BR-CAT-028).
-            for (const u of oldUoms) {
-              createdUoms.push(
-                await upsertSkuUomRow(tx, w, {
-                  id: newIdFrom(deps),
-                  skuId: skuRow.id,
-                  uomId: u.uomId,
-                  conversionFactor: u.conversionFactor,
-                  isBase: false,
-                  nowIso,
-                }),
-              )
-            }
-            for (const p of oldPrices) {
-              await upsertPriceEntryRow(tx, w, {
+              },
+              ...oldUoms.map((u) => ({
                 id: newIdFrom(deps),
-                skuId: skuRow.id,
-                uomId: p.uomId,
-                outletId: p.outletId,
-                price: p.price,
-                currency: p.currency,
+                skuId: s.id,
+                uomId: u.uomId,
+                conversionFactor: u.conversionFactor,
+                isBase: false,
                 nowIso,
-              })
-              copiedPrices += 1
-            }
-            createdSkus.push(skuRow)
+              })),
+            ]),
+          )
+          const priceItems = skuItems.flatMap((s) =>
+            oldPrices.map((p) => ({
+              id: newIdFrom(deps),
+              skuId: s.id,
+              uomId: p.uomId,
+              outletId: p.outletId,
+              price: p.price,
+              currency: p.currency,
+              nowIso,
+            })),
+          )
+          await upsertPriceEntryBatch(tx, w, priceItems)
+
+          // Read the new rows back in creation order for the audit entries (base unit first per SKU).
+          const newSkuIds = skuItems.map((s) => s.id)
+          const newSkuById = new Map(
+            (await listSkusByIds(tx, w.tenantId, newSkuIds)).map((s) => [s.id, s] as const),
+          )
+          const createdSkus: SkuRow[] = newSkuIds.flatMap((id) => newSkuById.get(id) ?? [])
+          const newUoms = await listSkuUomsBySkuIds(tx, w.tenantId, newSkuIds)
+          const createdUoms: SkuUomRow[] = newSkuIds.flatMap((skuId) => {
+            const rows = newUoms.filter((u) => u.skuId === skuId)
+            return [...rows.filter((u) => u.isBase), ...rows.filter((u) => !u.isBase)]
+          })
+          return {
+            updatedProduct,
+            updatedOldSku,
+            createdSkus,
+            createdUoms,
+            copiedPrices: priceItems.length,
           }
-          return { updatedProduct, updatedOldSku, createdSkus, createdUoms, copiedPrices }
         },
       )
 
@@ -265,30 +285,26 @@ export async function convertToVariants(
               batchId,
             })
           : null,
-        ...(await Promise.all(
-          result.createdSkus.map(async (s) =>
-            buildEntityChangeEntry(SKU_AUDIT_SPEC, {
-              verb: 'created',
-              before: null,
-              after: await toSkuAuditRow(tx, actor.tenantId, s),
-              actorUserId: actor.appUserId,
-              occurredAt: nowIso,
-              batchId,
-            }),
-          ),
-        )),
-        ...(await Promise.all(
-          result.createdUoms.map(async (u) =>
-            buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
-              verb: 'created',
-              before: null,
-              after: await toSkuUomAuditRow(tx, actor.tenantId, u),
-              actorUserId: actor.appUserId,
-              occurredAt: nowIso,
-              batchId,
-            }),
-          ),
-        )),
+        ...(await toSkuAuditRows(tx, actor.tenantId, result.createdSkus)).map((after) =>
+          buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+            verb: 'created',
+            before: null,
+            after,
+            actorUserId: actor.appUserId,
+            occurredAt: nowIso,
+            batchId,
+          }),
+        ),
+        ...(await toSkuUomAuditRows(tx, actor.tenantId, result.createdUoms)).map((after) =>
+          buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
+            verb: 'created',
+            before: null,
+            after,
+            actorUserId: actor.appUserId,
+            occurredAt: nowIso,
+            batchId,
+          }),
+        ),
       ]
       if (result.copiedPrices > 0) {
         maybeEntries.push({

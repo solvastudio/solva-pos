@@ -20,6 +20,8 @@ import { createLogger } from '~/server/log'
 import { getContext } from '~/server/logging/log-context'
 import { newRefId } from '~/server/logging/log-time'
 import { toPublicError } from '~/server/public-error'
+import { copySetCookieHeaders } from './copy-set-cookie-headers'
+import { ensureMinDuration } from './ensure-min-duration'
 import { checkSameOrigin } from './origin-check'
 import { getPlatformAuth } from './platform-auth'
 import { getPlatformContext, type PlatformContext } from './platform-context'
@@ -65,24 +67,6 @@ export interface PlatformHandlerDeps {
 
 function hashEmail(email: string): string {
   return createHash('sha256').update(email.trim().toLowerCase()).digest('hex').slice(0, 8)
-}
-
-async function ensureMinDuration(startedAt: number, minMs: number): Promise<void> {
-  for (;;) {
-    const remaining = minMs - (performance.now() - startedAt)
-    if (remaining <= 0) return
-    await new Promise((resolve) => setTimeout(resolve, Math.ceil(remaining)))
-  }
-}
-
-function copySetCookieHeaders(from: Headers, to: Headers): void {
-  const getter = (from as Headers & { getSetCookie?: () => string[] }).getSetCookie
-  if (typeof getter === 'function') {
-    for (const c of getter.call(from)) to.append('Set-Cookie', c)
-    return
-  }
-  const single = from.get('set-cookie')
-  if (single) to.append('Set-Cookie', single)
 }
 
 function errorJson(err: unknown): Response {
