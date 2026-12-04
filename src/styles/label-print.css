@@ -60,8 +60,9 @@
     visibility: hidden;
   }
 
-  #label-sheet,
-  #label-sheet * {
+  /* Same `body:has(#label-sheet)` prefix as the hide rule above, so this rule wins on specificity. */
+  body:has(#label-sheet) #label-sheet,
+  body:has(#label-sheet) #label-sheet * {
     visibility: visible;
   }
 
