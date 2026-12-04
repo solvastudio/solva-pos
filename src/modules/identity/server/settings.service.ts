@@ -13,7 +13,7 @@ import {
 } from './audit-specs'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, uniqueViolationConstraint } from '~/server/error-classify'
 import {
   addTaxRateSchema,
   savePaymentMethodSchema,
@@ -106,19 +106,6 @@ async function loadActiveOutletOrThrow(tx: TenantTx, tenantId: string, outletId:
     throw new AppError('VALIDATION_FAILED', 'Outlet not found')
   }
   return row
-}
-
-/** Returns the violated constraint name when `err` (or its cause chain) is a PG unique violation. */
-function uniqueViolationConstraint(err: unknown): string | null {
-  let current: unknown = err
-  for (let depth = 0; depth < 5 && current && typeof current === 'object'; depth += 1) {
-    const rec = current as { code?: unknown; constraint?: unknown; cause?: unknown }
-    if (rec.code === '23505') {
-      return typeof rec.constraint === 'string' ? rec.constraint : null
-    }
-    current = rec.cause
-  }
-  return null
 }
 
 /** Turns a payment-method unique violation (concurrent save) into the same friendly error as the pre-checks. */

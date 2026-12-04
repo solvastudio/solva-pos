@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
@@ -9,10 +9,11 @@ import { TransfersTab } from './TransfersTab'
 const OUTLET_A = { id: 'o-a', code: 'OUT01', name: 'Outlet A' }
 const OUTLET_B = { id: 'o-b', code: 'OUT02', name: 'Outlet B' }
 
-const { optionsMock, destinationsMock, transfersMock } = vi.hoisted(() => ({
+const { optionsMock, destinationsMock, transfersMock, lookupMock } = vi.hoisted(() => ({
   optionsMock: vi.fn(async () => [] as unknown[]),
   destinationsMock: vi.fn(async () => [] as unknown[]),
   transfersMock: vi.fn(async () => [] as unknown[]),
+  lookupMock: vi.fn(async (_arg?: unknown) => null as unknown),
 }))
 
 vi.mock('~/hooks/use-current-tenant', () => ({
@@ -22,8 +23,11 @@ vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock
 vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listTransfersFn: transfersMock,
   listTransferDestinationsFn: destinationsMock,
-  listSkuOptionsFn: async () => [],
+  listSkuOptionsFn: async () => [
+    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+  ],
   getTransferFn: async () => null,
+  lookupStockBarcodeFn: lookupMock,
 }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   receiveTransferFn: vi.fn(),
@@ -78,5 +82,25 @@ describe('TransfersTab', () => {
 
     expect((await screen.findAllByText('Outlet A → Other outlet')).length).toBeGreaterThan(0)
     expect(screen.queryByText(/o-gone/)).toBeNull()
+  })
+
+  it('selects the scanned SKU and increments qty on repeated scans', async () => {
+    lookupMock.mockResolvedValue({ skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', isBase: true })
+    renderTab()
+    await screen.findAllByText('Outlet A → Outlet B')
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '8991001000001' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect(await screen.findByText('Unit: pcs')).toBeTruthy()
+    expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('1')
+
+    fireEvent.change(scan, { target: { value: '8991001000001' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    await vi.waitFor(() => {
+      expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('2')
+    })
   })
 })

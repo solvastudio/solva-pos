@@ -260,7 +260,13 @@ export async function queryPriceMatrixPairs(
   const offset = (params.page - 1) * params.pageSize
   const like = params.search ? `%${params.search}%` : null
   const searchCond = like
-    ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like} OR s.sku_code ILIKE ${like} OR COALESCE(su.barcode, '') ILIKE ${like})`
+    ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like} OR s.sku_code ILIKE ${like} OR EXISTS (
+        SELECT 1 FROM sku_uom_barcode b
+        WHERE b.tenant_id = ${params.tenantId}::uuid
+          AND b.sku_uom_id = su.id
+          AND b.deleted_at IS NULL
+          AND b.barcode ILIKE ${like}
+      ))`
     : sql`TRUE`
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const missingCond = params.onlyMissing

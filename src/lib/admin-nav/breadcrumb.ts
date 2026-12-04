@@ -15,6 +15,8 @@ export type AdminCrumbLabelKey =
   | `admin.nav.group.${Exclude<AdminNavGroupId, 'home'>}`
   | 'admin.breadcrumb.catalogNew'
   | 'admin.breadcrumb.catalogImport'
+  | 'admin.breadcrumb.catalogUnknownBarcodes'
+  | 'admin.breadcrumb.catalogLabels'
   | 'admin.breadcrumb.stockDocuments'
   | 'admin.breadcrumb.detail'
   | 'admin.forbidden.title'
@@ -37,11 +39,17 @@ export type AdminTranslate = (key: AdminCrumbLabelKey) => string
 const SUBPAGES: readonly { path: AdminPath; parent: AdminNavId; labelKey: AdminCrumbLabelKey }[] = [
   { path: '/admin/catalog/new', parent: 'catalog', labelKey: 'admin.breadcrumb.catalogNew' },
   { path: '/admin/catalog/import', parent: 'catalog', labelKey: 'admin.breadcrumb.catalogImport' },
+  {
+    path: '/admin/catalog/unknown-barcodes',
+    parent: 'catalog',
+    labelKey: 'admin.breadcrumb.catalogUnknownBarcodes',
+  },
+  { path: '/admin/catalog/labels', parent: 'catalog', labelKey: 'admin.breadcrumb.catalogLabels' },
   { path: '/admin/stock/documents', parent: 'stock', labelKey: 'admin.breadcrumb.stockDocuments' },
 ]
 
 const CATALOG_DETAIL = /^\/admin\/catalog\/([^/]+)$/
-const CATALOG_STATIC_SEGMENTS = new Set(['new', 'import'])
+const CATALOG_STATIC_SEGMENTS = new Set(['new', 'import', 'unknown-barcodes', 'labels'])
 
 function groupCrumb(group: AdminNavGroupId | 'profile'): AdminCrumb | null {
   if (group === 'home' || group === 'profile') return null

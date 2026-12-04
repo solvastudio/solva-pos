@@ -8,6 +8,7 @@ import {
   product,
   sku,
   skuUom,
+  skuUomBarcode,
   uom,
 } from './schema'
 
@@ -78,6 +79,18 @@ export function catalogFeedSources(): FeedSource[] {
         tenantId: skuUom.tenantId,
         version: skuUom.version,
         deletedAt: skuUom.deletedAt,
+      },
+      project: (row) => omitWireColumns(row, CATALOG_INTERNAL_WIRE_KEYS),
+    }),
+
+    buildFeedSource({
+      entity: 'sku_uom_barcode',
+      table: skuUomBarcode,
+      columns: {
+        id: skuUomBarcode.id,
+        tenantId: skuUomBarcode.tenantId,
+        version: skuUomBarcode.version,
+        deletedAt: skuUomBarcode.deletedAt,
       },
       project: (row) => omitWireColumns(row, CATALOG_INTERNAL_WIRE_KEYS),
     }),

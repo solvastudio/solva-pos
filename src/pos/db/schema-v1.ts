@@ -1,3 +1,4 @@
+/** Every master store of the current Dexie version (not only v1); sku_uom_barcode arrives in v3. */
 export const MASTER_STORE_NAMES = [
   'legal_entity',
   'outlet',
@@ -17,6 +18,7 @@ export const MASTER_STORE_NAMES = [
   'product',
   'sku',
   'sku_uom',
+  'sku_uom_barcode',
   'price_entry',
   'item_outlet_availability',
   'modifier_group',
@@ -30,7 +32,7 @@ export type MasterStoreName = (typeof MASTER_STORE_NAMES)[number]
 /**
  * Exact Dexie v1 store definitions from docs/SCHEMA.md §6.3 plus `pull_stage`
  * (docs/ARCHITECTURE.md §4.3.2). Total: 48 stores.
- * Never mutate STORES_V1 once released; any future index change MUST add `version(2)`.
+ * Never mutate STORES_V1 once released; any future index change MUST add `version(2)`. Version 2 lives in schema-v2.ts.
  */
 export const STORES_V1 = {
   meta: 'key',

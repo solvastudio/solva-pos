@@ -175,7 +175,7 @@ export async function createThreeOutletE2eTenant(
  * per large entity:
  * - 3 outlets (OUT01, OUT02, OUT03)
  * - 1,250 products x 4 variants = 5,000 SKUs
- * - 5,000 base `pcs` + 1,000 `dus` `sku_uom` rows with unique barcodes (nullable every N if specified)
+ * - 5,000 base `pcs` + 1,000 `dus` `sku_uom` rows, each with one barcode in `sku_uom_barcode` (nullable every N if specified)
  * - 5,000 default + 5,000 outlet A `price_entry` rows
  * - 5,000 `item_outlet_availability` rows per outlet (1,250 product-level + 3,750 SKU overrides)
  */
@@ -286,7 +286,7 @@ export async function seedCatalogBenchmark(
         )
         INSERT INTO sku_uom (
           id, tenant_id, version, created_at, updated_at, created_by, updated_by,
-          sku_id, uom_id, conversion_factor, is_base, barcode
+          sku_id, uom_id, conversion_factor, is_base
         )
         SELECT
           uuidv7(),
@@ -299,8 +299,7 @@ export async function seedCatalogBenchmark(
           s.id,
           ${pcsId}::uuid,
           1,
-          true,
-          CASE WHEN ${nullEvery} > 0 AND (s.rn % ${nullEvery}) = 0 THEN NULL ELSE '89900' || lpad(s.rn::text, 8, '0') END
+          true
         FROM ranked_skus s
         UNION ALL
         SELECT
@@ -314,10 +313,48 @@ export async function seedCatalogBenchmark(
           s.id,
           ${dusId}::uuid,
           12,
-          false,
-          CASE WHEN ${nullEvery} > 0 AND (s.rn % ${nullEvery}) = 0 THEN NULL ELSE '89911' || lpad(s.rn::text, 8, '0') END
+          false
         FROM ranked_skus s
         WHERE s.rn <= 1000
+      `)
+      await tx.execute(sql`
+        WITH ranked_skus AS (
+          SELECT id, row_number() OVER (ORDER BY id) AS rn
+          FROM sku
+          WHERE tenant_id = ${w.tenantId}::uuid AND deleted_at IS NULL
+        ),
+        wanted AS (
+          SELECT s.id AS sku_id, ${pcsId}::uuid AS uom_id, '89900' || lpad(s.rn::text, 8, '0') AS code
+          FROM ranked_skus s
+          WHERE NOT (${nullEvery} > 0 AND (s.rn % ${nullEvery}) = 0)
+          UNION ALL
+          SELECT s.id, ${dusId}::uuid, '89911' || lpad(s.rn::text, 8, '0')
+          FROM ranked_skus s
+          WHERE s.rn <= 1000 AND NOT (${nullEvery} > 0 AND (s.rn % ${nullEvery}) = 0)
+        )
+        INSERT INTO sku_uom_barcode (
+          id, tenant_id, version, created_at, updated_at, created_by, updated_by,
+          sku_uom_id, barcode, barcode_key, is_primary, sort_order
+        )
+        SELECT
+          uuidv7(),
+          ${w.tenantId}::uuid,
+          ${w.version}::bigint,
+          ${nowIso}::timestamptz,
+          ${nowIso}::timestamptz,
+          ${w.actorUserId}::uuid,
+          ${w.actorUserId}::uuid,
+          su.id,
+          wd.code,
+          '0' || wd.code,
+          true,
+          0
+        FROM wanted wd
+        JOIN sku_uom su
+          ON su.tenant_id = ${w.tenantId}::uuid
+         AND su.sku_id = wd.sku_id
+         AND su.uom_id = wd.uom_id
+         AND su.deleted_at IS NULL
       `)
     })
   })

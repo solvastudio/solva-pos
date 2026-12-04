@@ -324,7 +324,7 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
     ).rejects.toThrow(/must not have a default SKU/)
   })
 
-  it('enforces sku_uom base/factor/barcode, price_entry, item_outlet_availability, and feature_flag rules', async () => {
+  it('enforces sku_uom base/factor, price_entry, item_outlet_availability, and feature_flag rules', async () => {
     const t = await createTestTenant(uniqueSlug('uom-prc-avail'))
     const { outletId } = await seedOutlet(t.id)
     const base = await seedBaseCatalog(t.id, { hasVariants: false })
@@ -372,23 +372,23 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
       }),
     ).rejects.toThrow(/non-base sku_uom cannot use product base_uom_id/)
 
-    // Valid base + non-base with barcode
+    // Valid base + non-base UOMs
     const dusRowId = await masterTx(t.id, async (client, version) => {
       await client.query(
-        `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base, barcode)
-         VALUES ($1, $2, $3, $4, 1, true, '8990001')`,
+        `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base)
+         VALUES ($1, $2, $3, $4, 1, true)`,
         [t.id, version, skuId, base.pcsId],
       )
       return (
         await client.query<{ id: string }>(
-          `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base, barcode)
-           VALUES ($1, $2, $3, $4, 12, false, NULL) RETURNING id`,
+          `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base)
+           VALUES ($1, $2, $3, $4, 12, false) RETURNING id`,
           [t.id, version, skuId, base.dusId],
         )
       ).rows[0]!.id
     })
 
-    // Second base row rejected; duplicate active barcode rejected
+    // Second base row rejected
     await expect(
       masterTx(t.id, async (client, version) => {
         await client.query(
@@ -399,23 +399,14 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
       }),
     ).rejects.toMatchObject({ code: '23505' })
 
-    const boxId = await masterTx(t.id, async (client, version) => {
-      const box = (
-        await client.query<{ id: string }>(
-          `INSERT INTO uom (tenant_id, version, code, name) VALUES ($1, $2, 'box', 'Box') RETURNING id`,
-          [t.id, version],
-        )
-      ).rows[0]!.id
-      // Multiple NULL barcodes accepted
+    // Tombstone non-base row
+    await masterTx(t.id, async (client, version) => {
       await client.query(
-        `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base, barcode)
-         VALUES ($1, $2, $3, $4, 6, false, NULL)`,
-        [t.id, version, skuId, box],
+        `UPDATE sku_uom SET deleted_at = now(), version = $2 WHERE id = $1`,
+        [dusRowId, version],
       )
-      return box
     })
 
-    // Duplicate active barcode rejected
     const packId = await masterTx(t.id, async (client, version) => {
       return (
         await client.query<{ id: string }>(
@@ -423,23 +414,6 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
           [t.id, version],
         )
       ).rows[0]!.id
-    })
-    await expect(
-      masterTx(t.id, async (client, version) => {
-        await client.query(
-          `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base, barcode)
-           VALUES ($1, $2, $3, $4, 2, false, '8990001')`,
-          [t.id, version, skuId, packId],
-        )
-      }),
-    ).rejects.toMatchObject({ code: '23505' })
-
-    // Barcode reused after tombstone is accepted
-    await masterTx(t.id, async (client, version) => {
-      await client.query(
-        `UPDATE sku_uom SET deleted_at = now(), version = $2 WHERE id = $1`,
-        [dusRowId, version],
-      )
     })
 
     // Price checks: negative rejected, default NULLS NOT DISTINCT uniqueness, unconfigured sku_uom FK rejected
@@ -563,7 +537,6 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
         )
       }),
     ).rejects.toMatchObject({ code: '23505' })
-    void boxId
   })
 
   it('enforces master_version_guard on every new Class M catalog/feature table', async () => {

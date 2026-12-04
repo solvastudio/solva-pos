@@ -42,17 +42,6 @@ export function deriveLocalFields(
     }
 
     case 'sku_uom': {
-      if (out.barcode === null || out.barcode === undefined) {
-        // IndexedDB cannot index null/empty strings under a unique index without colliding across rows.
-        delete out.barcode
-      } else if (typeof out.barcode === 'string') {
-        const trimmed = out.barcode.trim()
-        if (trimmed.length === 0) {
-          delete out.barcode
-        } else {
-          out.barcode = trimmed
-        }
-      }
       if (typeof out.conversion_factor === 'number') {
         out.conversion_factor = String(out.conversion_factor)
       }

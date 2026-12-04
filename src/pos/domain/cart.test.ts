@@ -190,4 +190,27 @@ describe('pos/domain/cart (V-04, V-24, V-30)', () => {
     expect(calc.taxAmount).toBe(5_445)
     expect(calc.grandTotal).toBe(54_945)
   })
+
+  it('keeps the first scanned barcode when a repeated scan merges into the line (BR-CAT-032)', () => {
+    let cart = createEmptyCart({
+      finalizeId: 'sale-scan-merge',
+      config: CFG_PPN_EXCL,
+      cashRoundingUnit: 100,
+      taxRateId: 'tr-1',
+      createdAt: '2026-12-03T00:00:00.000Z',
+      shiftId: 'shift-1',
+    })
+    const first = addItem(cart, { ...KOPI, scannedBarcode: '8991001000002' }, { newId: 'l1' })
+    if (!first.ok) throw new Error('expected ok')
+    cart = first.cart
+
+    const second = addItem(cart, { ...KOPI, scannedBarcode: '8991001000019' }, { newId: 'l2' })
+    if (!second.ok) throw new Error('expected ok')
+    expect(second.cart.lines).toHaveLength(1)
+    expect(second.cart.lines[0]!.scannedBarcode).toBe('8991001000002')
+
+    const tapped = addItem(second.cart, GULA, { newId: 'l3' })
+    if (!tapped.ok) throw new Error('expected ok')
+    expect(tapped.cart.lines[1]!.scannedBarcode).toBeUndefined()
+  })
 })

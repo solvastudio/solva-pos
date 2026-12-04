@@ -10,6 +10,7 @@ export type ScanResult =
   | {
       kind: 'FOUND'
       skuId: string
+      skuCode: string
       uomId: string
       productId: string
       name: string
@@ -129,6 +130,7 @@ export async function resolveScan(
   return {
     kind: 'FOUND',
     skuId: sku.id,
+    skuCode: sku.sku_code,
     uomId: skuUom.uom_id,
     productId: product.id,
     name: product.name,

@@ -54,7 +54,8 @@ function comboKey(valueIds: readonly string[]): string {
   return [...valueIds].sort().join('|')
 }
 
-function fitSkuCode(prefix: string, segments: readonly string[], suffix = ''): string {
+/** Joins the prefix and value segments with '-' and trims the result to the SKU code limit. */
+export function fitSkuCode(prefix: string, segments: readonly string[], suffix = ''): string {
   const full = `${prefix}-${segments.join('-')}`
   const maxBodyLen = MAX_SKU_CODE_LENGTH - suffix.length
   const truncated = full.slice(0, Math.max(1, maxBodyLen)).replace(/-+$/g, '')
@@ -107,7 +108,7 @@ export function generateSkus(input: {
   for (const ex of input.existing) {
     existingCombos.add(comboKey(ex.combo))
     if (ex.skuCode) {
-      usedCodes.add(ex.skuCode)
+      usedCodes.add(ex.skuCode.toLowerCase())
     }
   }
 
@@ -138,14 +139,14 @@ export function generateSkus(input: {
 
     const codeSegments = combo.map((c) => deriveValueCode(c.value))
     let candidate = fitSkuCode(input.productCode, codeSegments)
-    if (usedCodes.has(candidate)) {
+    if (usedCodes.has(candidate.toLowerCase())) {
       let counter = 2
-      while (usedCodes.has(fitSkuCode(input.productCode, codeSegments, `-${counter}`))) {
+      while (usedCodes.has(fitSkuCode(input.productCode, codeSegments, `-${counter}`).toLowerCase())) {
         counter += 1
       }
       candidate = fitSkuCode(input.productCode, codeSegments, `-${counter}`)
     }
-    usedCodes.add(candidate)
+    usedCodes.add(candidate.toLowerCase())
 
     create.push({
       valueIds,

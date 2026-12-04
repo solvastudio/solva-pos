@@ -4,7 +4,7 @@ import { isUuid, validateSlug } from '~/lib/kernel'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withNoTenant, withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { identityIdGen, type IdentityServiceDeps } from './code-crypto'
 import {
   DEFAULT_BUSINESS_TYPE,
@@ -82,15 +82,6 @@ export function validateTenantDisplayName(raw: string): string {
     throw new AppError('VALIDATION_FAILED', 'Tenant name must be 1-40 non-control characters')
   }
   return trimmed
-}
-
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ((cur as { code?: unknown }).code === '23505') return true
-    cur = (cur as { cause?: unknown }).cause
-  }
-  return false
 }
 
 export async function createTenant(

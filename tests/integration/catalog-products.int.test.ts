@@ -5,6 +5,7 @@ import { createIdGenerator, normalizeQty, parseQty } from '~/lib/kernel'
 import {
   __clearHasTransactionsPortForTests,
   addAttributeValue,
+  addBarcode,
   addSkuUom,
   type CatalogActor,
   createCategory,
@@ -23,6 +24,7 @@ import {
   setProductAvailability,
   updateProduct,
   updateSkuUom,
+  updateUom,
 } from '~/modules/catalog/public'
 import {
   createLegalEntity,
@@ -164,7 +166,13 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     expect(skuUoms).toHaveLength(1)
     expect(skuUoms[0]!.isBase).toBe(true)
     expect(normalizeQty(parseQty(skuUoms[0]!.conversionFactor))).toBe('1')
-    expect(skuUoms[0]!.barcode).toBe('899000111222')
+    const barcodeRows = await withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT barcode, is_primary FROM sku_uom_barcode WHERE tenant_id = ${tenantId}::uuid AND sku_uom_id = ${skuUoms[0]!.id}::uuid AND deleted_at IS NULL`,
+      )
+      return res.rows as Array<{ barcode: string; is_primary: boolean }>
+    })
+    expect(barcodeRows).toEqual([{ barcode: '899000111222', is_primary: true }])
 
     const availByOutlet = new Map(created.availability.map((a) => [a.outletId, a.status]))
     expect(availByOutlet.get(outletA.id)).toBe('AVAILABLE')
@@ -300,6 +308,13 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     const dus = await createUom(owner, { code: 'dus', name: 'Dus' })
     const box = await createUom(owner, { code: 'box', name: 'Box' })
 
+    // An empty or missing UOM name falls back to the code
+    const kg = await createUom(owner, { code: 'kg', name: '  ' })
+    expect(kg.name).toBe('kg')
+    const ml = await createUom(owner, { code: 'ml' })
+    expect(ml.name).toBe('ml')
+    expect((await updateUom(owner, { id: box.id, name: '' })).name).toBe('box')
+
     const prod1 = await createProduct(owner, {
       categoryId: catL2.id,
       code: 'P-1',
@@ -321,19 +336,20 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
       skuId: sku1.id,
       uomId: dus.id,
       conversionFactor: '12',
-      barcode: '899123456',
     })
     expect(normalizeQty(parseQty(dusUom.conversionFactor))).toBe('12')
+    await addBarcode(owner, { skuUomId: dusUom.id, barcode: '899123456' })
 
     // Duplicate barcode rejected across SKUs
+    const sku2Dus = await addSkuUom(owner, {
+      skuId: sku2.id,
+      uomId: dus.id,
+      conversionFactor: '24',
+    })
     await expect(
-      addSkuUom(owner, {
-        skuId: sku2.id,
-        uomId: dus.id,
-        conversionFactor: '24',
-        barcode: '899123456',
-      }),
-    ).rejects.toThrow(/admin\.catalog\.barcodeTaken/)
+      addBarcode(owner, { skuUomId: sku2Dus.id, barcode: '899123456' }),
+    ).rejects.toThrow(/admin\.catalog\.barcodeTakenBy/)
+    await removeSkuUom(owner, sku2Dus.id)
 
     // Invalid conversion factors rejected
     await expect(
@@ -350,18 +366,18 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
       /admin\.catalog\.cannotRemoveBaseUom/,
     )
 
-    // Removing non-base UOM tombstones both sku_uom and its price entries
+    // Removing non-base UOM tombstones both sku_uom and its price entries (and cascades barcodes)
     await setPrice(owner, { skuId: sku1.id, uomId: dus.id, price: 48000 })
     await removeSkuUom(owner, dusUom.id)
     expect(await listSkuUoms(owner, sku1.id)).toHaveLength(1)
 
-    // Re-attaching dus with same barcode works after tombstone revival
+    // Re-attaching dus with same barcode works after cascade tombstone
     const revivedDus = await addSkuUom(owner, {
       skuId: sku1.id,
       uomId: dus.id,
       conversionFactor: '12',
-      barcode: '899123456',
     })
+    await addBarcode(owner, { skuUomId: revivedDus.id, barcode: '899123456' })
     await updateSkuUom(owner, { id: revivedDus.id, conversionFactor: '12.5000' })
     const refreshed = await listSkuUoms(owner, sku1.id)
     expect(normalizeQty(parseQty(refreshed.find((u) => u.id === revivedDus.id)!.conversionFactor))).toBe('12.5')

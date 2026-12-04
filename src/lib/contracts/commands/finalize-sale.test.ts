@@ -65,4 +65,18 @@ describe('contracts/commands/finalize-sale (v1)', () => {
     dupLine.lines[1]!.line_no = 1
     expect(() => FinalizeSalePayloadV1.parse(dupLine)).toThrow(ZodError)
   })
+
+  it('accepts an optional scanned_barcode on lines (BR-CAT-032)', () => {
+    const withScan = structuredClone(v04Fixture) as { lines: Array<Record<string, unknown>> }
+    withScan.lines[0]!.scanned_barcode = '8991001000002'
+    expect(FinalizeSalePayloadV1.parse(withScan).lines[0]!.scanned_barcode).toBe('8991001000002')
+
+    const tooLong = structuredClone(v04Fixture) as { lines: Array<Record<string, unknown>> }
+    tooLong.lines[0]!.scanned_barcode = '9'.repeat(65)
+    expect(() => FinalizeSalePayloadV1.parse(tooLong)).toThrow(ZodError)
+
+    const empty = structuredClone(v04Fixture) as { lines: Array<Record<string, unknown>> }
+    empty.lines[0]!.scanned_barcode = ''
+    expect(() => FinalizeSalePayloadV1.parse(empty)).toThrow(ZodError)
+  })
 })

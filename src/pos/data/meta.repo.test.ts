@@ -36,6 +36,7 @@ describe('pos/data/meta.repo', () => {
         max_seen_time: '2026-11-20T01:00:01.000Z',
       },
       last_success_sync_at: '2026-11-20T01:00:00.000Z',
+      unknown_barcode_last_flush_at: '2026-12-03T00:00:00.000Z',
       stock_snapshot_meta: {
         etag: '0123456789abcdef',
         as_of_server_time: '2026-11-20T01:00:00.000Z',

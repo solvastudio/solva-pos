@@ -2,13 +2,15 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MASTER_STORE_NAMES, STORES_V1 } from '../../src/pos/db/schema-v1'
+import { STORES_V2 } from '../../src/pos/db/schema-v2'
+import { STORES_V3 } from '../../src/pos/db/schema-v3'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const SRC_DIR = join(ROOT, 'src')
 const FIXTURES_DIR = resolve(import.meta.dirname, 'fixtures-pos')
 
 const MASTER_SET = new Set<string>(MASTER_STORE_NAMES)
-const ALL_STORE_NAMES = Object.keys(STORES_V1)
+const ALL_STORE_NAMES = Object.keys({ ...STORES_V1, ...STORES_V2, ...STORES_V3 })
 
 const WRITE_METHOD_NAMES =
   'put|bulkPut|add|bulkAdd|update|delete|bulkDelete|clear|modify'

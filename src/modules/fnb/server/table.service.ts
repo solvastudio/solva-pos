@@ -11,7 +11,7 @@ import { appendAudit } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { nowIsoFrom } from '~/server/service-deps'
 import type { FnbTableView } from '../shared'
@@ -57,15 +57,6 @@ function assertOutletAccess(actor: FnbActor, outletId: string): void {
   if (!Array.isArray(actor.outletIds) || !actor.outletIds.includes(outletId)) {
     throw new AppError('FORBIDDEN', 'Outlet is outside your assigned scope')
   }
-}
-
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ('code' in cur && (cur as { code?: unknown }).code === '23505') return true
-    cur = 'cause' in cur ? (cur as { cause?: unknown }).cause : null
-  }
-  return false
 }
 
 export async function listTables(

@@ -19,6 +19,7 @@ export const FULL_RESYNC_ENTITY_ORDER = [
   'product',
   'sku',
   'sku_uom',
+  'sku_uom_barcode',
   'item_outlet_availability',
   'price_entry',
   'fnb_table',

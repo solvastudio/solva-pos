@@ -108,6 +108,7 @@ export async function insertSaleFacts(
       taxAlloc: l.tax_alloc,
       note: l.note,
       sourceBillItemId: l.source_bill_item_id,
+      scannedBarcode: l.scanned_barcode ?? null,
     })),
   )
 

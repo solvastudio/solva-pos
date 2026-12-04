@@ -3,11 +3,14 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
-import { getTransferFn, listTransfersFn } from '~/functions/inventory/stock-read.fn'
+import { getTransferFn, listTransfersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { receiveTransferFn, saveTransferDraftFn, sendTransferFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { BarcodeScanInput } from './BarcodeScanInput'
 import type { TransferRow } from './stock-doc-types'
 import {
+  addOneScanQty,
+  scanMatchesUnit,
   formatOutletName,
   todayIso,
   useOutletOptions,
@@ -33,11 +36,29 @@ export function TransfersTab() {
   const [toId, setToId] = useState('')
   const [businessDate, setBusinessDate] = useState(todayIso())
   const [skuId, setSkuId] = useState('')
+  const [uom, setUom] = useState<{ id: string; code: string } | null>(null)
   const [qty, setQty] = useState('')
   const [receiveId, setReceiveId] = useState<string | null>(null)
 
   const outletLabel = (id: string) =>
     formatOutletName([...destinations, ...outlets], id, t('admin.stock.otherOutlet'))
+
+  const handleScan = async (barcode: string): Promise<string | null> => {
+    const match = await lookupStockBarcodeFn({ data: { barcode, ...(fromId ? { outletId: fromId } : {}) } })
+    if (!match) return t('admin.stock.scanUnknown')
+    if (!skus.some((s) => s.skuId === match.skuId)) return t('admin.stock.scanNotInList')
+    if (skuId === match.skuId && scanMatchesUnit(uom?.id ?? '', match)) {
+      const nextQty = addOneScanQty(qty)
+      if (!nextQty) return t('admin.stock.scanQtyInvalid')
+      setQty(nextQty)
+      setUom({ id: match.uomId, code: match.uomCode })
+      return null
+    }
+    setSkuId(match.skuId)
+    setUom({ id: match.uomId, code: match.uomCode })
+    setQty('1')
+    return null
+  }
 
   const sendMut = useMutation({
     mutationFn: async () => {
@@ -47,7 +68,7 @@ export function TransfersTab() {
           fromOutletId: fromId,
           toOutletId: toId,
           businessDate,
-          lines: [{ skuId, uomId: sku.baseUomId, qtyInput: qty.trim() }],
+          lines: [{ skuId, uomId: uom?.id ?? sku.baseUomId, qtyInput: qty.trim() }],
         },
       })
       return sendTransferFn({ data: { id: draft.id } })
@@ -55,6 +76,7 @@ export function TransfersTab() {
     onSuccess: async (res) => {
       toast.show({ tone: 'success', message: t('admin.stock.transferSent', { docNo: res.docNo }) })
       setQty('')
+      setUom(null)
       await invalidate()
     },
     onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
@@ -93,9 +115,11 @@ export function TransfersTab() {
             <Input id="tr-date" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </Field>
           <Field label={t('admin.stock.colItem')} htmlFor="tr-sku">
-            <Select id="tr-sku" options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]} value={skuId} onValueChange={setSkuId} />
+            <Select id="tr-sku" options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]} value={skuId} onValueChange={(v) => { setSkuId(v); setUom(null) }} />
           </Field>
         </div>
+        <BarcodeScanInput id="tr-scan" onScan={handleScan} />
+        {uom ? <p className="text-caption text-ink-muted">{t('admin.stock.lineUnit', { uom: uom.code })}</p> : null}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <Field label={t('admin.stock.colQty')} htmlFor="tr-qty" className="max-w-xs">
             <Input id="tr-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />

@@ -1067,6 +1067,18 @@ exports[`contracts JSON Schema snapshots & version-bump enforcement > matches co
               "pattern": "^-?\\d+(\\.\\d{1,4})?$",
               "type": "string",
             },
+            "scanned_barcode": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string",
+                },
+                {
+                  "type": "null",
+                },
+              ],
+            },
             "service_alloc": {
               "maximum": 9007199254740991,
               "minimum": 0,
@@ -1882,6 +1894,41 @@ exports[`contracts JSON Schema snapshots & version-bump enforcement > matches co
       "locked_until",
       "last_failed_at",
       "pin_epoch_seen",
+    ],
+    "type": "object",
+  },
+  "ReportUnknownBarcodes.v1": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "entries": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "barcode": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string",
+            },
+            "count": {
+              "maximum": 9007199254740991,
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "barcode",
+            "count",
+          ],
+          "type": "object",
+        },
+        "maxItems": 200,
+        "minItems": 1,
+        "type": "array",
+      },
+    },
+    "required": [
+      "entries",
     ],
     "type": "object",
   },

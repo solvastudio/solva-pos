@@ -140,8 +140,8 @@ export async function previewAvailabilityImport(
     return { products, skus, outlets, existingAvail }
   })
 
-  const prodByCode = new Map(dbState.products.map((p) => [p.code, p]))
-  const skuByCode = new Map(dbState.skus.map((s) => [s.skuCode, s]))
+  const prodByCode = new Map(dbState.products.map((p) => [p.code.toLowerCase(), p]))
+  const skuByCode = new Map(dbState.skus.map((s) => [s.skuCode.toLowerCase(), s]))
   const outletByCode = new Map(dbState.outlets.map((o) => [o.code.toLowerCase(), o]))
   const existingAvailByKey = new Map(
     dbState.existingAvail.map((a) => [`${a.outletId}:${a.productId}:${a.skuId ?? 'NULL'}`, a]),
@@ -153,7 +153,7 @@ export async function previewAvailabilityImport(
   >()
 
   for (const row of rows) {
-    const prod = prodByCode.get(row.productCode)
+    const prod = prodByCode.get(row.productCode.toLowerCase())
     if (!prod) {
       col.push(row.rowNumber, 'kode_produk', 'UNKNOWN_PRODUCT', 'import.error.unknownProduct')
       continue
@@ -175,9 +175,13 @@ export async function previewAvailabilityImport(
 
     let skuId: string | null = null
     if (row.skuCode !== null) {
-      const skuRow = skuByCode.get(row.skuCode)
+      const skuRow = skuByCode.get(row.skuCode.toLowerCase())
       if (!skuRow || skuRow.productId !== prod.id) {
         col.push(row.rowNumber, 'kode_sku', 'UNKNOWN_SKU', 'import.error.unknownSku')
+        continue
+      }
+      if (!prod.hasVariants) {
+        col.push(row.rowNumber, 'kode_sku', 'SKU_OVERRIDE_NEEDS_VARIANTS', 'import.error.skuOverrideNeedsVariants')
         continue
       }
       skuId = skuRow.id

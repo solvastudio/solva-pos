@@ -27,6 +27,7 @@ export const MIGRATORS: CommandMigratorMap = {
   AcceptBill: {},
   CancelBillHandover: {},
   ReportPinState: {},
+  ReportUnknownBarcodes: {},
 }
 
 export interface MigrateOptions {

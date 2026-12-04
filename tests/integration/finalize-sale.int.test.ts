@@ -754,6 +754,37 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
     })
   })
 
+  it('persists scanned_barcode on scanned sale_line rows and leaves non-scanned lines NULL (BR-CAT-032)', async () => {
+    const env = await setupSaleEnv(uniqueSlug('fs-scanbc'))
+    const v04 = SALES_CALC_VECTORS.find((v) => v.id === 'V-04')!
+    const cmd = buildSaleEnvelopeFromVector(env, {
+      calcInput: v04.input,
+      paymentsInput: v04.settlement!.payments,
+      deviceSeq: 1,
+      invoiceSeq: 1,
+    })
+    ;(cmd.payload as { lines: Array<Record<string, unknown>> }).lines[0]!.scanned_barcode =
+      '8991001000002'
+
+    const res = await processPush(
+      env.syncDevice,
+      { sent_at_device: '2026-11-20T10:05:00.000Z', clock_offset_ms: 0, commands: [cmd] },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'req-scan-bc' },
+    )
+    expect(res.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const rows = await tx.execute(
+        `SELECT scanned_barcode FROM sale_line WHERE sale_id = '${cmd.id}' ORDER BY line_no ASC`,
+      )
+      expect(rows.rows.map((r) => (r as { scanned_barcode: string | null }).scanned_barcode)).toEqual([
+        '8991001000002',
+        null,
+        null,
+      ])
+    })
+  })
+
   it('meets FinalizeSale single-command throughput target (p95 <= 800ms soft CI / <= 500ms NFR) across 200 sequential sales', async () => {
     const env = await setupSaleEnv(uniqueSlug('fs-perf'))
     const v04 = SALES_CALC_VECTORS.find((v) => v.id === 'V-04')!

@@ -2,11 +2,14 @@ import '@tanstack/react-start/server-only'
 import { appendAudit, appendAuditCommandHandler } from '~/modules/audit/public'
 import {
   __clearHasTransactionsPortForTests,
+  __clearSkuStockReaderPortForTests,
   catalogFeedSources,
   catalogFnbFeedSources,
   createDefaultAvailabilityForOutlet,
   registerHasTransactionsPort,
   registerRecipeCostReaderPort,
+  registerSkuStockReaderPort,
+  reportUnknownBarcodesCommandHandler,
 } from '~/modules/catalog/public'
 import {
   appendBillEventsCommandHandler,
@@ -44,6 +47,7 @@ import {
   applyVoidStock,
   readOutletStockForSnapshot,
   readTenantSkuAverageCosts,
+  listNonZeroStockBySkus,
 } from '~/modules/inventory/public'
 import {
   __clearShiftRecapSalesPortForTests,
@@ -91,6 +95,7 @@ export function composeServer(): void {
   }
   registerCommandHandler(appendAuditCommandHandler)
   registerCommandHandler(reportPinStateCommandHandler)
+  registerCommandHandler(reportUnknownBarcodesCommandHandler)
   registerCommandHandler(finalizeSaleCommandHandler)
   registerCommandHandler(voidSaleCommandHandler)
   registerCommandHandler(finalizeCreditNoteCommandHandler)
@@ -110,6 +115,9 @@ export function composeServer(): void {
   registerHasTransactionsPort({
     hasTransactions: hasSalesForProductOrSku,
     hasTransactionsMany: findIdsWithSales,
+  })
+  registerSkuStockReaderPort({
+    listNonZeroStock: (tx, tenantId, skuIds) => listNonZeroStockBySkus(tx, tenantId, skuIds),
   })
   registerShiftRecapSalesPort({
     getShiftCashTotals: getShiftCashSalesAndRefundTotals,
@@ -147,6 +155,7 @@ function clearRegistries(): void {
   __clearCommandHandlersForTests()
   __clearDeviceStatusPortForTests()
   __clearHasTransactionsPortForTests()
+  __clearSkuStockReaderPortForTests()
   __clearOutletCreatedHooksForTests()
   __clearShiftRecapSalesPortForTests()
   __clearEnrollmentCounterProviderForTests()

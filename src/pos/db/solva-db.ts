@@ -1,6 +1,9 @@
 import Dexie, { type Table, type Transaction } from 'dexie'
 import { tenantDbName } from '../locks/names'
+import { migrateOutbox } from './migrations/outbox-migrate'
 import { STORES_V1 } from './schema-v1'
+import { STORES_V2 } from './schema-v2'
+import { STORES_V3 } from './schema-v3'
 import type {
   AssetCacheRecord,
   AppUserRecord,
@@ -43,11 +46,13 @@ import type {
   SaleRecord,
   ShiftRecord,
   SkuRecord,
+  SkuUomBarcodeRecord,
   SkuUomRecord,
   StaffPinRecord,
   StaffPinStateRecord,
   StockSnapshotRecord,
   TaxRateHistoryRecord,
+  UnknownBarcodeLocalRecord,
   UomRecord,
   UserOutletRecord,
 } from './types'
@@ -83,6 +88,7 @@ export class SolvaDb extends Dexie {
   product!: Table<ProductRecord, string>
   sku!: Table<SkuRecord, string>
   sku_uom!: Table<SkuUomRecord, string>
+  sku_uom_barcode!: Table<SkuUomBarcodeRecord, string>
   price_entry!: Table<PriceEntryRecord, string>
   item_outlet_availability!: Table<ItemOutletAvailabilityRecord, string>
   modifier_group!: Table<ModifierGroupRecord, string>
@@ -116,6 +122,7 @@ export class SolvaDb extends Dexie {
   cart_draft!: Table<CartDraftRecord, string>
   asset_cache!: Table<AssetCacheRecord, string>
   pull_stage!: Table<PullStageRow, number>
+  unknown_barcode_local!: Table<UnknownBarcodeLocalRecord, string>
 
   constructor(tenantId: string, onBlocked?: (tenantId: string) => void) {
     if (!isUuid(tenantId)) {
@@ -140,28 +147,50 @@ export class SolvaDb extends Dexie {
   }
 
   /**
-   * Scaffold hook for future IndexedDB schema bumps (`version(N)`):
-   * future `this.version(N).stores(...).upgrade(tx => this.runUpgrade(tx, N - 1, N))`
-   * invokes `migrateOutbox` atomically inside the Dexie upgrade transaction so no
-   * pending command is dropped across `N-1 -> N` upgrades.
+   * Declares every Dexie version after v1. Each upgrade runs `runUpgrade` inside the
+   * Dexie upgrade transaction so pending outbox commands are migrated atomically.
+   * Tests that need a pure v1 database override this method with an empty body.
    */
   protected registerUpgradeHooks(): void {
-    // Dexie v1 baseline is active; future version(2)+ attaches `runUpgrade(tx, from, to)`.
+    this.version(2)
+      .stores(STORES_V2)
+      .upgrade((tx) => this.runUpgrade(tx, 1, 2))
+    this.version(3)
+      .stores(STORES_V3)
+      .upgrade(async (tx) => {
+        await this.runUpgrade(tx, 2, 3)
+        await resetMasterPullCursor(tx)
+      })
   }
 
   protected async runUpgrade(tx: Transaction, fromVersion: number, toVersion: number): Promise<void> {
-    const { migrateOutbox } = await import('./migrations/outbox-migrate')
+    // Keep migrateOutbox statically imported: dynamic import() yields out of the IDB versionchange transaction.
     await migrateOutbox(tx, fromVersion, toVersion)
     const metaTable = tx.table('meta')
     await metaTable.put({ key: 'dexie_version', value: toVersion })
   }
 }
 
+/**
+ * v3 moves barcodes into their own store: forget the pull position so every master
+ * row (including sku_uom_barcode) is pulled again. Outbox and local sales are untouched.
+ */
+async function resetMasterPullCursor(tx: Transaction): Promise<void> {
+  const meta = tx.table('meta')
+  if (await meta.get('cursor')) {
+    await meta.put({ key: 'cursor', value: null })
+  }
+  if (await meta.get('stage')) {
+    await meta.put({ key: 'stage', value: null })
+  }
+  await tx.table('pull_stage').clear()
+}
+
 const openDbPromises = new Map<string, Promise<SolvaDb>>()
 
 /**
  * Returns the single open `SolvaDb` instance for `tenantId` in this tab and
- * ensures initial `meta.dexie_version = 1` is persisted on first open.
+ * ensures `meta.dexie_version` equals the current Dexie version on first open.
  */
 export function openTenantDb(
   tenantId: string,
@@ -181,7 +210,7 @@ export function openTenantDb(
     await db.transaction('rw', db.meta, async () => {
       const ver = await db.meta.get('dexie_version')
       if (!ver) {
-        await db.meta.put({ key: 'dexie_version', value: 1 })
+        await db.meta.put({ key: 'dexie_version', value: db.verno })
       }
     })
     return db

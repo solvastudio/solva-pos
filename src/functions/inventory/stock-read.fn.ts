@@ -10,6 +10,7 @@ import {
   listSuppliers,
   listTransferDestinations,
   listTransfers,
+  lookupStockBarcode,
   reportR02,
 } from '~/modules/inventory/public'
 import { requireAnyPermission, requirePermission } from '~/server/auth/auth-middleware'
@@ -56,6 +57,13 @@ export const getTransferFn = createServerFn({ method: 'GET' })
 export const listSkuOptionsFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
   .handler(async ({ context }) => listSkuOptions(context.auth))
+
+export const lookupStockBarcodeFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) =>
+    z.object({ barcode: z.string().min(1).max(64), outletId: z.string().uuid().optional() }).parse(raw),
+  )
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }) => lookupStockBarcode(context.auth, data))
 
 export const listSuppliersFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => z.object({ includeInactive: z.boolean().optional() }).parse(raw ?? {}))

@@ -351,6 +351,48 @@
       "when": 1796136644858,
       "tag": "0049_data_flag_business_type_code",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1796337075055,
+      "tag": "0050_sku_uom_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1796337082426,
+      "tag": "0051_sku_uom_barcode_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1796338894772,
+      "tag": "0052_drop_sku_uom_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796341771659,
+      "tag": "0053_sale_line_scanned_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1796341967676,
+      "tag": "0054_unknown_barcode",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1796341982069,
+      "tag": "0055_unknown_barcode_constraints_rls",
+      "breakpoints": true
     }
   ]
 }

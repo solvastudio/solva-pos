@@ -35,6 +35,7 @@ import {
   TAX_PROFILE,
   TENANT_STATUS,
   TRANSFER_STATUS,
+  UNKNOWN_BARCODE_STATUS,
 } from './enums'
 
 describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
@@ -77,6 +78,7 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
       'CancelBillHandover',
       'AppendAudit',
       'ReportPinState',
+      'ReportUnknownBarcodes',
     ])
     expect(OUTBOX_STATUS).toEqual(['PENDING', 'SENDING', 'ACKED', 'NEEDS_ATTENTION'])
     expect(IDEMPOTENCY_STATUS).toEqual(['ACKED', 'ATTENTION', 'ACCEPTED_MANUAL', 'DISMISSED'])
@@ -97,6 +99,7 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
     expect(ATTENTION_REASON_CLASS).toEqual(['STRUCTURAL', 'AUTHORIZATION'])
     expect(ERROR_CLASS_CLIENT).toEqual(['TRANSIENT', 'STRUCTURAL', 'AUTHORIZATION', 'SCHEMA'])
     expect(DATA_FLAG_STATUS).toEqual(['OPEN', 'ACKNOWLEDGED', 'RESOLVED'])
+    expect(UNKNOWN_BARCODE_STATUS).toEqual(['OPEN', 'IGNORED', 'RESOLVED'])
     expect(STOCK_MOVEMENT_KIND).toHaveLength(9)
     expect(STOCK_COST_BASIS).toEqual([
       'AVERAGE',

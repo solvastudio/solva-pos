@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { AppError } from '~/server/error-classify'
+import { BARCODE_MAX_LENGTH, MAX_BARCODES_PER_SKU_UOM, barcodeKey } from '../../domain/barcode'
 import type { ProductType } from '../../shared'
 import { CsvImportError, parseCsv } from '../csv/parse-csv'
 import { MAX_REPORTED_ROW_ERRORS, type ImportRowErrorCode, type RowError } from './types'
@@ -65,7 +66,8 @@ export interface ValidatedCatalogCsvRow {
   baseUomCode: string
   skuCode: string
   variantLabel: string | null
-  barcode: string | null
+  /** Null = column empty or absent: keep the current barcodes (BR-CAT-035). */
+  barcodes: string[] | null
   defaultPrice: number | null
   taxable: boolean
   trackStock: boolean
@@ -207,12 +209,35 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
       col.push(rn, 'kode_sku', 'INVALID_FORMAT', 'import.error.invalidFormat')
       rowOk = false
     }
-
-    const rawBarcode = c.barcode?.trim() ?? ''
-    const barcode = rawBarcode.length > 0 ? rawBarcode : null
-    if (barcode !== null && barcode.length > 64) {
-      col.push(rn, 'barcode', 'INVALID_FORMAT', 'import.error.invalidFormat')
+    if (variantLabel === null && skuCode.length > 0 && skuCode !== productCode) {
+      col.push(rn, 'kode_sku', 'SKU_CODE_MISMATCH', 'import.error.skuCodeMustMatchProduct')
       rowOk = false
+    }
+
+    const barcodePieces = (c.barcode ?? '')
+      .split('|')
+      .map((b) => b.trim())
+      .filter((b) => b.length > 0)
+    let barcodes: string[] | null = null
+    if (barcodePieces.length > 0) {
+      const seenKeys = new Set<string>()
+      for (const b of barcodePieces) {
+        if (b.length > BARCODE_MAX_LENGTH) {
+          col.push(rn, 'barcode', 'INVALID_FORMAT', 'import.error.invalidFormat')
+          rowOk = false
+        }
+        const key = barcodeKey(b)
+        if (seenKeys.has(key)) {
+          col.push(rn, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+          rowOk = false
+        }
+        seenKeys.add(key)
+      }
+      if (barcodePieces.length > MAX_BARCODES_PER_SKU_UOM) {
+        col.push(rn, 'barcode', 'BARCODE_LIMIT', 'import.error.barcodeLimit')
+        rowOk = false
+      }
+      barcodes = barcodePieces
     }
 
     let defaultPrice: number | null = null
@@ -263,7 +288,7 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
         baseUomCode,
         skuCode,
         variantLabel,
-        barcode,
+        barcodes,
         defaultPrice,
         taxable,
         trackStock,

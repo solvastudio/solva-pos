@@ -27,6 +27,7 @@ export const UPCASTERS: CommandUpcasterMap = {
   AcceptBill: {},
   CancelBillHandover: {},
   ReportPinState: {},
+  ReportUnknownBarcodes: {},
 }
 
 export interface UpcastOptions {

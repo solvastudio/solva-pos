@@ -917,7 +917,8 @@
         "CloseShift": "Close shift {{ref}}",
         "RecordCashMovement": "Cash movement {{ref}}",
         "AppendAudit": "Audit {{ref}}",
-        "ReportPinState": "PIN state {{ref}}"
+        "ReportPinState": "PIN state {{ref}}",
+        "ReportUnknownBarcodes": "Unknown barcode report {{ref}}"
       }
     },
     "update": {

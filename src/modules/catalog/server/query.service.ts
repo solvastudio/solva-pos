@@ -18,6 +18,7 @@ import {
   queryScopedOutlets,
   type OutletSummary,
 } from './query.repo'
+import { listBarcodesBySkuUomIds, type SkuUomBarcodeRow } from './sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds, type SkuUomRow } from './sku-uom.repo'
 import {
   listAttributeValuesByAttributes,
@@ -56,6 +57,7 @@ export interface AdminProductDetail {
   skus: SkuRow[]
   skuAttributeLinks: Array<{ skuId: string; attributeValueId: string }>
   skuUoms: SkuUomRow[]
+  barcodes: SkuUomBarcodeRow[]
   prices: PriceEntryRow[]
   availability: AvailabilityRow[]
   outlets: OutletSummary[]
@@ -232,6 +234,11 @@ export async function getAdminProductDetail(
     )
     const links = await listSkuAttributeValueLinks(tx, actor.tenantId, skuIds)
     const skuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, skuIds)
+    const barcodes = await listBarcodesBySkuUomIds(
+      tx,
+      actor.tenantId,
+      skuUoms.map((u) => u.id),
+    )
     const rawPrices = await listActivePriceEntriesBySkuIds(tx, actor.tenantId, skuIds)
 
     const allowedSet = new Set(outlets.map((o) => o.id))
@@ -254,6 +261,7 @@ export async function getAdminProductDetail(
       skus,
       skuAttributeLinks: links.map((l) => ({ skuId: l.skuId, attributeValueId: l.attributeValueId })),
       skuUoms,
+      barcodes,
       prices,
       availability,
       outlets,

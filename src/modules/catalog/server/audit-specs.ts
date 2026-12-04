@@ -5,6 +5,7 @@ import type {
   ProductAuditRow,
   SkuAuditRow,
   SkuUomAuditRow,
+  SkuUomBarcodeAuditRow,
 } from './audit-rows'
 import type { UomRow } from './uom.repo'
 
@@ -60,15 +61,23 @@ export const SKU_AUDIT_SPEC: AuditEntitySpec<SkuAuditRow> = {
 
 export const SKU_UOM_AUDIT_SPEC: AuditEntitySpec<SkuUomAuditRow> = {
   entityType: 'sku_uom',
-  fields: ['uom', 'conversionFactor', 'isBase', 'barcode'],
+  fields: ['uom', 'conversionFactor', 'isBase'],
   id: (r) => r.id,
   label: (r) => `${skuLabel(r.productName, r.variantLabel)} · ${r.uomCode}`,
   snapshot: (r) => ({
     uom: r.uomCode,
     conversionFactor: r.conversionFactor,
     isBase: r.isBase,
-    barcode: r.barcode,
   }),
+  root: (r) => (r.productId ? { type: 'product', id: r.productId } : null),
+}
+
+export const SKU_UOM_BARCODE_AUDIT_SPEC: AuditEntitySpec<SkuUomBarcodeAuditRow> = {
+  entityType: 'sku_uom_barcode',
+  fields: ['barcode', 'isPrimary'],
+  id: (r) => r.id,
+  label: (r) => `${skuLabel(r.productName, r.variantLabel)} · ${r.uomCode} · ${r.barcode}`,
+  snapshot: (r) => ({ barcode: r.barcode, isPrimary: r.isPrimary }),
   root: (r) => (r.productId ? { type: 'product', id: r.productId } : null),
 }
 
@@ -93,6 +102,7 @@ export const CATALOG_AUDIT_SPECS: ReadonlyArray<AuditEntitySpec<never>> = [
   PRODUCT_AUDIT_SPEC,
   SKU_AUDIT_SPEC,
   SKU_UOM_AUDIT_SPEC,
+  SKU_UOM_BARCODE_AUDIT_SPEC,
   UOM_AUDIT_SPEC,
   CATEGORY_AUDIT_SPEC,
 ]

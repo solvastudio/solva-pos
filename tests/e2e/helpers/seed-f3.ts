@@ -20,6 +20,7 @@ import {
   type IdentityAuthActor,
 } from '../../../src/modules/identity/public'
 import { PERMISSION_CODES } from '../../../src/modules/identity/shared'
+import { barcodeKey } from '../../../src/modules/catalog/shared'
 import { writeMaster } from '../../../src/modules/sync/public'
 import { withTenant } from '../../../src/server/db'
 
@@ -240,6 +241,7 @@ async function seedF3Catalog(
         const productId = idGen.newId()
         const skuId = idGen.newId()
         const skuUomId = idGen.newId()
+        const barcodeId = idGen.newId()
         const priceId = idGen.newId()
         await tx.execute(sql`
           INSERT INTO product (id, tenant_id, version, created_at, updated_at, created_by, updated_by, category_id, code, name, product_type, has_variants, base_uom_id, sort_order)
@@ -250,8 +252,12 @@ async function seedF3Catalog(
           VALUES (${skuId}::uuid, ${w.tenantId}::uuid, ${w.version}, ${nowIso}::timestamptz, ${nowIso}::timestamptz, ${w.actorUserId}::uuid, ${w.actorUserId}::uuid, ${productId}::uuid, ${p.code}, NULL, true, true, 0)
         `)
         await tx.execute(sql`
-          INSERT INTO sku_uom (id, tenant_id, version, created_at, updated_at, created_by, updated_by, sku_id, uom_id, conversion_factor, is_base, barcode)
-          VALUES (${skuUomId}::uuid, ${w.tenantId}::uuid, ${w.version}, ${nowIso}::timestamptz, ${nowIso}::timestamptz, ${w.actorUserId}::uuid, ${w.actorUserId}::uuid, ${skuId}::uuid, ${pcsId}::uuid, 1, true, ${p.barcode})
+          INSERT INTO sku_uom (id, tenant_id, version, created_at, updated_at, created_by, updated_by, sku_id, uom_id, conversion_factor, is_base)
+          VALUES (${skuUomId}::uuid, ${w.tenantId}::uuid, ${w.version}, ${nowIso}::timestamptz, ${nowIso}::timestamptz, ${w.actorUserId}::uuid, ${w.actorUserId}::uuid, ${skuId}::uuid, ${pcsId}::uuid, 1, true)
+        `)
+        await tx.execute(sql`
+          INSERT INTO sku_uom_barcode (id, tenant_id, version, created_at, updated_at, created_by, updated_by, sku_uom_id, barcode, barcode_key, is_primary, sort_order)
+          VALUES (${barcodeId}::uuid, ${w.tenantId}::uuid, ${w.version}, ${nowIso}::timestamptz, ${nowIso}::timestamptz, ${w.actorUserId}::uuid, ${w.actorUserId}::uuid, ${skuUomId}::uuid, ${p.barcode}, ${barcodeKey(p.barcode)}, true, 0)
         `)
         await tx.execute(sql`
           INSERT INTO price_entry (id, tenant_id, version, created_at, updated_at, created_by, updated_by, sku_id, uom_id, outlet_id, price, currency)

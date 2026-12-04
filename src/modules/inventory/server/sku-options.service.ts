@@ -1,8 +1,11 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { D } from '~/lib/kernel'
+import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
+import { BARCODE_MAX_LENGTH, barcodeKey } from '~/modules/catalog/shared'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { withTenant, type TenantTx } from '~/server/db'
+import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { stockBalance } from './schema'
 
 /** Active SKU options for stock document forms (GR, transfer, stocktake). UOM = the product's base UOM. */
@@ -77,4 +80,60 @@ export async function readTenantSkuAverageCosts(
     }
   }
   return out
+}
+
+export interface StockBarcodeMatch {
+  readonly skuId: string
+  readonly uomId: string
+  readonly uomCode: string
+  readonly isBase: boolean
+}
+
+/**
+ * Finds the active (SKU, unit) holding this barcode for stock document forms (BR-CAT-034).
+ * When `outletId` is given and no row holds the barcode at all, it is reported as unknown for that outlet.
+ */
+export async function lookupStockBarcode(
+  actor: IdentityAuthActor,
+  input: { barcode: string; outletId?: string },
+): Promise<StockBarcodeMatch | null> {
+  requireActorPermission(actor, 'inventory.manage')
+  if (input.outletId) assertOutletInScope(scopeOf(actor), input.outletId)
+  const barcode = input.barcode.trim()
+  if (barcode.length === 0 || barcode.length > BARCODE_MAX_LENGTH) return null
+  const key = barcodeKey(barcode)
+  return withTenant(actor.tenantId, async (tx) => {
+    const res = await tx.execute<{ sku_id: string; uom_id: string; uom_code: string; is_base: boolean }>(sql`
+      SELECT s.id AS sku_id, su.uom_id, u.code AS uom_code, (su.uom_id = p.base_uom_id) AS is_base
+      FROM sku_uom_barcode b
+      JOIN sku_uom su ON su.tenant_id = b.tenant_id AND su.id = b.sku_uom_id
+      JOIN sku s ON s.tenant_id = su.tenant_id AND s.id = su.sku_id
+      JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+      JOIN uom u ON u.tenant_id = su.tenant_id AND u.id = su.uom_id
+      WHERE b.tenant_id = ${actor.tenantId}::uuid
+        AND b.barcode_key = ${key}
+        AND b.deleted_at IS NULL AND su.deleted_at IS NULL
+        AND s.deleted_at IS NULL AND s.is_active
+        AND p.deleted_at IS NULL AND p.is_active
+      LIMIT 1
+    `)
+    const r = res.rows[0]
+    if (r) return { skuId: r.sku_id, uomId: r.uom_id, uomCode: r.uom_code, isBase: r.is_base }
+    if (input.outletId) {
+      // A barcode held by an inactive product is registered, so it is not reported (same as push).
+      const held = await tx.execute(sql`
+        SELECT 1 FROM sku_uom_barcode
+        WHERE tenant_id = ${actor.tenantId}::uuid AND barcode_key = ${key} AND deleted_at IS NULL
+        LIMIT 1
+      `)
+      if (held.rows.length === 0) {
+        await recordBackOfficeUnknownBarcode(tx, {
+          tenantId: actor.tenantId,
+          outletId: input.outletId,
+          barcode,
+        })
+      }
+    }
+    return null
+  })
 }

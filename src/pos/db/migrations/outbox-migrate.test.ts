@@ -39,6 +39,9 @@ describe('outbox-migrate (Dexie N-1 -> N payload migration)', () => {
       constructor() {
         super(TENANT_ID)
       }
+      protected override registerUpgradeHooks(): void {
+        // Pure v1 database for this synthetic migration test.
+      }
     }
     const db1 = new LegacyDbV1()
     await db1.open()

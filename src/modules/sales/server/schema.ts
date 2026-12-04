@@ -201,6 +201,7 @@ export const saleLine = pgTable(
     costSnapshot: moneyBigint('cost_snapshot'),
     note: text('note'),
     sourceBillItemId: uuidId('source_bill_item_id'),
+    scannedBarcode: text('scanned_barcode'),
   },
   (t) => [
     unique('uq_sale_line__tenant_id_id').on(t.tenantId, t.id),
@@ -225,6 +226,10 @@ export const saleLine = pgTable(
       sql`${t.lineKind} = 'SHARE' OR (${t.skuId} IS NOT NULL AND ${t.uomId} IS NOT NULL)`,
     ),
     check('ck_sale_line__item_name_len', sql`char_length(${t.itemName}) <= 200`),
+    check(
+      'ck_sale_line__scanned_barcode_len',
+      sql`${t.scannedBarcode} IS NULL OR char_length(${t.scannedBarcode}) BETWEEN 1 AND 64`,
+    ),
     check('ck_sale_line__qty', sql`${t.qty} > 0`),
     check('ck_sale_line__conversion_factor', sql`${t.conversionFactor} > 0`),
     check('ck_sale_line__qty_base', sql`${t.qtyBase} > 0`),

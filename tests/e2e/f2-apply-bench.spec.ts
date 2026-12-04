@@ -98,7 +98,6 @@ test.describe('F2-BENCH RSK-A04 client Dexie apply scale benchmark', () => {
                 uom_id: uomId,
                 conversion_factor: '1',
                 is_base: true,
-                barcode: idx % 10 === 0 ? null : `889${String(idx).padStart(10, '0')}`,
               },
             })
 

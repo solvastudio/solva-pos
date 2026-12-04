@@ -21,6 +21,7 @@ vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listStocktakesFn: stocktakesMock,
   getStocktakeFn: async () => null,
   listSkuOptionsFn: async () => [],
+  lookupStockBarcodeFn: vi.fn(),
 }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   cancelStocktakeFn: vi.fn(),

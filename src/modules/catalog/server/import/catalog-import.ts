@@ -17,7 +17,13 @@ import { insertDefaultAvailabilityForProductsBatch } from '../availability.repo'
 import { upsertCategoryBatch } from '../category.repo'
 import { upsertPriceEntryBatch } from '../price.repo'
 import { listProductsByCodes, upsertProductBatch } from '../product.repo'
-import { listActiveSkuUomsByBarcodes, upsertSkuUomBatch } from '../sku-uom.repo'
+import {
+  insertBarcodeRowsBatch,
+  listActiveBarcodesByKeys,
+  setBarcodePrimaryFlagsByIds,
+  tombstoneBarcodeRowsByIds,
+} from '../sku-uom-barcode.repo'
+import { upsertSkuUomBatch } from '../sku-uom.repo'
 import {
   insertAttributeValueBatch,
   insertProductAttributeBatch,
@@ -57,18 +63,26 @@ export async function previewCatalogImport(
 
   const productCodes = Array.from(rowsByProduct.keys())
   const skuCodes = Array.from(seenSkuCodes.keys())
-  const barcodes = Array.from(seenBarcodes.keys())
+  const barcodeKeys = Array.from(seenBarcodes.keys())
 
   const summary: Record<string, EntityDiffCounts> = {
     category: { create: 0, update: 0, unchanged: 0 },
     product: { create: 0, update: 0, unchanged: 0 },
     sku: { create: 0, update: 0, unchanged: 0 },
     sku_uom: { create: 0, update: 0, unchanged: 0 },
+    sku_uom_barcode: { create: 0, update: 0, unchanged: 0, deactivate: 0 },
     price_entry: { create: 0, update: 0, unchanged: 0 },
     item_outlet_availability: { create: 0, update: 0, unchanged: 0 },
   }
 
-  const dbSnapshot = await loadImportSnapshot(actor, col, rowsByProduct, productCodes, skuCodes, barcodes)
+  const dbSnapshot = await loadImportSnapshot(
+    actor,
+    col,
+    rowsByProduct,
+    productCodes,
+    skuCodes,
+    barcodeKeys,
+  )
 
   const { plannedNewCats, resolvedCatIdByRow } = resolveImportCategories(
     structural,
@@ -84,6 +98,11 @@ export async function previewCatalogImport(
     skusToWrite,
     skuAttributeLinksToCreate,
     skuUomsToWrite,
+    barcodesToAdd,
+    barcodesToRemove,
+    barcodePrimaryOn,
+    barcodePrimaryOff,
+    barcodeRemovals,
     pricesToWrite,
     newProductIds,
     expectedNewProductCodes,
@@ -111,6 +130,11 @@ export async function previewCatalogImport(
     skusToWrite,
     skuAttributeLinksToCreate,
     skuUomsToWrite,
+    barcodesToAdd,
+    barcodesToRemove,
+    barcodePrimaryOn,
+    barcodePrimaryOff,
+    barcodeRemovals,
     pricesToWrite,
     newProductIds,
     activeOutletIds: dbSnapshot.activeOutletIds,
@@ -135,6 +159,7 @@ export async function previewCatalogImport(
     errors: [],
     totalErrors: 0,
     summary,
+    barcodeRemovals,
   }
 }
 
@@ -174,6 +199,10 @@ export async function commitCatalogImport(
     plan.productsToWrite.length +
     plan.skusToWrite.length +
     plan.skuUomsToWrite.length +
+    plan.barcodesToAdd.length +
+    plan.barcodesToRemove.length +
+    plan.barcodePrimaryOn.length +
+    plan.barcodePrimaryOff.length +
     plan.pricesToWrite.length
 
   if (totalMutations === 0) {
@@ -184,26 +213,20 @@ export async function commitCatalogImport(
     // Fast re-validation against concurrent changes between preview and commit
     const concurrentProds = await listProductsByCodes(tx, actor.tenantId, plan.expectedNewProductCodes)
     const concurrentSkus = await listSkusByCodes(tx, actor.tenantId, plan.expectedNewSkuCodes)
-    const concurrentBarcodes = await listActiveSkuUomsByBarcodes(
+    const concurrentBarcodes = await listActiveBarcodesByKeys(
       tx,
       actor.tenantId,
-      plan.skuUomsToWrite.map((u) => u.barcode).filter((b): b is string => b !== null),
+      plan.barcodesToAdd.map((b) => b.barcodeKey),
     )
 
     if (concurrentProds.length > 0 || concurrentSkus.length > 0) {
       throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
     }
-    const plannedBarcodeOwner = new Map(
-      plan.skuUomsToWrite.filter((u) => u.barcode !== null).map((u) => [u.barcode!, u.skuId]),
-    )
-    for (const bcRow of concurrentBarcodes) {
-      const targetSkuId = bcRow.barcode ? plannedBarcodeOwner.get(bcRow.barcode) : undefined
-      if (targetSkuId && bcRow.skuId !== targetSkuId) {
-        throw new AppError(
-          'VALIDATION_FAILED',
-          'Data changed since preview (barcode conflict); please run preview again',
-        )
-      }
+    if (concurrentBarcodes.length > 0) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Data changed since preview (barcode conflict); please run preview again',
+      )
     }
 
     const { version: nextVersion } = await writeMaster(
@@ -275,6 +298,28 @@ export async function commitCatalogImport(
             w,
             plan.skuUomsToWrite.map((u) => ({ ...u, nowIso })),
           )
+        }
+
+        // Barcode list replace (BR-CAT-035): remove, unset primary, set primary, insert.
+        if (plan.barcodesToRemove.length > 0) {
+          const removed = await tombstoneBarcodeRowsByIds(
+            tx,
+            w,
+            plan.barcodesToRemove.map((b) => b.id),
+            nowIso,
+          )
+          if (removed !== plan.barcodesToRemove.length) {
+            throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+          }
+        }
+        if (plan.barcodePrimaryOff.length > 0) {
+          await setBarcodePrimaryFlagsByIds(tx, w, plan.barcodePrimaryOff, false, nowIso)
+        }
+        if (plan.barcodePrimaryOn.length > 0) {
+          await setBarcodePrimaryFlagsByIds(tx, w, plan.barcodePrimaryOn, true, nowIso)
+        }
+        if (plan.barcodesToAdd.length > 0) {
+          await insertBarcodeRowsBatch(tx, w, plan.barcodesToAdd, nowIso)
         }
 
         if (plan.pricesToWrite.length > 0) {

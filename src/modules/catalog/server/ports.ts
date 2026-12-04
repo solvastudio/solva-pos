@@ -44,3 +44,34 @@ export async function filterIdsWithTransactions(
 export function __clearHasTransactionsPortForTests(): void {
   activePort = defaultPort
 }
+
+export interface SkuStockRow {
+  skuId: string
+  outletId: string
+  qty: string
+}
+
+export interface SkuStockReaderPort {
+  /** On-hand rows with qty <> 0 for the given SKUs (used for conversion warnings). */
+  listNonZeroStock(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<SkuStockRow[]>
+}
+
+const defaultStockReader: SkuStockReaderPort = {
+  async listNonZeroStock() {
+    return []
+  },
+}
+
+let activeStockReader: SkuStockReaderPort = defaultStockReader
+
+export function registerSkuStockReaderPort(port: SkuStockReaderPort): void {
+  activeStockReader = port
+}
+
+export function getSkuStockReaderPort(): SkuStockReaderPort {
+  return activeStockReader
+}
+
+export function __clearSkuStockReaderPortForTests(): void {
+  activeStockReader = defaultStockReader
+}

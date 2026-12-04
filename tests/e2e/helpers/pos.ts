@@ -30,8 +30,13 @@ export async function openShiftUi(page: Page, openingCash: number): Promise<void
 export async function scanBarcode(page: Page, barcode: string): Promise<void> {
   const search = page.getByLabel('Cari produk atau pindai barcode')
   await search.click()
-  await page.keyboard.type(barcode, { delay: 2 })
-  await page.keyboard.press('Enter')
+  // Dispatch directly inside Chromium so CDP IPC latency cannot exceed WEDGE_MAX_GAP_MS mid-scan.
+  await search.evaluate((el, code) => {
+    for (const key of code) {
+      el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    }
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  }, barcode)
 }
 
 /** Fills a money field (formatted MoneyInput): clear it, then type the digits. */

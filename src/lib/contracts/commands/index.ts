@@ -11,6 +11,7 @@ import {
   HandOverBillPayloadV1,
 } from './fnb'
 import { ReportPinStatePayloadV1 } from './report-pin-state'
+import { ReportUnknownBarcodesPayloadV1 } from './report-unknown-barcodes'
 import { CloseShiftPayloadV1, OpenShiftPayloadV1, RecordCashMovementPayloadV1 } from './shift'
 import { VoidSalePayloadV1 } from './void-sale'
 
@@ -19,6 +20,7 @@ export * from './finalize-credit-note'
 export * from './finalize-sale'
 export * from './fnb'
 export * from './report-pin-state'
+export * from './report-unknown-barcodes'
 export * from './shift'
 export * from './void-sale'
 
@@ -50,6 +52,7 @@ export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandType, Record<number, z.ZodTy
   AcceptBill: { 1: AcceptBillPayloadV1 },
   CancelBillHandover: { 1: CancelBillHandoverPayloadV1 },
   ReportPinState: { 1: ReportPinStatePayloadV1 },
+  ReportUnknownBarcodes: { 1: ReportUnknownBarcodesPayloadV1 },
 }
 
 export function hasRegisteredCommandSchema(type: CommandType): boolean {

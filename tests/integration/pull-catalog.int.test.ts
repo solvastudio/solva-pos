@@ -4,11 +4,13 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type FeatureFlagDefinition } from '~/lib/feature-flags'
 import { createIdGenerator } from '~/lib/kernel'
 import {
+  addBarcode,
   type CatalogActor,
   clearOutletPrice,
   createCategory,
   createProduct,
   createUom,
+  listSkuUoms,
   setPrice,
   setProductAvailability,
 } from '~/modules/catalog/public'
@@ -222,6 +224,8 @@ describe('pull-catalog integration (scoping, projections, BR-CAT, tombstones & p
     })
 
     const kopiSku = kopi.skus[0]!
+    const kopiSkuUoms = await listSkuUoms(fx.catActor, kopiSku.id)
+    await addBarcode(fx.catActor, { skuUomId: kopiSkuUoms[0]!.id, barcode: '8991001000002' })
     const defPrice = await setPrice(fx.catActor, { skuId: kopiSku.id, uomId: pcs.id, price: 12000 })
     const priceOutA = await setPrice(fx.catActor, {
       skuId: kopiSku.id,
@@ -256,6 +260,10 @@ describe('pull-catalog integration (scoping, projections, BR-CAT, tombstones & p
     )
     expect(byEntityA.get('sku')).toHaveLength(3)
     expect(byEntityA.get('sku_uom')).toHaveLength(3)
+    const pulledBarcodes = byEntityA.get('sku_uom_barcode') ?? []
+    expect(pulledBarcodes).toHaveLength(1)
+    expect(pulledBarcodes[0]?.row?.barcode).toBe('8991001000002')
+    expect(pulledBarcodes[0]?.row?.barcode_key).toBe('08991001000002')
     expect(byEntityA.get('category')).toHaveLength(1)
     expect(byEntityA.get('uom')).toHaveLength(1)
     expect(byEntityA.get('feature_flag')?.map((r) => r.id)).toEqual([flag.id])
@@ -276,7 +284,15 @@ describe('pull-catalog integration (scoping, projections, BR-CAT, tombstones & p
     expect(pricesA.some((r) => r.id === priceOutB.id)).toBe(false)
 
     // Projection strips tenant_id, created_at, updated_at, deleted_at, created_by, updated_by, changed_by, note
-    for (const entity of ['product', 'sku', 'sku_uom', 'item_outlet_availability', 'price_entry', 'feature_flag']) {
+    for (const entity of [
+      'product',
+      'sku',
+      'sku_uom',
+      'sku_uom_barcode',
+      'item_outlet_availability',
+      'price_entry',
+      'feature_flag',
+    ]) {
       for (const r of byEntityA.get(entity) ?? []) {
         expect(r.row).toBeDefined()
         expect(r.row!.version).toBeTypeOf('number')

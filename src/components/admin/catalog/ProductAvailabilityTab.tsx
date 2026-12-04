@@ -99,7 +99,7 @@ export function ProductAvailabilityTab({
                       })
                     }
                   />
-                  {detail.skus.length > 1 ? (
+                  {detail.product.hasVariants && detail.skus.length > 1 ? (
                     <Button
                       type="button"
                       size="sm"

@@ -1,0 +1,2 @@
+ALTER TABLE "sale_line" ADD COLUMN "scanned_barcode" text;--> statement-breakpoint
+ALTER TABLE "sale_line" ADD CONSTRAINT "ck_sale_line__scanned_barcode_len" CHECK ("sale_line"."scanned_barcode" IS NULL OR char_length("sale_line"."scanned_barcode") BETWEEN 1 AND 64);

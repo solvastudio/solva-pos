@@ -6,6 +6,7 @@ import {
   resetSending,
   subscribeSyncStateInputs,
 } from '../data/outbox.repo'
+import { flushUnknownBarcodes } from '../data/unknown-barcode.repo'
 import type { SolvaDb } from '../db/solva-db'
 import type { LockManagerLike } from '../locks/instance-lock'
 import { withResourceLock } from '../locks/resource-lock'
@@ -241,15 +242,20 @@ export async function startSyncEngine(
     connectivity,
     locks: opts.locks,
     rng: Math.random,
-    runPushStep: () =>
-      runPush({
+    runPushStep: async () => {
+      // Queue the unknown-barcode report first so it leaves in this push; failures never block sync.
+      await flushUnknownBarcodes(opts.db, {
+        nowIso: new Date(clock.trustedNow()).toISOString(),
+      }).catch(() => false)
+      return runPush({
         db: opts.db,
         clock,
         unstable: connectivity.isUnstable(),
         fetch: opts.fetch,
         rng: Math.random,
         onAuthTerminal: opts.onTerminalLockDetected,
-      }),
+      })
+    },
     runPullStep: (pushOk) =>
       runIncrementalPull({
         db: opts.db,

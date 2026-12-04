@@ -14,6 +14,7 @@ export const AUDIT_ENTITIES = [
   { type: 'product', group: 'CATALOG' },
   { type: 'sku', group: 'CATALOG' },
   { type: 'sku_uom', group: 'CATALOG' },
+  { type: 'sku_uom_barcode', group: 'CATALOG' },
   { type: 'uom', group: 'CATALOG' },
   { type: 'category', group: 'CATALOG' },
   { type: 'supplier', group: 'INVENTORY' },

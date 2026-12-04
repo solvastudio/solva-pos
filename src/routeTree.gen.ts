@@ -74,7 +74,9 @@ import { Route as ApiPosV1SignalsRouteImport } from './routes/api/pos/v1/signals
 import { Route as TenantAdminAuthedCatalogIndexRouteImport } from './routes/$tenant/admin/_authed/catalog/index'
 import { Route as TenantAdminAuthedCatalogProductIdRouteImport } from './routes/$tenant/admin/_authed/catalog/$productId'
 import { Route as TenantAdminAuthedCatalogImportRouteImport } from './routes/$tenant/admin/_authed/catalog/import'
+import { Route as TenantAdminAuthedCatalogLabelsRouteImport } from './routes/$tenant/admin/_authed/catalog/labels'
 import { Route as TenantAdminAuthedCatalogNewRouteImport } from './routes/$tenant/admin/_authed/catalog/new'
+import { Route as TenantAdminAuthedCatalogUnknownBarcodesRouteImport } from './routes/$tenant/admin/_authed/catalog/unknown-barcodes'
 import { Route as TenantAdminAuthedReportsIndexRouteImport } from './routes/$tenant/admin/_authed/reports/index'
 import { Route as TenantAdminAuthedReportsOperationsRouteImport } from './routes/$tenant/admin/_authed/reports/operations'
 import { Route as TenantAdminAuthedReportsSalesRouteImport } from './routes/$tenant/admin/_authed/reports/sales'
@@ -429,10 +431,22 @@ const TenantAdminAuthedCatalogImportRoute =
     path: '/catalog/import',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
+const TenantAdminAuthedCatalogLabelsRoute =
+  TenantAdminAuthedCatalogLabelsRouteImport.update({
+    id: '/catalog/labels',
+    path: '/catalog/labels',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
 const TenantAdminAuthedCatalogNewRoute =
   TenantAdminAuthedCatalogNewRouteImport.update({
     id: '/catalog/new',
     path: '/catalog/new',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
+const TenantAdminAuthedCatalogUnknownBarcodesRoute =
+  TenantAdminAuthedCatalogUnknownBarcodesRouteImport.update({
+    id: '/catalog/unknown-barcodes',
+    path: '/catalog/unknown-barcodes',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
 const TenantAdminAuthedReportsIndexRoute =
@@ -591,7 +605,9 @@ export interface FileRoutesByFullPath {
   '/$tenant/pos/shift/': typeof TenantPosShiftIndexRoute
   '/$tenant/admin/catalog/$productId': typeof TenantAdminAuthedCatalogProductIdRoute
   '/$tenant/admin/catalog/import': typeof TenantAdminAuthedCatalogImportRoute
+  '/$tenant/admin/catalog/labels': typeof TenantAdminAuthedCatalogLabelsRoute
   '/$tenant/admin/catalog/new': typeof TenantAdminAuthedCatalogNewRoute
+  '/$tenant/admin/catalog/unknown-barcodes': typeof TenantAdminAuthedCatalogUnknownBarcodesRoute
   '/$tenant/admin/reports/operations': typeof TenantAdminAuthedReportsOperationsRoute
   '/$tenant/admin/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
@@ -672,7 +688,9 @@ export interface FileRoutesByTo {
   '/$tenant/pos/shift': typeof TenantPosShiftIndexRoute
   '/$tenant/admin/catalog/$productId': typeof TenantAdminAuthedCatalogProductIdRoute
   '/$tenant/admin/catalog/import': typeof TenantAdminAuthedCatalogImportRoute
+  '/$tenant/admin/catalog/labels': typeof TenantAdminAuthedCatalogLabelsRoute
   '/$tenant/admin/catalog/new': typeof TenantAdminAuthedCatalogNewRoute
+  '/$tenant/admin/catalog/unknown-barcodes': typeof TenantAdminAuthedCatalogUnknownBarcodesRoute
   '/$tenant/admin/reports/operations': typeof TenantAdminAuthedReportsOperationsRoute
   '/$tenant/admin/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
@@ -757,7 +775,9 @@ export interface FileRoutesById {
   '/$tenant/pos/shift/': typeof TenantPosShiftIndexRoute
   '/$tenant/admin/_authed/catalog/$productId': typeof TenantAdminAuthedCatalogProductIdRoute
   '/$tenant/admin/_authed/catalog/import': typeof TenantAdminAuthedCatalogImportRoute
+  '/$tenant/admin/_authed/catalog/labels': typeof TenantAdminAuthedCatalogLabelsRoute
   '/$tenant/admin/_authed/catalog/new': typeof TenantAdminAuthedCatalogNewRoute
+  '/$tenant/admin/_authed/catalog/unknown-barcodes': typeof TenantAdminAuthedCatalogUnknownBarcodesRoute
   '/$tenant/admin/_authed/reports/operations': typeof TenantAdminAuthedReportsOperationsRoute
   '/$tenant/admin/_authed/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/_authed/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
@@ -843,7 +863,9 @@ export interface FileRouteTypes {
     | '/$tenant/pos/shift/'
     | '/$tenant/admin/catalog/$productId'
     | '/$tenant/admin/catalog/import'
+    | '/$tenant/admin/catalog/labels'
     | '/$tenant/admin/catalog/new'
+    | '/$tenant/admin/catalog/unknown-barcodes'
     | '/$tenant/admin/reports/operations'
     | '/$tenant/admin/reports/sales'
     | '/$tenant/admin/reports/shifts'
@@ -924,7 +946,9 @@ export interface FileRouteTypes {
     | '/$tenant/pos/shift'
     | '/$tenant/admin/catalog/$productId'
     | '/$tenant/admin/catalog/import'
+    | '/$tenant/admin/catalog/labels'
     | '/$tenant/admin/catalog/new'
+    | '/$tenant/admin/catalog/unknown-barcodes'
     | '/$tenant/admin/reports/operations'
     | '/$tenant/admin/reports/sales'
     | '/$tenant/admin/reports/shifts'
@@ -1008,7 +1032,9 @@ export interface FileRouteTypes {
     | '/$tenant/pos/shift/'
     | '/$tenant/admin/_authed/catalog/$productId'
     | '/$tenant/admin/_authed/catalog/import'
+    | '/$tenant/admin/_authed/catalog/labels'
     | '/$tenant/admin/_authed/catalog/new'
+    | '/$tenant/admin/_authed/catalog/unknown-barcodes'
     | '/$tenant/admin/_authed/reports/operations'
     | '/$tenant/admin/_authed/reports/sales'
     | '/$tenant/admin/_authed/reports/shifts'
@@ -1510,11 +1536,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedCatalogImportRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/catalog/labels': {
+      id: '/$tenant/admin/_authed/catalog/labels'
+      path: '/catalog/labels'
+      fullPath: '/$tenant/admin/catalog/labels'
+      preLoaderRoute: typeof TenantAdminAuthedCatalogLabelsRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/_authed/catalog/new': {
       id: '/$tenant/admin/_authed/catalog/new'
       path: '/catalog/new'
       fullPath: '/$tenant/admin/catalog/new'
       preLoaderRoute: typeof TenantAdminAuthedCatalogNewRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
+    '/$tenant/admin/_authed/catalog/unknown-barcodes': {
+      id: '/$tenant/admin/_authed/catalog/unknown-barcodes'
+      path: '/catalog/unknown-barcodes'
+      fullPath: '/$tenant/admin/catalog/unknown-barcodes'
+      preLoaderRoute: typeof TenantAdminAuthedCatalogUnknownBarcodesRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
     '/$tenant/admin/_authed/reports/': {
@@ -1707,7 +1747,9 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedIndexRoute: typeof TenantAdminAuthedIndexRoute
   TenantAdminAuthedCatalogProductIdRoute: typeof TenantAdminAuthedCatalogProductIdRoute
   TenantAdminAuthedCatalogImportRoute: typeof TenantAdminAuthedCatalogImportRoute
+  TenantAdminAuthedCatalogLabelsRoute: typeof TenantAdminAuthedCatalogLabelsRoute
   TenantAdminAuthedCatalogNewRoute: typeof TenantAdminAuthedCatalogNewRoute
+  TenantAdminAuthedCatalogUnknownBarcodesRoute: typeof TenantAdminAuthedCatalogUnknownBarcodesRoute
   TenantAdminAuthedReportsOperationsRoute: typeof TenantAdminAuthedReportsOperationsRoute
   TenantAdminAuthedReportsSalesRoute: typeof TenantAdminAuthedReportsSalesRoute
   TenantAdminAuthedReportsShiftsRoute: typeof TenantAdminAuthedReportsShiftsRoute
@@ -1733,7 +1775,10 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedCatalogProductIdRoute:
     TenantAdminAuthedCatalogProductIdRoute,
   TenantAdminAuthedCatalogImportRoute: TenantAdminAuthedCatalogImportRoute,
+  TenantAdminAuthedCatalogLabelsRoute: TenantAdminAuthedCatalogLabelsRoute,
   TenantAdminAuthedCatalogNewRoute: TenantAdminAuthedCatalogNewRoute,
+  TenantAdminAuthedCatalogUnknownBarcodesRoute:
+    TenantAdminAuthedCatalogUnknownBarcodesRoute,
   TenantAdminAuthedReportsOperationsRoute:
     TenantAdminAuthedReportsOperationsRoute,
   TenantAdminAuthedReportsSalesRoute: TenantAdminAuthedReportsSalesRoute,

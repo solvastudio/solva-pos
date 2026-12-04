@@ -122,4 +122,13 @@ describe('catalog/domain/variants (BR-CAT-002 & BR-CAT-005)', () => {
       }),
     ).toThrow(/100/)
   })
+
+  it('avoids SKU codes that differ only in letter case (BR-CAT-024)', () => {
+    const res = generateSkus({
+      productCode: 'KAOS',
+      attributes: [{ name: 'Warna', values: [{ id: 'v1', value: 'Merah' }] }],
+      existing: [{ combo: ['other'], skuCode: 'kaos-mer' }],
+    })
+    expect(res.create[0]!.skuCode).toBe('KAOS-MER-2')
+  })
 })

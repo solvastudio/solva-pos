@@ -62,4 +62,8 @@ export const qk = {
     ['catalog', tenantSlug, 'ingredient-options', excludeMenuSkuId ?? ''] as const,
   fnbTables: (tenantSlug: string, outletId?: string) =>
     ['fnb', tenantSlug, 'tables', outletId ?? 'ALL'] as const,
+  unknownBarcodes: (tenantSlug: string, filter: { status: string; outletId?: string }) =>
+    ['catalog', tenantSlug, 'unknown-barcodes', filter] as const,
+  labelRows: (tenantSlug: string, filter: { outletId: string; search?: string }) =>
+    ['catalog', tenantSlug, 'label-rows', filter] as const,
 }

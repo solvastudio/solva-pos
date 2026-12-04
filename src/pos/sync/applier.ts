@@ -93,7 +93,7 @@ export async function applyPullCycle(
 }
 
 /**
- * Atomically replaces all 24 master tables from staged full-resync pages without ever
+ * Atomically replaces all master tables from staged full-resync pages without ever
  * touching `meta.device`, local transactions, `outbox_command`, `local_counter`, or `device_log`.
  */
 export async function applyFullResyncSnapshot(

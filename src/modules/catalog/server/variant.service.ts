@@ -7,16 +7,23 @@ import {
   type AuditEntryInput,
 } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
-import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { auditDepsFrom, toSkuAuditRow } from './audit-rows'
 import { SKU_AUDIT_SPEC } from './audit-specs'
 import {
   generateSkus,
+  planAttributeValueRename,
+  previewAttributeValueRenameSchema,
+  renameAttributeValueSchema,
   VariantLimitError,
+  type AttributeValueRenamePlan,
+  type AttributeValueRenamePreview,
   type ExistingSkuCombo,
+  type RenameAttributeValueInput,
   type VariantAttributeInput,
+  type VariantSkuForValueRename,
 } from '../shared'
 import {
   newIdFrom,
@@ -30,7 +37,8 @@ import { tombstoneAvailabilityForSku } from './availability.repo'
 import { getHasTransactionsPort } from './ports'
 import { tombstonePriceEntriesForSku } from './price.repo'
 import { findProductById } from './product.repo'
-import { tombstoneSkuUomsBySku, upsertSkuUomRow } from './sku-uom.repo'
+import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
+import { listSkuUomsBySkuIds, tombstoneSkuUomsBySku, upsertSkuUomRow } from './sku-uom.repo'
 import {
   findSkuById,
   insertAttributeValueRow,
@@ -43,6 +51,7 @@ import {
   tombstoneAttributeValueRow,
   tombstoneSkuAttributeValuesForSku,
   tombstoneSkuRow,
+  updateAttributeValueRow,
   updateSkuRow,
   type AttributeValueRow,
   type ProductAttributeRow,
@@ -79,20 +88,12 @@ export type RemoveAttributeValueInput = z.input<typeof removeAttributeValueSchem
 export type UpdateSkuInput = z.input<typeof updateSkuSchema>
 
 export interface ProductVariantsView {
-  attributes: Array<{ attribute: ProductAttributeRow; values: AttributeValueRow[] }>
+  attributes: Array<{
+    attribute: ProductAttributeRow
+    values: AttributeValueRow[]
+  }>
   skus: SkuRow[]
   links: SkuAttributeValueRow[]
-}
-
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ('code' in cur && (cur as { code?: unknown }).code === '23505') {
-      return true
-    }
-    cur = 'cause' in cur ? (cur as { cause?: unknown }).cause : null
-  }
-  return false
 }
 
 export async function listProductVariants(
@@ -142,7 +143,11 @@ export async function addAttributeValue(
   actor: CatalogActor,
   rawInput: AddAttributeValueInput,
   deps?: CatalogServiceDeps,
-): Promise<{ attributeValue: AttributeValueRow; createdSkus: SkuRow[]; version: number }> {
+): Promise<{
+  attributeValue: AttributeValueRow
+  createdSkus: SkuRow[]
+  version: number
+}> {
   requireCatalogPermission(actor)
   const parsed = parseOrThrow(addAttributeValueSchema, rawInput, 'Invalid attribute value input')
   const nowIso = nowIsoFrom(deps)
@@ -262,7 +267,6 @@ export async function addAttributeValue(
               uomId: prod.baseUomId,
               conversionFactor: '1',
               isBase: true,
-              barcode: null,
               nowIso,
             })
             createdSkus.push(skuRow)
@@ -361,6 +365,9 @@ export async function removeAttributeValue(
         .map((s) => toSkuAuditRow(tx, actor.tenantId, s)),
     )
 
+    const affectedSkuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, affectedSkuIds)
+    const affectedSkuUomIds = affectedSkuUoms.map((u) => u.id)
+
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       for (const skuId of affectedSkuIds) {
         await tombstonePriceEntriesForSku(tx, w, skuId, nowIso)
@@ -369,6 +376,7 @@ export async function removeAttributeValue(
         await tombstoneSkuAttributeValuesForSku(tx, w.tenantId, w.actorUserId, skuId, nowIso)
         await tombstoneSkuRow(tx, w, skuId, nowIso)
       }
+      await tombstoneBarcodesBySkuUomIds(tx, w, affectedSkuUomIds, nowIso)
       await tombstoneAttributeValueRow(tx, w.tenantId, w.actorUserId, targetVal.id, nowIso)
     })
 
@@ -395,6 +403,189 @@ export async function removeAttributeValue(
   })
 }
 
+interface ValueRenameContext {
+  product: { id: string; code: string }
+  target: AttributeValueRow
+  skus: SkuRow[]
+  plan: AttributeValueRenamePlan
+}
+
+/** Loads a variant product and plans the rename of one of its attribute values (BR-CAT-030). */
+async function loadValueRenameContext(
+  tx: TenantTx,
+  tenantId: string,
+  input: { productId: string; attributeValueId: string; value: string },
+): Promise<ValueRenameContext> {
+  const prod = await findProductById(tx, tenantId, input.productId)
+  if (!prod || !prod.hasVariants) {
+    throw new AppError('VALIDATION_FAILED', 'Variant product not found')
+  }
+  const attrs = await listProductAttributes(tx, tenantId, prod.id)
+  const values = await listAttributeValuesByAttributes(
+    tx,
+    tenantId,
+    attrs.map((a) => a.id),
+  )
+  const target = values.find((v) => v.id === input.attributeValueId)
+  if (!target) {
+    throw new AppError('VALIDATION_FAILED', 'Attribute value not found')
+  }
+  const newLower = input.value.toLowerCase()
+  const taken = values.some(
+    (v) =>
+      v.attributeId === target.attributeId &&
+      v.id !== target.id &&
+      v.value.toLowerCase() === newLower,
+  )
+  if (taken) {
+    throw new AppError('VALIDATION_FAILED', 'admin.catalog.attributeValueTaken')
+  }
+
+  const skus = await listSkusByProduct(tx, tenantId, prod.id)
+  const links = await listSkuAttributeValueLinks(
+    tx,
+    tenantId,
+    skus.map((s) => s.id),
+  )
+  const valueIdsBySku = new Map<string, Set<string>>()
+  for (const l of links) {
+    const set = valueIdsBySku.get(l.skuId) ?? new Set<string>()
+    set.add(l.attributeValueId)
+    valueIdsBySku.set(l.skuId, set)
+  }
+
+  const planSkus: VariantSkuForValueRename[] = []
+  for (const s of skus) {
+    const linked = valueIdsBySku.get(s.id) ?? new Set<string>()
+    const ordered: Array<{ id: string; value: string }> = []
+    for (const a of attrs) {
+      const v = values.find((x) => x.attributeId === a.id && linked.has(x.id))
+      if (v) ordered.push({ id: v.id, value: v.value })
+    }
+    // Incomplete links never come from generateSkus; an empty list leaves the SKU untouched.
+    planSkus.push({
+      id: s.id,
+      skuCode: s.skuCode,
+      variantLabel: s.variantLabel,
+      values: ordered.length === attrs.length ? ordered : [],
+    })
+  }
+
+  return {
+    product: { id: prod.id, code: prod.code },
+    target,
+    skus,
+    plan: planAttributeValueRename({
+      productCode: prod.code,
+      valueId: target.id,
+      newValue: input.value,
+      skus: planSkus,
+    }),
+  }
+}
+
+export async function previewAttributeValueRename(
+  actor: CatalogActor,
+  rawInput: unknown,
+): Promise<AttributeValueRenamePreview> {
+  requireCatalogPermission(actor)
+  const parsed = parseOrThrow(
+    previewAttributeValueRenameSchema,
+    rawInput,
+    'Invalid attribute value input',
+  )
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const ctx = await loadValueRenameContext(tx, actor.tenantId, parsed)
+    return { oldValue: ctx.target.value, plan: ctx.plan }
+  })
+}
+
+export async function renameAttributeValue(
+  actor: CatalogActor,
+  rawInput: RenameAttributeValueInput,
+  deps?: CatalogServiceDeps,
+): Promise<{ updatedSkuIds: string[]; version: number | null }> {
+  requireCatalogPermission(actor)
+  const parsed = parseOrThrow(renameAttributeValueSchema, rawInput, 'Invalid attribute value input')
+  const nowIso = nowIsoFrom(deps)
+
+  try {
+    return await withTenant(actor.tenantId, async (tx) => {
+      const ctx = await loadValueRenameContext(tx, actor.tenantId, parsed)
+      if (ctx.target.value === parsed.value) {
+        return { updatedSkuIds: [], version: null }
+      }
+
+      const codeById = new Map<string, string>()
+      if (parsed.renameSkuCodes) {
+        for (const r of ctx.plan.rename) codeById.set(r.id, r.to)
+      }
+      const labelById = new Map(ctx.plan.labels.map((l) => [l.id, l.to]))
+      const touchedIds = Array.from(new Set([...labelById.keys(), ...codeById.keys()]))
+
+      const skuById = new Map(ctx.skus.map((s) => [s.id, s]))
+      const beforeAudits = new Map<string, Awaited<ReturnType<typeof toSkuAuditRow>>>()
+      for (const id of touchedIds) {
+        beforeAudits.set(id, await toSkuAuditRow(tx, actor.tenantId, skuById.get(id)!))
+      }
+
+      const { version, result } = await writeMaster(
+        tx,
+        { actorUserId: actor.appUserId },
+        async (w) => {
+          const ok = await updateAttributeValueRow(tx, w.tenantId, w.actorUserId, {
+            id: ctx.target.id,
+            value: parsed.value,
+            nowIso,
+          })
+          if (!ok) {
+            throw new AppError('VALIDATION_FAILED', 'Attribute value not found')
+          }
+          const updated: SkuRow[] = []
+          for (const id of touchedIds) {
+            const label = labelById.get(id)
+            const code = codeById.get(id)
+            const row = await updateSkuRow(tx, w, {
+              id,
+              ...(label !== undefined ? { variantLabel: label } : {}),
+              ...(code !== undefined ? { skuCode: code } : {}),
+              nowIso,
+            })
+            if (row) updated.push(row)
+          }
+          return updated
+        },
+      )
+
+      if (result.length > 0) {
+        const batchId = newIdFrom(deps)
+        const entries: AuditEntryInput[] = []
+        for (const after of result) {
+          const entry = buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+            verb: 'updated',
+            before: beforeAudits.get(after.id)!,
+            after: await toSkuAuditRow(tx, actor.tenantId, after),
+            actorUserId: actor.appUserId,
+            occurredAt: nowIso,
+            batchId,
+          })
+          if (entry) entries.push(entry)
+        }
+        if (entries.length > 0) {
+          await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+        }
+      }
+
+      return { updatedSkuIds: result.map((s) => s.id), version }
+    })
+  } catch (err) {
+    if (isPgUniqueViolation(err)) {
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.skuCodeTaken')
+    }
+    throw err
+  }
+}
+
 export async function updateSku(
   actor: CatalogActor,
   rawInput: UpdateSkuInput,
@@ -409,6 +600,20 @@ export async function updateSku(
       const existing = await findSkuById(tx, actor.tenantId, parsed.skuId)
       if (!existing) {
         throw new AppError('VALIDATION_FAILED', 'SKU not found')
+      }
+      const codeChanges = parsed.skuCode !== undefined && parsed.skuCode !== existing.skuCode
+      // Deactivating the only SKU of a product without variants duplicates the product status.
+      const deactivates = parsed.isActive === false && existing.isActive
+      if (codeChanges || deactivates) {
+        const product = await findProductById(tx, actor.tenantId, existing.productId)
+        if (product && !product.hasVariants) {
+          throw new AppError(
+            'VALIDATION_FAILED',
+            codeChanges
+              ? 'admin.catalog.defaultSkuCodeFollowsProduct'
+              : 'admin.catalog.defaultSkuStatusFollowsProduct',
+          )
+        }
       }
       const beforeAudit = await toSkuAuditRow(tx, actor.tenantId, existing)
 

@@ -5,6 +5,7 @@ import {
   Button,
   Chip,
   Input,
+  PencilLine,
   Plus,
   Switch,
   Trash2,
@@ -13,6 +14,9 @@ import {
 import { saveVariantsFn } from '~/functions/catalog/catalog-write.fn'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
+import { ConvertToSingleDialog } from './ConvertToSingleDialog'
+import { ConvertToVariantsDialog } from './ConvertToVariantsDialog'
+import { RenameAttributeValueDialog } from './RenameAttributeValueDialog'
 
 export interface VariantsTabProps {
   tenantSlug: string
@@ -27,6 +31,12 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
   const [newValues, setNewValues] = useState<Record<string, string>>({})
   const [skuDrafts, setSkuDrafts] = useState<Record<string, string>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [convertOpen, setConvertOpen] = useState(false)
+  const [convertSingleOpen, setConvertSingleOpen] = useState(false)
+  const [renaming, setRenaming] = useState<{
+    id: string
+    value: string
+  } | null>(null)
 
   const mutate = useMutation({
     retry: 0,
@@ -37,7 +47,9 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
         return
       }
       setErrorMsg(null)
-      queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, detail.product.id) })
+      queryClient.invalidateQueries({
+        queryKey: qk.productDetail(tenantSlug, detail.product.id),
+      })
       toast.show({ tone: 'success', message: t('admin.catalog.saved') })
     },
     onError: (err) => setErrorMsg(err.message),
@@ -45,7 +57,39 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-body text-ink-soft">{t('admin.catalog.variantModeHint')}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-body text-ink-soft">{t('admin.catalog.variantModeHint')}</p>
+        {canEditMaster ? (
+          detail.product.hasVariants ? (
+            <Button type="button" variant="secondary" onClick={() => setConvertSingleOpen(true)}>
+              {t('admin.catalog.convertToSingle')}
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" onClick={() => setConvertOpen(true)}>
+              {t('admin.catalog.convertToVariants')}
+            </Button>
+          )
+        ) : null}
+      </div>
+
+      {!detail.product.hasVariants && canEditMaster ? (
+        <ConvertToVariantsDialog
+          open={convertOpen}
+          onClose={() => setConvertOpen(false)}
+          tenantSlug={tenantSlug}
+          productId={detail.product.id}
+          existingSkuCode={detail.skus[0]?.skuCode ?? detail.product.code}
+        />
+      ) : null}
+
+      {detail.product.hasVariants && canEditMaster ? (
+        <ConvertToSingleDialog
+          open={convertSingleOpen}
+          onClose={() => setConvertSingleOpen(false)}
+          tenantSlug={tenantSlug}
+          productId={detail.product.id}
+        />
+      ) : null}
 
       {errorMsg ? (
         <p role="alert" className="text-body text-danger-ink">
@@ -65,6 +109,19 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
                     className="inline-flex items-center gap-1 rounded-sm border border-line bg-surface-sunken px-2 py-1 text-body text-ink"
                   >
                     {val.value}
+                    {canEditMaster ? (
+                      <button
+                        type="button"
+                        aria-label={t('admin.catalog.renameValueAction', {
+                          value: val.value,
+                        })}
+                        disabled={mutate.isPending}
+                        onClick={() => setRenaming({ id: val.id, value: val.value })}
+                        className="ml-1 text-ink-soft hover:text-ink"
+                      >
+                        <PencilLine className="size-3.5" />
+                      </button>
+                    ) : null}
                     {canEditMaster && values.length > 1 ? (
                       <button
                         type="button"
@@ -93,7 +150,10 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
                     value={newValues[attribute.id] ?? ''}
                     aria-label={t('admin.catalog.variantAddValueLabel', { attribute: attribute.name })}
                     onChange={(e) =>
-                      setNewValues((prev) => ({ ...prev, [attribute.id]: e.target.value }))
+                      setNewValues((prev) => ({
+                        ...prev,
+                        [attribute.id]: e.target.value,
+                      }))
                     }
                   />
                   <Button
@@ -139,13 +199,16 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
               return (
                 <tr key={s.id}>
                   <td className="px-4 py-2">
-                    {canEditMaster ? (
+                    {canEditMaster && detail.product.hasVariants ? (
                       <div className="flex items-center gap-2">
                         <Input
                           value={draft}
                           aria-label={`${t('admin.catalog.skuCodeCol')} ${s.variantLabel ?? s.skuCode}`}
                           onChange={(e) =>
-                            setSkuDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
+                            setSkuDrafts((prev) => ({
+                              ...prev,
+                              [s.id]: e.target.value,
+                            }))
                           }
                         />
                         {draft !== s.skuCode ? (
@@ -155,7 +218,11 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
                             loading={mutate.isPending}
                             onClick={() =>
                               mutate.mutate({
-                                data: { action: 'updateSku', skuId: s.id, skuCode: draft.trim() },
+                                data: {
+                                  action: 'updateSku',
+                                  skuId: s.id,
+                                  skuCode: draft.trim(),
+                                },
                               })
                             }
                           >
@@ -173,16 +240,25 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
                     )}
                   </td>
                   <td className="px-4 py-2">
-                    <Switch
-                      label={s.isActive ? t('common.active') : t('common.inactive')}
-                      checked={s.isActive}
-                      disabled={!canEditMaster || mutate.isPending}
-                      onCheckedChange={(checked) =>
-                        mutate.mutate({
-                          data: { action: 'updateSku', skuId: s.id, isActive: checked },
-                        })
-                      }
-                    />
+                    {/* Without variants the status follows the product; only a legacy inactive SKU can be re-enabled. */}
+                    {!detail.product.hasVariants && s.isActive ? (
+                      <span className="text-ink">{t('common.active')}</span>
+                    ) : (
+                      <Switch
+                        label={s.isActive ? t('common.active') : t('common.inactive')}
+                        checked={s.isActive}
+                        disabled={!canEditMaster || mutate.isPending}
+                        onCheckedChange={(checked) =>
+                          mutate.mutate({
+                            data: {
+                              action: 'updateSku',
+                              skuId: s.id,
+                              isActive: checked,
+                            },
+                          })
+                        }
+                      />
+                    )}
                   </td>
                 </tr>
               )
@@ -190,6 +266,23 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
           </tbody>
         </table>
       </div>
+
+      {!detail.product.hasVariants ? (
+        <p className="text-caption text-ink-soft">
+          {t('admin.catalog.defaultSkuCodeFollowsProduct')}{' '}
+          {t('admin.catalog.defaultSkuStatusFollowsProduct')}
+        </p>
+      ) : null}
+
+      {renaming ? (
+        <RenameAttributeValueDialog
+          tenantSlug={tenantSlug}
+          productId={detail.product.id}
+          attributeValueId={renaming.id}
+          currentValue={renaming.value}
+          onClose={() => setRenaming(null)}
+        />
+      ) : null}
     </div>
   )
 }

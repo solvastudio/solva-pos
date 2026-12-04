@@ -16,11 +16,13 @@ import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actio
 import { CircleAlert, TriangleAlert } from '~/components/ui/icons'
 import { getEstimatesBulk } from '~/pos/data/stock.repo'
 import { businessDate, toMoney, type OutletTimezone } from '~/lib/kernel'
-import type { PriceResolution } from '~/modules/catalog/shared'
+import { BARCODE_MAX_LENGTH, type PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import {
   createCatalogScanDeps,
+  findByBarcode,
   getStockSnapshotsMap,
+  listAllActiveBarcodes,
   listAllSkuUoms,
   listAllVisibleProducts,
   listOutletPricesForProducts,
@@ -34,6 +36,7 @@ import {
   listUoms,
 } from '~/pos/data/master.repo'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
+import { recordUnknownBarcode } from '~/pos/data/unknown-barcode.repo'
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 import type { CartDiscount, CartLine, ResolvedCartItem } from '~/pos/domain/cart'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
@@ -107,6 +110,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const [categories, setCategories] = useState<Awaited<ReturnType<typeof listCategories>>>([])
   const [catalogItems, setCatalogItems] = useState<SellCatalogItem[]>([])
   const [uomOptionsBySku, setUomOptionsBySku] = useState<Map<string, SellSkuUomOption[]>>(new Map())
+  const [barcodesBySkuId, setBarcodesBySkuId] = useState<ReadonlyMap<string, readonly string[]>>(
+    new Map(),
+  )
   const [priceMap, setPriceMap] = useState<Map<string, PriceResolution>>(new Map())
   const [configBlocked, setConfigBlocked] = useState(false)
   const [clockState, setClockState] = useState<{ trustedNowMs: number; maxSeenMs: number }>({
@@ -147,6 +153,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
       listAllSkuUoms(db),
       listOutletPricesForProducts(db, device.outlet_id),
       getStockSnapshotsMap(db),
+      listAllActiveBarcodes(db),
     ]).then(
       async ([
         outlet,
@@ -160,6 +167,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         skuUoms,
         prices,
         stocks,
+        barcodeRows,
       ]) => {
         if (cancelled) return
         const estimates = await getEstimatesBulk(db, [...stocks.keys()])
@@ -243,6 +251,16 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
 
           setCategories(cats)
           setUomOptionsBySku(uomOpts)
+          const skuIdBySkuUomId = new Map(skuUoms.map((su) => [su.id, su.sku_id]))
+          const bcBySku = new Map<string, string[]>()
+          for (const r of barcodeRows) {
+            const skuId = skuIdBySkuUomId.get(r.sku_uom_id)
+            if (!skuId) continue
+            const list = bcBySku.get(skuId)
+            if (list) list.push(r.barcode)
+            else bcBySku.set(skuId, [r.barcode])
+          }
+          setBarcodesBySkuId(bcBySku)
           setPriceMap(prices)
           setCatalogItems(builtItems)
         }
@@ -260,7 +278,10 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     posCartStore.getState().updateConfig({ shiftId: openShift?.id ?? null })
   }, [openShift?.id])
 
-  const searchIndex = useMemo(() => buildCatalogSearchIndex(catalogItems), [catalogItems])
+  const searchIndex = useMemo(
+    () => buildCatalogSearchIndex(catalogItems, barcodesBySkuId),
+    [catalogItems, barcodesBySkuId],
+  )
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return searchIndex
@@ -303,6 +324,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
       const scanRes = await resolveScan(barcode, device.outlet_id, createCatalogScanDeps(db))
 
       if (scanRes.kind === 'UNKNOWN_BARCODE') {
+        void recordUnknownBarcode(db, {
+          barcode,
+          outletId: device.outlet_id,
+          nowIso: new Date().toISOString(),
+        }).catch(() => undefined)
         setFeedbackError(t('pos.scan.unknownBarcode'))
         return
       }
@@ -326,7 +352,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         skuId: scanRes.skuId,
         productId: scanRes.productId,
         uomId: scanRes.uomId,
-        skuCode: barcode,
+        skuCode: scanRes.skuCode,
+        ...(barcode.length <= BARCODE_MAX_LENGTH ? { scannedBarcode: barcode } : {}),
         itemName: scanRes.name,
         variantLabel: scanRes.variantLabel ?? undefined,
         uomCode: matchedOpt?.uom.code ?? scanRes.uomId,
@@ -368,8 +395,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         void handleBarcodeScanRef.current(res.matched)
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    // Capture phase: the scanner must claim its Enter before the search input's own Enter handler.
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [])
 
   const buildItemForSku = useCallback(
@@ -424,6 +452,31 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     },
     [addItemForSku, priceMap],
   )
+
+  const handleSearchSubmit = useCallback(async () => {
+    const text = searchQuery.trim()
+    if (!db || text.length === 0) return
+    // Typed barcode + Enter behaves like a scan (FR-POS-017).
+    if (await findByBarcode(db, text)) {
+      setSearchQuery('')
+      await handleBarcodeScan(text)
+      return
+    }
+    if (filteredItems.length === 1) {
+      handleSelectProduct(filteredItems[0]!)
+      return
+    }
+    if (/^\d{8,14}$/.test(text)) {
+      if (device) {
+        void recordUnknownBarcode(db, {
+          barcode: text,
+          outletId: device.outlet_id,
+          nowIso: new Date().toISOString(),
+        }).catch(() => undefined)
+      }
+      setFeedbackError(t('pos.scan.unknownBarcode'))
+    }
+  }, [db, device, filteredItems, handleBarcodeScan, handleSelectProduct, searchQuery, t])
 
   const handlePay = useCallback(() => {
     if (!openShift || configBlocked || lines.length === 0) return
@@ -567,9 +620,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
               setSearchQuery(val)
             }}
             onSubmitSearch={() => {
-              if (filteredItems.length === 1) {
-                handleSelectProduct(filteredItems[0]!)
-              }
+              void handleSearchSubmit()
             }}
             onCameraScanned={(code) => {
               void handleBarcodeScan(code)

@@ -22,6 +22,7 @@ import {
 import { ImportWizard } from './ImportWizard'
 import { ProductForm } from './ProductForm'
 import { ProductTable } from './ProductTable'
+import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -32,6 +33,17 @@ vi.mock('@tanstack/react-router', () => ({
   ),
   useNavigate: () => vi.fn(),
 }))
+
+const previewConvertToSingleMock = vi.fn()
+
+vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/functions/catalog/catalog-read.fn')>()
+  return {
+    ...actual,
+    previewConvertToSingleFn: (...args: Parameters<typeof actual.previewConvertToSingleFn>) =>
+      previewConvertToSingleMock(...args),
+  }
+})
 
 function wrap(ui: ReactNode) {
   const client = new QueryClient({
@@ -145,7 +157,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         },
       ],
       skuAttributeLinks: [{ skuId: 's1', attributeValueId: 'v1' }],
-      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true, barcode: null }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
       prices: [],
       availability: [],
       outlets: [],
@@ -272,9 +285,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         },
       ],
       skuAttributeLinks: [],
-      skuUoms: [
-        { id: 'su2', skuId: 's2', uomId: 'u1', conversionFactor: '1', isBase: true, barcode: null },
-      ],
+      skuUoms: [{ id: 'su2', skuId: 's2', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
       prices: [],
       availability: [],
       outlets: [],
@@ -371,6 +383,48 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     ).toMatchObject({ violations: [] })
   })
 
+  it('UomBarcodeTab renders multiple barcodes per unit with a single primary badge and Make primary action', async () => {
+    const detail: AdminProductDetail = {
+      product: {
+        id: 'p1',
+        categoryId: 'c1',
+        code: 'KOPI',
+        name: 'Kopi Susu',
+        productType: 'RETAIL',
+        hasVariants: false,
+        baseUomId: 'u1',
+        trackStock: true,
+        taxable: true,
+        isActive: true,
+        isOpenPrice: false,
+        sortOrder: 0,
+      },
+      skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [
+        { id: 'b1', skuUomId: 'su1', barcode: '8991001000002', isPrimary: true, sortOrder: 0 },
+        { id: 'b2', skuUomId: 'su1', barcode: '8991001000019', isPrimary: false, sortOrder: 1 },
+      ],
+      attributes: [],
+      skuAttributeLinks: [],
+      prices: [],
+      availability: [],
+      outlets: [],
+    }
+
+    const { container } = wrap(
+      <UomBarcodeTab tenantSlug="acme" detail={detail} uoms={UOMS} canEditMaster={true} />,
+    )
+
+    expect(screen.getByText('8991001000002')).toBeTruthy()
+    expect(screen.getByText('8991001000019')).toBeTruthy()
+    expect(screen.getAllByText('Primary')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Make primary' })).toHaveLength(1)
+
+    const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+    expect(axeRes.violations).toEqual([])
+  })
+
   it('ProductForm highlights invalid required fields on submit instead of silently ignoring', async () => {
     const user = userEvent.setup()
     wrap(
@@ -387,10 +441,199 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     await user.click(screen.getByRole('button', { name: /Save product/i }))
 
     expect(screen.getByLabelText(/Product name/i)).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByLabelText(/Product code/i)).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText(/^Code$/i)).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByText(/Product name is required/i)).toBeTruthy()
-    expect(screen.getByText(/Product code is required/i)).toBeTruthy()
+    expect(screen.getByText(/Code is required/i)).toBeTruthy()
     expect(screen.getByText(/Select Category first/i)).toBeTruthy()
     expect(screen.getByText(/Select Base UOM first/i)).toBeTruthy()
+  })
+
+  it('VariantsTab renders SKU code read-only for products without variants (BR-CAT-023)', async () => {
+    const detail: AdminProductDetail = {
+      product: {
+        id: 'p1',
+        categoryId: 'c1',
+        code: 'KOPI',
+        name: 'Kopi Hitam',
+        productType: 'RETAIL',
+        hasVariants: false,
+        baseUomId: 'u1',
+        trackStock: true,
+        taxable: true,
+        isActive: true,
+        isOpenPrice: false,
+        sortOrder: 0,
+      },
+      skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
+      attributes: [],
+      skuAttributeLinks: [],
+      prices: [],
+      availability: [],
+      outlets: [],
+    }
+
+    const { container } = wrap(
+      <VariantsTab tenantSlug="acme" detail={detail} canEditMaster={true} />,
+    )
+
+    expect(screen.queryByRole('textbox', { name: /SKU Code/i })).toBeNull()
+    expect(screen.getByText('KOPI')).toBeTruthy()
+    expect(
+      screen.getByText(/SKU code of a product without variants follows the product code/i),
+    ).toBeTruthy()
+
+    const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
+    expect(axeRes.violations).toEqual([])
+  })
+
+  it('VariantsTab offers ConvertToVariantsDialog only for non-variant products and passes axe', async () => {
+    const user = userEvent.setup()
+    const baseDetail: AdminProductDetail = {
+      product: {
+        id: 'p1',
+        categoryId: 'c1',
+        code: 'KOPI',
+        name: 'Kopi Hitam',
+        productType: 'RETAIL',
+        hasVariants: false,
+        baseUomId: 'u1',
+        trackStock: true,
+        taxable: true,
+        isActive: true,
+        isOpenPrice: false,
+        sortOrder: 0,
+      },
+      skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
+      attributes: [],
+      skuAttributeLinks: [],
+      prices: [],
+      availability: [],
+      outlets: [],
+    }
+
+    const single = wrap(<VariantsTab tenantSlug="acme" detail={baseDetail} canEditMaster={true} />)
+    const convertBtn = screen.getByRole('button', { name: 'Add variants' })
+    await user.click(convertBtn)
+    expect(screen.getByText('Turn into a product with variants')).toBeTruthy()
+    expect(
+      await axe.run(single.container, { rules: { 'color-contrast': { enabled: false } } }),
+    ).toMatchObject({ violations: [] })
+    cleanup()
+
+    wrap(
+      <VariantsTab
+        tenantSlug="acme"
+        detail={{ ...baseDetail, product: { ...baseDetail.product, hasVariants: true } }}
+        canEditMaster={true}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Add variants' })).toBeNull()
+  })
+
+  it('VariantsTab offers ConvertToSingleDialog only for variant products with preview & passes axe', async () => {
+    const user = userEvent.setup()
+    previewConvertToSingleMock.mockResolvedValue({
+      canConvert: true,
+      blockReason: null,
+      activeSkuCount: 1,
+      remainingSku: { id: 's1', skuCode: 'KAOS-S', variantLabel: 'S' },
+      newProductCode: 'KAOS-S',
+      foldedOverrideCount: 1,
+      stockWarnings: [{ skuCode: 'KAOS-M', outletCode: 'PST', qty: '5.0000' }],
+    })
+    const variantDetail: AdminProductDetail = {
+      product: {
+        id: 'p1',
+        categoryId: 'c1',
+        code: 'KAOS',
+        name: 'Kaos Polos',
+        productType: 'RETAIL',
+        hasVariants: true,
+        baseUomId: 'u1',
+        trackStock: true,
+        taxable: true,
+        isActive: true,
+        isOpenPrice: false,
+        sortOrder: 0,
+      },
+      skus: [{ id: 's1', productId: 'p1', skuCode: 'KAOS-S', variantLabel: 'S', isDefault: false, isActive: true, sortOrder: 0 }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
+      attributes: [],
+      skuAttributeLinks: [],
+      prices: [],
+      availability: [],
+      outlets: [],
+    }
+
+    const withVariants = wrap(
+      <VariantsTab tenantSlug="acme" detail={variantDetail} canEditMaster={true} />,
+    )
+    const btn = screen.getByRole('button', { name: 'Remove variants' })
+    await user.click(btn)
+    expect(await screen.findByText(/The product code becomes KAOS-S/i)).toBeTruthy()
+    expect(screen.getByText(/KAOS-M · PST · 5\.0000/)).toBeTruthy()
+    expect(
+      await axe.run(withVariants.container, { rules: { 'color-contrast': { enabled: false } } }),
+    ).toMatchObject({ violations: [] })
+    cleanup()
+
+    wrap(
+      <VariantsTab
+        tenantSlug="acme"
+        detail={{ ...variantDetail, product: { ...variantDetail.product, hasVariants: false } }}
+        canEditMaster={true}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Remove variants' })).toBeNull()
+  })
+
+  it('VariantsTab opens RenameAttributeValueDialog when clicking rename on an attribute value', async () => {
+    const user = userEvent.setup()
+    const detailWithAttrs: AdminProductDetail = {
+      product: {
+        id: 'p1',
+        categoryId: 'c1',
+        code: 'KAOS01',
+        name: 'Kaos Polos',
+        productType: 'RETAIL',
+        hasVariants: true,
+        baseUomId: 'u1',
+        trackStock: true,
+        taxable: true,
+        isActive: true,
+        isOpenPrice: false,
+        sortOrder: 0,
+      },
+      attributes: [
+        {
+          attribute: { id: 'a1', productId: 'p1', name: 'Color', sortOrder: 0 },
+          values: [{ id: 'v1', attributeId: 'a1', value: 'Merah', sortOrder: 0 }],
+        },
+      ],
+      skus: [
+        { id: 's1', productId: 'p1', skuCode: 'KAOS01-MER', variantLabel: 'Merah', isDefault: false, isActive: true, sortOrder: 0 },
+      ],
+      skuAttributeLinks: [{ skuId: 's1', attributeValueId: 'v1' }],
+      skuUoms: [{ id: 'su1', skuId: 's1', uomId: 'u1', conversionFactor: '1', isBase: true }],
+      barcodes: [],
+      prices: [],
+      availability: [],
+      outlets: [],
+    }
+
+    const { container } = wrap(
+      <VariantsTab tenantSlug="acme" detail={detailWithAttrs} canEditMaster={true} />,
+    )
+    const renameBtn = screen.getByRole('button', { name: 'Rename Merah' })
+    await user.click(renameBtn)
+    expect(screen.getByLabelText('New name')).toBeTruthy()
+    expect(
+      await axe.run(container, { rules: { 'color-contrast': { enabled: false } } }),
+    ).toMatchObject({ violations: [] })
   })
 })

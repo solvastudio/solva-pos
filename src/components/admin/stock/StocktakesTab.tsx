@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
-import { getStocktakeFn, listStocktakesFn } from '~/functions/inventory/stock-read.fn'
+import { getStocktakeFn, listStocktakesFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import {
   cancelStocktakeFn,
   createStocktakeFn,
@@ -11,6 +11,7 @@ import {
   saveStocktakeCountsFn,
 } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { BarcodeScanInput } from './BarcodeScanInput'
 import type { StocktakeRow } from './stock-doc-types'
 import {
   formatOutletName,
@@ -173,6 +174,19 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
   })
 
   const d = detailQuery.data
+
+  const handleScan = async (barcode: string): Promise<string | null> => {
+    const match = await lookupStockBarcodeFn({ data: { barcode, ...(d ? { outletId: d.outletId } : {}) } })
+    if (!match) return t('admin.stock.scanUnknown')
+    const line = (d?.lines ?? []).find((l) => l.skuId === match.skuId)
+    if (!line) return t('admin.stock.scanNotInStocktake')
+    const input = document.getElementById(`cnt-${line.lineId}`) as HTMLInputElement | null
+    input?.focus()
+    input?.select()
+    input?.scrollIntoView?.({ block: 'center' })
+    return null
+  }
+
   return (
     <Dialog
       open
@@ -191,7 +205,9 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
         </div>
       }
     >
-      <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-col gap-3">
+        <BarcodeScanInput id="cnt-scan" onScan={handleScan} />
+        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
         {(d?.lines ?? []).map((l) => {
           const sku = skus.find((s) => s.skuId === l.skuId)
           return (
@@ -205,6 +221,7 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
             </Field>
           )
         })}
+        </div>
       </div>
     </Dialog>
   )

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { toMoney } from '../../src/lib/kernel'
 import {
+  addBarcode,
   addSkuUom,
   createCategory,
   createProduct,
@@ -84,12 +85,12 @@ test.describe('F2-K04 offline price fallback and independent derived UOM pricing
       baseUomId: pcs.id,
       barcode: '8994000000011',
     })
-    await addSkuUom(tenant.actor, {
+    const dusUom = await addSkuUom(tenant.actor, {
       skuId: pSusu.skus[0]!.id,
       uomId: dus.id,
       conversionFactor: '12',
-      barcode: '8994000000012',
     })
+    await addBarcode(tenant.actor, { skuUomId: dusUom.id, barcode: '8994000000012' })
     await setPrice(tenant.actor, {
       skuId: pSusu.skus[0]!.id,
       uomId: pcs.id,

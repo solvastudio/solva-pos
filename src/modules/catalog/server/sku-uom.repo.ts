@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { chunkArray } from './chunk'
@@ -11,7 +11,6 @@ export interface SkuUomRow {
   uomId: string
   conversionFactor: string
   isBase: boolean
-  barcode: string | null
   version: number
   deletedAt: string | null
 }
@@ -22,7 +21,6 @@ const skuUomSelect = {
   uomId: skuUom.uomId,
   conversionFactor: skuUom.conversionFactor,
   isBase: skuUom.isBase,
-  barcode: skuUom.barcode,
   version: skuUom.version,
   deletedAt: skuUom.deletedAt,
 }
@@ -73,47 +71,6 @@ export async function listSkuUomsBySkuIds(
     out.push(...rows)
   }
   return out
-}
-
-export async function listActiveSkuUomsByBarcodes(
-  tx: TenantTx,
-  tenantId: string,
-  barcodes: readonly string[],
-): Promise<SkuUomRow[]> {
-  if (barcodes.length === 0) return []
-  const out: SkuUomRow[] = []
-  for (const batch of chunkArray(barcodes)) {
-    const rows = await tx
-      .select(skuUomSelect)
-      .from(skuUom)
-      .where(
-        and(eq(skuUom.tenantId, tenantId), inArray(skuUom.barcode, batch), isNull(skuUom.deletedAt)),
-      )
-    out.push(...rows)
-  }
-  return out
-}
-
-export async function findActiveSkuUomByBarcode(
-  tx: TenantTx,
-  tenantId: string,
-  barcode: string,
-  excludeId?: string,
-): Promise<SkuUomRow | null> {
-  const conditions = [
-    eq(skuUom.tenantId, tenantId),
-    eq(skuUom.barcode, barcode),
-    isNull(skuUom.deletedAt),
-  ]
-  if (excludeId !== undefined) {
-    conditions.push(ne(skuUom.id, excludeId))
-  }
-  const rows = await tx
-    .select(skuUomSelect)
-    .from(skuUom)
-    .where(and(...conditions))
-    .limit(1)
-  return rows[0] ?? null
 }
 
 export async function hasNonBaseActiveSkuUomForProductAndUom(
@@ -178,7 +135,6 @@ export async function upsertSkuUomRow(
     uomId: string
     conversionFactor: string
     isBase: boolean
-    barcode: string | null
     nowIso: string
   },
 ): Promise<SkuUomRow> {
@@ -197,14 +153,12 @@ export async function upsertSkuUomRow(
       uomId: params.uomId,
       conversionFactor: params.conversionFactor,
       isBase: params.isBase,
-      barcode: params.barcode,
     })
     .onConflictDoUpdate({
       target: [skuUom.skuId, skuUom.uomId],
       set: {
         conversionFactor: params.conversionFactor,
         isBase: params.isBase,
-        barcode: params.barcode,
         deletedAt: null,
         version: w.version,
         updatedAt: params.nowIso,
@@ -221,7 +175,6 @@ export async function updateSkuUomRow(
   params: {
     id: string
     conversionFactor?: string
-    barcode?: string | null
     nowIso: string
   },
 ): Promise<SkuUomRow | null> {
@@ -229,7 +182,6 @@ export async function updateSkuUomRow(
     .update(skuUom)
     .set({
       ...(params.conversionFactor !== undefined ? { conversionFactor: params.conversionFactor } : {}),
-      ...(params.barcode !== undefined ? { barcode: params.barcode } : {}),
       version: w.version,
       updatedAt: params.nowIso,
       updatedBy: w.actorUserId,
@@ -340,7 +292,6 @@ export async function upsertSkuUomBatch(
     uomId: string
     conversionFactor: string
     isBase: boolean
-    barcode: string | null
     nowIso: string
   }>,
 ): Promise<void> {
@@ -361,7 +312,6 @@ export async function upsertSkuUomBatch(
           uomId: p.uomId,
           conversionFactor: p.conversionFactor,
           isBase: p.isBase,
-          barcode: p.barcode,
         })),
       )
       .onConflictDoUpdate({
@@ -369,7 +319,6 @@ export async function upsertSkuUomBatch(
         set: {
           conversionFactor: sql`excluded.conversion_factor`,
           isBase: sql`excluded.is_base`,
-          barcode: sql`excluded.barcode`,
           deletedAt: null,
           version: w.version,
           updatedAt: sql`excluded.updated_at`,

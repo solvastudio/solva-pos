@@ -123,6 +123,20 @@ function CatalogListPage() {
               <Button
                 type="button"
                 variant="secondary"
+                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/unknown-barcodes') })}
+              >
+                {t('admin.catalog.unknownBarcodesButton')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/labels') })}
+              >
+                {t('admin.catalog.labelsButton')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
                 onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/import') })}
               >
                 <Upload className="size-4" />

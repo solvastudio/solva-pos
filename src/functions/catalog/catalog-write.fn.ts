@@ -2,15 +2,23 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
   addAttributeValue,
+  addBarcode,
   addSkuUom,
+  applyUnknownBarcodeAction,
+  convertToSingle,
+  convertToVariants,
   createCategory,
   createProduct,
   createUom,
   deleteCategory,
   deleteUom,
+  generateBarcode,
   removeAttributeValue,
+  removeBarcode,
   removeSkuUom,
+  renameAttributeValue,
   saveAvailabilityAcrossOutlets,
+  setPrimaryBarcode,
   setPricesAcrossOutlets,
   updateCategory,
   updateProduct,
@@ -24,12 +32,17 @@ import {
 } from '~/modules/catalog/public'
 import {
   AVAILABILITY_STATUSES,
+  convertToSingleSchema,
+  convertToVariantsSchema,
   createCategorySchema,
   createProductSchema,
   createUomSchema,
+  unknownBarcodeActionSchema,
   updateCategorySchema,
   updateProductSchema,
   updateUomSchema,
+  type ConvertToSingleResult,
+  type ConvertToVariantsResult,
   type FeatureFlagJson,
   type FeatureFlagView,
 } from '~/modules/catalog/shared'
@@ -65,6 +78,13 @@ const saveVariantsInputSchema = z.discriminatedUnion('action', [
     attributeValueId: z.string().uuid(),
   }),
   z.object({
+    action: z.literal('renameValue'),
+    productId: z.string().uuid(),
+    attributeValueId: z.string().uuid(),
+    value: z.string().trim().min(1).max(40),
+    renameSkuCodes: z.boolean(),
+  }),
+  z.object({
     action: z.literal('updateSku'),
     skuId: z.string().uuid(),
     skuCode: z
@@ -83,16 +103,34 @@ const saveSkuUomsInputSchema = z.discriminatedUnion('action', [
     skuId: z.string().uuid(),
     uomId: z.string().uuid(),
     conversionFactor: z.string().trim().min(1),
-    barcode: z.string().trim().max(64).nullable().optional(),
   }),
   z.object({
     action: z.literal('update'),
     id: z.string().uuid(),
     conversionFactor: z.string().trim().min(1).optional(),
-    barcode: z.string().trim().max(64).nullable().optional(),
   }),
   z.object({
     action: z.literal('remove'),
+    id: z.string().uuid(),
+  }),
+])
+
+const saveBarcodesInputSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('add'),
+    skuUomId: z.string().uuid(),
+    barcode: z.string().trim().min(1).max(64),
+  }),
+  z.object({
+    action: z.literal('generate'),
+    skuUomId: z.string().uuid(),
+  }),
+  z.object({
+    action: z.literal('remove'),
+    id: z.string().uuid(),
+  }),
+  z.object({
+    action: z.literal('setPrimary'),
     id: z.string().uuid(),
   }),
 ])
@@ -212,6 +250,8 @@ export const saveVariantsFn = createServerFn({ method: 'POST' })
         await addAttributeValue(context.auth, data)
       } else if (data.action === 'removeValue') {
         await removeAttributeValue(context.auth, data)
+      } else if (data.action === 'renameValue') {
+        await renameAttributeValue(context.auth, data)
       } else {
         await updateSku(context.auth, data)
       }
@@ -233,6 +273,45 @@ export const saveSkuUomsFn = createServerFn({ method: 'POST' })
       }
       return { saved: true as const }
     })
+  })
+
+export const saveBarcodesFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => saveBarcodesInputSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ saved: true }>> => {
+    return runValidatedAction(async () => {
+      if (data.action === 'add') {
+        await addBarcode(context.auth, { skuUomId: data.skuUomId, barcode: data.barcode })
+      } else if (data.action === 'generate') {
+        await generateBarcode(context.auth, { skuUomId: data.skuUomId })
+      } else if (data.action === 'remove') {
+        await removeBarcode(context.auth, { id: data.id })
+      } else {
+        await setPrimaryBarcode(context.auth, { id: data.id })
+      }
+      return { saved: true as const }
+    })
+  })
+
+export const convertToVariantsFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => convertToVariantsSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<ConvertToVariantsResult>> => {
+    return runValidatedAction(() => convertToVariants(context.auth, data))
+  })
+
+export const convertToSingleFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => convertToSingleSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<ConvertToSingleResult>> => {
+    return runValidatedAction(() => convertToSingle(context.auth, data))
+  })
+
+export const unknownBarcodeActionFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => unknownBarcodeActionSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ done: true }>> => {
+    return runValidatedAction(() => applyUnknownBarcodeAction(context.auth, data))
   })
 
 export const savePricesFn = createServerFn({ method: 'POST' })

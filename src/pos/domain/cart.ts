@@ -43,6 +43,8 @@ export interface CartLine {
   readonly discount?: CartDiscount
   readonly note?: string
   readonly sourceBillItemId?: string | null
+  /** Barcode text as scanned when the line was created (BR-CAT-032). */
+  readonly scannedBarcode?: string
   readonly modifiers?: readonly {
     readonly modifier_id: string | null
     readonly name: string
@@ -84,6 +86,7 @@ export interface ResolvedCartItem {
   readonly skuCode: string
   readonly itemName: string
   readonly variantLabel?: string
+  readonly scannedBarcode?: string
   readonly uomCode: string
   readonly conversionFactor: string | Qty
   readonly taxable: boolean
@@ -227,6 +230,7 @@ export function addItem(
     skuCode: item.skuCode,
     itemName: item.itemName,
     ...(item.variantLabel ? { variantLabel: item.variantLabel } : {}),
+    ...(item.scannedBarcode ? { scannedBarcode: item.scannedBarcode } : {}),
     uomCode: item.uomCode,
     qty: addQtyRes.qty,
     conversionFactor: factor,

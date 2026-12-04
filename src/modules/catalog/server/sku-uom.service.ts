@@ -18,8 +18,8 @@ import {
 } from './auth'
 import { tombstonePriceEntriesForSkuUom } from './price.repo'
 import { findProductById } from './product.repo'
+import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
 import {
-  findActiveSkuUomByBarcode,
   findSkuUomById,
   findSkuUomBySkuAndUom,
   listSkuUomsBySkuIds,
@@ -37,13 +37,11 @@ const addSkuUomSchema = z.object({
   skuId: z.string().uuid(),
   uomId: z.string().uuid(),
   conversionFactor: z.string().trim().min(1),
-  barcode: z.string().trim().max(64).nullable().optional(),
 })
 
 const updateSkuUomSchema = z.object({
   id: z.string().uuid(),
   conversionFactor: z.string().trim().min(1).optional(),
-  barcode: z.string().trim().max(64).nullable().optional(),
 })
 
 export type AddSkuUomInput = z.input<typeof addSkuUomSchema>
@@ -82,7 +80,6 @@ export async function addSkuUom(
   requireCatalogPermission(actor)
   const parsed = parseOrThrow(addSkuUomSchema, rawInput, 'Invalid SKU-UOM input')
   const normalizedFactor = validatePositiveConversionFactor(parsed.conversionFactor)
-  const cleanBarcode = parsed.barcode?.trim() || null
   const nowIso = nowIsoFrom(deps)
   const nextId = newIdFrom(deps)
 
@@ -109,13 +106,6 @@ export async function addSkuUom(
       throw new AppError('VALIDATION_FAILED', 'admin.catalog.uomAlreadyAttached')
     }
 
-    if (cleanBarcode !== null) {
-      const dupBarcode = await findActiveSkuUomByBarcode(tx, actor.tenantId, cleanBarcode)
-      if (dupBarcode) {
-        throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTaken')
-      }
-    }
-
     const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, (w) =>
       upsertSkuUomRow(tx, w, {
         id: nextId,
@@ -123,7 +113,6 @@ export async function addSkuUom(
         uomId: parsed.uomId,
         conversionFactor: normalizedFactor,
         isBase: false,
-        barcode: cleanBarcode,
         nowIso,
       }),
     )
@@ -150,8 +139,6 @@ export async function updateSkuUom(
     parsed.conversionFactor !== undefined
       ? validatePositiveConversionFactor(parsed.conversionFactor)
       : undefined
-  const cleanBarcode =
-    parsed.barcode === undefined ? undefined : parsed.barcode?.trim() || null
   const nowIso = nowIsoFrom(deps)
 
   return withTenant(actor.tenantId, async (tx) => {
@@ -162,17 +149,6 @@ export async function updateSkuUom(
     if (existing.isBase && normalizedFactor !== undefined && normalizedFactor !== '1') {
       throw new AppError('VALIDATION_FAILED', 'Base UOM conversion factor must remain 1')
     }
-    if (cleanBarcode !== undefined && cleanBarcode !== null) {
-      const dupBarcode = await findActiveSkuUomByBarcode(
-        tx,
-        actor.tenantId,
-        cleanBarcode,
-        existing.id,
-      )
-      if (dupBarcode) {
-        throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTaken')
-      }
-    }
 
     const beforeAudit = await toSkuUomAuditRow(tx, actor.tenantId, existing)
 
@@ -180,7 +156,6 @@ export async function updateSkuUom(
       const updated = await updateSkuUomRow(tx, w, {
         id: existing.id,
         ...(normalizedFactor !== undefined ? { conversionFactor: normalizedFactor } : {}),
-        ...(cleanBarcode !== undefined ? { barcode: cleanBarcode } : {}),
         nowIso,
       })
       if (!updated) {
@@ -230,6 +205,7 @@ export async function removeSkuUom(
       if (!ok) {
         throw new AppError('VALIDATION_FAILED', 'SKU-UOM not found')
       }
+      await tombstoneBarcodesBySkuUomIds(tx, w, [existing.id], nowIso)
     })
     const entry = buildEntityChangeEntry(SKU_UOM_AUDIT_SPEC, {
       verb: 'deleted',

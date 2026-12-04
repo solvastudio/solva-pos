@@ -205,6 +205,26 @@ export async function insertAttributeValueRow(
   return rows[0]!
 }
 
+export async function updateAttributeValueRow(
+  tx: TenantTx,
+  tenantId: string,
+  actorUserId: string | null,
+  params: { id: string; value: string; nowIso: string },
+): Promise<boolean> {
+  const rows = await tx
+    .update(attributeValue)
+    .set({ value: params.value, updatedAt: params.nowIso, updatedBy: actorUserId })
+    .where(
+      and(
+        eq(attributeValue.tenantId, tenantId),
+        eq(attributeValue.id, params.id),
+        isNull(attributeValue.deletedAt),
+      ),
+    )
+    .returning({ id: attributeValue.id })
+  return rows.length > 0
+}
+
 export async function tombstoneAttributeValueRow(
   tx: TenantTx,
   tenantId: string,
@@ -452,18 +472,22 @@ export async function tombstoneProductAttributeRows(
   }
 }
 
+/** Case-insensitive code match (BR-CAT-024); uses the lower() unique index. */
 export async function listSkusByCodes(
   tx: TenantTx,
   tenantId: string,
   skuCodes: readonly string[],
 ): Promise<SkuRow[]> {
   if (skuCodes.length === 0) return []
+  const lowered = Array.from(new Set(skuCodes.map((c) => c.toLowerCase())))
   const out: SkuRow[] = []
-  for (const batch of chunkArray(skuCodes)) {
+  for (const batch of chunkArray(lowered)) {
     const rows = await tx
       .select(skuSelect)
       .from(sku)
-      .where(and(eq(sku.tenantId, tenantId), inArray(sku.skuCode, batch), isNull(sku.deletedAt)))
+      .where(
+        and(eq(sku.tenantId, tenantId), inArray(sql`lower(${sku.skuCode})`, batch), isNull(sku.deletedAt)),
+      )
     out.push(...rows)
   }
   return out

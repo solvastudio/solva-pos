@@ -24,6 +24,8 @@ const EXPECTED_GUARD = new Map<string, string>([
   ['catalog/import.tsx', "adminGuard('catalogImport')"],
   ['catalog/index.tsx', "adminGuard('catalog')"],
   ['catalog/new.tsx', "adminGuard('catalogNew')"],
+  ['catalog/unknown-barcodes.tsx', "adminGuard('catalogUnknownBarcodes')"],
+  ['catalog/labels.tsx', "adminGuard('catalogLabels')"],
   ['features.tsx', "adminGuard('features')"],
   ['prices.tsx', "adminGuard('prices')"],
   ['reports/index.tsx', 'reportsIndexRedirect'],

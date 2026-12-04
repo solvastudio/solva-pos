@@ -21,4 +21,39 @@ describe('catalog-import row validation', () => {
     expect(codes.has('CATEGORY_DEPTH')).toBe(true)
     expect(codes.has('PRICE_RANGE')).toBe(true)
   })
+
+  it('parses pipe-separated barcodes and enforces the non-variant SKU code rule', () => {
+    const header =
+      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif'
+    const res = parseAndValidateCatalogCsvRows(
+      [
+        header,
+        'Minuman,KP-1,Kopi,RETAIL,pcs,KP-1,,8991001000002| 8991001000026 |,15000,Y,Y,N,Y',
+        'Minuman,KP-2,Teh,RETAIL,pcs,KP-2,,,15000,Y,Y,N,Y',
+        'Minuman,KP-3,Susu,RETAIL,pcs,KP-3X,,,15000,Y,Y,N,Y',
+        'Minuman,KP-4,Air,RETAIL,pcs,KP-4,,036000291452|0036000291452,15000,Y,Y,N,Y',
+      ].join('\n'),
+    )
+    expect(res.rows.find((r) => r.productCode === 'KP-1')!.barcodes).toEqual([
+      '8991001000002',
+      '8991001000026',
+    ])
+    expect(res.rows.find((r) => r.productCode === 'KP-2')!.barcodes).toBeNull()
+    expect(res.rows.some((r) => r.productCode === 'KP-3')).toBe(false)
+    expect(res.rows.some((r) => r.productCode === 'KP-4')).toBe(false)
+    const codes = res.errors.map((e) => e.code)
+    expect(codes).toContain('SKU_CODE_MISMATCH')
+    expect(codes).toContain('DUPLICATE_BARCODE')
+  })
+
+  it('rejects more than 50 barcodes in one cell', () => {
+    const many = Array.from({ length: 51 }, (_, i) => `B${i}`).join('|')
+    const res = parseAndValidateCatalogCsvRows(
+      [
+        'kategori,kode_produk,nama_produk,uom_dasar,barcode',
+        `Minuman,KP-9,Kopi,pcs,${many}`,
+      ].join('\n'),
+    )
+    expect(res.errors.map((e) => e.code)).toContain('BARCODE_LIMIT')
+  })
 })

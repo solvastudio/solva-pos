@@ -917,7 +917,8 @@
         "CloseShift": "Tutup shift {{ref}}",
         "RecordCashMovement": "Kas masuk/keluar {{ref}}",
         "AppendAudit": "Audit {{ref}}",
-        "ReportPinState": "Status PIN {{ref}}"
+        "ReportPinState": "Status PIN {{ref}}",
+        "ReportUnknownBarcodes": "Laporan barcode tak dikenal {{ref}}"
       }
     },
     "update": {

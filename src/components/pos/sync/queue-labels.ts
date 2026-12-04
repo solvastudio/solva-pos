@@ -18,6 +18,8 @@ export function formatQueueTypeLabel(t: TFunction, type: string, ref: string): s
       return t('pos.queue.types.AppendAudit', { ref })
     case 'ReportPinState':
       return t('pos.queue.types.ReportPinState', { ref })
+    case 'ReportUnknownBarcodes':
+      return t('pos.queue.types.ReportUnknownBarcodes', { ref })
     default:
       return `${type} ${ref}`
   }

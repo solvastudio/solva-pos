@@ -231,6 +231,10 @@ export async function setSkuOverride(
     if (!skuRow || skuRow.productId !== parsed.productId) {
       throw new AppError('VALIDATION_FAILED', 'SKU does not belong to product')
     }
+    const productRow = await findProductById(tx, actor.tenantId, parsed.productId)
+    if (productRow && !productRow.hasVariants) {
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.skuOverrideNeedsVariants')
+    }
 
     const { existing, saved } = await writeMaster(
       tx,
@@ -354,7 +358,8 @@ async function assertAvailabilityTargets(
   items: ReadonlyArray<{ productId: string; skuId: string | null }>,
 ): Promise<void> {
   const products = await listProductsByIds(tx, tenantId, [...new Set(items.map((i) => i.productId))])
-  const productIds = new Set(products.map((p) => p.id))
+  const productById = new Map(products.map((p) => [p.id, p] as const))
+  const productIds = new Set(productById.keys())
   const skus = await listSkusByProductIds(tx, tenantId, [...productIds])
   const skuById = new Map(skus.map((s) => [s.id, s] as const))
   for (const item of items) {
@@ -365,6 +370,9 @@ async function assertAvailabilityTargets(
       const skuRow = skuById.get(item.skuId)
       if (!skuRow || skuRow.productId !== item.productId) {
         throw new AppError('VALIDATION_FAILED', `SKU ${item.skuId} does not belong to product`)
+      }
+      if (productById.get(item.productId)?.hasVariants === false) {
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.skuOverrideNeedsVariants')
       }
     }
   }

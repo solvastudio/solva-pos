@@ -43,8 +43,10 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function S
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && onSubmitSearch) {
+              // A keyboard-wedge scan already handled this Enter in the capture phase.
+              const handledByScanner = e.nativeEvent.defaultPrevented
               e.preventDefault()
-              onSubmitSearch()
+              if (!handledByScanner) onSubmitSearch()
             }
           }}
           className="h-11 w-full rounded-control border border-line bg-surface pr-10 pl-9 text-body text-ink placeholder:text-ink-soft focus:border-action focus:ring-2 focus:ring-focus-ring focus:outline-none"

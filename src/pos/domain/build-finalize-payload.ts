@@ -263,6 +263,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
       tax_alloc: lineCalc.taxAlloc,
       note: line.note ? line.note.slice(0, 200) : null,
       source_bill_item_id: line.sourceBillItemId ?? null,
+      scanned_barcode: line.scannedBarcode ?? null,
       modifiers: (line.modifiers ?? []).map((m) => ({
         modifier_id: m.modifier_id,
         name: m.name,

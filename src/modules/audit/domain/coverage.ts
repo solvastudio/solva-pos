@@ -12,6 +12,7 @@ export const AUDIT_COVERAGE: Readonly<Record<string, AuditCoverage>> = {
   product: { kind: 'engine', entityType: 'product' },
   sku: { kind: 'engine', entityType: 'sku' },
   sku_uom: { kind: 'engine', entityType: 'sku_uom' },
+  sku_uom_barcode: { kind: 'engine', entityType: 'sku_uom_barcode' },
   legal_entity: { kind: 'engine', entityType: 'legal_entity' },
   outlet: { kind: 'engine', entityType: 'outlet' },
   outlet_receipt_setting: { kind: 'engine', entityType: 'outlet_receipt_setting' },

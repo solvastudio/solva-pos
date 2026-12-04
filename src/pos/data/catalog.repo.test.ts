@@ -1,5 +1,6 @@
 import Dexie from 'dexie'
 import { afterEach, describe, expect, it } from 'vitest'
+import { barcodeKey } from '~/modules/catalog/shared'
 import { clearCatalogIndexCache } from '../db/catalog-index'
 import { tenantDbName } from '../locks/names'
 import { closeTenantDb, openTenantDb } from '../db/solva-db'
@@ -121,7 +122,6 @@ describe('pos/data/catalog.repo', () => {
           uom_id: 'u-pcs',
           conversion_factor: '1',
           is_base: true,
-          barcode: '8991001',
         },
       },
       {
@@ -135,7 +135,48 @@ describe('pos/data/catalog.repo', () => {
           uom_id: 'u-dus',
           conversion_factor: '12',
           is_base: false,
+        },
+      },
+      {
+        cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-susu-pcs',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-susu-pcs',
+          barcode: '8991001',
+          barcode_key: barcodeKey('8991001'),
+          is_primary: true,
+          sort_order: 0,
+        },
+      },
+      {
+        cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-susu-upca',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-susu-pcs',
+          barcode: '0036000291452',
+          barcode_key: barcodeKey('0036000291452'),
+          is_primary: false,
+          sort_order: 1,
+        },
+      },
+      {
+        cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-susu-dus',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-susu-dus',
           barcode: '8991012',
+          barcode_key: barcodeKey('8991012'),
+          is_primary: true,
+          sort_order: 0,
         },
       },
       {
@@ -182,6 +223,8 @@ describe('pos/data/catalog.repo', () => {
     const barcodeHit = await findByBarcode(db, ' 8991001 ')
     expect(barcodeHit?.product.id).toBe('p-susu')
     expect(barcodeHit?.skuUom.uom_id).toBe('u-pcs')
+    expect((await findByBarcode(db, '036000291452'))?.product.id).toBe('p-susu')
+    expect((await findByBarcode(db, '0036000291452'))?.product.id).toBe('p-susu')
     expect(await findByBarcode(db, 'unknown')).toBeNull()
 
     // Outlet price wins over tenant default for pcs; dus uses default without 12 * pcs multiplication.
@@ -206,6 +249,15 @@ describe('pos/data/catalog.repo', () => {
     expect(exactCode).toHaveLength(1)
     const prefixCode = await searchProducts(db, 'SUSU-U', { outletId: OUTLET_A })
     expect(prefixCode.map((h) => h.product.id)).toEqual(['p-susu'])
+
+    // Case-insensitive SKU code and 4+ digit barcode prefix searches (FR-POS-017).
+    expect((await searchProducts(db, 'susu-uht', { outletId: OUTLET_A })).map((h) => h.product.id)).toEqual([
+      'p-susu',
+    ])
+    expect((await searchProducts(db, '8991', { outletId: OUTLET_A })).map((h) => h.product.id)).toEqual([
+      'p-susu',
+    ])
+    expect(await searchProducts(db, '899', { outletId: OUTLET_A })).toEqual([])
 
     const listed = await listVisibleProducts(db, { outletId: OUTLET_A })
     expect(listed.total).toBe(1)

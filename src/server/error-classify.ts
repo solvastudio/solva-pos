@@ -62,6 +62,24 @@ function classifySingle(err: unknown): Classified | null {
   return null
 }
 
+/**
+ * Name of the violated unique constraint when a PostgreSQL unique violation (23505) sits in the
+ * error or its `cause` chain (drivers and Drizzle wrap it); '' when the driver gives no name, null otherwise.
+ */
+export function uniqueViolationConstraint(err: unknown): string | null {
+  let cur: unknown = err
+  for (let i = 0; i < 5 && cur && typeof cur === 'object'; i += 1) {
+    const rec = cur as { code?: unknown; constraint?: unknown; cause?: unknown }
+    if (rec.code === '23505') return typeof rec.constraint === 'string' ? rec.constraint : ''
+    cur = rec.cause
+  }
+  return null
+}
+
+export function isPgUniqueViolation(err: unknown): boolean {
+  return uniqueViolationConstraint(err) !== null
+}
+
 export function classifyError(err: unknown): Classified {
   let current: unknown = err
   for (let depth = 0; depth < MAX_CAUSE_DEPTH && current !== undefined && current !== null; depth += 1) {

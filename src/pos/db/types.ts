@@ -31,6 +31,8 @@ export const META_SCHEMAS = {
     server_time_at_measure: z.number().optional(),
   }),
   last_success_sync_at: z.string().min(1).nullable(),
+  /** Device time of the last unknown-barcode report put in the outbox (BR-CAT-031). Local only. */
+  unknown_barcode_last_flush_at: z.string().min(1).nullable(),
   /** Last stock snapshot metadata: etag for the next request and the estimate reference. */
   stock_snapshot_meta: z
     .object({
@@ -442,6 +444,8 @@ export interface SaleLineRecord extends IdRecord {
   tax_alloc: number
   note: string | null
   source_bill_item_id: string | null
+  /** Optional: only lines created by a scan carry it (BR-CAT-032). Not indexed. */
+  scanned_barcode?: string | null
   modifiers: Array<Record<string, unknown>>
 }
 
@@ -677,8 +681,26 @@ export interface SkuUomRecord extends IdRecord {
   uom_id: string
   conversion_factor: string
   is_base: boolean
-  barcode?: string
   deleted_at?: string | null
+}
+
+export interface SkuUomBarcodeRecord extends IdRecord {
+  sku_uom_id: string
+  barcode: string
+  barcode_key: string
+  is_primary: boolean
+  sort_order: number
+  deleted_at?: string | null
+}
+
+/** Unknown barcode scans waiting to be reported (BR-CAT-031); written by the POS only. */
+export interface UnknownBarcodeLocalRecord {
+  barcode_key: string
+  barcode: string
+  outlet_id: string
+  count: number
+  first_seen_at: string
+  last_seen_at: string
 }
 
 export interface PriceEntryRecord extends IdRecord {

@@ -135,7 +135,7 @@ export async function previewPriceImport(
     return { skus, uoms, outlets, skuUoms, prices }
   })
 
-  const skuByCode = new Map(dbState.skus.map((s) => [s.skuCode, s]))
+  const skuByCode = new Map(dbState.skus.map((s) => [s.skuCode.toLowerCase(), s]))
   const uomByCode = new Map(dbState.uoms.map((u) => [u.code.toLowerCase(), u]))
   const outletByCode = new Map(dbState.outlets.map((o) => [o.code.toLowerCase(), o]))
   const skuUomSet = new Set(dbState.skuUoms.map((su) => `${su.skuId}:${su.uomId}`))
@@ -146,7 +146,7 @@ export async function previewPriceImport(
   const dedupedByKey = new Map<string, { skuId: string; uomId: string; outletId: string | null; price: number }>()
 
   for (const row of rows) {
-    const skuRow = skuByCode.get(row.skuCode)
+    const skuRow = skuByCode.get(row.skuCode.toLowerCase())
     if (!skuRow) {
       col.push(row.rowNumber, 'kode_sku', 'UNKNOWN_SKU', 'import.error.unknownSku')
       continue

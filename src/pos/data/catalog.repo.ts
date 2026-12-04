@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { toMoney } from '~/lib/kernel'
 import {
+  barcodeKey,
   resolvePrice,
   type PriceEntryLike,
   type PriceResolution,
@@ -11,6 +12,7 @@ import type {
   ItemOutletAvailabilityRecord,
   ProductRecord,
   SkuRecord,
+  SkuUomBarcodeRecord,
   SkuUomRecord,
   StockSnapshotRecord,
 } from '../db/types'
@@ -23,7 +25,8 @@ export interface CatalogProductEntry {
 }
 
 /**
- * Looks up a SKU + product by exact barcode via the unique `&barcode` Dexie index (<= 50ms).
+ * Looks up a SKU + product by barcode through the GTIN matching key (BR-CAT-026):
+ * `036000291452` and `0036000291452` find the same row. The index is not unique (EC-138).
  */
 export async function findByBarcode(
   db: SolvaDb,
@@ -34,11 +37,16 @@ export async function findByBarcode(
     return null
   }
 
-  const skuUom = await db.sku_uom.where('barcode').equals(trimmed).first()
-  if (!skuUom || skuUom.deleted_at) {
+  const candidates = await db.sku_uom_barcode.where('barcode_key').equals(barcodeKey(trimmed)).toArray()
+  const hit = candidates.find((row) => !row.deleted_at)
+  if (!hit) {
     return null
   }
 
+  const skuUom = await db.sku_uom.get(hit.sku_uom_id)
+  if (!skuUom || skuUom.deleted_at) {
+    return null
+  }
   const sku = await db.sku.get(skuUom.sku_id)
   if (!sku) {
     return null
@@ -193,6 +201,26 @@ export async function searchProducts(
     candidateIds.add(id)
   }
 
+  // SKU code prefix, case-insensitive (FR-POS-017).
+  const skuCodeHits = await db.sku.where('sku_code').startsWithIgnoreCase(trimmed).limit(200).toArray()
+  for (const s of skuCodeHits) {
+    candidateIds = candidateIds ?? new Set()
+    candidateIds.add(s.product_id)
+  }
+
+  // Barcode prefix when the query is digits only with at least 4 characters (FR-POS-017).
+  if (/^\d{4,}$/.test(trimmed)) {
+    const bcRows = await db.sku_uom_barcode.where('barcode').startsWith(trimmed).limit(200).toArray()
+    const skuUoms = await db.sku_uom.bulkGet(bcRows.filter((r) => !r.deleted_at).map((r) => r.sku_uom_id))
+    const skuIds = skuUoms.filter((su): su is SkuUomRecord => Boolean(su)).map((su) => su.sku_id)
+    const skus = await db.sku.bulkGet(skuIds)
+    for (const s of skus) {
+      if (!s) continue
+      candidateIds = candidateIds ?? new Set()
+      candidateIds.add(s.product_id)
+    }
+  }
+
   if (!candidateIds || candidateIds.size === 0) {
     return []
   }
@@ -308,6 +336,12 @@ export async function listSkuUomsForSku(db: SolvaDb, skuId: string): Promise<Sku
 
 export async function listAllSkuUoms(db: SolvaDb): Promise<SkuUomRecord[]> {
   const rows = await db.sku_uom.toArray()
+  return rows.filter((r) => !r.deleted_at)
+}
+
+/** All barcode rows on the device, for the in-memory sell-screen search index. */
+export async function listAllActiveBarcodes(db: SolvaDb): Promise<SkuUomBarcodeRecord[]> {
+  const rows = await db.sku_uom_barcode.toArray()
   return rows.filter((r) => !r.deleted_at)
 }
 

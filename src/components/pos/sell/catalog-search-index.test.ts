@@ -4,7 +4,7 @@ import type { SellCatalogItem } from './types'
 
 const item = {
   product: { name: 'Es Teh Manis', code: 'ET01', search_tokens: ['teh', 'manis'] },
-  skus: [{ sku_code: 'ET01-L' }],
+  skus: [{ id: 'sku-1', sku_code: 'ET01-L' }],
 } as unknown as SellCatalogItem
 
 describe('catalog search index', () => {
@@ -23,5 +23,13 @@ describe('catalog search index', () => {
 
   it('treats an empty query as match-all', () => {
     expect(matchesCatalogQuery(entry!, '')).toBe(true)
+  })
+
+  it('matches barcode prefixes of 4+ digits only (FR-POS-017)', () => {
+    const [bcEntry] = buildCatalogSearchIndex([item], new Map([['sku-1', ['8991001000002']]]))
+    expect(matchesCatalogQuery(bcEntry!, '8991')).toBe(true)
+    expect(matchesCatalogQuery(bcEntry!, '8991001000002')).toBe(true)
+    expect(matchesCatalogQuery(bcEntry!, '899')).toBe(false)
+    expect(matchesCatalogQuery(bcEntry!, '1000')).toBe(false)
   })
 })

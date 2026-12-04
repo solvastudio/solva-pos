@@ -55,8 +55,11 @@ export {
 } from './server/category.service'
 export {
   __clearHasTransactionsPortForTests,
+  __clearSkuStockReaderPortForTests,
   registerHasTransactionsPort,
+  registerSkuStockReaderPort,
   type HasTransactionsPort,
+  type SkuStockRow,
 } from './server/ports'
 export { exportCatalogCsv, type ExportCatalogCsvOptions } from './server/export.service'
 export {
@@ -76,6 +79,7 @@ export { commitPriceImport, previewPriceImport } from './server/import/price-imp
 export type {
   CommitImportResult,
   EntityDiffCounts,
+  ImportBarcodeRemoval,
   ImportKind,
   ImportReport,
   ImportRowErrorCode,
@@ -114,6 +118,7 @@ export {
   deleteProduct,
   getProductById,
   listProducts,
+  previewProductCodeChange,
   updateProduct,
   type CreateProductResult,
 } from './server/product.service'
@@ -136,6 +141,15 @@ export {
   modifierIngredient,
   recipeItem,
 } from './server/schema-fnb'
+export {
+  addBarcode,
+  checkBarcode,
+  generateBarcode,
+  removeBarcode,
+  setPrimaryBarcode,
+  type BarcodeCheckResult,
+} from './server/barcode.service'
+export { type SkuUomBarcodeRow } from './server/sku-uom-barcode.repo'
 export { type SkuUomRow } from './server/sku-uom.repo'
 export {
   addSkuUom,
@@ -156,13 +170,23 @@ export {
 export {
   addAttributeValue,
   listProductVariants,
+  previewAttributeValueRename,
   removeAttributeValue,
+  renameAttributeValue,
   updateSku,
   type AddAttributeValueInput,
   type ProductVariantsView,
   type RemoveAttributeValueInput,
   type UpdateSkuInput,
 } from './server/variant.service'
+export { convertToSingle, convertToVariants, previewConvertToSingle } from './server/variant-convert.service'
+export { reportUnknownBarcodesCommandHandler } from './server/report-unknown-barcodes.command'
+export { listLabelRows } from './server/label.service'
+export {
+  applyUnknownBarcodeAction,
+  listUnknownBarcodes,
+  recordBackOfficeUnknownBarcode,
+} from './server/unknown-barcode.service'
 export {
   filterMissingCatalogRefs,
   findMissingModifierId,

@@ -5,12 +5,17 @@ import { Button, Chip, Field, Input, Plus, Select, Trash2, useToast } from '~/co
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
+import { SkuUomBarcodeList } from './SkuUomBarcodeList'
 
 export interface UomBarcodeTabProps {
   tenantSlug: string
   detail: AdminProductDetail
   uoms: readonly UomView[]
   canEditMaster: boolean
+}
+
+function formatFactor(raw: string): string {
+  return raw.includes('.') ? raw.replace(/\.?0+$/, '') : raw
 }
 
 export function UomBarcodeTab({
@@ -26,8 +31,6 @@ export function UomBarcodeTab({
   const [selectedSkuId, setSelectedSkuId] = useState(detail.skus[0]?.id ?? '')
   const [addUomId, setAddUomId] = useState('')
   const [factor, setFactor] = useState('12')
-  const [barcode, setBarcode] = useState('')
-  const [barcodeDrafts, setBarcodeDrafts] = useState<Record<string, string>>({})
   const [addFieldErrors, setAddFieldErrors] = useState<Record<string, string>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
@@ -41,12 +44,12 @@ export function UomBarcodeTab({
     mutationFn: saveSkuUomsFn,
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        const translate = t as (k: string, p?: Record<string, string>) => string
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
       setAddUomId('')
-      setBarcode('')
       queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, detail.product.id) })
       toast.show({ tone: 'success', message: t('admin.catalog.saved') })
     },
@@ -80,7 +83,6 @@ export function UomBarcodeTab({
         skuId: selectedSkuId,
         uomId: addUomId,
         conversionFactor: cleanFactor,
-        barcode: barcode.trim() || null,
       },
     })
   }
@@ -107,52 +109,26 @@ export function UomBarcodeTab({
         </p>
       ) : null}
 
-      <div className="divide-y divide-line rounded-md border border-line bg-surface">
+      <div className="flex flex-col gap-4">
         {activeSkuUoms.map((su) => {
           const u = uomById.get(su.uomId)
-          const draft = barcodeDrafts[su.id] ?? su.barcode ?? ''
+          const showDistinctName = Boolean(u?.name && u.name.trim().toLowerCase() !== u.code.trim().toLowerCase())
           return (
-            <div key={su.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-body font-semibold text-ink">{u?.code ?? su.uomId}</span>
-                <span className="text-body text-ink-soft">{u?.name}</span>
-                {su.isBase ? (
-                  <Chip status="base_unit" label={t('admin.catalog.baseUomRowBadge')} />
-                ) : (
-                  <Chip status="tag" label={`× ${su.conversionFactor}`} />
-                )}
-                {u?.allowFraction ? (
-                  <Chip status="synced" label={t('admin.catalog.allowFractionLabel')} />
-                ) : null}
-              </div>
+            <div key={su.id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-body font-semibold text-ink">{u?.code ?? su.uomId}</span>
+                  {showDistinctName ? <span className="text-body text-ink-soft">{u?.name}</span> : null}
+                  {su.isBase ? (
+                    <Chip status="base_unit" label={t('admin.catalog.baseUomRowBadge')} />
+                  ) : (
+                    <Chip status="tag" label={`× ${formatFactor(su.conversionFactor)}`} />
+                  )}
+                  {u?.allowFraction ? (
+                    <Chip status="synced" label={t('admin.catalog.allowFractionLabel')} />
+                  ) : null}
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  value={draft}
-                  aria-label={`${t('admin.catalog.barcodeLabel')} ${u?.code ?? ''}`}
-                  disabled={!canEditMaster || mut.isPending}
-                  onChange={(e) =>
-                    setBarcodeDrafts((prev) => ({ ...prev, [su.id]: e.target.value }))
-                  }
-                />
-                {canEditMaster && draft !== (su.barcode ?? '') ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    loading={mut.isPending}
-                    onClick={() =>
-                      mut.mutate({
-                        data: {
-                          action: 'update',
-                          id: su.id,
-                          barcode: draft.trim() || null,
-                        },
-                      })
-                    }
-                  >
-                    {t('common.save')}
-                  </Button>
-                ) : null}
                 {canEditMaster && !su.isBase ? (
                   <Button
                     type="button"
@@ -166,15 +142,24 @@ export function UomBarcodeTab({
                   </Button>
                 ) : null}
               </div>
+
+              <SkuUomBarcodeList
+                tenantSlug={tenantSlug}
+                productId={detail.product.id}
+                skuUomId={su.id}
+                uomCode={u?.code ?? ''}
+                barcodes={detail.barcodes.filter((b) => b.skuUomId === su.id)}
+                canEditMaster={canEditMaster}
+              />
             </div>
           )
         })}
       </div>
 
       {canEditMaster && availableExtraUoms.length > 0 ? (
-        <form onSubmit={handleAdd} noValidate className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4">
+        <form onSubmit={handleAdd} noValidate className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
           <h4 className="text-h3 font-semibold text-ink">{t('admin.catalog.addUomTitle')}</h4>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field
               label={t('admin.catalog.uomLabel')}
               htmlFor={`${idPrefix}-uom`}
@@ -209,13 +194,6 @@ export function UomBarcodeTab({
                   setFactor(e.target.value)
                   setAddFieldErrors((prev) => (prev.factor ? { ...prev, factor: '' } : prev))
                 }}
-              />
-            </Field>
-            <Field label={t('admin.catalog.barcodeLabel')} htmlFor={`${idPrefix}-barcode`}>
-              <Input
-                id={`${idPrefix}-barcode`}
-                value={barcode}
-                onChange={(e) => setBarcode(e.target.value)}
               />
             </Field>
           </div>

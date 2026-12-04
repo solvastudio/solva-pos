@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import {
   createCategorySchema,
@@ -33,17 +33,6 @@ import {
 } from './category.repo'
 
 const uuidSchema = z.string().uuid()
-
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ('code' in cur && (cur as { code?: unknown }).code === '23505') {
-      return true
-    }
-    cur = 'cause' in cur ? (cur as { cause?: unknown }).cause : null
-  }
-  return false
-}
 
 export async function listCategories(actor: CatalogActor): Promise<CategoryRow[]> {
   requireCatalogView(actor)

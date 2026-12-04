@@ -194,6 +194,13 @@ const REQUIRED_FIELDS_BY_VERSION: Record<number, Record<string, Record<string, s
       last_failed_at: 'string|null',
       pin_epoch_seen: 'integer',
     },
+    ReportUnknownBarcodes: {
+      entries: 'array',
+    },
+    'ReportUnknownBarcodes.entries.item': {
+      barcode: 'string',
+      count: 'integer',
+    },
   },
 }
 
@@ -351,5 +358,16 @@ describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
       unrepresentable: 'any',
     }) as JsonSchemaNode
     assertMatchesVersionContract('ReportPinState', reportPinState, baseline['ReportPinState']!)
+
+    const reportUnknown = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.ReportUnknownBarcodes[1]!, {
+      io: 'input',
+      unrepresentable: 'any',
+    }) as JsonSchemaNode
+    assertMatchesVersionContract('ReportUnknownBarcodes', reportUnknown, baseline['ReportUnknownBarcodes']!)
+    assertMatchesVersionContract(
+      'ReportUnknownBarcodes.entries.item',
+      reportUnknown.properties!.entries!.items!,
+      baseline['ReportUnknownBarcodes.entries.item']!,
+    )
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { AppError, classifyError } from './error-classify'
+import { AppError, classifyError, isPgUniqueViolation, uniqueViolationConstraint } from './error-classify'
 import { toPublicError } from './public-error'
 
 describe('server/error-classify & public-error', () => {
@@ -100,5 +100,15 @@ describe('server/error-classify & public-error', () => {
       message: 'INTERNAL_ERROR#20261119-140500-k7q2m',
     })
     expect(pub.message).not.toContain('password')
+  })
+
+  it('finds a unique violation and its constraint inside a wrapped cause chain', () => {
+    const pg = { code: '23505', constraint: 'uq_sku__tenant_code' }
+    const wrapped = new Error('query failed', { cause: new Error('driver', { cause: pg }) })
+    expect(uniqueViolationConstraint(wrapped)).toBe('uq_sku__tenant_code')
+    expect(uniqueViolationConstraint({ code: '23505' })).toBe('')
+    expect(isPgUniqueViolation({ code: '23505' })).toBe(true)
+    expect(isPgUniqueViolation({ code: '23503' })).toBe(false)
+    expect(isPgUniqueViolation(null)).toBe(false)
   })
 })

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
@@ -8,9 +8,10 @@ import { ReceiptsTab } from './ReceiptsTab'
 
 const OUTLET_A = { id: 'o-a', code: 'OUT01', name: 'Outlet A' }
 
-const { optionsMock, receiptsMock } = vi.hoisted(() => ({
+const { optionsMock, receiptsMock, lookupMock } = vi.hoisted(() => ({
   optionsMock: vi.fn(async () => [] as unknown[]),
   receiptsMock: vi.fn(async () => [] as unknown[]),
+  lookupMock: vi.fn(async (_arg?: unknown) => null as unknown),
 }))
 
 vi.mock('~/hooks/use-current-tenant', () => ({
@@ -20,7 +21,10 @@ vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock
 vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listGrFn: receiptsMock,
   listSuppliersFn: async () => [],
-  listSkuOptionsFn: async () => [],
+  listSkuOptionsFn: async () => [
+    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+  ],
+  lookupStockBarcodeFn: lookupMock,
 }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   postGrFn: vi.fn(),
@@ -63,5 +67,37 @@ describe('ReceiptsTab', () => {
     expect(screen.getAllByText('Outlet A').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Other outlet').length).toBeGreaterThan(0)
     expect(screen.queryByText(/o-gone/)).toBeNull()
+  })
+
+  it('fills the scanned unit and counts repeated scans', async () => {
+    lookupMock.mockResolvedValue({ skuId: 'sku-1', uomId: 'u-dus', uomCode: 'dus', isBase: false })
+    renderTab()
+    await screen.findAllByText('GR-2')
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '8991001000002' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect(await screen.findByText('Unit: dus')).toBeTruthy()
+    expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('1')
+
+    fireEvent.change(scan, { target: { value: '8991001000002' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    await vi.waitFor(() => {
+      expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('2')
+    })
+  })
+
+  it('shows an inline message for an unknown barcode', async () => {
+    lookupMock.mockResolvedValue(null)
+    renderTab()
+    await screen.findAllByText('GR-2')
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '8999999999999' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Unknown barcode')
   })
 })

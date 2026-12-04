@@ -178,19 +178,25 @@ export async function tombstoneProductRow(
   return rows.length > 0
 }
 
+/** Case-insensitive code match (BR-CAT-024); uses the lower() unique index. */
 export async function listProductsByCodes(
   tx: TenantTx,
   tenantId: string,
   codes: readonly string[],
 ): Promise<ProductRow[]> {
   if (codes.length === 0) return []
+  const lowered = Array.from(new Set(codes.map((c) => c.toLowerCase())))
   const out: ProductRow[] = []
-  for (const batch of chunkArray(codes)) {
+  for (const batch of chunkArray(lowered)) {
     const rows = await tx
       .select(productSelect)
       .from(product)
       .where(
-        and(eq(product.tenantId, tenantId), inArray(product.code, batch), isNull(product.deletedAt)),
+        and(
+          eq(product.tenantId, tenantId),
+          inArray(sql`lower(${product.code})`, batch),
+          isNull(product.deletedAt),
+        ),
       )
     out.push(...rows.map(toProductRow))
   }

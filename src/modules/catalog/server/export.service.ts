@@ -7,6 +7,7 @@ import { listCategories } from './category.repo'
 import { toCsv } from './csv/csv-safe'
 import { listActivePriceEntriesBySkuIds } from './price.repo'
 import { listProducts } from './product.repo'
+import { listBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds } from './sku-uom.repo'
 import { listUoms } from './uom.repo'
 import { listAllActiveSkus } from './variant.repo'
@@ -70,6 +71,27 @@ export async function exportCatalogCsv(
     const uomById = new Map(uoms.map((u) => [u.id, u]))
     const productById = new Map(products.map((p) => [p.id, p]))
     const baseSkuUomBySkuId = new Map(skuUoms.filter((su) => su.isBase).map((su) => [su.skuId, su]))
+    const baseBarcodes = await listBarcodesBySkuUomIds(
+      tx,
+      actor.tenantId,
+      Array.from(baseSkuUomBySkuId.values()).map((su) => su.id),
+    )
+    const barcodeCellBySkuUomId = new Map<string, string>()
+    {
+      const grouped = new Map<string, typeof baseBarcodes>()
+      for (const b of baseBarcodes) {
+        const arr = grouped.get(b.skuUomId) ?? []
+        arr.push(b)
+        grouped.set(b.skuUomId, arr)
+      }
+      for (const [skuUomId, list] of grouped) {
+        // Primary first, then display order (BR-CAT-025); re-import keeps the same primary.
+        const ordered = [...list].sort(
+          (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder,
+        )
+        barcodeCellBySkuUomId.set(skuUomId, ordered.map((b) => b.barcode).join('|'))
+      }
+    }
 
     const defaultPriceByKey = new Map<string, number>()
     const outletPriceByKey = new Map<string, number>()
@@ -104,7 +126,7 @@ export async function exportCatalogCsv(
         uom?.code ?? '',
         skuRow.skuCode,
         skuRow.variantLabel ?? '',
-        baseSkuUom?.barcode ?? '',
+        (baseSkuUom ? barcodeCellBySkuUomId.get(baseSkuUom.id) : undefined) ?? '',
         defPrice,
         prod.taxable ? 'Y' : 'N',
         prod.trackStock ? 'Y' : 'N',

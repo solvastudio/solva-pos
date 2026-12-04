@@ -1,19 +1,28 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
+import {
+  appendAudit,
+  appendAuditBatch,
+  buildEntityChangeEntry,
+  type AuditEntryInput,
+} from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation, uniqueViolationConstraint } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { createLogger } from '~/server/log'
-import { auditDepsFrom, toProductAuditRow } from './audit-rows'
-import { PRODUCT_AUDIT_SPEC } from './audit-specs'
+import { auditDepsFrom, toProductAuditRow, toSkuAuditRow, toSkuUomBarcodeAuditRow } from './audit-rows'
+import { PRODUCT_AUDIT_SPEC, SKU_AUDIT_SPEC, SKU_UOM_BARCODE_AUDIT_SPEC } from './audit-specs'
+import { barcodeKey } from '../domain/barcode'
 import {
   createProductSchema,
   generateSkus,
+  planSkuPrefixRename,
+  previewProductCodeChangeSchema,
   updateProductSchema,
   VariantLimitError,
   type CreateProductInput,
+  type ProductCodeChangePreview,
   type UpdateProductInput,
   type VariantAttributeInput,
 } from '../shared'
@@ -44,8 +53,14 @@ import {
   type ProductRow,
 } from './product.repo'
 import {
-  findActiveSkuUomByBarcode,
+  findBarcodeHolderByKey,
+  insertBarcodeRow,
+  tombstoneBarcodesBySkuUomIds,
+  type SkuUomBarcodeRow,
+} from './sku-uom-barcode.repo'
+import {
   hasNonBaseActiveSkuUomForProductAndUom,
+  listSkuUomsBySkuIds,
   tombstoneSkuUomsBySkus,
   updateBaseSkuUomForProduct,
   upsertSkuUomBatch,
@@ -62,6 +77,7 @@ import {
   tombstoneProductAttributeRows,
   tombstoneSkuAttributeValuesForSkus,
   tombstoneSkuRows,
+  updateSkuRow,
   upsertSkuBatch,
   type AttributeValueRow,
   type ProductAttributeRow,
@@ -79,15 +95,42 @@ export interface CreateProductResult {
   version: number
 }
 
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ('code' in cur && (cur as { code?: unknown }).code === '23505') {
-      return true
+/** Maps a code collision to the right message (BR-CAT-024). */
+function codeTakenKey(err: unknown): string {
+  return uniqueViolationConstraint(err) === 'uq_sku__tenant_code'
+    ? 'admin.catalog.skuCodeTaken'
+    : 'admin.catalog.productCodeTaken'
+}
+
+export async function previewProductCodeChange(
+  actor: CatalogActor,
+  rawInput: unknown,
+): Promise<ProductCodeChangePreview> {
+  requireCatalogPermission(actor)
+  const parsed = parseOrThrow(previewProductCodeChangeSchema, rawInput, 'Invalid code change input')
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const existing = await findProductById(tx, actor.tenantId, parsed.productId)
+    if (!existing) {
+      throw new AppError('VALIDATION_FAILED', 'Product not found')
     }
-    cur = 'cause' in cur ? (cur as { cause?: unknown }).cause : null
-  }
-  return false
+    const skus = await listSkusByProduct(tx, actor.tenantId, existing.id)
+    if (!existing.hasVariants) {
+      const def = skus.find((s) => s.isDefault) ?? skus[0]
+      const rename =
+        def && def.skuCode !== parsed.newCode
+          ? [{ id: def.id, from: def.skuCode, to: parsed.newCode }]
+          : []
+      return { hasVariants: false, plan: { rename, skipped: [] } }
+    }
+    return {
+      hasVariants: true,
+      plan: planSkuPrefixRename(
+        existing.code,
+        parsed.newCode,
+        skus.map((s) => ({ id: s.id, skuCode: s.skuCode })),
+      ),
+    }
+  })
 }
 
 export async function listProducts(actor: CatalogActor): Promise<ProductRow[]> {
@@ -180,9 +223,14 @@ export async function createProduct(
         throw new AppError('VALIDATION_FAILED', 'Base UOM not found')
       }
       if (!parsed.hasVariants && cleanBarcode !== null) {
-        const dupBarcode = await findActiveSkuUomByBarcode(tx, actor.tenantId, cleanBarcode)
-        if (dupBarcode) {
-          throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTaken')
+        const holder = await findBarcodeHolderByKey(tx, actor.tenantId, barcodeKey(cleanBarcode))
+        if (holder) {
+          const holderLabel = holder.variantLabel
+            ? `${holder.productName} — ${holder.variantLabel}`
+            : holder.productName
+          throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTakenBy', {
+            params: { product: holderLabel },
+          })
         }
       }
 
@@ -194,6 +242,7 @@ export async function createProduct(
         }
       }
 
+      let createdBarcode: SkuUomBarcodeRow | null = null
       const { version, result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
         const createdProduct = await insertProductRow(tx, w, {
           id: productId,
@@ -211,6 +260,7 @@ export async function createProduct(
           nowIso,
         })
 
+        let defaultBaseSkuUomId: string | null = null
         const skuItems: Parameters<typeof upsertSkuBatch>[2][number][] = []
         const skuUomItems: Parameters<typeof upsertSkuUomBatch>[2][number][] = []
         const attrItems: Parameters<typeof insertProductAttributeBatch>[3][number][] = []
@@ -219,6 +269,7 @@ export async function createProduct(
 
         if (!parsed.hasVariants) {
           const defaultSkuId = newIdFrom(deps)
+          defaultBaseSkuUomId = newIdFrom(deps)
           skuItems.push({
             id: defaultSkuId,
             productId,
@@ -230,12 +281,11 @@ export async function createProduct(
             nowIso,
           })
           skuUomItems.push({
-            id: newIdFrom(deps),
+            id: defaultBaseSkuUomId,
             skuId: defaultSkuId,
             uomId: parsed.baseUomId,
             conversionFactor: '1',
             isBase: true,
-            barcode: cleanBarcode,
             nowIso,
           })
         } else {
@@ -278,7 +328,6 @@ export async function createProduct(
               uomId: parsed.baseUomId,
               conversionFactor: '1',
               isBase: true,
-              barcode: null,
               nowIso,
             })
           })
@@ -289,6 +338,17 @@ export async function createProduct(
         await upsertSkuBatch(tx, w, skuItems)
         await insertSkuAttributeValueBatch(tx, w.tenantId, w.actorUserId, skuAttrItems)
         await upsertSkuUomBatch(tx, w, skuUomItems)
+        if (!parsed.hasVariants && cleanBarcode !== null && defaultBaseSkuUomId !== null) {
+          createdBarcode = await insertBarcodeRow(tx, w, {
+            id: newIdFrom(deps),
+            skuUomId: defaultBaseSkuUomId,
+            barcode: cleanBarcode,
+            barcodeKey: barcodeKey(cleanBarcode),
+            isPrimary: true,
+            sortOrder: 0,
+            nowIso,
+          })
+        }
         await upsertAvailabilityBatch(
           tx,
           w,
@@ -350,6 +410,19 @@ export async function createProduct(
         await appendAudit(tx, createdEntry, auditDepsFrom(deps, nowIso))
       }
 
+      if (createdBarcode) {
+        const barcodeEntry = buildEntityChangeEntry(SKU_UOM_BARCODE_AUDIT_SPEC, {
+          verb: 'created',
+          before: null,
+          after: await toSkuUomBarcodeAuditRow(tx, actor.tenantId, createdBarcode),
+          actorUserId: actor.appUserId,
+          occurredAt: nowIso,
+        })
+        if (barcodeEntry) {
+          await appendAudit(tx, barcodeEntry, auditDepsFrom(deps, nowIso))
+        }
+      }
+
       for (const availRow of result.availability) {
         if (availRow.status === 'UNAVAILABLE') {
           await appendAudit(
@@ -380,7 +453,7 @@ export async function createProduct(
     })
   } catch (err) {
     if (isPgUniqueViolation(err)) {
-      throw new AppError('VALIDATION_FAILED', 'admin.catalog.productCodeTaken')
+      throw new AppError('VALIDATION_FAILED', codeTakenKey(err))
     }
     throw err
   }
@@ -431,6 +504,28 @@ export async function updateProduct(
         }
       }
 
+      const codeChanged = parsed.code !== undefined && parsed.code !== existing.code
+      const productSkus = codeChanged ? await listSkusByProduct(tx, actor.tenantId, existing.id) : []
+      let skuRenames: Array<{ id: string; to: string }> = []
+      if (codeChanged && parsed.code !== undefined) {
+        if (!existing.hasVariants) {
+          // Non-variant: the single "Kode" field is also the default SKU code (BR-CAT-023).
+          // Inactive SKUs left by a variant -> single conversion keep their own codes.
+          const def = productSkus.find((s) => s.isDefault) ?? productSkus[0]
+          skuRenames = def && def.skuCode !== parsed.code ? [{ id: def.id, to: parsed.code }] : []
+        } else if (parsed.renameSkuPrefix === true) {
+          skuRenames = planSkuPrefixRename(
+            existing.code,
+            parsed.code,
+            productSkus.map((s) => ({ id: s.id, skuCode: s.skuCode })),
+          ).rename.map((r) => ({ id: r.id, to: r.to }))
+        }
+      }
+      const skuById = new Map(productSkus.map((s) => [s.id, s]))
+      const beforeSkuAudits = await Promise.all(
+        skuRenames.map((r) => toSkuAuditRow(tx, actor.tenantId, skuById.get(r.id)!)),
+      )
+
       const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing)
 
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -453,13 +548,18 @@ export async function updateProduct(
         if (baseUomChanged && parsed.baseUomId !== undefined) {
           await updateBaseSkuUomForProduct(tx, w, existing.id, parsed.baseUomId, nowIso)
         }
-        return updated
+        const renamedSkus: SkuRow[] = []
+        for (const r of skuRenames) {
+          const row = await updateSkuRow(tx, w, { id: r.id, skuCode: r.to, nowIso })
+          if (row) renamedSkus.push(row)
+        }
+        return { updated, renamedSkus }
       })
 
       const updatedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
         verb: 'updated',
         before: beforeAudit,
-        after: await toProductAuditRow(tx, actor.tenantId, result),
+        after: await toProductAuditRow(tx, actor.tenantId, result.updated),
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
       })
@@ -467,11 +567,31 @@ export async function updateProduct(
         await appendAudit(tx, updatedEntry, auditDepsFrom(deps, nowIso))
       }
 
-      return result
+      if (result.renamedSkus.length > 0) {
+        const batchId = newIdFrom(deps)
+        const skuEntries = await Promise.all(
+          result.renamedSkus.map(async (after, i) =>
+            buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+              verb: 'updated',
+              before: beforeSkuAudits[i]!,
+              after: await toSkuAuditRow(tx, actor.tenantId, after),
+              actorUserId: actor.appUserId,
+              occurredAt: nowIso,
+              batchId,
+            }),
+          ),
+        )
+        const entries = skuEntries.filter((e): e is AuditEntryInput => e !== null)
+        if (entries.length > 0) {
+          await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+        }
+      }
+
+      return result.updated
     })
   } catch (err) {
     if (isPgUniqueViolation(err)) {
-      throw new AppError('VALIDATION_FAILED', 'admin.catalog.productCodeTaken')
+      throw new AppError('VALIDATION_FAILED', codeTakenKey(err))
     }
     throw err
   }
@@ -507,11 +627,18 @@ export async function deleteProduct(
       attrs.map((a) => a.id),
     )
 
+    const skuIds = skus.map((s) => s.id)
+    const skuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, skuIds)
     const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing, skus.length)
 
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-      const skuIds = skus.map((s) => s.id)
       await tombstonePriceEntriesForSkus(tx, w, skuIds, nowIso)
+      await tombstoneBarcodesBySkuUomIds(
+        tx,
+        w,
+        skuUoms.map((u) => u.id),
+        nowIso,
+      )
       await tombstoneSkuUomsBySkus(tx, w, skuIds, nowIso)
       await tombstoneSkuAttributeValuesForSkus(tx, w.tenantId, w.actorUserId, skuIds, nowIso)
       await tombstoneSkuRows(tx, w, skuIds, nowIso)

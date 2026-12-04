@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -54,6 +55,27 @@ export function useSkuOptions() {
 
 export interface GrDraftLine {
   skuId: string
+  /** Unit chosen by a scan; empty string = the SKU's base unit. */
+  uomId: string
+  /** Code of `uomId` for display; empty when `uomId` is empty. */
+  uomCode: string
   qty: string
   lineValue: string
+}
+
+export const EMPTY_GR_LINE: GrDraftLine = { skuId: '', uomId: '', uomCode: '', qty: '', lineValue: '' }
+
+/** True when a scan adds to the current unit; an empty unit id means the base unit picked by hand. */
+export function scanMatchesUnit(currentUomId: string, match: { uomId: string; isBase: boolean }): boolean {
+  return currentUomId ? currentUomId === match.uomId : match.isBase
+}
+
+/** Adds one scanned unit to a typed quantity; null when the typed text is not a valid quantity. */
+export function addOneScanQty(current: string): string | null {
+  try {
+    const base = current.trim() === '' ? parseQty('0') : parseQty(current.trim())
+    return addQty(base, parseQty('1'))
+  } catch {
+    return null
+  }
 }

@@ -14,6 +14,10 @@ export type ImportRowErrorCode =
   | 'BASE_UOM_LOCKED'
   | 'PRICE_RANGE'
   | 'OUTLET_OUT_OF_SCOPE'
+  | 'SKU_CODE_MISMATCH'
+  | 'VARIANT_MODE_LOCKED'
+  | 'BARCODE_LIMIT'
+  | 'SKU_OVERRIDE_NEEDS_VARIANTS'
 
 export interface RowError {
   row: number
@@ -29,6 +33,12 @@ export interface EntityDiffCounts {
   deactivate?: number
 }
 
+export interface ImportBarcodeRemoval {
+  row: number
+  skuCode: string
+  barcode: string
+}
+
 export interface ImportReport {
   valid: boolean
   token?: string
@@ -36,6 +46,7 @@ export interface ImportReport {
   errors: RowError[]
   totalErrors: number
   summary: Record<string, EntityDiffCounts>
+  barcodeRemovals?: ImportBarcodeRemoval[]
 }
 
 export interface CommitImportResult {

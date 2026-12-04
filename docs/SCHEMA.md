@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Rancangan Skema Database (server PostgreSQL + client Dexie/IndexedDB) + Kamus Data |
-| Status dokumen | **Draft 0.18 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
-| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). |
-| Tanggal | 2026-11-29 |
+| Status dokumen | **Draft 0.19 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
+| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). |
+| Tanggal | 2026-12-03 |
 | Peran penyusun | Senior Database Architect + Backend Systems Engineer |
 | Sumber kebenaran aturan bisnis | `docs/PRD.md` (ID `BR-xxx`, `FR-xxx`, `KEP-xx`, `EC-xxx`, `OQ-xx`). **Bila dokumen ini berbeda dari PRD, PRD yang menang**; perbedaan terhadap brief awal dicatat di Bab 7 |
 | Cakupan | Rancangan konseptual-fisik: tabel, kolom, tipe, constraint, relasi, indeks, RLS, store Dexie, pemetaan sinkronisasi. **Bukan** kode aplikasi, **bukan** file migrasi SQL, **bukan** skema Drizzle. Cuplikan DDL di dokumen ini hanya ilustrasi |
@@ -370,6 +370,8 @@ Keputusan user 2026-11-18 (selaras `docs/ARCHITECTURE.md` §3.2/§9.6; kini terc
 | **Contract** | N+k, **setelah** `min_supported_*` dinaikkan melewati semua klien yang bergantung pada bentuk lama | Menghapus kolom lama, menyempitkan constraint, `SET NOT NULL` | Dilakukan pada rilis yang sama dengan expand |
 
 Tidak ada migrasi turun; rollback aplikasi hanya ke versi yang masih mengenal semua kontrak yang sudah dipakai klien (ARCHITECTURE §3.2 butir 6). Menambah `NOT NULL` melalui tiga langkah: tambah nullable/default → backfill → `SET NOT NULL`/validasi constraint.
+
+**Pengecualian pra-rilis (`DISEPAKATI`, keputusan user 2026-12-03).** Selama **belum ada rilis produksi pertama** (belum ada tenant/perangkat produksi), perubahan skema boleh **destruktif dalam satu migrasi** (mis. menghapus `sku_uom.barcode` sekaligus menambah `sku_uom_barcode`) tanpa pola expand → contract dan tanpa migrasi data; database pengembangan di-reset dan di-seed ulang. Pengecualian ini dipakai pertama kali untuk kode dan multi-barcode (PRD KEP-29) dan **berakhir otomatis** saat tag rilis produksi pertama dibuat; sejak itu aturan aditif di atas berlaku penuh. Rujukan: `docs/ARCHITECTURE.md` §9.6.
 
 ---
 ## 3. ERD (Entity Relationship Diagram) Berbasis Teks
@@ -1027,7 +1029,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh**. Rujukan: BR
 |---|---|---|---|---|
 | *(STD-M)* | | | | |
 | `code` | `text` | `string` | NN, CHK `^[a-z0-9]{1,12}$` | `pcs`, `dus`, `kg`, `g`, `l`, `ml`, `porsi`, … |
-| `name` | `text` | `string` | NN | Satu bahasa. |
+| `name` | `text` | `string` | NN | Satu bahasa. Input kosong diisi sama dengan `code` oleh server (nama opsional di UI, DESIGN SCR-A03). |
 | `allow_fraction` | `boolean` | `boolean` | NN, DEF `false` | Bila false, hasil konversi ke base yang pecahan **ditolak** saat input (BR-UOM-004, EC-028). Flag **base UOM** yang menentukan; flag UOM turunan hanya untuk input. |
 
 Constraint tabel: `UQ (tenant_id, lower(code)) WHERE deleted_at IS NULL`.
@@ -1040,7 +1042,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (≤ 5.000 S
 |---|---|---|---|---|
 | *(STD-M)* | | | | |
 | `category_id` | `uuid` | `string` | NN, FK→`category` | Kategori atau sub-kategori. |
-| `code` | `text` | `string` | NN, CHK `^[A-Za-z0-9\-_.]{1,30}$` | Kode produk induk (mis. `KAOS01`). |
+| `code` | `text` | `string` | NN, CHK `^[A-Za-z0-9\-_.]{1,30}$` | Kode produk induk (mis. `KAOS01`). Produk tanpa varian: **selalu sama** dengan `sku_code` SKU implisit, disamakan server dalam transaksi yang sama (BR-CAT-023). Unik tanpa beda huruf. |
 | `name` | `text` | `string` | NN, CHK ≤ 160 | Disalin ke `sale_line.item_name` (snapshot). |
 | `product_type` | `text` | `string` | NN, DEF `'RETAIL'`, CHK IN (`RETAIL`,`MENU_FNB`) | `MENU_FNB` memicu konsumsi resep (bukan stok SKU menu) saat dibayar (BR-RCP-005). |
 | `has_variants` | `boolean` | `boolean` | NN, DEF `false` | False → satu SKU implisit `is_default` (BR-CAT-003). |
@@ -1051,7 +1053,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (≤ 5.000 S
 | `is_open_price` | `boolean` | `boolean` | NN, DEF `false` | Penanda item open price: harga diketik kasir (BR-PRC-007, FR-CAT-014). Disalin ke `sale_line.is_open_price` sebagai snapshot. |
 | `sort_order` | `integer` | `number` | NN, DEF `0` | — |
 
-Constraint tabel: `UQ (tenant_id, code) WHERE deleted_at IS NULL` · `UQ (id, tenant_id)` (untuk FK komposit). Dexie: kolom turunan `search_tokens: string[]` (multiEntry) dihitung client saat menerima baris (§6.3).
+Constraint tabel: `UQ (tenant_id, lower(code)) WHERE deleted_at IS NULL` (BR-CAT-023) · `UQ (id, tenant_id)` (untuk FK komposit). Dexie: kolom turunan `search_tokens: string[]` (multiEntry) dihitung client saat menerima baris (§6.3).
 
 #### 4.2.4 `product_attribute` dan `attribute_value` — struktur varian
 
@@ -1081,19 +1083,19 @@ Constraint: `UQ (attribute_id, lower(value)) WHERE deleted_at IS NULL`.
 
 #### 4.2.5 `sku` — varian yang dapat dijual/distok
 
-SKU = kombinasi nilai atribut; punya barcode, UOM, harga per outlet, dan stok sendiri (BR-CAT-002). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh**. Rujukan: BR-CAT-002/003/004/005, FR-CAT-002.
+SKU = kombinasi nilai atribut; punya barcode (lewat `sku_uom_barcode`, §4.2.12), UOM, harga per outlet, dan stok sendiri (BR-CAT-002). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh**. Rujukan: BR-CAT-002/003/004/005, FR-CAT-002.
 
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-M)* | | | | |
 | `product_id` | `uuid` | `string` | NN, FK→`product` | — |
-| `sku_code` | `text` | `string` | NN, CHK `^[A-Za-z0-9\-_.]{1,40}$` | Mis. `KAOS01-S-MRH`. |
+| `sku_code` | `text` | `string` | NN, CHK `^[A-Za-z0-9\-_.]{1,40}$` | Mis. `KAOS01-S-MER`. Dibuat otomatis `KODEINDUK-NILAI1-NILAI2` (tiap nilai maks. 3 karakter alfanumerik huruf besar), boleh diedit owner (BR-CAT-024). SKU implisit (`is_default`): selalu sama dengan `product.code`. Unik tanpa beda huruf. |
 | `variant_label` | `text` | `string \| null` | NULL, CHK ≤ 80 | **Denormalisasi tampilan** kombinasi atribut (mis. `S / Merah`), dihitung server saat generate SKU; satu-satunya info varian yang diunduh device. NULL untuk SKU implisit. |
 | `is_default` | `boolean` | `boolean` | NN, DEF `false` | SKU implisit produk tanpa varian (BR-CAT-003). |
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | Kombinasi yang dihapus tetapi pernah dijual → nonaktif, bukan dihapus (BR-CAT-002 contoh). |
 | `sort_order` | `integer` | `number` | NN, DEF `0` | — |
 
-Constraint tabel: `UQ (tenant_id, sku_code) WHERE deleted_at IS NULL` · `UQ (id, product_id)` (untuk FK komposit override ketersediaan) · `UQ (product_id) WHERE is_default AND deleted_at IS NULL` · trigger: produk `has_variants = false` ⇒ tepat satu SKU `is_default`; **maksimal 100 SKU aktif per produk** (BR-CAT-005). Menambah SKU pada produk yang sudah ada **tidak** mewarisi override SKU lain (BR-CAT-011).
+Constraint tabel: `UQ (tenant_id, lower(sku_code)) WHERE deleted_at IS NULL` · `UQ (id, product_id)` (untuk FK komposit override ketersediaan) · `UQ (product_id) WHERE is_default AND deleted_at IS NULL` · trigger: produk `has_variants = false` ⇒ tepat satu SKU `is_default`; **maksimal 100 SKU aktif per produk** (BR-CAT-005). Menambah SKU pada produk yang sudah ada **tidak** mewarisi override SKU lain (BR-CAT-011).
 
 #### 4.2.6 `sku_attribute_value` — SKU × nilai atribut (N:M)
 
@@ -1107,9 +1109,9 @@ Constraint tabel: `UQ (tenant_id, sku_code) WHERE deleted_at IS NULL` · `UQ (id
 
 Constraint: `UQ (sku_id, attribute_value_id)` · trigger: satu nilai per atribut per SKU (tidak dua nilai atribut yang sama pada satu SKU).
 
-#### 4.2.7 `sku_uom` — UOM per SKU: faktor konversi dan barcode
+#### 4.2.7 `sku_uom` — UOM per SKU: faktor konversi
 
-Setiap SKU memiliki satu UOM dasar (`is_base`, faktor 1) dan nol-atau-lebih UOM turunan (konversi **datar**, langsung ke base, BR-UOM-002). Barcode **per UOM** (BR-CAT-006). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (indeks barcode lokal). Rujukan: BR-UOM-002..006, BR-CAT-006/007, FR-CAT-003/004, FR-POS-001.
+Setiap SKU memiliki satu UOM dasar (`is_base`, faktor 1) dan nol-atau-lebih UOM turunan (konversi **datar**, langsung ke base, BR-UOM-002). Barcode **per UOM** disimpan di tabel anak `sku_uom_barcode` (§4.2.12, BR-CAT-006/025). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (indeks lewat `sku_uom_barcode`). Rujukan: BR-UOM-002..006, BR-CAT-006/007, FR-CAT-003/004, FR-POS-001.
 
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
@@ -1118,11 +1120,10 @@ Setiap SKU memiliki satu UOM dasar (`is_base`, faktor 1) dan nol-atau-lebih UOM 
 | `uom_id` | `uuid` | `string` | NN, FK→`uom` | — |
 | `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | **Jumlah satuan dasar dalam 1 UOM** (dus = 12 pcs → `12.0000`). `qty_base = qty × factor` (BR-UOM-002). Perubahan hanya berlaku ke depan; transaksi lama memakai snapshot (BR-UOM-006, EC-024). |
 | `is_base` | `boolean` | `boolean` | NN, DEF `false` | Baris UOM dasar SKU. |
-| `barcode` | `text` | `string \| null` | NULL, CHK `char_length BETWEEN 1 AND 64` | Barcode **per (SKU, UOM)**; boleh NULL (item tanpa barcode, mis. menu F&B). Disimpan apa adanya (hanya di-trim). |
 
-Constraint tabel: **`UQ (sku_id, uom_id)`** penuh (dasar FK komposit dari `price_entry`; "hapus lalu tambah lagi" = hidupkan kembali baris) · **`UQ (tenant_id, barcode) WHERE barcode IS NOT NULL AND deleted_at IS NULL`** (barcode ganda ditolak, BR-CAT-006, EC-032) · `UQ (sku_id) WHERE is_base AND deleted_at IS NULL` (tepat satu base) · `CHK (NOT is_base OR conversion_factor = 1)` · trigger: `uom_id` baris `is_base` harus = `product.base_uom_id` SKU itu; baris non-base tidak boleh memakai UOM yang sama dengan base. Kuantitas jual yang hasil konversinya pecahan pada base `allow_fraction = false` ditolak di Kernel (bukan di DB) (BR-UOM-004).
+Constraint tabel: **`UQ (sku_id, uom_id)`** penuh (dasar FK komposit dari `price_entry`; "hapus lalu tambah lagi" = hidupkan kembali baris) · `UQ (sku_id) WHERE is_base AND deleted_at IS NULL` (tepat satu base) · `CHK (NOT is_base OR conversion_factor = 1)` · trigger: `uom_id` baris `is_base` harus = `product.base_uom_id` SKU itu; baris non-base tidak boleh memakai UOM yang sama dengan base. Kuantitas jual yang hasil konversinya pecahan pada base `allow_fraction = false` ditolak di Kernel (bukan di DB) (BR-UOM-004).
 
-*Contoh (BR-UOM-003):* Susu UHT 1L — baris `pcs` (`is_base`, factor `1.0000`, barcode `8990001`) dan baris `dus` (factor `12.0000`, barcode `8990012`). Jual 0,5 dus → `qty_base = 0,5 × 12 = 6,0000`.
+*Contoh (BR-UOM-003):* Susu UHT 1L — baris `pcs` (`is_base`, factor `1.0000`) dengan barcode `8990001` di `sku_uom_barcode`, dan baris `dus` (factor `12.0000`) dengan barcode `8990012`. Jual 0,5 dus → `qty_base = 0,5 × 12 = 6,0000`.
 
 #### 4.2.8 `item_outlet_availability` — ketersediaan item per outlet
 
@@ -1151,6 +1152,8 @@ efektif(sku, outlet) =
 ```
 
 Volume: pada ≤ 5.000 produk × N outlet, baris per outlet ≈ 5.000 (+ override); device hanya mengunduh outlet-nya (BR-SYN-010 poin 7). Outlet baru → ±5.000 baris dalam **satu versi** (EC-048). Indeks pendukung feed & efektif: §5.2.
+
+**Override SKU hanya untuk produk bervarian (`DISEPAKATI`, BR-CAT-029).** Baris dengan `sku_id IS NOT NULL` hanya boleh dibuat untuk produk `has_variants = true`; aturan ini dijaga **di aplikasi** (layanan ketersediaan dan impor ketersediaan), bukan trigger. Saat produk bervarian dikonversi menjadi tanpa varian, override SKU yang tersisa **dilebur** ke baris tingkat produk (status efektif per outlet tidak berubah) lalu di-tombstone, dalam satu transaksi.
 
 #### 4.2.9 `modifier_group`, `modifier_group_product`, `modifier` — modifier / add-on F&B
 
@@ -1217,6 +1220,56 @@ Definisi resep ada di **Katalog**; konsumsi di Inventori (BR-ARC-002). **Server-
 | `qty` | `numeric(18,4)` | `string` | NN, CHK `> 0` | **Per 1 porsi menu**, dalam **base UOM bahan** (BR-RCP-002). Contoh Nasi Goreng: Beras `150.0000` g, Telur `1.0000`, Minyak `20.0000` ml, Kecap `10.0000` ml. |
 
 Constraint tabel: `UQ (menu_sku_id, ingredient_sku_id) WHERE deleted_at IS NULL` · `CHK (menu_sku_id <> ingredient_sku_id)` · trigger **satu level** (BR-RCP-001): `ingredient_sku_id` tidak boleh sendiri memiliki `recipe_item` sebagai menu, dan `menu_sku_id` tidak boleh menjadi bahan di resep lain. Perubahan resep **berlaku ke depan**; penjualan offline yang tiba telat memakai resep yang berlaku **saat server memproses** (BR-RCP-006) — karena itu resep **tidak** di-snapshot ke baris penjualan (hanya hasil `cost_snapshot` dan movement). Menu tanpa baris resep: tidak ada konsumsi/HPP dan diberi flag `TANPA_RESEP` (R-04).
+
+#### 4.2.12 `sku_uom_barcode` — barcode per (SKU, UOM)
+
+Banyak barcode per baris `sku_uom` (BR-CAT-025/026). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (feed sesudah `sku_uom`). Rujukan: BR-CAT-006/025/026/027, FR-CAT-015/016, FR-POS-017.
+
+| Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
+|---|---|---|---|---|
+| *(STD-M)* | | | | |
+| `sku_uom_id` | `uuid` | `string` | NN, FK komposit `(tenant_id, sku_uom_id)`→`sku_uom (tenant_id, id)` | Pemilik barcode. |
+| `barcode` | `text` | `string` | NN, CHK `char_length BETWEEN 1 AND 64` | **Persis seperti diketik/di-scan** (hanya di-trim). Dipakai untuk tampilan dan cetak label. |
+| `barcode_key` | `text` | `string` | NN, CHK `char_length BETWEEN 1 AND 64` | Kunci pencocokan (BR-CAT-026): hanya digit dengan panjang 8/12/13/14 → dipad nol kiri menjadi 14 digit; selain itu = `barcode`. Dihitung server dengan fungsi bersama client/server; tidak pernah diisi dari input mentah. |
+| `is_primary` | `boolean` | `boolean` | NN, DEF `false` | Barcode utama (dicetak pada label). |
+| `sort_order` | `integer` | `number` | NN, DEF `0` | Urutan tampil; dasar promosi barcode utama berikutnya. |
+
+Constraint tabel: `UQ (tenant_id, id)` · **`UQ (tenant_id, barcode_key) WHERE deleted_at IS NULL`** (barcode ganda ditolak lintas SKU, BR-CAT-006) · `UQ (sku_uom_id) WHERE is_primary AND deleted_at IS NULL` (paling banyak satu utama) · indeks `(tenant_id, sku_uom_id)` · indeks feed `(tenant_id, version, id)` seperti tabel M lain. Aturan di aplikasi (bukan constraint): **maks. 50 baris aktif per `sku_uom_id`** (pagar teknis, PRD Lampiran C); bila ada baris aktif, tepat satu `is_primary`. Audit: entitas `sku_uom_barcode`, induk = produk (BR-AUD-004/005).
+
+*Contoh:* `sku_uom` Susu pcs punya dua baris: `8991001000002` (`barcode_key` `08991001000002`, utama) dan `8991001000019` (`barcode_key` `08991001000019`).
+
+#### 4.2.13 `barcode_sequence` — nomor urut barcode internal per tenant
+
+**Server-saja**, bukan master (tidak ikut feed, tanpa `version`, tanpa audit per baris). Rujukan: BR-CAT-027, FR-CAT-016.
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `tenant_id` | `uuid` | `string` | PK, FK→`tenant` | Satu baris per tenant, dibuat saat pertama dipakai (upsert). |
+| `last_value` | `bigint` | `number` | NN, DEF `0`, CHK `BETWEEN 0 AND 9999999999` | Nomor urut terakhir yang **sudah dikeluarkan**. Hanya naik; nomor tidak pernah dipakai ulang. |
+| `updated_at` | `timestamptz` | `string` | NN, DEF `now()` | — |
+
+Barcode internal = `'20'` + `last_value` dipad nol kiri 10 digit + check digit GTIN (EAN-13). Penaikan memakai `INSERT … ON CONFLICT (tenant_id) DO UPDATE SET last_value = barcode_sequence.last_value + 1 … RETURNING last_value` di dalam transaksi penulisan master, sehingga dua admin paralel tidak mendapat nomor sama. Nomor yang `barcode_key`-nya sudah dipakai dilewati (naik lagi). RLS tenant `FORCE` seperti tabel lain.
+
+#### 4.2.14 `unknown_barcode` — laporan barcode tak dikenal
+
+**Server-saja** (tidak turun ke device). Ditulis oleh handler perintah `ReportUnknownBarcodes` dan oleh layanan katalog (status). Tanpa `version`. Rujukan: BR-CAT-031, FR-CAT-021, FR-POS-019.
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `id` | `uuid` | `string` | PK | UUIDv7 server. |
+| `tenant_id` | `uuid` | `string` | NN, FK→`tenant` | — |
+| `outlet_id` | `uuid` | `string` | NN, FK komposit `(tenant_id, outlet_id)`→`outlet` | Outlet device pelapor. |
+| `barcode` | `text` | `string` | NN, CHK `char_length BETWEEN 1 AND 64` | Bentuk terakhir yang dilaporkan (untuk tampilan). |
+| `barcode_key` | `text` | `string` | NN, CHK `char_length BETWEEN 1 AND 64` | Dihitung server (BR-CAT-026). |
+| `scan_count` | `integer` | `number` | NN, CHK `> 0` | Akumulasi jumlah scan dari semua laporan. |
+| `first_seen_at` | `timestamptz` | `string` | NN | Waktu **server** saat laporan pertama diterima (jam device tidak dipercaya, BR-TIM-005). |
+| `last_seen_at` | `timestamptz` | `string` | NN | Waktu server saat laporan terakhir diterima. |
+| `status` | `text` | `string` | NN, DEF `'OPEN'`, CHK IN (`OPEN`,`IGNORED`,`RESOLVED`) | `RESOLVED` otomatis saat barcode dipasang ke SKU; `IGNORED` oleh owner. |
+| `status_changed_at` | `timestamptz` | `string \| null` | NULL | — |
+| `status_changed_by` | `uuid` | `string \| null` | NULL, FK→`app_user` | NULL bila diubah otomatis (resolve). |
+| `created_at`, `updated_at` | `timestamptz` | `string` | NN | — |
+
+Constraint tabel: **`UQ (tenant_id, outlet_id, barcode_key)`** · indeks `(tenant_id, status, last_seen_at DESC)`. Aturan upsert: laporan untuk barcode yang **sudah terdaftar** (ada `sku_uom_barcode` aktif dengan `barcode_key` sama) diabaikan; laporan baru menambah `scan_count`, memperbarui `barcode` dan `last_seen_at`, dan mengembalikan status `IGNORED`/`RESOLVED` menjadi `OPEN`. RLS tenant `FORCE`.
 
 ---
 
@@ -1585,7 +1638,7 @@ Dexie (kolom tambahan lokal, bukan di server): `sync_status`, `synced_at`, `serv
 
 #### 4.5.4 `sale_line` — item penjualan (snapshot)
 
-Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR-DSC-005, BR-TAX-006, BR-UOM-006, BR-PRC-003/006/007, BR-RTR-006, BR-HPP-004, FR-POS-004/016, V-03/V-09.
+Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR-DSC-005, BR-TAX-006, BR-UOM-006, BR-PRC-003/006/007, BR-RTR-006, BR-HPP-004, FR-POS-004/016, V-03/V-09, BR-CAT-032, FR-POS-018.
 
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
@@ -1599,6 +1652,7 @@ Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR
 | `sku_id` | `uuid` | `string \| null` | NULL, FK→`sku` | `CHK (line_kind = 'SHARE' OR sku_id IS NOT NULL)`. |
 | `uom_id` | `uuid` | `string \| null` | NULL, FK→`uom` | `CHK (line_kind = 'SHARE' OR uom_id IS NOT NULL)`. |
 | `sku_code` | `text` | `string` | NN | **Snapshot** kode SKU. |
+| `scanned_barcode` | `text` | `string \| null` | NULL, CHK `char_length BETWEEN 1 AND 64` | **Snapshot** barcode yang di-scan saat baris ditambah (persis seperti dibaca scanner); NULL bila baris ditambah lewat pencarian/ketuk. Hanya untuk penelusuran; retur tetap memakai `sku_id` (BR-CAT-032). Field opsional payload `FinalizeSale` v1 (tanpa kenaikan `schema_version`, §2.5). |
 | `item_name` | `text` | `string` | NN, CHK ≤ 200 | **Snapshot** nama (produk + varian), atau "Bagian k/N — {bill_ref}" untuk `SHARE`. |
 | `uom_code` | `text` | `string` | NN | Snapshot kode UOM jual. |
 | `qty` | `numeric(18,4)` | `string` | NN, CHK `> 0` | **Kuantitas dalam UOM jual** (BR-UOM-006). |
@@ -2158,7 +2212,7 @@ Kebijakan: `PENDING`/`SENDING`/`NEEDS_ATTENTION` **tidak pernah dibuang** (BR-SY
 
 **`local_counter`** — counter lokal. PK `key` = `"{register_id}|{doc_type}|{period}"` (mis. `…|INVOICE|1126`) dan `"device_seq"`. Field: `key`, `register_id`, `doc_type` (`INVOICE`/`CREDIT_NOTE`), `period` (`MMYY`), `last_seq` (`number`), `updated_at`. **Dinaikkan di transaksi IndexedDB yang sama dengan penyimpanan dokumen** (BR-INV-004); crash di tengah → rollback → nomor tak terpakai (EC-020). Tab kedua dicegah mengalokasikan nomor (Web Locks, EC-021). Awal counter pada register yang dipulihkan datang dari server (`register_recovery.next_seq`).
 
-**`meta`** — key-value status device. PK `key`. Kunci: `device` (`device_id`, `tenant_id`, `tenant_slug` (salinan baca-saja untuk tampilan), `register_id`, `outlet_id`, credential, `credential_expires_at`) · `cursor` (`{version, id}`) · `snapshot_version` (untuk full resync, FLOW-15) · `full_resync` (`{last_completed_at, retry_after_at}`; **OQ-S36 terjawab 2026-11-19: ditambahkan**; penahan klien setelah `429` — batas full resync **1 per jam per device** dihitung server di memori; tidak dikirim ke server) · `full_resync_stage` (penunjuk resume full resync: `{cycle_id, snapshot_token, snapshot_version, entities, counts, entity_index, after_id, started_at_ms}`; baris halaman yang sudah diunduh disimpan di `pull_stage` sehingga siklus yang terputus dilanjutkan dalam 25 menit tanpa memanggil `pull/full/start` lagi (token snapshot server berlaku 30 menit); `null` saat idle; tidak dikirim ke server) · `clock` (`offset_ms`, `measured_at`, `max_seen_time`) · `last_success_sync_at` + `server_time_at_sync` + basis monotonik (lease 7 hari tahan jam mundur, BR-AUT-013) · `app_version` (build), `schema_version` (kontrak build), `sync_protocol_version`, `dexie_version` (versi skema IndexedDB; **tidak** dikirim) · `min_supported` (`{app_version, schema_version, is_mandatory}` dari respons sync terakhir) · `storage` (`persist`, `used_pct`) · `catalog_cursor` (versi master terkini) · `locale` · **`idle_lock`** (`{timeout_min: 10, locked, locked_staff_id, locked_at}`; kunci layar sisi device saja, **tanpa kolom server**; pengatur waktu berhenti saat pembayaran/dialog PIN supervisor; BR-AUT-015, FLOW-20).
+**`meta`** — key-value status device. PK `key`. Kunci: `device` (`device_id`, `tenant_id`, `tenant_slug` (salinan baca-saja untuk tampilan), `register_id`, `outlet_id`, credential, `credential_expires_at`) · `cursor` (`{version, id}`) · `snapshot_version` (untuk full resync, FLOW-15) · `full_resync` (`{last_completed_at, retry_after_at}`; **OQ-S36 terjawab 2026-11-19: ditambahkan**; penahan klien setelah `429` — batas full resync **1 per jam per device** dihitung server di memori; tidak dikirim ke server) · `full_resync_stage` (penunjuk resume full resync: `{cycle_id, snapshot_token, snapshot_version, entities, counts, entity_index, after_id, started_at_ms}`; baris halaman yang sudah diunduh disimpan di `pull_stage` sehingga siklus yang terputus dilanjutkan dalam 25 menit tanpa memanggil `pull/full/start` lagi (token snapshot server berlaku 30 menit); `null` saat idle; tidak dikirim ke server) · `clock` (`offset_ms`, `measured_at`, `max_seen_time`) · `last_success_sync_at` + `server_time_at_sync` + basis monotonik (lease 7 hari tahan jam mundur, BR-AUT-013) · `app_version` (build), `schema_version` (kontrak build), `sync_protocol_version`, `dexie_version` (versi skema IndexedDB; **tidak** dikirim) · `min_supported` (`{app_version, schema_version, is_mandatory}` dari respons sync terakhir) · `storage` (`persist`, `used_pct`) · `catalog_cursor` (versi master terkini) · `locale` · **`idle_lock`** (`{timeout_min: 10, locked, locked_staff_id, locked_at}`; kunci layar sisi device saja, **tanpa kolom server**; pengatur waktu berhenti saat pembayaran/dialog PIN supervisor; BR-AUT-015, FLOW-20) · `unknown_barcode_last_flush_at` (ISO waktu device saat laporan barcode tak dikenal terakhir dimasukkan ke outbox).
 
 **`device_log`** — antrean log device (BR-LOG-010). Lokal; **bukan** tabel server: server menulis kiriman ini ke **berkas log** ber-`scope: device` (OQ-S18, §7.5). PK `++id` (auto-increment lokal; urutan `id` = urutan tulis, dipakai untuk "tertua").
 
@@ -2179,6 +2233,8 @@ Kebijakan: `PENDING`/`SENDING`/`NEEDS_ATTENTION` **tidak pernah dibuang** (BR-SY
 | `attempts` | `number` | Jumlah percobaan kirim (diagnostik). |
 
 Aturan: (1) **Antrean terbatas 500 entri**; setelah `add`, bila `count() > 500` entri dengan `id` terkecil dibuang (termasuk yang `SENDING`) — **satu-satunya data lokal yang boleh dibuang tanpa syarat** (BR-LOG-010 butir 1). (2) **Tidak pernah memengaruhi outbox transaksi**: penulisan log memakai transaksi Dexie **terpisah** (atau bersama transaksi finalisasi hanya bila ARCHITECTURE menetapkannya), kegagalannya (kuota penuh, galat) **ditelan** dan tidak menggagalkan penjualan; `outbox_command` tidak pernah dibuang demi log. (3) Pengiriman bersama siklus sync: **≤ 100 entri `PENDING` terlama per siklus** dan ≤ 20 laporan/10 menit/device; sukses 2xx → entri dihapus; 429/5xx/jaringan → kembali `PENDING`; pengiriman log **tidak memblokir** sync transaksi dan kegagalannya **bukan** "perlu perhatian". (4) Indeks: `[send_status+id]` (ambil batch terlama), `&ref_local` (cari/dedup). Pembuangan tertua memakai urutan PK. (5) Payload `POST /device-log`: §6.2.1. (6) Mengubah indeks = kenaikan versi Dexie; migrasi **mengosongkan** `device_log` (diagnostik, aman).
+
+**`unknown_barcode_local`** — kumpulan scan barcode tak dikenal yang belum dikirim (BR-CAT-031). PK `barcode_key`. Field: `barcode_key`, `barcode` (bentuk terakhir), `outlet_id`, `count` (`number`), `first_seen_at`, `last_seen_at` (jam device, **hanya** untuk tampilan lokal; tidak dikirim). Dikirim sebagai satu perintah `ReportUnknownBarcodes` (maks. 200 entri) bila ≥ 24 jam sejak kiriman terakhir (`meta.unknown_barcode_last_flush_at`) atau ≥ 50 entri menunggu; baris yang terkirim dihapus dalam transaksi yang sama dengan penambahan perintah ke `outbox_command`. Penuhnya store ini tidak pernah mengganggu penjualan.
 
 **`stock_snapshot`** — snapshot saldo stok untuk POS (BR-SYN-010 butir 8, BR-STK-005). PK `sku_id` (per outlet device). Field: `sku_id`, `qty` (string), `inventory_value` (opsional; hanya untuk role berizin), `effective_available` (boolean turunan). Disertai satu rekaman di `meta` `stock_snapshot_meta` = `{as_of_server_time, acked_device_seq}`. **Estimasi lokal** = `snapshot.qty − Σ penjualan lokal dengan device_seq > acked_device_seq` (informasional; ≤ 0 → peringatan non-blokir, penjualan tetap boleh).
 
@@ -2292,8 +2348,9 @@ Halaman memuat baris **termasuk tombstone**; device men-upsert/menghapus dalam s
 | `credit_note_line` | `(sale_line_id)` INCLUDE (`qty_returned`) · `UQ (credit_note_id, line_no)` | **Kumulatif retur ≤ qty baris** (BR-RTR-009). |
 | `cash_cashier` | `UQ (register_id) WHERE status='OPEN'` · `(tenant_id, outlet_id, business_date)` · `(register_id, occurred_at DESC)` | Satu shift terbuka, R-03. |
 | `cash_movement` | `(shift_id)` INCLUDE (`direction`, `amount`) | Agregat kas masuk/keluar. |
-| `sku_uom` | `UQ (tenant_id, barcode) WHERE barcode IS NOT NULL AND deleted_at IS NULL` · `UQ (sku_id, uom_id)` | **Lookup barcode** (server; client memakai indeks Dexie setara), harga per UOM. |
-| `sku` | `UQ (tenant_id, sku_code) WHERE deleted_at IS NULL` · `(product_id)` | Kode SKU, daftar varian. |
+| `sku_uom` | `UQ (sku_id, uom_id)` | Harga per UOM. |
+| `sku_uom_barcode` | `UQ (tenant_id, barcode_key) WHERE deleted_at IS NULL` · `UQ (sku_uom_id) WHERE is_primary AND deleted_at IS NULL` · `(tenant_id, sku_uom_id)` | **Lookup barcode** (server; client memakai indeks Dexie setara). |
+| `sku` | `UQ (tenant_id, lower(sku_code)) WHERE deleted_at IS NULL` · `(product_id)` | Kode SKU tanpa beda huruf, daftar varian. |
 | `price_entry` | `UQ NULLS NOT DISTINCT (tenant_id, sku_id, uom_id, outlet_id)` | Harga per (SKU, UOM, outlet) + fallback default. |
 | `tax_rate_history` | `UQ NULLS NOT DISTINCT (tenant_id, tax_code, outlet_id, effective_from)` | Pemilihan tarif menurut `business_date` (khusus outlet lalu default tenant). |
 | `item_outlet_availability` | `UQ NULLS NOT DISTINCT (outlet_id, product_id, sku_id)` · `(tenant_id, outlet_id, status)` | Status efektif per outlet; laporan R-02 ketersediaan. |
@@ -2635,6 +2692,24 @@ db.version(1).stores({
   asset_cache:             'key',
 });
 ```
+
+**Perubahan versi berikutnya** (Dexie hanya roll-forward; blok versi lama tidak pernah diubah):
+
+```ts
+// v2 — barcode index is no longer unique (pull may move/swap a barcode between SKUs; EC-138)
+db.version(2).stores({
+  sku_uom:                 'id, barcode, [sku_id+uom_id], sku_id',
+});
+
+// v3 — multi-barcode (BR-CAT-025/026): barcodes move to their own store keyed by barcode_key
+db.version(3).stores({
+  sku_uom:                 'id, [sku_id+uom_id], sku_id',
+  sku_uom_barcode:         'id, barcode_key, barcode, sku_uom_id',   // barcode: prefix search (≥ 4 digits)
+  unknown_barcode_local:   'barcode_key',
+}).upgrade(/* clears the master pull cursor so every master store is pulled again */);
+```
+
+Upgrade ke v3 menghapus `meta.cursor` dan penanda tahap pull agar seluruh master ditarik ulang (baris `sku_uom_barcode` belum ada di device lama). Outbox dan transaksi lokal **tidak** disentuh.
 
 **Penjelasan indeks lokal penting**
 
@@ -3243,6 +3318,7 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 | `payment_method.kind`, `sale_payment.method_kind` | `CASH`, `NON_CASH` | BR-PAY-001 |
 | `product.product_type` | `RETAIL`, `MENU_FNB` | PRD §6.3 |
 | `item_outlet_availability.status` | `AVAILABLE`, `UNAVAILABLE` | BR-CAT-009 |
+| `unknown_barcode.status` | `OPEN`, `IGNORED`, `RESOLVED` | BR-CAT-031 |
 | `modifier_group.selection_type` | `SINGLE`, `MULTI` | — |
 | `modifier_ingredient.adjust_type` | `ADD`, `REDUCE`, `REMOVE` | BR-RCP-004 |
 | `sale.status` | `PAID`, `VOID` | BR-INV-005 |
@@ -3365,6 +3441,7 @@ Diproses idempoten oleh `idempotency_command`; tiap perintah **atomik dalam satu
 | `CancelBillHandover` (**online-only**) | `bill_event` (`BILL_HANDOVER_CANCELED`), `bill` (`handover_*`) | `bill:{bill_id}` | BR-FNB-012 butir 3 |
 | `AppendAudit` | `audit_log` | — | BR-AUD-003; payload v1 menerima field opsional `entity_label` (BR-AUD-005) |
 | `ReportPinState` | `staff_pin_state`, `audit_log` (`pin.locked`) | — | BR-AUT-005 |
+| `ReportUnknownBarcodes` | `unknown_barcode` (upsert per outlet + `barcode_key`) | — | BR-CAT-031, FR-POS-019; payload `{ entries: [{ barcode, count }] }` (1..200 entri, `barcode` 1..64 karakter, `count` bilangan bulat ≥ 1); barcode yang sudah terdaftar diabaikan; kegagalan bisnis tidak ada (selalu diterima) |
 
 `HandOverBill`, `AcceptBill`, `CancelBillHandover` berbaris di `idempotency_command` dengan `channel='ONLINE'` (`device_seq` `NULL`, tanpa antrean/dependensi FIFO). `EnrollDevice` **bukan** perintah push (§4.6.2).
 

@@ -1,0 +1,78 @@
+/* A4 label sheet: 3 x 8 labels per page (BR-CAT-033). Print-only rules are scoped to #label-sheet. */
+.solva-label-page {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 35mm;
+  width: 194mm;
+  gap: 0;
+  break-after: page;
+}
+
+.solva-label-page:last-child {
+  break-after: auto;
+}
+
+.solva-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  padding: 2mm 3mm;
+  border: 0.2mm dashed rgb(0 0 0 / 0.25);
+  color: black;
+  background: white;
+  font-size: 9pt;
+  line-height: 1.2;
+}
+
+.solva-label-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-weight: 600;
+}
+
+.solva-label-price {
+  font-size: 11pt;
+  font-weight: 700;
+}
+
+.solva-label-bars {
+  width: 100%;
+  height: 12mm;
+}
+
+.solva-label-digits {
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 8pt;
+  text-align: center;
+  letter-spacing: 0.5pt;
+}
+
+@media print {
+  @page label-a4 {
+    size: A4;
+    margin: 8mm;
+  }
+
+  body:has(#label-sheet) * {
+    visibility: hidden;
+  }
+
+  #label-sheet,
+  #label-sheet * {
+    visibility: visible;
+  }
+
+  #label-sheet {
+    page: label-a4;
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  .solva-label {
+    border-color: transparent;
+  }
+}

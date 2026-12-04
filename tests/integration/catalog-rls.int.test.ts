@@ -76,9 +76,9 @@ async function seedFullCatalogTenant(tenantId: string, prefix: string) {
       [tenantId, skuId, attrValId],
     )
     await client.query(
-      `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base, barcode)
-       VALUES ($1, $2, $3, $4, 1, true, $5)`,
-      [tenantId, version, skuId, pcsId, `${prefix}-BC1`],
+      `INSERT INTO sku_uom (tenant_id, version, sku_id, uom_id, conversion_factor, is_base)
+       VALUES ($1, $2, $3, $4, 1, true)`,
+      [tenantId, version, skuId, pcsId],
     )
     await client.query(
       `INSERT INTO item_outlet_availability (tenant_id, version, outlet_id, product_id, sku_id, status)

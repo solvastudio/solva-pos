@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Spesifikasi UI/UX + Design Token + Pola Layar (bukan kode, bukan file konfigurasi) |
-| Status dokumen | **Draft 0.9 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
-| Riwayat revisi | **0.9** (2026-11-29): halaman Audit tersendiri (SCR-A12), komponen panel samping (CMP-38), pengecualian zona waktu tampilan audit (§6.3), SCR-A09 tanpa tab Audit · **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
-| Tanggal | 2026-11-29 (revisi terakhir; draf awal 2026-11-18) |
+| Status dokumen | **Draft 0.10 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
+| Riwayat revisi | **0.10** (2026-12-03): kode dan multi-barcode (PRD KEP-29) — SCR-A03 (satu field Kode, daftar barcode per satuan, konversi varian, rename nilai atribut, dialog ganti kode SKU), CMP-04 (ketik barcode + Enter, cari kode SKU dan awalan barcode), SCR-A06 (scan di dokumen stok), layar baru SCR-A13 (cetak label) dan SCR-A14 (barcode tak dikenal) · **0.9** (2026-11-29): halaman Audit tersendiri (SCR-A12), komponen panel samping (CMP-38), pengecualian zona waktu tampilan audit (§6.3), SCR-A09 tanpa tab Audit · **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
+| Tanggal | 2026-12-03 (revisi terakhir; draf awal 2026-11-18) |
 | Pemilik | Solo developer (Product Owner = Engineer) |
 | Peran penyusun | Senior Product Designer + Design Systems Engineer |
 | Bahasa | Indonesia (istilah teknis dalam bahasa Inggris dipertahankan) |
@@ -777,7 +777,8 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 | Anatomi | Input pencarian (ikon `search` kiri) + tombol **scan** (`scan-barcode`, 44–48 px) kanan + tombol hapus. Tinggi 48 (HP/tablet), 44 (desktop) |
 | Scanner USB/Bluetooth (mode keyboard) | Perilaku **global** di `/pos`: rentetan karakter cepat diakhiri Enter = **scan** → lookup lokal (FR-POS-001), tanpa perlu fokus ke input. Fokus dikembalikan ke area kerja setelah scan. Indikator kecil "Scanner siap" (ikon `scan-barcode` + titik hijau) terlihat di atas hasil |
 | Scan kamera | Tombol scan membuka overlay kamera (bottom sheet penuh di HP; panel di tablet); tombol "Tutup"; pencahayaan: tombol senter bila didukung (FR-POS-002, P1) |
-| Hasil pencarian | ≤ 150 ms (p95; NFR-PERF-003). Muncul sebagai grid produk (CMP-22) yang terfilter, bukan dropdown. Debounce 100 ms. Pencocokan nama/kode/SKU |
+| Hasil pencarian | ≤ 150 ms (p95; NFR-PERF-003). Muncul sebagai grid produk (CMP-22) yang terfilter, bukan dropdown. Debounce 100 ms. Pencocokan nama, kode produk, **kode SKU** (awalan, tanpa beda huruf), dan **awalan barcode** bila teks hanya digit dengan panjang ≥ 4 (FR-POS-017) |
+| Ketik barcode + Enter | Menekan Enter di input pencarian = **scan** atas teks itu (FR-POS-017): ditemukan → item masuk keranjang dan input dikosongkan; tidak ditemukan dan teks hanya digit 8–14 karakter → toast "Barcode tidak dikenal" (dicatat untuk laporan, SCR-A14); selain itu tidak terjadi apa-apa (hasil pencarian tetap tampil) |
 | Umpan balik scan | **Sukses**: baris keranjang naik/ditambah, sorotan hijau 400 ms (`primary-100`) + teks sebentar "Kopi Bubuk 200g +1". **Barcode tidak dikenal**: toast `danger` "Barcode tidak dikenal" (FR-POS-001). **Item tidak tersedia di outlet**: toast **berbeda** "{Nama} tidak tersedia di outlet ini" (FR-POS-013, BR-CAT-015). **Harga belum diatur**: toast `warning` "Harga untuk {Nama} belum diatur" (FR-PRC-002). **Tanpa bunyi/getar** (DOQ-10 dijawab user: umpan balik hanya visual) |
 | Aksesibilitas | `role="search"`; hasil diumumkan ("12 produk") via `aria-live="polite"`; scan hasil diumumkan |
 
@@ -1235,7 +1236,7 @@ Panel yang meluncur dari tepi kanan untuk melihat rincian satu baris tanpa menin
 | SCR-P17 | Layar pemulihan (kegagalan render seluruh layar) | `/pos`, `/admin` | F1–F3 |
 | SCR-A01 | Login back-office | `/admin` | F1 |
 | SCR-A02 | Dashboard laporan (R-01..R-04) | `/admin` | F3 |
-| SCR-A03 | Master produk / varian / UOM / barcode | `/admin` | F2 |
+| SCR-A03 | Master produk / varian / UOM / barcode (banyak barcode, konversi varian) | `/admin` | F2 |
 | SCR-A04 | Harga per outlet | `/admin` | F2 |
 | SCR-A05 | Ketersediaan item per outlet (matriks) | `/admin` | F2 |
 | SCR-A06 | Stok: saldo, penerimaan barang, transfer, opname | `/admin` | F4 |
@@ -1245,6 +1246,8 @@ Panel yang meluncur dari tepi kanan untuk melihat rincian satu baris tanpa menin
 | SCR-A10 | Master meja & laporan bill F&B | `/admin` | F5 |
 | SCR-A11 | Akun saya (ubah kata sandi) | `/admin` | F1 |
 | SCR-A12 | Audit log | `/admin` | Pasca-F5 |
+| SCR-A13 | Cetak label barcode | `/admin` | F2 |
+| SCR-A14 | Barcode tak dikenal | `/admin` | F3 |
 | SCR-S01 | Layanan tidak tersedia (tenant ditangguhkan) | publik | F1 |
 | SCR-S02 | Halaman tidak ditemukan (404 generik) | publik | F1 |
 | SCR-S03 | Sesi tidak cocok dengan alamat | `/admin` | F1 |
@@ -1779,7 +1782,7 @@ Desktop (>= xl)
 - Seluruh angka dari server (online); `/admin` tidak menghitung ulang uang (BR-RPT-001). Bila offline: banner "Back-office membutuhkan koneksi internet."
 - **Laporan terlalu banyak bersamaan** (batas ±2 per tenant): kartu laporan menampilkan "Laporan lain sedang diproses. Coba lagi sebentar lagi." (tanpa kode); tombol dinonaktifkan sambil menunggu, lalu **Coba lagi**; kartu lain tidak terpengaruh.
 
-#### SCR-A03 — Master Produk, Varian, UOM, Barcode (FR-CAT-001..007, FR-CAT-014)
+#### SCR-A03 — Master Produk, Varian, UOM, Barcode (FR-CAT-001..007, FR-CAT-014..020, FR-CAT-023)
 
 Daftar: tabel (CMP-10) kolom **Nama · Kategori · Tipe (Retail/Menu F&B) · Jumlah SKU · Harga (rentang) · Ketersediaan (mis. 3/3 outlet) · Status**; tombol "Impor CSV" dan "+ Produk".
 
@@ -1788,18 +1791,32 @@ Form produk (desktop; tab pill di atas)
 [Info][Varian & SKU][Satuan & Barcode][Harga][Ketersediaan outlet]
 +--------------------------------------------+-----------------------------+
 | Nama produk   [__________________________]| Pratinjau di kasir          |
-| Kategori      [Minuman v] Sub [Kopi v]     |  +--------+                 |
-| Tipe          (Retail | Menu F&B)           |  |Nama    |                 |
-| [ ] Lacak stok     [ ] Harga bebas (open price)  |Rp..    |                 |
-| Satuan dasar  [pcs v]                       |  +--------+                 |
+| Kode          [KAOS01____]  (tanpa varian: | +--------+                  |
+|                kode SKU; bervarian: awalan)| |Nama    |                  |
+| Kategori      [Minuman v] Sub [Kopi v]     | |Rp..    |                  |
+| Tipe          (Retail | Menu F&B)          | +--------+                  |
+| [ ] Lacak stok     [ ] Harga bebas (open price)                          |
+| Satuan dasar  [pcs v]                                                    |
+| [Ubah menjadi produk bervarian] / [Ubah menjadi produk tanpa varian]     |
 +--------------------------------------------+-----------------------------+
-| Varian & SKU: atribut Ukuran {S,M,L} x Warna {Merah,Hitam} -> 6 SKU (tabel)|
-| Satuan: pcs (dasar) · dus = 12 pcs · barcode per satuan · [ ] boleh pecahan |
+| Varian & SKU: atribut Ukuran {S,M,L} x Warna {Merah,Hitam} -> 6 SKU      |
+|   chip nilai: [S ✎ x] [M ✎ x] ... (✎ = ganti nama nilai)                 |
+| Satuan & Barcode (per SKU):                                              |
+|   pcs (dasar)  8991001000002 [Utama]  8991001000019 [Jadikan utama] [x]  |
+|                [+ Tambah barcode] [Buat barcode internal]                |
+|   dus = 12 pcs 8991001000026 [Utama]                                     |
 +----------------------------------------------------------------------------+
 | [Batal]                                          [Simpan]                  |
 +----------------------------------------------------------------------------+
 ```
-- Validasi barcode unik per tenant (FR-CAT-004), batas varian 3 atribut/100 kombinasi (FR-CAT-007; pesan saat terlampaui).
+- **Satu field "Kode"** (BR-CAT-023): teks bantuan berubah sesuai jenis produk — tanpa varian: "Kode ini juga kode SKU"; bervarian: "Awalan kode SKU varian". Duplikat tanpa beda huruf ditolak ("Kode sudah dipakai").
+- **Status SKU produk tanpa varian** (BR-CAT-004): tab Varian & SKU menampilkan status sebagai teks, bukan sakelar; catatan "Untuk menonaktifkan produk tanpa varian, ubah status produk di tab Info." Server menolak penonaktifan SKU tunggal itu; mengaktifkan kembali tetap boleh (`DIUSULKAN`).
+- **Ganti kode produk bervarian** (BR-CAT-024): saat Simpan dengan kode berubah, dialog pratinjau tabel `Kode lama → Kode baru` dengan bagian "Dilewati (diedit manual)"; tombol "Ganti kode SKU juga" dan "Simpan tanpa mengganti kode SKU".
+- **Barcode per satuan** (BR-CAT-025..027, FR-CAT-015/016): daftar barcode per baris satuan; barcode utama berlencana "Utama"; aksi "Jadikan utama" dan hapus (ikon + label tersembunyi untuk pembaca layar); "+ Tambah barcode" membuka input satu baris dengan pemeriksaan langsung: barcode sudah dipakai → pesan `danger` yang menyebut nama produk pemegang; check digit salah → peringatan `warning` "Check digit tidak valid, tetap simpan?"; awalan 21–29 → peringatan "Awalan ini dicadangkan untuk barcode timbangan"; batas 50 tercapai → tombol tambah nonaktif + teks alasan.
+- **Konversi varian** (BR-CAT-028/029, FR-CAT-018/019): tombol di tab Info. Ke bervarian: wizard 2 langkah (isi atribut dan nilai → pilih kombinasi untuk SKU yang sudah ada) + ringkasan "SKU baru: N, harga & satuan disalin, barcode tidak disalin". Ke tanpa varian: nonaktif dengan alasan bila SKU aktif ≠ 1; dialog konfirmasi menampilkan peringatan stok SKU nonaktif per outlet bila ada.
+- **Ganti nama nilai atribut** (BR-CAT-030, FR-CAT-020): ikon pensil pada chip nilai → input → dialog pratinjau kode SKU yang sama dengan ganti kode produk.
+- Batas varian 3 atribut/100 kombinasi (FR-CAT-007; pesan saat terlampaui).
+- **Kelola satuan** (dialog "Kelola Kategori & Satuan", FR-CAT-003): "Kode satuan" wajib (format `uom.code`, tampil di struk dan kasir); "Nama satuan (opsional)" dengan teks bantu "Kosongkan untuk memakai kode satuan.", placeholder = kode yang sedang diketik. Nama kosong disimpan sama dengan kode (`DIUSULKAN`).
 - Menonaktifkan produk yang pernah dijual = **nonaktifkan, bukan hapus** (FR-CAT-005); dialog menjelaskan "Transaksi lama tetap utuh."
 - Penyimpanan master = **satu transaksi, satu kenaikan versi** (BR-SYN-010); UI tidak perlu menampilkan versi kecuali di halaman Impor ("Impor 4.000 SKU → 1 versi").
 - Responsif: tabel → kartu daftar di HP; form 1 kolom; tab pill menjadi bergulir.
@@ -1845,6 +1862,7 @@ Total nilai Rp480.000                       [Simpan draft]  [Posting]
 - **Saldo**: kolom qty (satuan dasar), nilai persediaan, biaya rata-rata, **stok minus** (chip `stock_negative` + `−`), **in-transit** (chip `in_transit`, terpisah dari saldo), status ketersediaan di outlet (item tidak tersedia **tetap tampil** dengan chip, FR-INV-011).
 - **Transfer**: stepper status DRAFT → SENT (`in_transit`) → RECEIVED; saat menerima: input qty diterima; **selisih** (mis. 40 dikirim, 38 diterima → "Selisih 2 pcs · Rp16.417") tampil dengan ikon + teks (BR-TRF; FLOW-12).
 - **Opname**: tabel SKU · qty snapshot · input terhitung · **delta** (divergen biru–jingga + tanda); progres bersegmen "24/40 dihitung"; "Posting" menampilkan ringkasan dampak nilai (FLOW-13).
+- **Scan barcode** (BR-CAT-034, FR-INV-012): di form Penerimaan dan Transfer serta di dialog hitung Opname ada input "Scan atau ketik barcode" (CMP-04 tanpa tombol kamera). Ditemukan → baris SKU ditambah (atau qty baris dengan SKU dan satuan yang sama dinaikkan 1) dengan satuan dari barcode, dan satuan baris ditampilkan di bawah input qty; pada Opname hanya memfokuskan input hitung baris SKU itu (satuan dasar). Tidak ditemukan → pesan inline `danger` "Barcode tidak dikenal"; barcode yang belum terdaftar sama sekali dicatat ke laporan barcode tak dikenal (BR-CAT-031) bila outlet dokumen sudah dipilih.
 - Posting dialog konfirmasi (tidak dapat diubah; koreksi via reversal, FR-INV-008).
 - Responsif: tabel baris → kartu; form baris GR di HP berupa daftar kartu dengan "Tambah baris" sheet.
 
@@ -1974,6 +1992,42 @@ Audit
 - **Verifikasi rantai**: hasil ditampilkan sebagai banner `role="status"`.
 - Tidak ada tombol ubah atau hapus pada entri (FR-AUD-001). Akuntan hanya melihat.
 - **Tab Riwayat** pada halaman produk (SCR-A03) memakai daftar yang sama, difilter menurut produk (BR-AUD-005).
+
+#### SCR-A13 — Cetak Label Barcode (FR-CAT-022; BR-CAT-033)
+
+Rute `/<slug>/admin/catalog/labels`; izin sama dengan kelola katalog.
+
+```
+Cetak label (desktop)
+Outlet [OUT01 v]   [Cari produk / SKU / barcode______]
++----------------------------+--------+------------+----------------+--------+
+| Produk / varian            | Satuan | Harga      | Barcode utama  | Jumlah |
+| Susu UHT 1L                | pcs    | Rp18.500   | 8991001000002  | [ 10 ] |
+| Kaos Polos S / Merah       | pcs    | Rp75.000   | 2000000000015  | [  0 ] |
++----------------------------+--------+------------+----------------+--------+
+Total label: 10 (1 halaman A4, 24 label/halaman)          [Pratinjau & cetak]
+```
+- Satu lembar = satu outlet; harga = harga efektif outlet terpilih (fallback harga default tenant); baris tanpa harga ditandai chip `warning` "Belum diatur" dan tetap dapat dicetak tanpa harga.
+- Baris tanpa barcode tidak dapat dipilih (jumlah nonaktif + alasan "Belum ada barcode").
+- Pratinjau = halaman cetak A4 3 kolom × 8 baris; tiap label: nama (maks. 2 baris, terpotong elipsis), harga, batang barcode + angka di bawahnya. Barcode selain EAN-13/UPC-A/EAN-8 dicetak sebagai teks saja.
+- Cetak memakai dialog cetak peramban; elemen navigasi disembunyikan saat cetak.
+
+#### SCR-A14 — Barcode Tak Dikenal (FR-CAT-021; BR-CAT-031)
+
+Rute `/<slug>/admin/catalog/unknown-barcodes`; izin sama dengan kelola katalog.
+
+```
+Barcode tak dikenal (desktop)
+[Status: Terbuka v]  [Outlet: Semua v]
++----------------+----------+-------------+-------------------+-----------------------+
+| Barcode        | Outlet   | Jumlah scan | Terakhir dilaporkan | Aksi                |
+| 8999999012345  | OUT01    | 7           | 03/12/2026 14:02  | [Daftarkan] [Abaikan] |
++----------------+----------+-------------+-------------------+-----------------------+
+```
+- "Daftarkan" membuka dialog pilih produk/SKU (combobox CMP-05) → barcode dipasang ke **satuan dasar** SKU itu; sukses → entri hilang dari status Terbuka (otomatis `RESOLVED`).
+- "Abaikan" → entri pindah ke status Diabaikan; muncul lagi di Terbuka hanya bila dilaporkan lagi sesudahnya.
+- Kosong: ilustrasi kecil + "Tidak ada barcode tak dikenal".
+- Responsif: tabel → kartu di HP.
 
 ### 4.3a Halaman Sistem Publik (tanpa sesi tenant)
 

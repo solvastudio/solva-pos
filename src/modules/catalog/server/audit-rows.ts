@@ -3,7 +3,8 @@ import type { TenantTx } from '~/server/db'
 import { newIdFrom, type CatalogServiceDeps } from './auth'
 import { findCategoryById } from './category.repo'
 import { findProductById, listProductsByIds, type ProductRow } from './product.repo'
-import type { SkuUomRow } from './sku-uom.repo'
+import type { SkuUomBarcodeRow } from './sku-uom-barcode.repo'
+import { findSkuUomById, type SkuUomRow } from './sku-uom.repo'
 import { findUomById } from './uom.repo'
 import { findSkuById, listSkusByIds, type SkuRow } from './variant.repo'
 
@@ -87,7 +88,6 @@ export interface SkuUomAuditRow {
   readonly uomCode: string
   readonly conversionFactor: string
   readonly isBase: boolean
-  readonly barcode: string | null
 }
 
 export async function toSkuUomAuditRow(
@@ -106,7 +106,36 @@ export async function toSkuUomAuditRow(
     uomCode: uom?.code ?? '',
     conversionFactor: row.conversionFactor,
     isBase: row.isBase,
+  }
+}
+
+export interface SkuUomBarcodeAuditRow {
+  readonly id: string
+  readonly productId: string
+  readonly productName: string
+  readonly variantLabel: string | null
+  readonly uomCode: string
+  readonly barcode: string
+  readonly isPrimary: boolean
+}
+
+export async function toSkuUomBarcodeAuditRow(
+  tx: TenantTx,
+  tenantId: string,
+  row: SkuUomBarcodeRow,
+): Promise<SkuUomBarcodeAuditRow> {
+  const skuUomRow = await findSkuUomById(tx, tenantId, row.skuUomId)
+  const sku = skuUomRow ? await findSkuById(tx, tenantId, skuUomRow.skuId) : null
+  const product = sku ? await findProductById(tx, tenantId, sku.productId) : null
+  const uom = skuUomRow ? await findUomById(tx, tenantId, skuUomRow.uomId) : null
+  return {
+    id: row.id,
+    productId: sku?.productId ?? '',
+    productName: product?.name ?? '',
+    variantLabel: sku?.variantLabel ?? null,
+    uomCode: uom?.code ?? '',
     barcode: row.barcode,
+    isPrimary: row.isPrimary,
   }
 }
 

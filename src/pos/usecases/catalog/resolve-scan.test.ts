@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { toMoney } from '~/lib/kernel'
+import { barcodeKey } from '~/modules/catalog/shared'
 import { createCatalogScanDeps, searchProducts } from '../../data/catalog.repo'
 import { stagePullRows } from '../../data/pull-stage.repo'
 import { clearCatalogIndexCache } from '../../db/catalog-index'
@@ -20,7 +21,7 @@ afterEach(async () => {
 describe('pos/usecases/catalog/resolve-scan', () => {
   it('handles every scan decision branch deterministically with pure lookup deps', async () => {
     const baseMatch = {
-      skuUom: { id: 'su1', sku_id: 's1', uom_id: 'u1', conversion_factor: '1', is_base: true, barcode: '111' },
+      skuUom: { id: 'su1', sku_id: 's1', uom_id: 'u1', conversion_factor: '1', is_base: true },
       sku: { id: 's1', product_id: 'p1', sku_code: 'P1', variant_label: null, is_default: true, is_active: true, sort_order: 1 },
       product: {
         id: 'p1',
@@ -107,6 +108,9 @@ describe('pos/usecases/catalog/resolve-scan', () => {
       if (tc.expectedKind === 'UNAVAILABLE_AT_OUTLET') {
         expect((res as { productName: string }).productName).toBe('Kopi Bubuk 200g')
       }
+      if (tc.expectedKind === 'FOUND') {
+        expect((res as { skuCode: string }).skuCode, tc.name).toBe('P1')
+      }
     }
   })
 
@@ -159,7 +163,20 @@ describe('pos/usecases/catalog/resolve-scan', () => {
           uom_id: 'u-pcs',
           conversion_factor: '1',
           is_base: true,
+        },
+      },
+      {
+        cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-s-htm',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-s-htm',
           barcode: '8999999000100',
+          barcode_key: barcodeKey('8999999000100'),
+          is_primary: true,
+          sort_order: 0,
         },
       },
       {
@@ -196,6 +213,7 @@ describe('pos/usecases/catalog/resolve-scan', () => {
     const scanDeps = createCatalogScanDeps(db)
     const foundAtA = await resolveScan('8999999000100', OUTLET_A, scanDeps)
     expect(foundAtA.kind).toBe('FOUND')
+    expect(foundAtA.kind === 'FOUND' ? foundAtA.skuCode : null).toBe('KAOS-S-HTM')
 
     // Hide all S-HTM at Outlet C and confirm scan reports UNAVAILABLE_AT_OUTLET
     await stagePullRows(db, [

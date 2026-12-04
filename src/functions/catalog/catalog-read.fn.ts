@@ -1,23 +1,40 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
+  checkBarcode,
   getAdminProductDetail,
   getAvailabilityMatrix,
   getPriceMatrix,
   listAdminProducts,
   listCategories,
+  listLabelRows,
+  listUnknownBarcodes,
   listUoms,
+  previewAttributeValueRename,
+  previewConvertToSingle,
+  previewProductCodeChange,
   type AdminProductDetail,
   type AdminProductListResult,
   type AvailabilityMatrixResult,
+  type BarcodeCheckResult,
   type CategoryRow,
   type PriceMatrixResult,
   type UomRow,
 } from '~/modules/catalog/public'
 import {
   PRODUCT_TYPES,
+  listLabelRowsSchema,
+  listUnknownBarcodesSchema,
+  previewAttributeValueRenameSchema,
+  convertToSingleSchema,
+  previewProductCodeChangeSchema,
+  type AttributeValueRenamePreview,
+  type ConvertToSinglePreview,
   type FeatureFlagJson,
   type FeatureFlagView,
+  type LabelRowView,
+  type ProductCodeChangePreview,
+  type UnknownBarcodeView,
 } from '~/modules/catalog/shared'
 import { listFeatureFlags } from '~/modules/identity/public'
 import { requireAnyPermission, requirePermission } from '~/server/auth/auth-middleware'
@@ -49,6 +66,11 @@ const availabilityMatrixInputSchema = z.object({
   onlyExceptions: z.boolean().default(false),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(50),
+})
+
+const checkBarcodeInputSchema = z.object({
+  barcode: z.string().trim().min(1).max(64),
+  skuUomId: z.string().uuid().optional(),
 })
 
 export const listProductsFn = createServerFn({ method: 'GET' })
@@ -89,6 +111,48 @@ export const listUomsFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requireAnyPermission('catalog.view', 'catalog.manage')])
   .handler(async ({ context }): Promise<UomRow[]> => {
     return listUoms(context.auth)
+  })
+
+export const checkBarcodeFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => checkBarcodeInputSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requireAnyPermission('catalog.view', 'catalog.manage')])
+  .handler(async ({ data, context }): Promise<BarcodeCheckResult> => {
+    return checkBarcode(context.auth, data)
+  })
+
+export const previewProductCodeChangeFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => previewProductCodeChangeSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<ProductCodeChangePreview> => {
+    return previewProductCodeChange(context.auth, data)
+  })
+
+export const previewConvertToSingleFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => convertToSingleSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<ConvertToSinglePreview> => {
+    return previewConvertToSingle(context.auth, data)
+  })
+
+export const previewAttributeValueRenameFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => previewAttributeValueRenameSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<AttributeValueRenamePreview> => {
+    return previewAttributeValueRename(context.auth, data)
+  })
+
+export const listUnknownBarcodesFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => listUnknownBarcodesSchema.parse(raw ?? {}))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<UnknownBarcodeView[]> => {
+    return listUnknownBarcodes(context.auth, data)
+  })
+
+export const listLabelRowsFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => listLabelRowsSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<LabelRowView[]> => {
+    return listLabelRows(context.auth, data)
   })
 
 export const listFeatureFlagsFn = createServerFn({ method: 'GET' })

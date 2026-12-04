@@ -1,16 +1,5 @@
-import Dexie from 'dexie'
-import { afterEach, describe, expect, it } from 'vitest'
-import { tenantDbName } from '../locks/names'
-import { closeTenantDb, openTenantDb } from '../db/solva-db'
+import { describe, expect, it } from 'vitest'
 import { deriveLocalFields } from './derive-local-fields'
-import { applyMasterRows } from './master.repo'
-
-const TENANT = '0192a000-0000-7000-8000-00000000b361'
-
-afterEach(async () => {
-  closeTenantDb(TENANT)
-  await Dexie.delete(tenantDbName(TENANT))
-})
 
 describe('pos/data/derive-local-fields', () => {
   it('derives local Dexie fields cleanly per entity table specification', () => {
@@ -79,25 +68,20 @@ describe('pos/data/derive-local-fields', () => {
     const skuUomEmpty = deriveLocalFields('sku_uom', {
       id: 'su1',
       conversion_factor: '1.0000',
-      barcode: null,
     })
-    expect(Object.hasOwn(skuUomEmpty, 'barcode')).toBe(false)
     expect(skuUomEmpty.conversion_factor).toBe('1.0000')
 
     const skuUomBlank = deriveLocalFields('sku_uom', {
       id: 'su2',
       conversion_factor: 12,
-      barcode: '   ',
     })
-    expect(Object.hasOwn(skuUomBlank, 'barcode')).toBe(false)
     expect(skuUomBlank.conversion_factor).toBe('12')
 
     const skuUomVal = deriveLocalFields('sku_uom', {
       id: 'su3',
       conversion_factor: '12.0000',
-      barcode: ' 899123 ',
     })
-    expect(skuUomVal.barcode).toBe('899123')
+    expect(skuUomVal.conversion_factor).toBe('12.0000')
 
     const mod = deriveLocalFields('modifier', {
       id: 'mod1',
@@ -114,26 +98,5 @@ describe('pos/data/derive-local-fields', () => {
       price_delta: '-2000',
     })
     expect(negMod.price_delta).toBe(-2000)
-  })
-
-  it('allows storing multiple sku_uom rows without barcodes under unique &barcode index', async () => {
-    const db = await openTenantDb(TENANT)
-    await db.transaction('rw', db.sku_uom, async (tx) => {
-      await applyMasterRows(tx, [
-        {
-          entity: 'sku_uom',
-          op: 'upsert',
-          id: 'su-1',
-          payload: { sku_id: 's1', uom_id: 'u1', conversion_factor: '1', is_base: true, barcode: null },
-        },
-        {
-          entity: 'sku_uom',
-          op: 'upsert',
-          id: 'su-2',
-          payload: { sku_id: 's2', uom_id: 'u1', conversion_factor: '1', is_base: true, barcode: '' },
-        },
-      ])
-    })
-    expect(await db.sku_uom.count()).toBe(2)
   })
 })

@@ -134,6 +134,8 @@ test.describe('F1-K01 K09 K10: Tenant URL routing, cross-tenant rejection, multi
       await inputs.nth(1).fill(tempSlug)
       await inputs.nth(2).fill('Temp Owner')
       await inputs.nth(3).fill(`owner-${tempSlug}@example.test`)
+      await page.locator('#tenant-business-type').click()
+      await page.getByRole('option', { name: 'F&B', exact: true }).click()
       await page.locator('form button[type="submit"]').click()
       await expect(page.locator('body')).toContainText(tempSlug, { timeout: 10_000 })
     } finally {

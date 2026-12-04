@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { withTenantReadOnly } from '~/server/db'
+import { barcodeKey } from '../../domain/barcode'
 import type { ProductType } from '../../shared'
 import { newIdFrom, type CatalogActor, type CatalogServiceDeps } from '../auth'
 import { listActiveOutletIds } from '../availability.repo'
@@ -7,8 +8,8 @@ import { listCategories, type CategoryRow } from '../category.repo'
 import { filterIdsWithTransactions } from '../ports'
 import { listActivePriceEntriesBySkuIds } from '../price.repo'
 import { listProductsByCodes } from '../product.repo'
+import { listActiveBarcodesByKeys, listBarcodesBySkuUomIds } from '../sku-uom-barcode.repo'
 import {
-  listActiveSkuUomsByBarcodes,
   listProductUomKeysWithNonBaseSkuUom,
   listSkuUomsBySkuIds,
 } from '../sku-uom.repo'
@@ -19,7 +20,11 @@ import {
   listSkusByCodes,
   listSkusByProductIds,
 } from '../variant.repo'
-import { type EntityDiffCounts } from './types'
+import {
+  planBarcodeReplace,
+  type ExistingBarcodeForPlan,
+} from './barcode-replace-plan'
+import { type EntityDiffCounts, type ImportBarcodeRemoval } from './types'
 import { parseAndValidateCatalogCsvRows, type ErrorCollector, type ValidatedCatalogCsvRow } from './catalog-csv'
 
 export interface CatalogImportPlan {
@@ -63,8 +68,19 @@ export interface CatalogImportPlan {
     uomId: string
     conversionFactor: string
     isBase: boolean
-    barcode: string | null
   }>
+  barcodesToAdd: Array<{
+    id: string
+    skuUomId: string
+    barcode: string
+    barcodeKey: string
+    isPrimary: boolean
+    sortOrder: number
+  }>
+  barcodesToRemove: Array<{ id: string; skuUomId: string; barcode: string; barcodeKey: string }>
+  barcodePrimaryOn: string[]
+  barcodePrimaryOff: string[]
+  barcodeRemovals: ImportBarcodeRemoval[]
   pricesToWrite: Array<{
     id: string
     skuId: string
@@ -90,25 +106,30 @@ export function groupRowsByProduct(
   const rowsByProduct = new Map<string, ValidatedCatalogCsvRow[]>()
 
   for (const row of structural.rows) {
-    const prevSkuRow = seenSkuCodes.get(row.skuCode)
+    const skuKey = row.skuCode.toLowerCase()
+    const prevSkuRow = seenSkuCodes.get(skuKey)
     if (prevSkuRow !== undefined) {
       col.push(row.rowNumber, 'kode_sku', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
     } else {
-      seenSkuCodes.set(row.skuCode, row.rowNumber)
+      seenSkuCodes.set(skuKey, row.rowNumber)
     }
 
-    if (row.barcode !== null) {
-      const prevBcRow = seenBarcodes.get(row.barcode)
-      if (prevBcRow !== undefined) {
-        col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
-      } else {
-        seenBarcodes.set(row.barcode, row.rowNumber)
+    if (row.barcodes !== null) {
+      for (const b of row.barcodes) {
+        const key = barcodeKey(b)
+        const prevBcRow = seenBarcodes.get(key)
+        if (prevBcRow !== undefined) {
+          col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+        } else {
+          seenBarcodes.set(key, row.rowNumber)
+        }
       }
     }
 
-    const list = rowsByProduct.get(row.productCode) ?? []
+    const prodKey = row.productCode.toLowerCase()
+    const list = rowsByProduct.get(prodKey) ?? []
     list.push(row)
-    rowsByProduct.set(row.productCode, list)
+    rowsByProduct.set(prodKey, list)
   }
 
   // Product-group consistency checks
@@ -120,6 +141,7 @@ export function groupRowsByProduct(
         col.push(r.rowNumber, 'label_varian', 'REQUIRED', 'import.error.variantLabelRequired')
       }
       if (
+        r.productCode !== first.productCode ||
         r.productName !== first.productName ||
         r.baseUomCode !== first.baseUomCode ||
         r.productType !== first.productType ||
@@ -141,14 +163,14 @@ export async function loadImportSnapshot(
   rowsByProduct: Map<string, ValidatedCatalogCsvRow[]>,
   productCodes: string[],
   skuCodes: string[],
-  barcodes: string[],
+  barcodeKeys: string[],
 ) {
   return withTenantReadOnly(actor.tenantId, async (tx) => {
     const existingCategories = await listCategories(tx, actor.tenantId)
     const existingUoms = await listUoms(tx, actor.tenantId)
     const existingProducts = await listProductsByCodes(tx, actor.tenantId, productCodes)
     const existingSkusByCode = await listSkusByCodes(tx, actor.tenantId, skuCodes)
-    const existingBarcodeRows = await listActiveSkuUomsByBarcodes(tx, actor.tenantId, barcodes)
+    const barcodeHoldersByKey = await listActiveBarcodesByKeys(tx, actor.tenantId, barcodeKeys)
     const activeOutletIds = await listActiveOutletIds(tx, actor.tenantId)
 
     const prodIds = existingProducts.map((p) => p.id)
@@ -163,11 +185,16 @@ export async function loadImportSnapshot(
       existingAttrs.map((a) => a.id),
     )
     const existingSkuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, allKnownSkuIds)
+    const existingBaseBarcodes = await listBarcodesBySkuUomIds(
+      tx,
+      actor.tenantId,
+      existingSkuUoms.filter((u) => u.isBase).map((u) => u.id),
+    )
     const existingPrices = await listActivePriceEntriesBySkuIds(tx, actor.tenantId, allKnownSkuIds)
 
     // Validate baseUomId changes against HasTransactionsPort and non-base UOMs
     const uomByCode = new Map(existingUoms.map((u) => [u.code.toLowerCase(), u]))
-    const prodByCode = new Map(existingProducts.map((p) => [p.code, p]))
+    const prodByCode = new Map(existingProducts.map((p) => [p.code.toLowerCase(), p]))
 
     const baseUomChangeProductIds: string[] = []
     for (const [code, pRows] of rowsByProduct) {
@@ -211,7 +238,8 @@ export async function loadImportSnapshot(
       existingProductSkus,
       existingAttrs,
       existingAttrValues,
-      existingBarcodeRows,
+      barcodeHoldersByKey,
+      existingBaseBarcodes,
       existingSkuUoms,
       existingPrices,
       activeOutletIds,
@@ -333,8 +361,8 @@ interface ImportPlanningInput {
 export function planProductWrites(input: ImportPlanningInput) {
   const { col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps } = input
   // Index existing DB state
-  const existingProdByCode = new Map(dbSnapshot.existingProducts.map((p) => [p.code, p]))
-  const existingSkuByCode = new Map(dbSnapshot.existingSkusByCode.map((s) => [s.skuCode, s]))
+  const existingProdByCode = new Map(dbSnapshot.existingProducts.map((p) => [p.code.toLowerCase(), p]))
+  const existingSkuByCode = new Map(dbSnapshot.existingSkusByCode.map((s) => [s.skuCode.toLowerCase(), s]))
   const existingSkusByProdId = new Map<string, typeof dbSnapshot.existingProductSkus>()
   for (const s of dbSnapshot.existingProductSkus) {
     const arr = existingSkusByProdId.get(s.productId) ?? []
@@ -349,9 +377,13 @@ export function planProductWrites(input: ImportPlanningInput) {
       .filter((p) => p.outletId === null)
       .map((p) => [`${p.skuId}:${p.uomId}`, p]),
   )
-  const existingBarcodeOwnerByValue = new Map(
-    dbSnapshot.existingBarcodeRows.filter((b) => b.barcode !== null).map((b) => [b.barcode!, b]),
-  )
+  const barcodeHolderByKey = new Map(dbSnapshot.barcodeHoldersByKey.map((b) => [b.barcodeKey, b]))
+  const existingBaseBarcodesBySkuUomId = new Map<string, ExistingBarcodeForPlan[]>()
+  for (const b of dbSnapshot.existingBaseBarcodes) {
+    const arr = existingBaseBarcodesBySkuUomId.get(b.skuUomId) ?? []
+    arr.push(b)
+    existingBaseBarcodesBySkuUomId.set(b.skuUomId, arr)
+  }
 
   const productsToWrite: CatalogImportPlan['productsToWrite'] = []
   const attributesToCreate: CatalogImportPlan['attributesToCreate'] = []
@@ -359,6 +391,11 @@ export function planProductWrites(input: ImportPlanningInput) {
   const skusToWrite: CatalogImportPlan['skusToWrite'] = []
   const skuAttributeLinksToCreate: CatalogImportPlan['skuAttributeLinksToCreate'] = []
   const skuUomsToWrite: CatalogImportPlan['skuUomsToWrite'] = []
+  const barcodesToAdd: CatalogImportPlan['barcodesToAdd'] = []
+  const barcodesToRemove: CatalogImportPlan['barcodesToRemove'] = []
+  const barcodePrimaryOn: string[] = []
+  const barcodePrimaryOff: string[] = []
+  const barcodeRemovals: ImportBarcodeRemoval[] = []
   const pricesToWrite: CatalogImportPlan['pricesToWrite'] = []
   const newProductIds: string[] = []
   const expectedNewProductCodes: string[] = []
@@ -376,18 +413,19 @@ export function planProductWrites(input: ImportPlanningInput) {
   }
 
   let prodIdx = 0
-  for (const [productCode, pRows] of rowsByProduct) {
+  for (const [productKey, pRows] of rowsByProduct) {
     const first = pRows[0]!
+    const productCode = first.productCode
     const uom = dbSnapshot.uomByCode.get(first.baseUomCode)
     const catId = resolvedCatIdByRow.get(first.rowNumber)
     if (!uom || !catId) continue
 
-    const existingProd = existingProdByCode.get(productCode)
+    const existingProd = existingProdByCode.get(productKey)
     const hasVariants = pRows.length > 1 || pRows.some((r) => r.variantLabel !== null)
     const productId = existingProd?.id ?? newIdFrom(deps)
 
     if (existingProd && existingProd.hasVariants !== hasVariants) {
-      col.push(first.rowNumber, 'label_varian', 'VARIANT_LIMIT', 'import.error.variantModeMismatch')
+      col.push(first.rowNumber, 'label_varian', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
       continue
     }
 
@@ -426,7 +464,7 @@ export function planProductWrites(input: ImportPlanningInput) {
         productsToWrite.push({
           id: productId,
           categoryId: catId,
-          code: productCode,
+          code: existingProd.code,
           name: first.productName,
           productType: first.productType,
           hasVariants,
@@ -467,7 +505,7 @@ export function planProductWrites(input: ImportPlanningInput) {
 
     for (let sIdx = 0; sIdx < pRows.length; sIdx += 1) {
       const row = pRows[sIdx]!
-      const matchedSkuByCode = existingSkuByCode.get(row.skuCode)
+      const matchedSkuByCode = existingSkuByCode.get(row.skuCode.toLowerCase())
       if (matchedSkuByCode && matchedSkuByCode.productId !== productId) {
         col.push(row.rowNumber, 'kode_sku', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
         continue
@@ -512,7 +550,6 @@ export function planProductWrites(input: ImportPlanningInput) {
         }
       } else {
         const sameSku =
-          existingSku.skuCode === row.skuCode &&
           existingSku.variantLabel === (hasVariants ? row.variantLabel : null) &&
           existingSku.isActive === row.isActive
         if (sameSku) {
@@ -522,7 +559,7 @@ export function planProductWrites(input: ImportPlanningInput) {
           skusToWrite.push({
             id: skuId,
             productId,
-            skuCode: row.skuCode,
+            skuCode: existingSku.skuCode,
             variantLabel: hasVariants ? row.variantLabel : null,
             isDefault: existingSku.isDefault,
             isActive: row.isActive,
@@ -531,37 +568,69 @@ export function planProductWrites(input: ImportPlanningInput) {
         }
       }
 
-      // Base sku_uom barcode collision check against DB
-      if (row.barcode !== null) {
-        const existingBcOwner = existingBarcodeOwnerByValue.get(row.barcode)
-        if (existingBcOwner && existingBcOwner.skuId !== skuId) {
-          col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+      const existingBaseUom = existingBaseSkuUomBySkuId.get(skuId)
+      let baseSkuUomId: string
+      if (!existingBaseUom) {
+        baseSkuUomId = newIdFrom(deps)
+        summary.sku_uom!.create += 1
+        skuUomsToWrite.push({
+          id: baseSkuUomId,
+          skuId,
+          uomId: uom.id,
+          conversionFactor: '1',
+          isBase: true,
+        })
+      } else {
+        baseSkuUomId = existingBaseUom.id
+        if (existingBaseUom.uomId !== uom.id) {
+          summary.sku_uom!.update += 1
+          skuUomsToWrite.push({
+            id: existingBaseUom.id,
+            skuId,
+            uomId: uom.id,
+            conversionFactor: '1',
+            isBase: true,
+          })
+        } else {
+          summary.sku_uom!.unchanged += 1
         }
       }
 
-      const existingBaseUom = existingBaseSkuUomBySkuId.get(skuId)
-      if (!existingBaseUom) {
-        summary.sku_uom!.create += 1
-        skuUomsToWrite.push({
-          id: newIdFrom(deps),
-          skuId,
-          uomId: uom.id,
-          conversionFactor: '1',
-          isBase: true,
-          barcode: row.barcode,
-        })
-      } else if (existingBaseUom.uomId !== uom.id || existingBaseUom.barcode !== row.barcode) {
-        summary.sku_uom!.update += 1
-        skuUomsToWrite.push({
-          id: existingBaseUom.id,
-          skuId,
-          uomId: uom.id,
-          conversionFactor: '1',
-          isBase: true,
-          barcode: row.barcode,
-        })
-      } else {
-        summary.sku_uom!.unchanged += 1
+      // Barcode list of the base UOM (BR-CAT-035): null = keep as is.
+      if (row.barcodes !== null) {
+        let conflict = false
+        for (const b of row.barcodes) {
+          const holder = barcodeHolderByKey.get(barcodeKey(b))
+          if (holder && holder.skuUomId !== baseSkuUomId) {
+            col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+            conflict = true
+          }
+        }
+        if (!conflict) {
+          const existingList = existingBaseUom
+            ? (existingBaseBarcodesBySkuUomId.get(existingBaseUom.id) ?? [])
+            : []
+          const bp = planBarcodeReplace(existingList, row.barcodes)
+          for (const add of bp.toAdd) {
+            barcodesToAdd.push({ id: newIdFrom(deps), skuUomId: baseSkuUomId, ...add })
+          }
+          for (const rem of bp.toRemove) {
+            barcodesToRemove.push({
+              id: rem.id,
+              skuUomId: baseSkuUomId,
+              barcode: rem.barcode,
+              barcodeKey: rem.barcodeKey,
+            })
+            barcodeRemovals.push({ row: row.rowNumber, skuCode: row.skuCode, barcode: rem.barcode })
+          }
+          if (bp.primaryOn !== null) barcodePrimaryOn.push(bp.primaryOn)
+          barcodePrimaryOff.push(...bp.primaryOff)
+          const s = summary.sku_uom_barcode!
+          s.create += bp.toAdd.length
+          s.update += (bp.primaryOn === null ? 0 : 1) + bp.primaryOff.length
+          s.unchanged += bp.unchanged
+          s.deactivate = (s.deactivate ?? 0) + bp.toRemove.length
+        }
       }
 
       if (row.defaultPrice !== null) {
@@ -609,6 +678,11 @@ export function planProductWrites(input: ImportPlanningInput) {
     skusToWrite,
     skuAttributeLinksToCreate,
     skuUomsToWrite,
+    barcodesToAdd,
+    barcodesToRemove,
+    barcodePrimaryOn,
+    barcodePrimaryOff,
+    barcodeRemovals,
     pricesToWrite,
     newProductIds,
     expectedNewProductCodes,

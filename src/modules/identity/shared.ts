@@ -13,4 +13,4 @@ export * from './domain/settings-schemas'
 
 export type MutationActionResult<T> =
   | { ok: true; data: T }
-  | { ok: false; errorKey: string }
+  | { ok: false; errorKey: string; errorParams?: Record<string, string> }

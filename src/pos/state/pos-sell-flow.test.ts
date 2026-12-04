@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { calcSale } from '~/lib/sales-calc'
 import { roundToUnit } from '~/lib/kernel'
+import { barcodeKey } from '~/modules/catalog/shared'
 import { createCatalogScanDeps } from '../data/catalog.repo'
 import { setMeta } from '../data/meta.repo'
 import { listSendable } from '../data/outbox.repo'
@@ -112,7 +113,15 @@ describe('pos sell flow integration (openShift -> barcode scan -> V-04 cart -> d
         uom_id: 'uom-pcs',
         conversion_factor: '1',
         is_base: true,
+        deleted_at: null,
+      })
+      await db.sku_uom_barcode.put({
+        id: `bc-${s.id}`,
+        sku_uom_id: `su-${s.id}`,
         barcode: s.barcode,
+        barcode_key: barcodeKey(s.barcode),
+        is_primary: true,
+        sort_order: 0,
         deleted_at: null,
       })
       await db.price_entry.put({

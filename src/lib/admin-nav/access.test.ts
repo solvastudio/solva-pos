@@ -123,7 +123,12 @@ describe('lib/admin-nav/access', () => {
     expect(ADMIN_NAV_DEFS.every((d) => knownGroups.has(d.group))).toBe(true)
     const used = new Set(ADMIN_NAV_DEFS.flatMap((d) => d.targets.map((t) => t.access)))
     const guardOnly = ADMIN_ACCESS_IDS.filter((id) => !used.has(id)).sort()
-    expect(guardOnly).toEqual(['catalogImport', 'catalogNew'])
+    expect(guardOnly).toEqual([
+      'catalogImport',
+      'catalogLabels',
+      'catalogNew',
+      'catalogUnknownBarcodes',
+    ])
   })
 
   it('reports no back-office access when only the dashboard is visible', () => {

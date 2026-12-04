@@ -241,4 +241,93 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
     expect(res.payload.payments[1]?.is_rounding_settler).toBe(true)
     expect(res.payload.payments[1]?.change_given).toBe(13_300)
   })
+
+  it('carries scanned_barcode on scanned lines and null on tapped lines without changing totals (BR-CAT-032)', () => {
+    let cart = createEmptyCart({
+      finalizeId: SALE_ID,
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN',
+        taxRate: '11',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      },
+      cashRoundingUnit: 100,
+      taxRateId: TR_ID,
+      createdAt: '2026-11-20T05:00:00.000Z',
+      shiftId: SHIFT_ID,
+    })
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(1),
+        productId: uuid(2),
+        uomId: uuid(3),
+        skuCode: 'KOP',
+        itemName: 'Kopi',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: true,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(18_500), source: 'OUTLET' },
+        scannedBarcode: '8991001000002',
+      },
+      { newId: uuid(4), qtyInput: '2' },
+    ))
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(5),
+        productId: uuid(6),
+        uomId: uuid(3),
+        skuCode: 'GUL',
+        itemName: 'Gula 1kg',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: true,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(16_000), source: 'DEFAULT' },
+      },
+      { newId: uuid(7) },
+    ))
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(8),
+        productId: uuid(9),
+        uomId: uuid(3),
+        skuCode: 'SUS',
+        itemName: 'Susu UHT 1L',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: true,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(17_900), source: 'OUTLET' },
+      },
+      { newId: uuid(10), qtyInput: '3' },
+    ))
+    cart = mustOk(setLineDiscount(cart, uuid(10), { type: 'PERCENT', pct: '10' }))
+
+    const res = buildFinalizeSalePayload({
+      ...baseMeta(100),
+      cart,
+      payments: [
+        {
+          methodId: PM_CASH,
+          methodCode: 'CASH',
+          methodName: 'Tunai',
+          kind: 'CASH',
+          amount: toMoney(150_000),
+        },
+      ],
+      lineIds: [uuid(20), uuid(21), uuid(22)],
+      paymentIds: [uuid(30)],
+    })
+
+    expect(res.payload.lines[0]!.scanned_barcode).toBe('8991001000002')
+    expect(res.payload.lines[1]!.scanned_barcode).toBeNull()
+    expect(res.lineRecords[0]!.scanned_barcode).toBe('8991001000002')
+    expect(res.payload.sale.grand_total).toBe(112_476)
+  })
 })

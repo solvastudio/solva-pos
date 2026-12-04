@@ -71,7 +71,7 @@ export async function discardFullResyncStage(db: SolvaDb, cycleId: string): Prom
 }
 
 /**
- * Executes an atomic `rw` transaction covering `meta`, `pull_stage`, and all 24 master tables
+ * Executes an atomic `rw` transaction covering `meta`, `pull_stage`, and all master tables
  * so `applier.ts` never references `db.<store>` directly (preserving `pos-data-guard`).
  */
 export async function runAtomicPullApplyTx(

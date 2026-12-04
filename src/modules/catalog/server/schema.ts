@@ -67,7 +67,7 @@ export const product = pgTable(
     unique('uq_product__tenant_id_id').on(t.tenantId, t.id),
     index('ix_product__feed').on(t.tenantId, t.version, t.id),
     uniqueIndex('uq_product__tenant_code')
-      .on(t.tenantId, t.code)
+      .on(t.tenantId, sql`lower(${t.code})`)
       .where(sql`${t.deletedAt} IS NULL`),
     foreignKey({
       columns: [t.tenantId, t.categoryId],
@@ -141,7 +141,7 @@ export const sku = pgTable(
     index('ix_sku__feed').on(t.tenantId, t.version, t.id),
     index('ix_sku__product').on(t.tenantId, t.productId),
     uniqueIndex('uq_sku__tenant_code')
-      .on(t.tenantId, t.skuCode)
+      .on(t.tenantId, sql`lower(${t.skuCode})`)
       .where(sql`${t.deletedAt} IS NULL`),
     uniqueIndex('uq_sku__product_default')
       .on(t.productId)
@@ -188,15 +188,11 @@ export const skuUom = pgTable(
     uomId: uuidId('uom_id').notNull(),
     conversionFactor: qtyNumeric('conversion_factor').notNull(),
     isBase: boolean('is_base').notNull().default(false),
-    barcode: text('barcode'),
   },
   (t) => [
     unique('uq_sku_uom__tenant_id_id').on(t.tenantId, t.id),
     unique('uq_sku_uom__sku_uom').on(t.skuId, t.uomId),
     index('ix_sku_uom__feed').on(t.tenantId, t.version, t.id),
-    uniqueIndex('uq_sku_uom__tenant_barcode')
-      .on(t.tenantId, t.barcode)
-      .where(sql`${t.barcode} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     uniqueIndex('uq_sku_uom__sku_base')
       .on(t.skuId)
       .where(sql`${t.isBase} AND ${t.deletedAt} IS NULL`),
@@ -213,7 +209,51 @@ export const skuUom = pgTable(
     check('ck_sku_uom__version', sql`${t.version} > 0`),
     check('ck_sku_uom__factor_pos', sql`${t.conversionFactor} > 0`),
     check('ck_sku_uom__base_factor_one', sql`NOT ${t.isBase} OR ${t.conversionFactor} = 1`),
-    check('ck_sku_uom__barcode_len', sql`char_length(${t.barcode}) BETWEEN 1 AND 64`),
+  ],
+)
+
+export const skuUomBarcode = pgTable(
+  'sku_uom_barcode',
+  {
+    ...stdMColumns(),
+    skuUomId: uuidId('sku_uom_id').notNull(),
+    barcode: text('barcode').notNull(),
+    barcodeKey: text('barcode_key').notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (t) => [
+    unique('uq_sku_uom_barcode__tenant_id_id').on(t.tenantId, t.id),
+    index('ix_sku_uom_barcode__feed').on(t.tenantId, t.version, t.id),
+    index('ix_sku_uom_barcode__sku_uom').on(t.tenantId, t.skuUomId),
+    uniqueIndex('uq_sku_uom_barcode__tenant_key')
+      .on(t.tenantId, t.barcodeKey)
+      .where(sql`${t.deletedAt} IS NULL`),
+    uniqueIndex('uq_sku_uom_barcode__primary')
+      .on(t.skuUomId)
+      .where(sql`${t.isPrimary} AND ${t.deletedAt} IS NULL`),
+    foreignKey({
+      columns: [t.tenantId, t.skuUomId],
+      foreignColumns: [skuUom.tenantId, skuUom.id],
+      name: 'fk_sku_uom_barcode__sku_uom',
+    }),
+    check('ck_sku_uom_barcode__version', sql`${t.version} > 0`),
+    check('ck_sku_uom_barcode__barcode_len', sql`char_length(${t.barcode}) BETWEEN 1 AND 64`),
+    check('ck_sku_uom_barcode__key_len', sql`char_length(${t.barcodeKey}) BETWEEN 1 AND 64`),
+  ],
+)
+
+/** Per-tenant counter for generated internal EAN-13 barcodes (BR-CAT-027). Server-only, not versioned. */
+export const barcodeSequence = pgTable(
+  'barcode_sequence',
+  {
+    // Foreign key to tenant(id) is added in the custom SQL migration.
+    tenantId: uuidId('tenant_id').primaryKey(),
+    lastValue: moneyBigint('last_value').notNull().default(0),
+    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
+  },
+  (t) => [
+    check('ck_barcode_sequence__range', sql`${t.lastValue} BETWEEN 0 AND 9999999999`),
   ],
 )
 
@@ -277,5 +317,36 @@ export const priceEntry = pgTable(
     check('ck_price_entry__version', sql`${t.version} > 0`),
     check('ck_price_entry__price_nonneg', sql`${t.price} >= 0`),
     check('ck_price_entry__currency', sql`${t.currency} = 'IDR'`),
+  ],
+)
+
+/** Unknown barcode reports from POS devices (SCHEMA §4.2.14, BR-CAT-031). Server-only, no version. */
+export const unknownBarcode = pgTable(
+  'unknown_barcode',
+  {
+    id: uuidId('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    // Foreign keys to tenant, outlet and app_user are added in the custom SQL migration.
+    tenantId: uuidId('tenant_id').notNull(),
+    outletId: uuidId('outlet_id').notNull(),
+    barcode: text('barcode').notNull(),
+    barcodeKey: text('barcode_key').notNull(),
+    scanCount: integer('scan_count').notNull(),
+    firstSeenAt: isoTimestamptz('first_seen_at').notNull(),
+    lastSeenAt: isoTimestamptz('last_seen_at').notNull(),
+    status: text('status').notNull().default('OPEN'),
+    statusChangedAt: isoTimestamptz('status_changed_at'),
+    statusChangedBy: uuidId('status_changed_by'),
+    createdAt: isoTimestamptz('created_at').notNull().default(sql`now()`),
+    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
+  },
+  (t) => [
+    unique('uq_unknown_barcode__tenant_outlet_key').on(t.tenantId, t.outletId, t.barcodeKey),
+    index('ix_unknown_barcode__tenant_status_seen').on(t.tenantId, t.status, sql`${t.lastSeenAt} DESC`),
+    check('ck_unknown_barcode__barcode_len', sql`char_length(${t.barcode}) BETWEEN 1 AND 64`),
+    check('ck_unknown_barcode__barcode_key_len', sql`char_length(${t.barcodeKey}) BETWEEN 1 AND 64`),
+    check('ck_unknown_barcode__scan_count', sql`${t.scanCount} > 0`),
+    check('ck_unknown_barcode__status', sql`${t.status} IN ('OPEN', 'IGNORED', 'RESOLVED')`),
   ],
 )

@@ -4,8 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
-| Status dokumen | **Draft 1.10 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
-| Tanggal | 2026-11-29 |
+| Status dokumen | **Draft 1.11 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
+| Tanggal | 2026-12-03 |
+| Revisi 1.11 | **Kode produk, kode SKU, dan multi-barcode (keputusan user 2026-12-03, KEP-29)**: satu field "Kode" di UI (produk tanpa varian: kode = `sku_code` dan `product.code` disamakan; produk bervarian: kode induk = awalan kode SKU) dan keunikan kode tanpa membedakan huruf besar/kecil (BR-CAT-023/024); banyak barcode per (SKU, UOM) dengan barcode utama (BR-CAT-025); penyimpanan barcode apa adanya + kunci pencocokan GTIN-14 (BR-CAT-026); barcode internal EAN-13 berawalan `20` (BR-CAT-027); konversi tanpa varian ⇄ bervarian dan rename nilai atribut (BR-CAT-028..030); laporan barcode tak dikenal (BR-CAT-031); `scanned_barcode` di baris penjualan (BR-CAT-032); cetak label (BR-CAT-033); scan di dokumen stok back-office (BR-CAT-034); impor CSV multi-barcode (BR-CAT-035); FR-CAT-015..023, FR-POS-017..019, FR-INV-012, EC-138..153 |
 | Revisi 1.10 | **Perombakan audit log (keputusan user 2026-11-29)**: audit perubahan master otomatis per field (BR-AUD-004), label entitas dan riwayat per record (BR-AUD-005), konteks permintaan dengan IP terpotong dan izin `audit.view_sensitive` (BR-AUD-006), audit autentikasi (BR-AUD-007), halaman Audit dengan penanda risiko dan ekspor per field (BR-AUD-008), aktor non-pengguna (BR-AUD-009); FR-AUD-005..010; KEP-28. Zona waktu tampilan audit mengikuti peramban (pengecualian atas DESIGN §6.3). |
 | Revisi 1.09 | **Jawaban user 2026-11-19 atas DOQ-26 (halaman penerima kode dan pengelolaan undangan)**: (1) penerima kode memakai **dua halaman publik terpisah** — `<DOMAIN>/<slug>/join` (bergabung dengan kode undangan) dan `<DOMAIN>/<slug>/reset` (atur ulang kata sandi dengan kode reset) — **BR-IDN-014**, BR-TEN-001/004 diselaraskan (`join`/`reset` adalah segmen kedua sehingga tidak bentrok dengan slug dan **daftar kata terlarang tidak berubah**), FLOW-23/28/29; (2) di `/admin` tab **Pengguna** ada daftar **"Undangan tertunda"** dengan aksi **Batalkan** dan **Terbitkan ulang** (kode baru, kode lama otomatis tidak berlaku); Owner hanya mengelola undangan tenantnya; setiap aksi diaudit — **BR-IDN-015**, FR-IDN-012..014, EC-129..137, V-48 (contoh: undangan kedaluwarsa 72 jam diterbitkan ulang; undangan salah alamat dibatalkan) |
 | Revisi 1.08 | **Jawaban user 2026-11-19 atas OQ-S39 (risiko pra-klaim email dan detail kode)**: (1) **risiko pra-klaim email** — tanpa verifikasi email, penerbit yang memegang kode dan email dapat menukarnya sendiri dan menetapkan password atas email orang lain — **DITERIMA di MVP dengan mitigasi** (hanya berlaku bagi akun yang hanya ada di tenantnya; bergabung ke tenant lain butuh kode tenant itu **dan** password akun; tercatat audit; operator dapat mereset; verifikasi email kelak) — **BR-IDN-013**, RSK-19, EC-125..128, V-47; (2) **detail kode**: kode undangan/reset **10 karakter** (alfabet 32 ≈ 1,1×10¹⁵ kemungkinan) tampil dalam kelompok (`K7Q2M-9XD4R`), terikat email, **baris dibersihkan 7 hari setelah kedaluwarsa atau terpakai**; **penukaran satu langkah** (email + kode + password; akun baru membuat password, akun lama memasukkan password saat ini) tanpa membuka bahwa akun sudah ada; **hitungan keanggotaan untuk aturan reset menyertakan undangan aktif lintas tenant** (akun dengan undangan aktif ke tenant lain dianggap multi-tenant sejak undangan terbit); **reset akun multi-tenant oleh operator memakai konteks salah satu tenant tempat akun menjadi anggota** (BR-IDN-004/005; FR-IDN-005/006/011; parameter; V-45) |
@@ -1039,13 +1040,13 @@ Setiap baris master membawa: `version`, `deleted_at` (tombstone), `created_at`, 
 
 *Contoh:* Produk induk `KAOS01` "Kaos Polos"; atribut Ukuran {S, M, L} × Warna {Merah, Hitam} → **6 SKU**: `KAOS01-S-MRH`, `KAOS01-S-HTM`, `KAOS01-M-MRH`, `KAOS01-M-HTM`, `KAOS01-L-MRH`, `KAOS01-L-HTM`. Menambah ukuran XL → generate 2 SKU baru (XL-Merah, XL-Hitam). Menghapus warna Hitam → 3 SKU dinonaktifkan (bukan dihapus) bila pernah dijual.
 
-**BR-CAT-003 — Produk tanpa varian (`DIUSULKAN`).** Dianggap memiliki **satu SKU implisit**; semua atribut SKU (barcode, harga, stok) berlaku sama.
+**BR-CAT-003 — Produk tanpa varian (`DIUSULKAN`; aturan kode `DISEPAKATI` rev. 1.11).** Dianggap memiliki **satu SKU implisit**; semua atribut SKU (barcode, harga, stok) berlaku sama. Kode SKU implisit **selalu sama** dengan kode produk (BR-CAT-023).
 
 **BR-CAT-004 — Nonaktif/hapus (`DIUSULKAN`).** Produk/SKU yang pernah muncul di transaksi **tidak boleh dihapus permanen**; hanya `is_active=false` (soft delete/tombstone ikut feed). Setelah device menerima tombstone, item hilang dari layar jual. **Penjualan offline atas item yang baru dinonaktifkan tetap diterima** (AP-02), ditandai "item nonaktif" di laporan. Nonaktif **global** ini berbeda dari ketersediaan **per outlet** (BR-CAT-009..016) dan mengalahkannya.
 
 **BR-CAT-005 — Batas varian (`DIUSULKAN`).** Maksimum 3 atribut dan 100 kombinasi SKU per produk induk (parameter, Lampiran C).
 
-**BR-CAT-006 — Barcode (`DISEPAKATI`; detail `DIUSULKAN`).** Barcode bisa **per UOM** (mis. barcode eceran ≠ barcode dus). Unik per tenant pada (SKU, UOM) aktif; menyimpan barcode ganda ditolak. Lookup lokal memakai indeks barcode di Dexie → hasil (SKU, UOM). Scan barcode yang tidak ditemukan: pesan "barcode tidak dikenal", tidak menambah item.
+**BR-CAT-006 — Barcode (`DISEPAKATI`; diperluas rev. 1.11).** Barcode menempel pada **(SKU, UOM)** (mis. barcode eceran ≠ barcode dus) dan satu (SKU, UOM) boleh punya **banyak barcode** (BR-CAT-025). Barcode **unik per tenant** berdasarkan kunci pencocokan `barcode_key` (BR-CAT-026); menyimpan barcode yang kuncinya sudah dipakai baris aktif lain ditolak. Lookup lokal memakai indeks `barcode_key` di Dexie → hasil (SKU, UOM). Scan barcode yang tidak ditemukan: pesan "barcode tidak dikenal", tidak menambah item, dan dicatat untuk laporan barcode tak dikenal (BR-CAT-031).
 
 **BR-CAT-007 — Cara input barcode (`DISEPAKATI`).** (a) Scanner USB/Bluetooth berperilaku **keyboard** (deret karakter cepat diakhiri Enter; deteksi antar-karakter < 50 ms, parameter `DIUSULKAN`); (b) **kamera** memakai `BarcodeDetector` dengan polyfill WASM bila tidak tersedia.
 
@@ -1167,6 +1168,44 @@ Mengubah status produk @ outlet **tidak menghapus** override SKU; override hanya
 **Contoh 4 — Outlet baru.** OUT04 dibuat ketika ada 4.000 produk aktif. Asumsi sementara: 4.000 baris produk `AVAILABLE` dibuat dalam **satu transaksi, satu versi** (mis. 141 → 142); override SKU tidak disalin. Item yang belum punya harga di OUT04 tampil "harga belum diatur" (BR-CAT-009, BR-PRC-002).
 
 **Contoh 5 — Induk tidak tersedia tetapi override SKU tersedia.** Kaos Polos `UNAVAILABLE` di C, dengan override `KAOS01-L-HTM` = `AVAILABLE` di C → C menjual **hanya 1 SKU** (`KAOS01-L-HTM`); induk tampil dengan satu varian.
+
+#### 7.2.5 Kode, Barcode, dan Konversi Varian (KEP-29)
+
+> Keputusan user 2026-12-03 (rev. 1.11). Butir bertanda `DISEPAKATI` adalah keputusan user; butir `DIUSULKAN` adalah asumsi penyusun yang boleh diubah.
+
+**BR-CAT-023 — Kode produk dan kode SKU (`DISEPAKATI`).** `product.code` (kode induk) dan `sku.sku_code` (kode varian) tetap dua kolom terpisah. Keunikan keduanya per tenant **tidak membedakan huruf besar/kecil** (`KAOS01` dan `kaos01` dianggap sama). Back-office menampilkan **satu field "Kode"**: (a) produk **tanpa varian**: "Kode" adalah kode SKU implisit, dan `product.code` disamakan otomatis dalam transaksi yang sama; (b) produk **bervarian**: "Kode" adalah kode induk sekaligus awalan kode SKU. Kode SKU implisit tidak dapat diedit terpisah dari kode produk (`DIUSULKAN`).
+
+**BR-CAT-024 — Kode SKU otomatis dan ganti awalan massal (`DISEPAKATI`).** Kode SKU dibuat otomatis dengan pola `KODEINDUK-NILAI1-NILAI2` dan boleh diedit owner. Mengubah kode induk produk bervarian menawarkan **ganti awalan kode SKU massal** dengan pratinjau (kode lama → kode baru). SKU yang kodenya pernah diedit manual (tidak berawalan kode induk lama) **dilewati**. Seluruh perubahan = satu transaksi, satu kenaikan versi.
+
+**BR-CAT-025 — Banyak barcode per (SKU, UOM) (`DISEPAKATI`).** Satu (SKU, UOM) boleh punya banyak barcode (mis. kemasan lama dan baru, barcode pemasok dan label internal). Tepat satu barcode bertanda **utama** bila daftar tidak kosong; barcode pertama otomatis menjadi utama. Menghapus barcode utama mempromosikan barcode berikutnya (urutan tampil, lalu waktu dibuat). Barcode lama **tetap aktif sampai owner menghapusnya** (tidak ada tanggal kedaluwarsa). Tidak ada batas bisnis jumlah barcode; server memasang **pagar teknis 50 barcode per (SKU, UOM)** (Lampiran C) untuk mencegah impor rusak. Barcode yang masih dipegang SKU/produk **nonaktif** (belum dihapus) tetap memblokir pemakaian di tempat lain; pesan penolakan menyebut nama produk pemegangnya, dan owner menghapusnya sendiri dari produk lama.
+
+**BR-CAT-026 — Penyimpanan dan pencocokan barcode (`DISEPAKATI`).** Barcode disimpan **persis seperti diketik/di-scan** (hanya di-trim) untuk tampilan dan cetak, ditambah **kunci pencocokan** `barcode_key`: bila barcode hanya berisi digit dan panjangnya 8, 12, 13, atau 14, kuncinya = barcode dipad nol di kiri sampai 14 digit (GTIN-14 menurut GS1); selain itu kuncinya = barcode apa adanya. Keunikan dan lookup scan (server dan device) memakai kunci ini, sehingga UPC-A `036000291452` dan EAN-13 `0036000291452` dianggap barcode yang sama. Satu fungsi normalisasi dipakai bersama server dan POS. Check digit GTIN yang salah hanya memunculkan **peringatan**; barcode tetap boleh disimpan. Batasan yang diketahui: kode 8 digit selalu diperlakukan sebagai EAN-8 (UPC-E tidak dibedakan; scanner disarankan disetel "expand UPC-E ke UPC-A"); GS1 DataMatrix/QR dengan application identifier di luar cakupan.
+
+**BR-CAT-027 — Barcode internal (`DISEPAKATI`).** Back-office dapat membuat barcode internal **EAN-13 berawalan `20`** (rentang GS1 untuk pemakaian internal toko) + nomor urut 10 digit per tenant + check digit. Nomor urut **tidak pernah dipakai ulang** (hanya naik); nomor yang kuncinya sudah dipakai barcode manual dilewati. Awalan **21–29 dicadangkan** untuk barcode timbangan; barcode manual 13 digit berawalan 21–29 memunculkan peringatan. Barcode timbangan (berat/harga di dalam kode) **ditunda** ke fase lanjut.
+
+**BR-CAT-028 — Konversi produk tanpa varian menjadi bervarian (`DISEPAKATI`).** Diizinkan dari back-office. Owner menentukan atribut dan nilainya, lalu memetakan SKU implisit ke **satu kombinasi**. SKU lama mempertahankan stok, HPP, harga, barcode, riwayat transaksi, dan kode SKU-nya. SKU baru untuk kombinasi lain dibuat dengan **salinan harga dan UOM turunan** dari SKU lama; barcode **tidak** disalin. Satu transaksi, satu kenaikan versi.
+
+**BR-CAT-029 — Konversi produk bervarian menjadi tanpa varian (`DISEPAKATI`).** Hanya diizinkan bila tersisa **tepat satu SKU aktif**. SKU itu menjadi SKU implisit; atribut, nilai atribut, dan tautan SKU–nilai diarsipkan (tombstone, `DIUSULKAN`). Override ketersediaan per outlet milik SKU itu **dilebur** ke baris tingkat produk (status efektif di POS tidak berubah), lalu override di-tombstone. SKU nonaktif lain yang masih punya stok memunculkan **peringatan** berisi stok per outlet; konversi tetap boleh dan stok diselesaikan lewat opname (BR-CAT-017). Override ketersediaan per SKU pada produk **tanpa varian** ditolak server. Sesudah konversi, kode produk disamakan dengan kode SKU yang tersisa (BR-CAT-023); bila kode SKU itu lebih dari 30 karakter, konversi ditolak sampai owner memendekkannya (`DIUSULKAN`).
+
+**BR-CAT-030 — Rename nilai atribut (`DISEPAKATI`).** Nilai atribut boleh diganti namanya. `variant_label` SKU terkait **selalu** ikut diperbarui. Perubahan kode SKU ditawarkan lewat dialog pratinjau yang sama dengan BR-CAT-024: hanya kode yang masih sama persis dengan kode hasil generate yang diganti; kode yang diedit manual dilewati.
+
+**BR-CAT-031 — Laporan barcode tak dikenal (`DISEPAKATI`; ambang kirim `DIUSULKAN`).** Device mencatat scan barcode yang tidak dikenal secara lokal (barcode, jumlah scan, pertama/terakhir terlihat) lalu mengirim **satu perintah push ringan dan idempoten** berisi kumpulan barcode itu (ambang: Lampiran C). Server menyimpan per (outlet, `barcode_key`) dengan upsert. Back-office menampilkan daftar "barcode untuk didaftarkan". Entri **selesai otomatis** saat barcode itu dipasang ke SKU mana pun; owner dapat **mengabaikan** entri, dan entri muncul lagi hanya bila barcode itu dilaporkan lagi sesudahnya. Kegagalan laporan tidak pernah mengganggu penjualan.
+
+**BR-CAT-032 — Snapshot barcode di penjualan (`DISEPAKATI`).** Baris penjualan menyimpan `scanned_barcode` (boleh kosong) bila baris ditambah lewat scan. Retur tetap memakai `sku_id` snapshot, **bukan** mencari ulang barcode. Penjualan offline dengan katalog basi (mis. barcode sudah dipindah dari SKU A ke B di server) **diterima sebagai fakta tanpa flag baru**; `scanned_barcode` cukup untuk penelusuran.
+
+**BR-CAT-033 — Cetak label barcode (`DISEPAKATI`; tata letak `DIUSULKAN`).** Back-office mencetak lembar label (pilih SKU/UOM + jumlah label) berisi nama, harga efektif, dan barcode utama. Outlet dipilih di dialog cetak; harga = harga efektif outlet itu (BR-PRC-001); **satu lembar = satu outlet**. Tidak ada adaptor printer label thermal di MVP; lembar dicetak lewat dialog cetak peramban. Batang hanya digambar untuk EAN-13, UPC-A (digambar sebagai EAN-13), dan EAN-8; barcode jenis lain dicetak sebagai teks (`DIUSULKAN`).
+
+**BR-CAT-034 — Scan barcode di dokumen stok back-office (`DISEPAKATI`; opname `DIUSULKAN`).** Penerimaan barang, transfer, dan opname menerima scan barcode dengan normalisasi dan lookup yang sama (BR-CAT-026). Barcode UOM turunan (mis. dus) mengisi UOM itu pada penerimaan dan transfer. Opname selalu dalam satuan dasar; scan barcode UOM turunan hanya memilih baris SKU-nya (`DIUSULKAN`). Barcode tak dikenal ikut dilaporkan (BR-CAT-031) bila outlet dokumen diketahui (`DIUSULKAN`).
+
+**BR-CAT-035 — Impor CSV barcode (`DISEPAKATI`).** Kolom `barcode` boleh berisi banyak barcode dipisah `|`. Impor ulang **mengganti** daftar barcode: barcode yang tidak tercantum dihapus (tombstone) dan pratinjau menampilkan barcode yang akan dihapus. Kolom `barcode` **kosong = tidak diubah**. Kolom ini berlaku untuk **UOM dasar** SKU (`DIUSULKAN`); barcode UOM turunan diatur di layar produk. Impor **menolak** perubahan status punya-varian; konversi hanya lewat layar produk (pesan error menunjuk tombol konversi). Untuk produk tanpa varian, `kode_sku` wajib sama dengan `kode_produk` atau dikosongkan (`DIUSULKAN`).
+
+##### Contoh Kasus
+
+**Contoh 6 — Kemasan baru.** SKU `SUSU1L` (pcs) punya barcode `8991001000002`. Pemasok mengganti kemasan dengan barcode `8991001000019`. Owner menambah barcode kedua; keduanya tetap dapat di-scan sampai owner menghapus yang lama.
+
+**Contoh 7 — UPC-A dan EAN-13.** Barcode `036000291452` (UPC-A) sudah tersimpan. Owner mencoba menyimpan `0036000291452` di SKU lain → ditolak karena `barcode_key` keduanya `00036000291452`.
+
+**Contoh 8 — Barcode internal.** Tenant baru menekan "Buat barcode internal" tiga kali → `2000000000015`, `2000000000022`, `2000000000039`. Bila owner pernah mengetik manual `2000000000046`, nomor urut ke-4 dilewati dan tombol berikutnya menghasilkan `2000000000053`.
 
 ### 7.3 Diskon (KEP-10)
 
@@ -2195,6 +2234,22 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-090 | Reset aplikasi saat offline | Tombol nonaktif dengan alasan; ekspor transaksi pending tetap tersedia (BR-ERR-008) | Tanpa internet → tidak bisa reset |
 | EC-091 | Klik ganda atau pengulangan aksi pengubah data setelah timeout | Tombol nonaktif saat berjalan; "Coba lagi" manual memakai kunci idempoten sehingga efek tidak ganda (BR-ERR-010) | Harga Kopi 19.000: versi master 205 → 206 sekali |
 | EC-092 | Lonjakan error memicu banyak notifikasi | Dibatasi 1 pesan per jenis per 10 menit; pesan tanpa data pelanggan (BR-ERR-012) | 12 `INTERNAL_ERROR`/3 mnt → 1 pesan ringkasan; 9 → tidak ada |
+| EC-138 | Barcode dipindah atau ditukar antar SKU di server lalu device menarik perubahan | Indeks barcode di device tidak unik; penerapan pull tidak gagal (BR-CAT-026) | Barcode X pindah dari SKU A ke B dalam satu halaman pull → scan X menemukan B |
+| EC-139 | Barcode yang sama diketik dengan dan tanpa nol di depan | Dianggap sama lewat `barcode_key`; penyimpanan kedua ditolak (BR-CAT-026) | `036000291452` vs `0036000291452` |
+| EC-140 | Barcode masih dipegang produk nonaktif | Ditolak dengan pesan yang menyebut nama produk pemegang (BR-CAT-025) | "Barcode dipakai oleh Susu Lama" |
+| EC-141 | Check digit GTIN salah | Peringatan saja; tetap boleh disimpan (BR-CAT-026) | `8991001000003` → peringatan |
+| EC-142 | Barcode manual 13 digit berawalan 21–29 | Peringatan "dicadangkan untuk timbangan"; tetap boleh disimpan (BR-CAT-027) | `2100000000012` |
+| EC-143 | Nomor barcode internal berikutnya sudah dipakai barcode manual | Nomor itu dilewati; nomor urut tetap naik (BR-CAT-027) | Lihat Contoh 8 |
+| EC-144 | Device offline menjual dengan katalog basi (barcode sudah pindah A→B di server) | Penjualan diterima sebagai SKU A tanpa flag baru; `scanned_barcode` tersimpan (BR-CAT-032) | — |
+| EC-145 | Impor CSV dengan kolom `barcode` kosong | Barcode tidak diubah (BR-CAT-035) | — |
+| EC-146 | Impor CSV mengubah status punya-varian | Baris ditolak; pesan menunjuk tombol konversi di layar produk (BR-CAT-035) | — |
+| EC-147 | Konversi ke tanpa varian dengan lebih dari satu SKU aktif | Ditolak (BR-CAT-029) | 2 SKU aktif → nonaktifkan salah satu dulu |
+| EC-148 | SKU nonaktif masih punya stok saat konversi ke tanpa varian | Peringatan berisi stok per outlet; konversi tetap boleh (BR-CAT-029) | — |
+| EC-149 | Ganti kode induk, sebagian kode SKU pernah diedit manual | SKU itu dilewati dan tampil sebagai "dilewati" di pratinjau (BR-CAT-024) | `PROMO-1` tidak diubah |
+| EC-150 | Kode yang hanya berbeda huruf besar/kecil | Ditolak sebagai duplikat (BR-CAT-023) | `kaos01` saat `KAOS01` ada |
+| EC-151 | Barcode tak dikenal yang sudah diabaikan di-scan lagi | Entri muncul lagi di daftar (BR-CAT-031) | — |
+| EC-152 | Scanner mengirim UPC-E 8 digit | Dibaca sebagai EAN-8 (batasan diketahui); anjuran setel scanner "expand UPC-E" (BR-CAT-026) | — |
+| EC-153 | Lebih dari 50 barcode pada satu (SKU, UOM) | Ditolak oleh pagar teknis (BR-CAT-025) | Barcode ke-51 ditolak |
 
 ---
 
@@ -2256,6 +2311,15 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-CAT-012 | Impor massal ketersediaan (CSV) dalam satu transaksi | P2 | F2 | Impor 500 penugasan → satu kenaikan versi | BR-CAT-014 |
 | FR-CAT-013 | Audit perubahan ketersediaan; hak akses sesuai outlet | P0 | F2 | Entri audit memuat item, outlet, status lama/baru, aktor; Manager di luar outletnya ditolak | BR-CAT-021 |
 | FR-CAT-014 | Kolom penanda open price (`is_open_price`) pada produk di back-office; default tidak | P0 | F2 | Produk "Jasa Pengiriman" ditandai open price → tersinkron ke device; produk biasa tidak menampilkan input harga manual | BR-PRC-007 |
+| FR-CAT-015 | Kelola banyak barcode per (SKU, UOM): tambah, hapus, jadikan utama; peringatan check digit dan awalan timbangan | P0 | F2 | Tambah 2 barcode ke `pcs` → keduanya dapat di-scan; hapus utama → barcode berikutnya menjadi utama | BR-CAT-025/026 |
+| FR-CAT-016 | Tombol "Buat barcode internal" (EAN-13 awalan `20`, nomor urut per tenant) | P1 | F2 | Tiga kali tekan → `2000000000015`, `…022`, `…039`; nomor tidak pernah dipakai ulang | BR-CAT-027 |
+| FR-CAT-017 | Satu field "Kode"; keunikan kode tanpa beda huruf; ganti awalan kode SKU massal dengan pratinjau | P0 | F2 | `kaos01` ditolak bila `KAOS01` ada; ganti `KAOS01` → `KAOS02` mengganti `KAOS01-S-MER` → `KAOS02-S-MER`, kode manual dilewati | BR-CAT-023/024 |
+| FR-CAT-018 | Konversi produk tanpa varian menjadi bervarian | P1 | F2 | SKU lama dipetakan ke `S / Merah`; stok dan barcode tetap; SKU baru mendapat salinan harga | BR-CAT-028 |
+| FR-CAT-019 | Konversi produk bervarian menjadi tanpa varian (tepat 1 SKU aktif) | P1 | F2 | Override ketersediaan dilebur; status efektif POS tidak berubah | BR-CAT-029 |
+| FR-CAT-020 | Rename nilai atribut dengan pratinjau perubahan kode SKU | P1 | F2 | `Merah` → `Maroon`: label berubah; kode `KAOS01-S-MER` ditawarkan menjadi `KAOS01-S-MAR` | BR-CAT-030 |
+| FR-CAT-021 | Halaman barcode tak dikenal: daftar per outlet, abaikan, daftarkan ke SKU | P1 | F3 | Barcode didaftarkan → entri hilang dari daftar | BR-CAT-031 |
+| FR-CAT-022 | Cetak lembar label barcode per outlet | P2 | F2 | 30 label A4 → 2 halaman (24 + 6) dengan harga outlet terpilih | BR-CAT-033 |
+| FR-CAT-023 | Impor/ekspor CSV dengan banyak barcode (pemisah `\|`), impor mengganti daftar, kolom kosong tidak mengubah | P1 | F2 | Impor `A\|B` atas `A\|C` → `C` dihapus dan tampil di pratinjau | BR-CAT-035 |
 
 ### 10.5 Harga (FR-PRC)
 
@@ -2309,6 +2373,9 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-POS-014 | `FinalizeSale` membawa `catalog_cursor`; server menerima penjualan item yang sudah tidak tersedia dan menandainya | P0 | F3 | Contoh 3: Rp150.000 diterima, flag `item_tidak_tersedia`; penjualan sebelum perubahan tidak ditandai | BR-CAT-013 |
 | FR-POS-015 | Nomor invoice berformat `{PREFIKS}-{MMYY}-{URUT6}` (prefiks per register, wajib, unik per tenant), reset `000001` tiap pergantian `MMYY` (dari `business_date`), unik dan tanpa celah per (register, `MMYY`); pengaturan prefiks menolak prefiks yang sudah dipakai register lain | P0 | F3 | Invoice terakhir November `OUT01-POS02-1126-000731` → pertama Desember `OUT01-POS02-1226-000001`; penjualan 2026-12-01 01:00 (jam potong 04:00) bernomor `…-1126-…`; mengisi prefiks register kedua dengan prefiks register pertama ditolak | BR-INV-003 |
 | FR-POS-016 | Item open price: kasir wajib mengetik harga satuan (integer > 0); baris menyimpan snapshot harga dan penanda `is_open_price`; tanpa harga master pun dapat dijual | P0 | F3 | Contoh BR-PRC-007: harga 12.500 + Kopi 2 × 18.500 → total 54.945, tunai terbulat 54.900 (−45), kembalian 5.100; item biasa tidak dapat diubah harganya oleh kasir | BR-PRC-007 |
+| FR-POS-017 | Lookup barcode lewat `barcode_key`; ketik barcode lengkap + Enter di pencarian = scan; kode SKU dan awalan barcode (≥ 4 digit) ikut dicari | P0 | F3 | Scan `036000291452` menemukan SKU yang barcode-nya disimpan `0036000291452` | BR-CAT-026 |
+| FR-POS-018 | Baris penjualan menyimpan `scanned_barcode` bila ditambah lewat scan | P1 | F3 | Scan `8991001000002` → baris tersinkron membawa barcode itu | BR-CAT-032 |
+| FR-POS-019 | Device mengumpulkan scan barcode tak dikenal dan mengirim laporan ringan | P1 | F3 | 3 scan barcode sama → server menyimpan 1 entri dengan jumlah 3 | BR-CAT-031 |
 
 ### 10.8 Shift & Kas (FR-SHF)
 
@@ -2371,6 +2438,7 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-INV-009 | Aktivasi stok per outlet/produk | P0 | F4 | Penjualan sebelum aktivasi tidak membuat movement | BR-STK-004 |
 | FR-INV-010 | Penjualan/void/retur menghasilkan movement & `cost_snapshot` oleh server | P0 | F4 | `cost_snapshot` terisi setelah diproses | BR-HPP-004 |
 | FR-INV-011 | GR, transfer (kirim/terima), dan opname tetap diizinkan untuk item yang tidak tersedia di outlet; saldo & nilai tetap tampil di R-02 dengan penanda | P0 | F4 | Kopi @C `UNAVAILABLE`: GR 24 pcs → saldo 36 pcs / Rp300.000; R-02 menampilkan "tidak tersedia" | BR-CAT-012/017 |
+| FR-INV-012 | Scan barcode di penerimaan, transfer, dan opname | P1 | F4 | Scan barcode dus di penerimaan → baris SKU dengan UOM dus | BR-CAT-034 |
 
 ### 10.13 F&B (FR-FNB)
 
@@ -3018,6 +3086,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | KEP-15 | Uji sync otomatis + audit log immutable di MVP; monitoring & backup di luar MVP (risiko); retensi server belum diputuskan | `DISEPAKATI` | FR-QA-*, BR-AUD-* |
 | KEP-16 | Fase: Fondasi → Master data → POS retail → Stok & HPP → F&B | `DISEPAKATI` (usulan awal) | Bab 13 |
 | KEP-17 | **Multi-bahasa UI masuk MVP** (revisi 0.91; sebelumnya diasumsikan di luar scope): UI berganti bahasa, bahasa struk per outlet, format locale | `DISEPAKATI` (bahasa, library, struk per kustomisasi: OQ-23 terjawab) | BR-I18N-*, FR-I18N-*, NFR-I18N-* |
+| KEP-29 | **Kode produk, kode SKU, dan multi-barcode** (rev. 1.11, keputusan user 2026-12-03): satu field "Kode" (tanpa varian: = `sku_code`, `product.code` disamakan; bervarian: kode induk = awalan); keunikan kode tanpa beda huruf; ganti awalan massal dengan pratinjau; banyak barcode per (SKU, UOM) dengan barcode utama dan pagar teknis 50; barcode disimpan apa adanya + `barcode_key` GTIN-14; check digit salah = peringatan; barcode internal EAN-13 awalan `20`, awalan 21–29 dicadangkan; konversi varian dua arah; rename nilai atribut; laporan barcode tak dikenal; `scanned_barcode`; cetak label per outlet; scan di dokumen stok; impor CSV dengan pemisah `\|` mengganti daftar | `DISEPAKATI` | BR-CAT-023..035, FR-CAT-015..023, FR-POS-017..019, FR-INV-012 |
 | KEP-28 | **Perombakan audit log** (rev. 1.10, keputusan user 2026-11-29): model hybrid (aksi generik untuk master, aksi semantik untuk peristiwa berisiko); mesin diff per field dengan daftar putih per entitas; label entitas dan induk; IP terpotong (IPv4 /24, IPv6 /48) + keluarga peramban dengan izin `audit.view_sensitive` (hanya Owner); audit autentikasi (login gagal digabung per ambang); halaman Audit sendiri dengan penanda risiko; ekspor per field maksimal 90 hari; waktu tampil mengikuti zona peramban | `DISEPAKATI` | BR-AUD-004..009, FR-AUD-005..010, NFR-AUD-001 |
 | KEP-27 | **Identitas global + keanggotaan per tenant** (rev. 1.06/1.07, keputusan user 2026-11-19; plugin organization Better Auth): satu email = satu akun global (unik se-sistem), satu password, keanggotaan berperan per tenant; login hanya email, di-scope slug dengan pemeriksaan keanggotaan dan pesan generik; **cookie sesi per slug, login terpisah per tenant**; staf non-email PIN-only; tanpa email di MVP: **kode undangan (72 jam) dan kode reset (24 jam) sekali pakai terikat email, tanpa password sementara, penerbit tidak melihat/menetapkan password**; reset lintas tenant dibatasi (penolakan generik "hubungi operator platform"); ganti email hanya pemilik akun/operator; email tidak disalin ke data tenant; anggota keluar menyimpan penunjuk identitas; 2FA Owner di luar MVP; **kunci rate limit login = email lintas slug**; OQ-34 tanpa mitigasi; **rev. 1.08 (OQ-S39): kode 10 karakter berkelompok, penukaran satu langkah, retensi baris 7 hari, undangan aktif dihitung sebagai keanggotaan untuk reset, operator mereset lewat konteks salah satu tenant anggota, risiko pra-klaim email diterima dengan mitigasi (BR-IDN-013, RSK-19)**; **rev. 1.09 (DOQ-26): halaman publik terpisah `/<slug>/join` dan `/<slug>/reset`; daftar "Undangan tertunda" dengan Batalkan dan Terbitkan ulang, kelola per tenant, diaudit (BR-IDN-014/015)** | `DISEPAKATI` (OQ-35/36/37 terjawab; OQ-S39; DOQ-26) | BR-IDN-001..012, FR-IDN-001..010, NFR-SEC-011 |
 | KEP-26 | **Rate limit dan anti-brute-force** (rev. 1.05, keputusan user 2026-11-18/19; ARCHITECTURE §6.9/AD-40): dua lapisan (Nginx + aplikasi); API device per `device_id`, bukan IP; login admin per email lintas slug (rev. 1.07; jeda progresif, tanpa penguncian permanen, pesan menit generik) dengan IP hanya jaring pengaman longgar; PIN di device (monotonik, jam tak dapat dimundurkan); banjir sync `429` + `Retry-After` tanpa menaikkan percobaan; full resync maks 1/jam/device, SSE satu koneksi/device; laporan berat per tenant; pairing per IP dan slug; tanpa kuota per tenant; `/platform` tanpa pembatasan IP; pelanggaran hanya di log | `DISEPAKATI` (angka awal konservatif; mitigasi penundaan login `PERLU KONFIRMASI`, OQ-34) | BR-RLM-001..014, FR-RLM-001..010, NFR-SEC-005 |
@@ -3074,6 +3143,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Manajemen log | KEP-21 | BR-LOG-001..014 | FR-LOG-001..008 | F1/F3 | Uji redaksi; uji korelasi ID; uji kegagalan file |
 | Arsitektur modular monolith | KEP-20 | BR-ARC-001..012 | NFR-MNT-002 | F1–F5 | Lint dependensi di CI; uji atomik FinalizeSale |
 | Item open price | KEP-19 | BR-PRC-007 | FR-CAT-014, FR-POS-016 | F2/F3 | Contoh BR-PRC-007; vektor V-30 |
+| Kode & multi-barcode | KEP-29 | BR-CAT-023..035 | FR-CAT-015..023, FR-POS-017..019, FR-INV-012 | F2–F4 | Uji unit normalisasi barcode, uji DB keunikan, E2E scan |
 
 ### Lampiran C — Parameter Konfigurasi & Nilai Default Usulan
 
@@ -3100,6 +3170,13 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Mode harga | `EXCLUSIVE`/`INCLUSIVE` | Outlet | `DISEPAKATI` |
 | Service charge kena pajak | Ya | Outlet | `DISEPAKATI` (OQ-01a; konfirmasi akuntan disarankan) |
 | Batas varian | 3 atribut / 100 SKU | Per produk | `DIUSULKAN` |
+| Pagar teknis barcode per (SKU, UOM) | 50 | Per (SKU, UOM) | `DISEPAKATI` (BR-CAT-025) |
+| Panjang maksimum barcode | 64 karakter | Global | `DIUSULKAN` |
+| Barcode internal | EAN-13, awalan `20` + 10 digit nomor urut per tenant + check digit | Tenant | `DISEPAKATI` (BR-CAT-027) |
+| Awalan barcode cadangan timbangan | `21`–`29` (13 digit) | Global | `DISEPAKATI` (BR-CAT-027) |
+| Pengiriman laporan barcode tak dikenal | ≥ 24 jam sejak kiriman terakhir atau ≥ 50 barcode berbeda menunggu; maks. 200 barcode per perintah | Device | `DIUSULKAN` (BR-CAT-031) |
+| Pencarian awalan barcode di POS | Minimal 4 digit | Device | `DIUSULKAN` (FR-POS-017) |
+| Lembar label barcode | A4, 3 kolom × 8 baris (24 label per halaman) | Global | `DIUSULKAN` (BR-CAT-033) |
 | Batas diskon role | Kasir 5%, Supervisor 20%, Manager 50%, Owner 100% | Per role | `DISEPAKATI` (OQ-05) |
 | Peringatan kuota storage | 70% | Device | `DIUSULKAN` |
 | Lebar kertas struk | 58/80 mm | Register | `DIUSULKAN` |

@@ -101,6 +101,8 @@ export const SaleLineV1Schema = z
     tax_alloc: zMoneyNonNeg,
     note: z.string().max(200).nullable(),
     source_bill_item_id: zUuid.nullable(),
+    // Optional snapshot of the scanned barcode (BR-CAT-032); optional so v1 stays backwards compatible.
+    scanned_barcode: z.string().min(1).max(64).nullable().optional(),
     // Modifiers are F&B-optional and default to [] so v1 payloads remain backwards compatible in Phase 56.
     modifiers: z.array(z.record(z.string(), z.unknown())).optional().default([]),
   })

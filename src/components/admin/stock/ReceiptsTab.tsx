@@ -3,11 +3,15 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
-import { listGrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
+import { listGrFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { postGrFn, reverseGrFn, saveGrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { BarcodeScanInput } from './BarcodeScanInput'
 import type { GrRow } from './stock-doc-types'
 import {
+  EMPTY_GR_LINE,
+  addOneScanQty,
+  scanMatchesUnit,
   formatOutletName,
   parseMoneyInput,
   todayIso,
@@ -37,11 +41,40 @@ export function ReceiptsTab() {
   const [outletId, setOutletId] = useState('')
   const [businessDate, setBusinessDate] = useState(todayIso())
   const [supplierId, setSupplierId] = useState('')
-  const [lines, setLines] = useState<GrDraftLine[]>([{ skuId: '', qty: '', lineValue: '' }])
+  const [lines, setLines] = useState<GrDraftLine[]>([EMPTY_GR_LINE])
   const [reverseTarget, setReverseTarget] = useState<GrRow | null>(null)
   const [reverseReason, setReverseReason] = useState('')
 
   const outletLabel = (id: string) => formatOutletName(outlets, id, t('admin.stock.otherOutlet'))
+
+  const handleScan = async (barcode: string): Promise<string | null> => {
+    const match = await lookupStockBarcodeFn({ data: { barcode, ...(outletId ? { outletId } : {}) } })
+    if (!match) return t('admin.stock.scanUnknown')
+    if (!skus.some((s) => s.skuId === match.skuId)) return t('admin.stock.scanNotInList')
+    const matchIdx = lines.findIndex(
+      (l) => l.skuId === match.skuId && scanMatchesUnit(l.uomId, match),
+    )
+    if (matchIdx !== -1) {
+      const nextQty = addOneScanQty(lines[matchIdx]!.qty)
+      if (!nextQty) return t('admin.stock.scanQtyInvalid')
+      setLines((cur) =>
+        cur.map((l, i) =>
+          i === matchIdx ? { ...l, uomId: match.uomId, uomCode: match.uomCode, qty: nextQty } : l,
+        ),
+      )
+      return null
+    }
+    const emptyIdx = lines.findIndex((l) => !l.skuId && !l.qty && !l.lineValue)
+    const nextLine: GrDraftLine = {
+      skuId: match.skuId,
+      uomId: match.uomId,
+      uomCode: match.uomCode,
+      qty: '1',
+      lineValue: '',
+    }
+    setLines((cur) => (emptyIdx !== -1 ? cur.map((l, i) => (i === emptyIdx ? nextLine : l)) : [...cur, nextLine]))
+    return null
+  }
 
   const postMut = useMutation({
     mutationFn: async () => {
@@ -54,7 +87,7 @@ export function ReceiptsTab() {
             .filter((l) => l.skuId)
             .map((l) => ({
               skuId: l.skuId,
-              uomId: skus.find((s) => s.skuId === l.skuId)!.baseUomId,
+              uomId: l.uomId || skus.find((s) => s.skuId === l.skuId)!.baseUomId,
               qty: l.qty.trim(),
               lineValue: parseMoneyInput(l.lineValue),
               unitCost: null,
@@ -65,7 +98,7 @@ export function ReceiptsTab() {
     },
     onSuccess: async (res) => {
       toast.show({ tone: 'success', message: t('admin.stock.grPosted', { docNo: res.docNo }) })
-      setLines([{ skuId: '', qty: '', lineValue: '' }])
+      setLines([EMPTY_GR_LINE])
       await invalidate()
     },
     onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
@@ -137,15 +170,22 @@ export function ReceiptsTab() {
           </Field>
         </div>
 
+        <BarcodeScanInput id="gr-scan" onScan={handleScan} />
+
         <div className="flex flex-col gap-3">
           {lines.map((line, idx) => (
             <div key={idx} className="grid grid-cols-1 gap-3 md:grid-cols-[2fr_1fr_1fr_auto]">
-              <Select
-                ariaLabel={t('admin.stock.colItem')}
-                options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]}
-                value={line.skuId}
-                onValueChange={(v) => setLines((cur) => cur.map((l, i) => (i === idx ? { ...l, skuId: v } : l)))}
-              />
+              <div className="flex flex-col gap-1">
+                <Select
+                  ariaLabel={t('admin.stock.colItem')}
+                  options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]}
+                  value={line.skuId}
+                  onValueChange={(v) => setLines((cur) => cur.map((l, i) => (i === idx ? { ...l, skuId: v, uomId: '', uomCode: '' } : l)))}
+                />
+                {line.uomCode ? (
+                  <span className="text-caption text-ink-muted">{t('admin.stock.lineUnit', { uom: line.uomCode })}</span>
+                ) : null}
+              </div>
               <Input
                 aria-label={t('admin.stock.colQty')}
                 inputMode="decimal"
@@ -168,7 +208,7 @@ export function ReceiptsTab() {
         </div>
 
         <div className="flex flex-wrap justify-between gap-2">
-          <Button variant="secondary" size="md" onClick={() => setLines((cur) => [...cur, { skuId: '', qty: '', lineValue: '' }])}>
+          <Button variant="secondary" size="md" onClick={() => setLines((cur) => [...cur, EMPTY_GR_LINE])}>
             {t('admin.stock.addLine')}
           </Button>
           <Button variant="primary" size="md" disabled={!canPost} loading={postMut.isPending} onClick={() => postMut.mutate()}>

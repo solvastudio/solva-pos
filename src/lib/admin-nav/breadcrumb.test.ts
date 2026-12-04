@@ -58,6 +58,18 @@ describe('buildAdminCrumbs', () => {
       null,
       true,
     ])
+    expect(shape('/acme/admin/catalog/unknown-barcodes')[2]).toEqual([
+      'page',
+      'admin.breadcrumb.catalogUnknownBarcodes',
+      null,
+      true,
+    ])
+    expect(shape('/acme/admin/catalog/labels')[2]).toEqual([
+      'page',
+      'admin.breadcrumb.catalogLabels',
+      null,
+      true,
+    ])
   })
 
   it('uses the entity label for a product detail page and a fallback without it', () => {

@@ -134,6 +134,7 @@ export const COMMAND_TYPE = [
   'CancelBillHandover',
   'AppendAudit',
   'ReportPinState',
+  'ReportUnknownBarcodes',
 ] as const
 export type CommandType = (typeof COMMAND_TYPE)[number]
 
@@ -154,6 +155,9 @@ export type ErrorClassClient = (typeof ERROR_CLASS_CLIENT)[number]
 
 export const DATA_FLAG_STATUS = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'] as const
 export type DataFlagStatus = (typeof DATA_FLAG_STATUS)[number]
+
+export const UNKNOWN_BARCODE_STATUS = ['OPEN', 'IGNORED', 'RESOLVED'] as const
+export type UnknownBarcodeStatus = (typeof UNKNOWN_BARCODE_STATUS)[number]
 
 export const STORAGE_PERSIST_STATUS = ['GRANTED', 'DENIED', 'UNKNOWN'] as const
 export type StoragePersistStatus = (typeof STORAGE_PERSIST_STATUS)[number]

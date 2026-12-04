@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { UNKNOWN_BARCODE_STATUS, type UnknownBarcodeStatus } from '~/lib/contracts'
 
 export const PRODUCT_TYPES = ['RETAIL', 'MENU_FNB'] as const
 export type ProductType = (typeof PRODUCT_TYPES)[number]
@@ -7,11 +8,16 @@ export const AVAILABILITY_STATUSES = ['AVAILABLE', 'UNAVAILABLE'] as const
 export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number]
 
 export * from './domain/availability'
+export * from './domain/barcode'
+export * from './domain/ean-encode'
 export * from './domain/price'
 export * from './domain/price-adjust'
 export * from './domain/recipe'
 export * from './domain/search-tokens'
+export * from './domain/sku-code'
 export * from './domain/variants'
+import type { AttributeValueRenamePlan, SkuCodeRenamePlan } from './domain/sku-code'
+import { BARCODE_MAX_LENGTH } from './domain/barcode'
 
 export const createCategorySchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
@@ -31,7 +37,8 @@ export const createUomSchema = z.object({
     .string()
     .trim()
     .regex(/^[a-z0-9]{1,12}$/),
-  name: z.string().trim().min(1).max(80),
+  /** Optional; empty or missing falls back to the code (`pcs` needs no separate name). */
+  name: z.string().trim().max(80).optional(),
   allowFraction: z.boolean().default(false),
 })
 
@@ -42,7 +49,8 @@ export const updateUomSchema = z.object({
     .trim()
     .regex(/^[a-z0-9]{1,12}$/)
     .optional(),
-  name: z.string().trim().min(1).max(80).optional(),
+  /** Empty string resets the name to the code. */
+  name: z.string().trim().max(80).optional(),
   allowFraction: z.boolean().optional(),
 })
 
@@ -50,6 +58,50 @@ export const attributeInputSchema = z.object({
   name: z.string().trim().min(1).max(40),
   values: z.array(z.string().trim().min(1).max(40)).min(1),
 })
+
+export const convertToVariantsSchema = z.object({
+  productId: z.string().uuid(),
+  attributes: z.array(attributeInputSchema).min(1).max(3),
+  /** For each attribute, the index of the value the existing SKU becomes (BR-CAT-028). */
+  existingSkuValueIndexes: z.array(z.number().int().min(0)).min(1).max(3),
+})
+
+export type ConvertToVariantsInput = z.input<typeof convertToVariantsSchema>
+
+export interface ConvertToVariantsResult {
+  createdSkuIds: string[]
+  version: number
+}
+
+export const convertToSingleSchema = z.object({
+  productId: z.string().uuid(),
+})
+
+export type ConvertToSingleBlockReason = 'NOT_VARIANT' | 'ACTIVE_SKU_COUNT' | 'SKU_CODE_TOO_LONG'
+
+export interface ConvertToSinglePreview {
+  canConvert: boolean
+  blockReason: ConvertToSingleBlockReason | null
+  activeSkuCount: number
+  remainingSku: { id: string; skuCode: string; variantLabel: string | null } | null
+  /** Product code after conversion (= remaining SKU code), or null when blocked. */
+  newProductCode: string | null
+  /** SKU overrides of the remaining SKU folded into product-level rows. */
+  foldedOverrideCount: number
+  stockWarnings: Array<{ skuCode: string; outletCode: string; qty: string }>
+}
+
+export interface ConvertToSingleResult {
+  version: number
+}
+
+/** Barcode text; '|' separates barcodes in the CSV column (BR-CAT-035), so it cannot be part of one. */
+export const barcodeTextSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(BARCODE_MAX_LENGTH)
+  .regex(/^[^|]*$/, 'admin.catalog.barcodeSeparatorNotAllowed')
 
 export const createProductSchema = z.object({
   categoryId: z.string().uuid(),
@@ -66,10 +118,41 @@ export const createProductSchema = z.object({
   isActive: z.boolean().default(true),
   isOpenPrice: z.boolean().default(false),
   sortOrder: z.number().int().default(0),
-  barcode: z.string().trim().min(1).max(64).nullable().optional(),
+  barcode: barcodeTextSchema.nullable().optional(),
   attributes: z.array(attributeInputSchema).max(3).optional(),
   excludeOutletIds: z.array(z.string().uuid()).optional(),
 })
+
+export const previewProductCodeChangeSchema = z.object({
+  productId: z.string().uuid(),
+  newCode: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9\-_.]{1,30}$/),
+})
+
+export interface ProductCodeChangePreview {
+  hasVariants: boolean
+  plan: SkuCodeRenamePlan
+}
+
+export const previewAttributeValueRenameSchema = z.object({
+  productId: z.string().uuid(),
+  attributeValueId: z.string().uuid(),
+  value: z.string().trim().min(1).max(40),
+})
+
+export const renameAttributeValueSchema = previewAttributeValueRenameSchema.extend({
+  /** Also rename SKU codes that still equal their generated code (BR-CAT-030). */
+  renameSkuCodes: z.boolean(),
+})
+
+export type RenameAttributeValueInput = z.input<typeof renameAttributeValueSchema>
+
+export interface AttributeValueRenamePreview {
+  oldValue: string
+  plan: AttributeValueRenamePlan
+}
 
 export const updateProductSchema = z.object({
   id: z.string().uuid(),
@@ -86,6 +169,8 @@ export const updateProductSchema = z.object({
   isActive: z.boolean().optional(),
   isOpenPrice: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
+  /** Variant products only: also rename SKU codes that carry the old prefix (BR-CAT-024). */
+  renameSkuPrefix: z.boolean().optional(),
 })
 
 export type CreateCategoryInput = z.input<typeof createCategorySchema>
@@ -140,7 +225,14 @@ export interface SkuUomView {
   uomId: string
   conversionFactor: string
   isBase: boolean
-  barcode: string | null
+}
+
+export interface SkuUomBarcodeView {
+  id: string
+  skuUomId: string
+  barcode: string
+  isPrimary: boolean
+  sortOrder: number
 }
 
 export interface PriceEntryView {
@@ -196,6 +288,7 @@ export interface AdminProductDetail {
   skus: SkuView[]
   skuAttributeLinks: Array<{ skuId: string; attributeValueId: string }>
   skuUoms: SkuUomView[]
+  barcodes: SkuUomBarcodeView[]
   prices: PriceEntryView[]
   availability: AvailabilityEntryView[]
   outlets: OutletSummaryView[]
@@ -269,6 +362,10 @@ export type ImportRowErrorCode =
   | 'BASE_UOM_LOCKED'
   | 'PRICE_RANGE'
   | 'OUTLET_OUT_OF_SCOPE'
+  | 'SKU_CODE_MISMATCH'
+  | 'VARIANT_MODE_LOCKED'
+  | 'BARCODE_LIMIT'
+  | 'SKU_OVERRIDE_NEEDS_VARIANTS'
 
 export interface RowError {
   row: number
@@ -284,6 +381,12 @@ export interface EntityDiffCounts {
   deactivate?: number
 }
 
+export interface ImportBarcodeRemoval {
+  row: number
+  skuCode: string
+  barcode: string
+}
+
 export interface ImportReport {
   valid: boolean
   token?: string
@@ -291,6 +394,7 @@ export interface ImportReport {
   errors: RowError[]
   totalErrors: number
   summary: Record<string, EntityDiffCounts>
+  barcodeRemovals?: ImportBarcodeRemoval[]
 }
 
 export interface CommitImportResult {
@@ -404,3 +508,52 @@ export interface MenuRecipeResult {
   estimatedTotalCost: number | null
   warnings: { code: 'INGREDIENT_NOT_TRACKED'; ingredientSkuId: string; message: string }[]
 }
+
+export interface UnknownBarcodeView {
+  id: string
+  outletId: string
+  barcode: string
+  scanCount: number
+  firstSeenAt: string
+  lastSeenAt: string
+  status: UnknownBarcodeStatus
+}
+
+export const listUnknownBarcodesSchema = z.object({
+  status: z.enum(UNKNOWN_BARCODE_STATUS).default('OPEN'),
+  outletId: z.string().uuid().optional(),
+})
+
+export const unknownBarcodeActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('ignore'), id: z.string().uuid() }),
+  z.object({ action: z.literal('register'), id: z.string().uuid(), skuId: z.string().uuid() }),
+])
+
+export type ListUnknownBarcodesInput = z.input<typeof listUnknownBarcodesSchema>
+export type UnknownBarcodeActionInput = z.input<typeof unknownBarcodeActionSchema>
+
+export const listLabelRowsSchema = z.object({
+  outletId: z.string().uuid(),
+  search: z.string().trim().max(80).optional(),
+})
+
+export type ListLabelRowsInput = z.input<typeof listLabelRowsSchema>
+
+export interface LabelRowView {
+  skuUomId: string
+  productName: string
+  variantLabel: string | null
+  skuCode: string
+  uomCode: string
+  /** Primary barcode of the (SKU, unit); null = cannot be printed. */
+  barcode: string | null
+  /** Effective outlet price; null when no price is set or the product uses open price. */
+  price: number | null
+}
+
+/** Max rows returned for one search; owners narrow the search to find more. */
+export const LABEL_ROWS_LIMIT = 200
+/** Max labels per row and per print run (keeps the print preview responsive). */
+export const LABEL_MAX_PER_ROW = 999
+export const LABEL_MAX_TOTAL = 2400
+export const LABELS_PER_PAGE = 24

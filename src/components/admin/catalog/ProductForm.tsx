@@ -18,6 +18,7 @@ import {
   useToast,
   type TabItem,
 } from '~/components/ui'
+import { previewProductCodeChangeFn } from '~/functions/catalog/catalog-read.fn'
 import {
   createProductFn,
   deactivateProductFn,
@@ -29,6 +30,7 @@ import {
   VariantLimitError,
   type AdminProductDetail,
   type CategoryView,
+  type ProductCodeChangePreview,
   type ProductType,
   type UomView,
 } from '~/modules/catalog/shared'
@@ -107,6 +109,7 @@ export function ProductForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  const [codePreview, setCodePreview] = useState<ProductCodeChangePreview | null>(null)
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const categoryOptions = categories.map((c) => {
@@ -148,7 +151,7 @@ export function ProductForm({
 
   const saveMut = useMutation({
     retry: 0,
-    mutationFn: async () => {
+    mutationFn: async (vars: { renameSkuPrefix?: boolean } = {}) => {
       if (prod) {
         return updateProductFn({
           data: {
@@ -161,6 +164,7 @@ export function ProductForm({
             taxable,
             isActive,
             isOpenPrice,
+            ...(vars.renameSkuPrefix !== undefined ? { renameSkuPrefix: vars.renameSkuPrefix } : {}),
           },
         })
       }
@@ -244,7 +248,7 @@ export function ProductForm({
     })
   }
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     setFormError(null)
     const nextErrors: Record<string, string> = {}
@@ -269,7 +273,21 @@ export function ProductForm({
       return
     }
     setFieldErrors({})
-    saveMut.mutate()
+    if (prod && prod.hasVariants && code.trim() !== prod.code) {
+      try {
+        const preview = await previewProductCodeChangeFn({
+          data: { productId: prod.id, newCode: code.trim() },
+        })
+        if (preview.plan.rename.length > 0 || preview.plan.skipped.length > 0) {
+          setCodePreview(preview)
+          return
+        }
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : String(err))
+        return
+      }
+    }
+    saveMut.mutate({})
   }
 
   const infoContent = (
@@ -299,7 +317,11 @@ export function ProductForm({
           <Field
             label={t('admin.catalog.codeLabel')}
             htmlFor={`${idPrefix}-code`}
-            hint={t('admin.catalog.codeHint')}
+            hint={t(
+              (prod?.hasVariants ?? hasVariants)
+                ? 'admin.catalog.codeHintVariant'
+                : 'admin.catalog.codeHintSingle',
+            )}
             error={fieldErrors.code}
           >
             <Input
@@ -569,6 +591,82 @@ export function ProductForm({
             {t('admin.catalog.deactivateConfirm')}
           </Button>
         </div>
+      </Dialog>
+
+      <Dialog
+        open={codePreview !== null}
+        onOpenChange={(open) => {
+          if (!open) setCodePreview(null)
+        }}
+        title={t('admin.catalog.skuPrefixDialogTitle')}
+      >
+        {codePreview ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-body text-ink">
+              {t('admin.catalog.skuPrefixDialogBody', {
+                from: prod?.code ?? '',
+                to: code.trim(),
+              })}
+            </p>
+            {codePreview.plan.rename.length > 0 ? (
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
+                {codePreview.plan.rename.map((r) => (
+                  <li key={r.id} className="px-3 py-2 font-mono text-caption text-ink">
+                    {t('admin.catalog.skuPrefixRenameItem', { from: r.from, to: r.to })}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {codePreview.plan.skipped.length > 0 ? (
+              <div className="flex flex-col gap-1">
+                <p className="text-caption font-semibold text-ink-soft">
+                  {t('admin.catalog.skuPrefixSkippedTitle', {
+                    count: codePreview.plan.skipped.length,
+                  })}
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {codePreview.plan.skipped.map((s) => (
+                    <li key={s.id} className="font-mono text-caption text-ink-soft">
+                      {t(
+                        s.reason === 'TOO_LONG'
+                          ? 'admin.catalog.skuPrefixSkippedTooLong'
+                          : 'admin.catalog.skuPrefixSkippedManual',
+                        { code: s.skuCode },
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="secondary" onClick={() => setCodePreview(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                loading={saveMut.isPending}
+                onClick={() => {
+                  setCodePreview(null)
+                  saveMut.mutate({ renameSkuPrefix: false })
+                }}
+              >
+                {t('admin.catalog.skuPrefixKeep')}
+              </Button>
+              <Button
+                type="button"
+                loading={saveMut.isPending}
+                disabled={codePreview.plan.rename.length === 0}
+                onClick={() => {
+                  setCodePreview(null)
+                  saveMut.mutate({ renameSkuPrefix: true })
+                }}
+              >
+                {t('admin.catalog.skuPrefixApply')}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Dialog>
     </form>
   )

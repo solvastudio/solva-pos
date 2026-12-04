@@ -36,6 +36,19 @@ function isValidationFailed(err: unknown): err is Error & { code: 'VALIDATION_FA
   return err instanceof Error && (err as { code?: unknown }).code === 'VALIDATION_FAILED'
 }
 
+/** Reads optional i18n interpolation params from `AppError.meta.params` (string values only). */
+function readErrorParams(err: Error): Record<string, string> | undefined {
+  const meta = (err as { meta?: unknown }).meta
+  if (!meta || typeof meta !== 'object') return undefined
+  const params = (meta as { params?: unknown }).params
+  if (!params || typeof params !== 'object') return undefined
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === 'string') out[k] = v
+  }
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
 /**
  * Wraps domain mutations so expected `VALIDATION_FAILED` i18n keys reach form handlers cleanly
  * while all unexpected or authorization errors continue flowing through `publicErrorMiddleware`.
@@ -47,7 +60,10 @@ export async function runValidatedAction<T>(
     return { ok: true, data: await fn() }
   } catch (err: unknown) {
     if (isValidationFailed(err)) {
-      return { ok: false, errorKey: err.message }
+      const params = readErrorParams(err)
+      return params
+        ? { ok: false, errorKey: err.message, errorParams: params }
+        : { ok: false, errorKey: err.message }
     }
     throw err
   }

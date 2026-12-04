@@ -22,7 +22,6 @@ import {
   setPricesBulk,
   updateCategory,
   updateProduct,
-  updateSku,
   updateSkuUom,
   updateUom,
   type CatalogActor,
@@ -239,7 +238,6 @@ describe('catalog & supplier generic audit engine integration', () => {
       skuId,
       uomId: box.id,
       conversionFactor: '12',
-      barcode: '899000111',
     })
     expect(await latestAuditRow(tenantId)).toMatchObject({
       action: 'sku_uom.created',
@@ -249,11 +247,11 @@ describe('catalog & supplier generic audit engine integration', () => {
     expect(String((await latestAuditRow(tenantId)).entity_label)).toContain('Es Teh Manis')
     expect(String((await latestAuditRow(tenantId)).entity_label)).toContain('box')
 
-    await updateSkuUom(owner, { id: skuUom.id, barcode: '899000222' })
+    await updateSkuUom(owner, { id: skuUom.id, conversionFactor: '24' })
     expect(await latestAuditRow(tenantId)).toMatchObject({
       action: 'sku_uom.updated',
-      before_data: { barcode: '899000111' },
-      after_data: { barcode: '899000222' },
+      before_data: { conversionFactor: '12.0000' },
+      after_data: { conversionFactor: '24.0000' },
       root_entity_type: 'product',
       root_entity_id: prodId,
     })
@@ -266,8 +264,8 @@ describe('catalog & supplier generic audit engine integration', () => {
       after_data: null,
     })
 
-    // 12. updateSku -> sku.updated with product root
-    await updateSku(owner, { skuId, skuCode: 'ET-01-ALT' })
+    // 12. updateProduct (single-SKU code sync) -> sku.updated with product root
+    await updateProduct(owner, { id: prodId, code: 'ET-01-ALT' })
     expect(await latestAuditRow(tenantId)).toMatchObject({
       action: 'sku.updated',
       root_entity_type: 'product',

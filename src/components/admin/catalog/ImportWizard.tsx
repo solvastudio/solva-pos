@@ -22,8 +22,8 @@ const MAX_BYTES = 2 * 1024 * 1024
 const TEMPLATES: Record<ImportKind, string> = {
   catalog: [
     'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
-    'Minuman,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100,,8991001001,18000,Y,Y,N,Y',
-    'Pakaian,KA-200,Kaos Polos,RETAIL,pcs,KA-200-S,Ukuran S,8991002001,75000,Y,Y,N,Y',
+    'Minuman,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100,,8991001000002|8991001000026,18000,Y,Y,N,Y',
+    'Pakaian,KA-200,Kaos Polos,RETAIL,pcs,KA-200-S,Ukuran S,8991001000019,75000,Y,Y,N,Y',
   ].join('\n'),
   price: [
     'kode_sku,uom,outlet,harga',
@@ -243,10 +243,31 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                     status="inactive"
                     label={t('admin.import.summaryUnchanged', { count: counts.unchanged })}
                   />
+                  {counts.deactivate ? (
+                    <Chip
+                      status="needs_attention"
+                      label={t('admin.import.summaryRemove', { count: counts.deactivate })}
+                    />
+                  ) : null}
                 </div>
               </div>
             ))}
           </div>
+
+          {report.barcodeRemovals && report.barcodeRemovals.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-body font-semibold text-warning-ink">
+                {t('admin.import.barcodeRemovalsTitle', { count: report.barcodeRemovals.length })}
+              </h3>
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
+                {report.barcodeRemovals.map((r) => (
+                  <li key={`${r.row}-${r.barcode}`} className="px-3 py-2 font-mono text-caption text-ink">
+                    {t('admin.import.barcodeRemovalItem', { row: r.row, sku: r.skuCode, barcode: r.barcode })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {!report.valid ? (
             <div className="flex flex-col gap-3">
@@ -273,7 +294,12 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                       <tr key={`${err.row}-${err.column}-${i}`}>
                         <td className="px-3 py-2 font-mono">{err.row}</td>
                         <td className="px-3 py-2 font-mono">{err.column}</td>
-                        <td className="px-3 py-2 text-danger-ink">{err.code}</td>
+                        <td className="px-3 py-2 text-danger-ink">
+                          {err.code}
+                          {err.code === 'VARIANT_MODE_LOCKED' ? (
+                            <p className="text-caption text-ink-soft">{t('admin.import.variantModeLockedHint')}</p>
+                          ) : null}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

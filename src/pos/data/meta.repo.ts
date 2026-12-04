@@ -72,7 +72,7 @@ export async function writePairingMeta(
     await setMeta(tx, 'tenant', input.tenant)
     await setMeta(tx, 'locale', input.locale)
     await setMeta(tx, 'clock', input.clock)
-    await setMeta(tx, 'dexie_version', 1)
+    await setMeta(tx, 'dexie_version', db.verno)
     await setMeta(tx, 'device_flags', {
       revoked: false,
       credential_expired: false,

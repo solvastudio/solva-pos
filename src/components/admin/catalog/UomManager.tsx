@@ -70,11 +70,6 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
         field: t('admin.catalog.uomCodeLabel'),
       })
     }
-    if (!name.trim()) {
-      nextErrors.name = t('validation.fieldRequired', {
-        field: t('admin.catalog.uomNameLabel'),
-      })
-    }
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors)
       return
@@ -108,16 +103,13 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
             <Field
               label={t('admin.catalog.uomNameLabel')}
               htmlFor={`${idPrefix}-name`}
-              error={fieldErrors.name}
+              hint={t('admin.catalog.uomNameHint')}
             >
               <Input
                 id={`${idPrefix}-name`}
                 value={name}
-                invalid={Boolean(fieldErrors.name)}
-                onChange={(e) => {
-                  setName(e.target.value)
-                  setFieldErrors((prev) => (prev.name ? { ...prev, name: '' } : prev))
-                }}
+                placeholder={code.trim() || undefined}
+                onChange={(e) => setName(e.target.value)}
                 disabled={saveMut.isPending}
               />
             </Field>

@@ -7,12 +7,14 @@ import { createIdGenerator } from '~/lib/kernel'
 import {
   __clearHasTransactionsPortForTests,
   __clearImportPlansForTests,
+  addBarcode,
   type CatalogActor,
   commitAvailabilityImport,
   commitCatalogImport,
   commitPriceImport,
   createUom,
   exportCatalogCsv,
+  listSkuUoms,
   previewAvailabilityImport,
   previewCatalogImport,
   previewPriceImport,
@@ -423,5 +425,190 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     expect(availPreview.valid).toBe(true)
     const availCommit = await commitAvailabilityImport(managerA, availPreview.token!)
     expect(availCommit.version).toBe(vBeforeAvail + 1)
+  })
+})
+
+describe('catalog import barcodes (BR-CAT-035)', () => {
+  beforeEach(() => {
+    resetCompositionForTests()
+    composeServer()
+  })
+
+  afterEach(() => {
+    __clearHasTransactionsPortForTests()
+    __clearImportPlansForTests()
+    __clearDeviceAuthCacheForTests()
+    __clearTenantCacheForTests()
+    resetLimitersForTests()
+  })
+
+  afterAll(async () => {
+    resetCompositionForTests()
+    await closePools()
+  })
+
+  async function listSkuUomBarcodesByProductCode(tenantId: string, prodCode: string) {
+    return withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(sql`
+        SELECT b.id, b.barcode, b.barcode_key, b.is_primary, b.sort_order, b.deleted_at,
+               su.id AS sku_uom_id, p.code AS product_code
+        FROM sku_uom_barcode b
+        JOIN sku_uom su ON su.tenant_id = b.tenant_id AND su.id = b.sku_uom_id
+        JOIN sku s ON s.tenant_id = su.tenant_id AND s.id = su.sku_id
+        JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+        WHERE b.tenant_id = ${tenantId}::uuid AND p.code = ${prodCode}
+        ORDER BY b.sort_order ASC, b.id ASC
+      `)
+      return res.rows as Array<{
+        id: string
+        barcode: string
+        barcode_key: string
+        is_primary: boolean
+        sort_order: number
+        deleted_at: string | null
+        sku_uom_id: string
+        product_code: string
+      }>
+    })
+  }
+
+  it('supports multi-barcode replace, GTIN keys, case-insensitive codes, variant lock, export & price import', async () => {
+    const fx = await setupImportFixture('cimpbar')
+    const header =
+      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif'
+
+    // 1. New import with 2 pipe-separated barcodes
+    const r1 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B1,Kopi Satu,RETAIL,pcs,KP-B1,,8991001000002|8991001000026,15000,Y,Y,N,Y'].join('\n'),
+      'b1.csv',
+    )
+    expect(r1.valid).toBe(true)
+    await commitCatalogImport(fx.owner, r1.token!)
+    const rowsAfter1 = await listSkuUomBarcodesByProductCode(fx.tenantId, 'KP-B1')
+    expect(rowsAfter1.filter((r) => r.deleted_at === null)).toHaveLength(2)
+    expect(rowsAfter1.find((r) => r.barcode === '8991001000002')?.is_primary).toBe(true)
+    expect(rowsAfter1.find((r) => r.barcode === '8991001000026')?.is_primary).toBe(false)
+
+    // 2. Replace list: 8991001000002|8991001000019 removes 8991001000026 and adds 8991001000019
+    const r2 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B1,Kopi Satu,RETAIL,pcs,KP-B1,,8991001000002|8991001000019,15000,Y,Y,N,Y'].join('\n'),
+      'b2.csv',
+    )
+    expect(r2.valid).toBe(true)
+    expect(r2.summary.sku_uom_barcode).toEqual({
+      create: 1,
+      update: 0,
+      unchanged: 1,
+      deactivate: 1,
+    })
+    expect(r2.barcodeRemovals).toEqual([
+      { row: 2, skuCode: 'KP-B1', barcode: '8991001000026' },
+    ])
+    await commitCatalogImport(fx.owner, r2.token!)
+    const rowsAfter2 = await listSkuUomBarcodesByProductCode(fx.tenantId, 'KP-B1')
+    const removedRow = rowsAfter2.find((r) => r.barcode === '8991001000026')
+    expect(removedRow?.deleted_at).not.toBeNull()
+    expect(removedRow?.is_primary).toBe(false)
+    expect(rowsAfter2.find((r) => r.barcode === '8991001000019')?.deleted_at).toBeNull()
+
+    // 3. Empty barcode column keeps existing active barcodes unchanged (EC-145)
+    const r3 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B1,Kopi Satu,RETAIL,pcs,KP-B1,,,16000,Y,Y,N,Y'].join('\n'),
+      'b3.csv',
+    )
+    expect(r3.valid).toBe(true)
+    expect(r3.barcodeRemovals).toEqual([])
+    await commitCatalogImport(fx.owner, r3.token!)
+    const rowsAfter3 = await listSkuUomBarcodesByProductCode(fx.tenantId, 'KP-B1')
+    expect(
+      rowsAfter3
+        .filter((r) => r.deleted_at === null)
+        .map((r) => r.barcode)
+        .sort(),
+    ).toEqual(['8991001000002', '8991001000019'])
+
+    // 4. Barcode owned by another SKU fails with DUPLICATE_BARCODE
+    const r4 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B2,Kopi Dua,RETAIL,pcs,KP-B2,,8991001000019,15000,Y,Y,N,Y'].join('\n'),
+      'b4.csv',
+    )
+    expect(r4.valid).toBe(false)
+    expect(r4.errors).toEqual(
+      expect.arrayContaining([expect.objectContaining({ column: 'barcode', code: 'DUPLICATE_BARCODE' })]),
+    )
+
+    // 5. GTIN-14 key collision between UPC-A (036000291452) and EAN-13 (0036000291452)
+    const r5a = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B3,Kopi Tiga,RETAIL,pcs,KP-B3,,036000291452,15000,Y,Y,N,Y'].join('\n'),
+      'b5a.csv',
+    )
+    expect(r5a.valid).toBe(true)
+    await commitCatalogImport(fx.owner, r5a.token!)
+    const r5b = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B4,Kopi Empat,RETAIL,pcs,KP-B4,,0036000291452,15000,Y,Y,N,Y'].join('\n'),
+      'b5b.csv',
+    )
+    expect(r5b.valid).toBe(false)
+    expect(r5b.errors.some((e) => e.code === 'DUPLICATE_BARCODE')).toBe(true)
+
+    // 6. Case-insensitive product/SKU code matching preserves original DB spelling (BR-CAT-024)
+    const r6 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,kp-b1,Kopi Satu,RETAIL,pcs,kp-b1,,,16000,Y,Y,N,Y'].join('\n'),
+      'b6.csv',
+    )
+    expect(r6.valid).toBe(true)
+    expect(r6.summary.product?.create).toBe(0)
+    const dbProds = await listSkuUomBarcodesByProductCode(fx.tenantId, 'KP-B1')
+    expect(dbProds.length).toBeGreaterThan(0)
+
+    // 7. Changing variant mode is rejected with VARIANT_MODE_LOCKED (EC-146)
+    const r7 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B1,Kopi Satu,RETAIL,pcs,KP-B1-S,S,,16000,Y,Y,N,Y'].join('\n'),
+      'b7.csv',
+    )
+    expect(r7.valid).toBe(false)
+    expect(r7.errors.some((e) => e.code === 'VARIANT_MODE_LOCKED')).toBe(true)
+
+    // 8. Concurrent barcode registration between preview and commit aborts commit cleanly
+    const r8 = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-B5,Kopi Lima,RETAIL,pcs,KP-B5,,8991001000033,15000,Y,Y,N,Y'].join('\n'),
+      'b8.csv',
+    )
+    expect(r8.valid).toBe(true)
+    const kpb3SkuId = await withTestTenant(fx.tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT s.id FROM sku s JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id WHERE s.tenant_id = ${fx.tenantId}::uuid AND p.code = 'KP-B3' LIMIT 1`,
+      )
+      return (res.rows[0] as { id: string }).id
+    })
+    const kpb3Uoms = await listSkuUoms(fx.owner, kpb3SkuId)
+    await addBarcode(fx.owner, { skuUomId: kpb3Uoms[0]!.id, barcode: '8991001000033' })
+    await expect(commitCatalogImport(fx.owner, r8.token!)).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    })
+
+    // 9. Export writes pipe-separated barcodes with primary first
+    const exported = await exportCatalogCsv(fx.owner)
+    const kpB1Line = exported.split(/\r?\n/).find((l) => l.includes('KP-B1'))
+    expect(kpB1Line).toContain('8991001000002|8991001000019')
+
+    // 10. Price import matches SKU code case-insensitively
+    const pCase = await previewPriceImport(
+      fx.owner,
+      ['kode_sku,uom,outlet,harga', 'kp-b1,pcs,,17500'].join('\n'),
+      'p-case.csv',
+    )
+    expect(pCase.valid).toBe(true)
+    const pCommit = await commitPriceImport(fx.owner, pCase.token!)
+    expect(pCommit.versionBumped).toBe(true)
   })
 })

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { createUomSchema, updateUomSchema, type CreateUomInput, type UpdateUomInput } from '../shared'
 import { auditDepsFrom } from './audit-rows'
 import { UOM_AUDIT_SPEC } from './audit-specs'
@@ -26,17 +26,6 @@ import {
 } from './uom.repo'
 
 const uuidSchema = z.string().uuid()
-
-function isPgUniqueViolation(err: unknown): boolean {
-  let cur: unknown = err
-  for (let i = 0; i < 4 && cur && typeof cur === 'object'; i += 1) {
-    if ('code' in cur && (cur as { code?: unknown }).code === '23505') {
-      return true
-    }
-    cur = 'cause' in cur ? (cur as { cause?: unknown }).cause : null
-  }
-  return false
-}
 
 export async function listUoms(actor: CatalogActor): Promise<UomRow[]> {
   requireCatalogView(actor)
@@ -63,7 +52,7 @@ export async function createUom(
         insertUomRow(tx, w, {
           id,
           code: parsed.code,
-          name: parsed.name,
+          name: parsed.name || parsed.code,
           allowFraction: parsed.allowFraction,
           nowIso,
         }),
@@ -110,7 +99,7 @@ export async function updateUom(
         const updated = await updateUomRow(tx, w, {
           id: parsed.id,
           ...(parsed.code !== undefined ? { code: parsed.code } : {}),
-          ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+          ...(parsed.name !== undefined ? { name: parsed.name || (parsed.code ?? existing.code) } : {}),
           ...(parsed.allowFraction !== undefined ? { allowFraction: parsed.allowFraction } : {}),
           nowIso,
         })

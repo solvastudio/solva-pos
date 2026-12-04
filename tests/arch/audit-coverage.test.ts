@@ -84,7 +84,16 @@ const AUDIT_COLUMN_MAP: Readonly<
       uom_id: 'uom',
       conversion_factor: 'conversionFactor',
       is_base: 'isBase',
+    },
+  },
+  sku_uom_barcode: {
+    entityType: 'sku_uom_barcode',
+    columns: {
+      sku_uom_id: { skip: 'immutable parent, already the root of the entry' },
       barcode: 'barcode',
+      barcode_key: { skip: 'derived from barcode by the shared normalizer' },
+      is_primary: 'isPrimary',
+      sort_order: { skip: 'cosmetic display order, not business data' },
     },
   },
   uom: {
