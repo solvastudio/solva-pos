@@ -241,18 +241,23 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
       </div>
 
       {/* Desktop matrix */}
-      <div className="hidden overflow-x-auto rounded-card border border-line bg-surface shadow-card md:block">
+      <div className="hidden max-h-[70vh] overflow-auto rounded-card border border-line bg-surface shadow-card md:block">
         <table className="w-full text-left text-body">
-          <thead className="border-b border-line bg-surface-subtle text-label-sm font-semibold text-ink-soft">
+          <thead className="bg-surface-subtle text-label-sm font-semibold text-ink-soft">
             <tr>
-              <th className="w-12 px-3 py-3 text-center">
+              <th className="sticky top-0 left-0 z-20 w-12 min-w-12 max-w-12 bg-surface-subtle px-3 py-3 text-center shadow-[inset_0_-1px_0_var(--color-line)]">
                 <span className="sr-only">
                   {t('admin.availability.colSelect')}
                 </span>
               </th>
-              <th className="px-4 py-3">{t('admin.catalog.colName')}</th>
+              <th className="sticky top-0 left-12 z-20 min-w-44 max-w-64 bg-surface-subtle px-4 py-3 shadow-[inset_-1px_-1px_0_var(--color-line)]">
+                {t('admin.catalog.colName')}
+              </th>
               {data.outlets.map((o) => (
-                <th key={o.id} className="px-4 py-3 whitespace-nowrap">
+                <th
+                  key={o.id}
+                  className="sticky top-0 z-sticky bg-surface-subtle px-4 py-3 whitespace-nowrap shadow-[inset_0_-1px_0_var(--color-line)]"
+                >
                   {o.name}
                 </th>
               ))}
@@ -264,8 +269,8 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
               const isExpanded = expandedProducts.has(r.productId)
               return (
                 <Fragment key={r.productId}>
-                  <tr className="hover:bg-surface-hover">
-                    <td className="w-12 px-3 py-3 text-center">
+                  <tr className="group hover:bg-surface-hover">
+                    <td className="sticky left-0 z-sticky w-12 min-w-12 max-w-12 bg-surface px-3 py-3 text-center transition-colors group-hover:bg-surface-hover">
                       <Checkbox
                         label={r.productName}
                         hideLabel
@@ -278,7 +283,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
                         }}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="sticky left-12 z-sticky min-w-44 max-w-64 bg-surface px-4 py-3 transition-colors group-hover:bg-surface-hover shadow-[inset_-1px_0_0_var(--color-line)]">
                       <div className="flex flex-col gap-1">
                         <span className="font-medium text-ink">{r.productName}</span>
                         <span className="font-mono text-caption text-ink-soft">{r.productCode}</span>
@@ -380,8 +385,8 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
                   {isExpanded
                     ? r.skus.map((s) => (
                         <tr key={`${r.productId}-${s.id}`} className="bg-surface-sunken">
-                          <td />
-                          <td className="px-6 py-2 text-caption text-ink-soft">
+                          <td className="sticky left-0 z-sticky w-12 min-w-12 max-w-12 bg-surface-sunken" />
+                          <td className="sticky left-12 z-sticky min-w-44 max-w-64 bg-surface-sunken px-6 py-2 text-caption text-ink-soft shadow-[inset_-1px_0_0_var(--color-line)]">
                             {s.variantLabel ? `${s.skuCode} — ${s.variantLabel}` : s.skuCode}
                           </td>
                           {data.outlets.map((o) => {
