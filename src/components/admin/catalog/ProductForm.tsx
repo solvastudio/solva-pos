@@ -700,6 +700,7 @@ export function ProductForm({
             detail={detail}
             uoms={uoms}
             canEditMaster={canEditMaster}
+            canManageTenantWide={canManageTenantWide}
           />
         </div>
       ),

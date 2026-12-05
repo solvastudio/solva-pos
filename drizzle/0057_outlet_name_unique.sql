@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "uq_outlet__tenant_name" ON "outlet" USING btree ("tenant_id",lower("name")) WHERE "outlet"."deleted_at" IS NULL;

@@ -61,7 +61,7 @@ export {
   type HasTransactionsPort,
   type SkuStockRow,
 } from './server/ports'
-export { exportCatalogCsv, type ExportCatalogCsvOptions } from './server/export.service'
+export { openCatalogExport, type CatalogExportFilter, type CatalogExportRequest } from './server/export'
 export {
   commitAvailabilityImport,
   previewAvailabilityImport,
@@ -76,6 +76,8 @@ export {
   storeIdempotentImportResult,
 } from './server/import/plan-cache'
 export { commitPriceImport, previewPriceImport } from './server/import/price-import'
+export { withImportSyncWarning } from './server/import/sync-warning'
+export { commitUomImport, previewUomImport } from './server/import/uom-import'
 export type {
   CommitImportResult,
   EntityDiffCounts,

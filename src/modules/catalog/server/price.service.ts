@@ -79,7 +79,7 @@ function assertValidMoney(rawPrice: number): Money {
   }
 }
 
-function priceSnapshot(row: PriceEntryRow | null): Record<string, unknown> | null {
+export function priceSnapshot(row: PriceEntryRow | null): Record<string, unknown> | null {
   if (!row || row.deletedAt !== null) return null
   return {
     skuId: row.skuId,

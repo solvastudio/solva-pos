@@ -100,6 +100,9 @@ export const outlet = pgTable(
   (t) => [
     unique('uq_outlet__tenant_id_id').on(t.tenantId, t.id),
     unique('uq_outlet__tenant_code').on(t.tenantId, t.code),
+    uniqueIndex('uq_outlet__tenant_name')
+      .on(t.tenantId, sql`lower(${t.name})`)
+      .where(sql`${t.deletedAt} IS NULL`),
     index('ix_outlet__tenant_version_id').on(t.tenantId, t.version, t.id),
     foreignKey({
       columns: [t.tenantId],

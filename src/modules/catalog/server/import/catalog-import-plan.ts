@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { withTenantReadOnly } from '~/server/db'
+import { IMPORT_TX_OPTIONS } from './tx-options'
 import { barcodeKey } from '../../domain/barcode'
 import type { ProductType } from '../../shared'
 import { newIdFrom, type CatalogActor, type CatalogServiceDeps } from '../auth'
@@ -102,6 +103,7 @@ export function groupRowsByProduct(
 ) {
   // Group parsed valid rows + intra-file uniqueness checks
   const seenSkuCodes = new Map<string, number>()
+  const flaggedFirstSkuRows = new Set<number>()
   const seenBarcodes = new Map<string, number>()
   const rowsByProduct = new Map<string, ValidatedCatalogCsvRow[]>()
 
@@ -109,7 +111,11 @@ export function groupRowsByProduct(
     const skuKey = row.skuCode.toLowerCase()
     const prevSkuRow = seenSkuCodes.get(skuKey)
     if (prevSkuRow !== undefined) {
-      col.push(row.rowNumber, 'kode_sku', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+      if (!flaggedFirstSkuRows.has(prevSkuRow)) {
+        flaggedFirstSkuRows.add(prevSkuRow)
+        col.push(prevSkuRow, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+      }
+      col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
     } else {
       seenSkuCodes.set(skuKey, row.rowNumber)
     }
@@ -138,7 +144,7 @@ export function groupRowsByProduct(
     const first = pRows[0]!
     for (const r of pRows) {
       if (hasVar && r.variantLabel === null) {
-        col.push(r.rowNumber, 'label_varian', 'REQUIRED', 'import.error.variantLabelRequired')
+        col.push(r.rowNumber, 'variant_label', 'REQUIRED', 'import.error.variantLabelRequired')
       }
       if (
         r.productCode !== first.productCode ||
@@ -147,11 +153,11 @@ export function groupRowsByProduct(
         r.productType !== first.productType ||
         r.categorySegments.join('>') !== first.categorySegments.join('>')
       ) {
-        col.push(r.rowNumber, 'kode_produk', 'INVALID_FORMAT', 'import.error.inconsistentProductRow')
+        col.push(r.rowNumber, 'product_code', 'INVALID_FORMAT', 'import.error.inconsistentProductRow')
       }
     }
     if (pRows.length > 100) {
-      col.push(pRows[100]!.rowNumber, 'kode_sku', 'VARIANT_LIMIT', 'import.error.variantLimit')
+      col.push(pRows[100]!.rowNumber, 'sku_code', 'VARIANT_LIMIT', 'import.error.variantLimit')
     }
   }
   return { seenSkuCodes, seenBarcodes, rowsByProduct }
@@ -216,7 +222,7 @@ export async function loadImportSnapshot(
       const targetUom = uomByCode.get(pRows[0]!.baseUomCode)
       if (!targetUom) {
         for (const r of pRows) {
-          col.push(r.rowNumber, 'uom_dasar', 'UNKNOWN_UOM', 'import.error.unknownUom')
+          col.push(r.rowNumber, 'base_uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
         }
         continue
       }
@@ -225,7 +231,7 @@ export async function loadImportSnapshot(
           productsWithTransactions.has(existingProd.id) ||
           productUomKeysWithNonBase.has(`${existingProd.id}::${targetUom.id}`)
         ) {
-          col.push(pRows[0]!.rowNumber, 'uom_dasar', 'BASE_UOM_LOCKED', 'import.error.baseUomLocked')
+          col.push(pRows[0]!.rowNumber, 'base_uom', 'BASE_UOM_LOCKED', 'import.error.baseUomLocked')
         }
       }
     }
@@ -244,7 +250,7 @@ export async function loadImportSnapshot(
       existingPrices,
       activeOutletIds,
     }
-  })
+  }, IMPORT_TX_OPTIONS)
 }
 
 export type CatalogImportSnapshot = Awaited<ReturnType<typeof loadImportSnapshot>>
@@ -425,9 +431,18 @@ export function planProductWrites(input: ImportPlanningInput) {
     const productId = existingProd?.id ?? newIdFrom(deps)
 
     if (existingProd && existingProd.hasVariants !== hasVariants) {
-      col.push(first.rowNumber, 'label_varian', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
+      col.push(first.rowNumber, 'variant_label', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
       continue
     }
+
+    // `active` exports "product active AND SKU active", so all-N rows are ambiguous (BR-CAT-036).
+    // Keep an active product whose SKUs are all inactive already, so an unedited export re-imports as no change.
+    const existingProdSkuList = existingProd ? (existingSkusByProdId.get(existingProd.id) ?? []) : []
+    const prodIsActive =
+      pRows.some((r) => r.isActive) ||
+      (existingProd !== undefined &&
+        existingProd.isActive &&
+        existingProdSkuList.every((s) => !s.isActive))
 
     if (!existingProd) {
       summary.product!.create += 1
@@ -443,7 +458,7 @@ export function planProductWrites(input: ImportPlanningInput) {
         baseUomId: uom.id,
         trackStock: first.trackStock,
         taxable: first.taxable,
-        isActive: first.isActive,
+        isActive: prodIsActive,
         isOpenPrice: first.isOpenPrice,
         sortOrder: prodIdx,
       })
@@ -455,7 +470,7 @@ export function planProductWrites(input: ImportPlanningInput) {
         existingProd.baseUomId === uom.id &&
         existingProd.trackStock === first.trackStock &&
         existingProd.taxable === first.taxable &&
-        existingProd.isActive === first.isActive &&
+        existingProd.isActive === prodIsActive &&
         existingProd.isOpenPrice === first.isOpenPrice
       if (sameProd) {
         summary.product!.unchanged += 1
@@ -471,7 +486,7 @@ export function planProductWrites(input: ImportPlanningInput) {
           baseUomId: uom.id,
           trackStock: first.trackStock,
           taxable: first.taxable,
-          isActive: first.isActive,
+          isActive: prodIsActive,
           isOpenPrice: first.isOpenPrice,
           sortOrder: existingProd.sortOrder,
         })
@@ -500,14 +515,14 @@ export function planProductWrites(input: ImportPlanningInput) {
       }
     }
 
-    const existingProdSkus = existingSkusByProdId.get(productId) ?? []
+    const existingProdSkus = existingProdSkuList
     let newSkuCountForProd = 0
 
     for (let sIdx = 0; sIdx < pRows.length; sIdx += 1) {
       const row = pRows[sIdx]!
       const matchedSkuByCode = existingSkuByCode.get(row.skuCode.toLowerCase())
       if (matchedSkuByCode && matchedSkuByCode.productId !== productId) {
-        col.push(row.rowNumber, 'kode_sku', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+        col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
         continue
       }
 
@@ -549,9 +564,11 @@ export function planProductWrites(input: ImportPlanningInput) {
           })
         }
       } else {
+        // On an inactive product the N says nothing about the SKU itself, so its stored flag stays.
+        const nextSkuActive = prodIsActive ? row.isActive : existingSku.isActive
         const sameSku =
           existingSku.variantLabel === (hasVariants ? row.variantLabel : null) &&
-          existingSku.isActive === row.isActive
+          existingSku.isActive === nextSkuActive
         if (sameSku) {
           summary.sku!.unchanged += 1
         } else {
@@ -562,7 +579,7 @@ export function planProductWrites(input: ImportPlanningInput) {
             skuCode: existingSku.skuCode,
             variantLabel: hasVariants ? row.variantLabel : null,
             isDefault: existingSku.isDefault,
-            isActive: row.isActive,
+            isActive: nextSkuActive,
             sortOrder: existingSku.sortOrder,
           })
         }
@@ -662,7 +679,7 @@ export function planProductWrites(input: ImportPlanningInput) {
     }
 
     if (hasVariants && existingProdSkus.length + newSkuCountForProd > 100) {
-      col.push(first.rowNumber, 'kode_sku', 'VARIANT_LIMIT', 'import.error.variantLimit')
+      col.push(first.rowNumber, 'sku_code', 'VARIANT_LIMIT', 'import.error.variantLimit')
     }
   }
 
@@ -687,5 +704,33 @@ export function planProductWrites(input: ImportPlanningInput) {
     newProductIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+  }
+}
+
+/**
+ * "Ubah saja" mode (BR-CAT-037 item 2): anything the plan would create becomes a row error.
+ * Reports at most one error per row, preferring the outermost missing entity.
+ */
+export function rejectNewEntitiesInUpdateOnlyMode(input: {
+  col: ErrorCollector
+  rows: readonly ValidatedCatalogCsvRow[]
+  newCategoryIds: ReadonlySet<string>
+  resolvedCatIdByRow: ReadonlyMap<number, string>
+  newProductCodes: ReadonlySet<string>
+  newSkuCodes: ReadonlySet<string>
+}): void {
+  for (const row of input.rows) {
+    const catId = input.resolvedCatIdByRow.get(row.rowNumber)
+    if (catId !== undefined && input.newCategoryIds.has(catId)) {
+      input.col.push(row.rowNumber, 'category', 'UNKNOWN_CATEGORY', 'import.error.unknownCategory')
+      continue
+    }
+    if (input.newProductCodes.has(row.productCode.toLowerCase())) {
+      input.col.push(row.rowNumber, 'product_code', 'UNKNOWN_PRODUCT', 'import.error.unknownProduct')
+      continue
+    }
+    if (input.newSkuCodes.has(row.skuCode.toLowerCase())) {
+      input.col.push(row.rowNumber, 'sku_code', 'UNKNOWN_SKU', 'import.error.unknownSku')
+    }
   }
 }

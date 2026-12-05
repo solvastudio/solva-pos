@@ -50,6 +50,7 @@ export const LEGACY_AUDIT_ACTIONS = [
   'modifier.changed',
   'recipe.changed',
   'catalog.changed',
+  'catalog.exported',
 ] as const
 
 export const AUTH_AUDIT_ACTIONS = [

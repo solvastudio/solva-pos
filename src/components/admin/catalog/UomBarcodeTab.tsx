@@ -6,16 +6,14 @@ import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import { SkuUomBarcodeList } from './SkuUomBarcodeList'
+import { formatFactor, UomFactorDialog } from './UomFactorDialog'
 
 export interface UomBarcodeTabProps {
   tenantSlug: string
   detail: AdminProductDetail
   uoms: readonly UomView[]
   canEditMaster: boolean
-}
-
-function formatFactor(raw: string): string {
-  return raw.includes('.') ? raw.replace(/\.?0+$/, '') : raw
+  canManageTenantWide?: boolean
 }
 
 export function UomBarcodeTab({
@@ -23,6 +21,7 @@ export function UomBarcodeTab({
   detail,
   uoms,
   canEditMaster,
+  canManageTenantWide = true,
 }: UomBarcodeTabProps) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -33,6 +32,7 @@ export function UomBarcodeTab({
   const [factor, setFactor] = useState('12')
   const [addFieldErrors, setAddFieldErrors] = useState<Record<string, string>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [editingSkuUomId, setEditingSkuUomId] = useState<string | null>(null)
 
   const uomById = new Map(uoms.map((u) => [u.id, u]))
   const activeSkuUoms = detail.skuUoms.filter((su) => su.skuId === selectedSkuId)
@@ -130,16 +130,26 @@ export function UomBarcodeTab({
                 </div>
 
                 {canEditMaster && !su.isBase ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    loading={mut.isPending}
-                    onClick={() => mut.mutate({ data: { action: 'remove', id: su.id } })}
-                  >
-                    <Trash2 className="size-4" />
-                    {t('admin.catalog.removeUom')}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setEditingSkuUomId(su.id)}
+                    >
+                      {t('admin.catalog.factorDialog.open')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      loading={mut.isPending}
+                      onClick={() => mut.mutate({ data: { action: 'remove', id: su.id } })}
+                    >
+                      <Trash2 className="size-4" />
+                      {t('admin.catalog.removeUom')}
+                    </Button>
+                  </div>
                 ) : null}
               </div>
 
@@ -204,6 +214,30 @@ export function UomBarcodeTab({
             </Button>
           </div>
         </form>
+      ) : null}
+
+      {editingSkuUomId ? (
+        (() => {
+          const editingSu = activeSkuUoms.find((u) => u.id === editingSkuUomId)
+          if (!editingSu) return null
+          return (
+            // Mounted per edit (key) so drafts start fresh and survive product refetches while open.
+            <UomFactorDialog
+              key={editingSu.id}
+              open={true}
+              onOpenChange={(next) => {
+                if (!next) setEditingSkuUomId(null)
+              }}
+              tenantSlug={tenantSlug}
+              productId={detail.product.id}
+              skuUom={editingSu}
+              uomCode={uomById.get(editingSu.uomId)?.code ?? ''}
+              prices={detail.prices}
+              outlets={detail.outlets}
+              canEditDefaultPrice={canManageTenantWide}
+            />
+          )
+        })()
       ) : null}
     </div>
   )

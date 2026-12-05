@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { randomBytes } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import { EnrollRequest, type EnrollResponse } from '~/lib/contracts'
 import {
   CODE_LENGTH_PAIRING,
@@ -494,6 +495,16 @@ export async function listDevices(actor: IdentityAuthActor): Promise<DeviceView[
         storagePersist: (r.storagePersist as DeviceStoragePersist) ?? 'UNKNOWN',
         neverSynced: r.lastSuccessSyncAt === null,
       }))
+  })
+}
+
+/** Number of enrolled, non-revoked devices of the tenant (large-import warning, BR-CAT-037 item 10). */
+export async function countActiveDevices(tenantId: string): Promise<number> {
+  return withTenantReadOnly(tenantId, async (tx) => {
+    const res = await tx.execute(
+      sql`SELECT count(*)::int AS n FROM device WHERE tenant_id = ${tenantId}::uuid AND revoked_at IS NULL`,
+    )
+    return Number((res.rows[0] as { n: number }).n)
   })
 }
 

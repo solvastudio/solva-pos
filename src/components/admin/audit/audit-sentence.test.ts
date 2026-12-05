@@ -157,6 +157,18 @@ describe('admin/audit audit-sentence', () => {
     expect(
       describeAuditEntry(
         makeRow({
+          action: 'catalog.exported',
+          entityType: 'catalog_export',
+          afterData: { kind: 'price', rowCount: 42 },
+        }),
+        tId,
+        'id-ID',
+      ),
+    ).toBe('Juliya mengekspor Harga (prices.csv), 42 baris')
+
+    expect(
+      describeAuditEntry(
+        makeRow({
           action: 'sale.void',
           entityType: 'sale',
           entityLabel: null,

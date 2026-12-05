@@ -427,14 +427,14 @@ describe('convertToSingle (BR-CAT-029)', () => {
       }),
     ).rejects.toThrow(/admin\.catalog\.skuOverrideNeedsVariants/)
 
-    // 5. Reject SKU override in availability CSV import
+    // 5. Availability CSV for a non-variant product updates the product row (no SKU override created)
     const availImport = await previewAvailabilityImport(
       owner,
-      ['kode_produk,outlet,status,kode_sku', 'KAOS-S,PST,AVAILABLE,KAOS-S'].join('\n'),
-      'avail-single-err.csv',
+      [`sku_code,${outlet.name}`, 'KAOS-S,AVAILABLE'].join('\n'),
+      'avail-single-ok.csv',
     )
-    expect(availImport.valid).toBe(false)
-    expect(availImport.errors.some((e) => e.code === 'SKU_OVERRIDE_NEEDS_VARIANTS')).toBe(true)
+    expect(availImport.valid).toBe(true)
+    expect(availImport.summary.item_outlet_availability).toMatchObject({ update: 1 })
   })
 
   it('renames only the default SKU when the code of a converted product changes', async () => {

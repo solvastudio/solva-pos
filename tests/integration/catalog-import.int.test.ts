@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto'
 import { resolve } from 'node:path'
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { CSV_IMPORT_MAX_DATA_ROWS } from '~/modules/catalog/shared'
 import { createIdGenerator } from '~/lib/kernel'
 import {
   __clearHasTransactionsPortForTests,
@@ -13,12 +14,13 @@ import {
   commitCatalogImport,
   commitPriceImport,
   createUom,
-  exportCatalogCsv,
+  openCatalogExport,
   listSkuUoms,
   previewAvailabilityImport,
   previewCatalogImport,
   previewPriceImport,
   registerHasTransactionsPort,
+  withImportSyncWarning,
 } from '~/modules/catalog/public'
 import {
   __clearDeviceAuthCacheForTests,
@@ -37,6 +39,7 @@ import { pullPage, startPullCycle, type SyncDeviceIdentity } from '~/modules/syn
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools } from '~/server/db'
+import { collectCsv } from '../helpers/collect-stream'
 import { uniqueSlug, withTestTenant } from './helpers/tenants'
 
 const testIdGen = createIdGenerator({
@@ -71,7 +74,7 @@ async function setupImportFixture(prefix: string) {
   const owner: CatalogActor = {
     tenantId: created.tenantId,
     appUserId: created.ownerInvite.appUserId,
-    permissions: new Set(['catalog.manage', 'catalog.import']),
+    permissions: new Set(['catalog.manage', 'catalog.import', 'catalog.export']),
     outletIds: null,
   }
 
@@ -129,7 +132,7 @@ async function getTenantVersion(tenantId: string): Promise<number> {
 
 function build4000SkuCsv(): string {
   const lines = [
-    'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
+    'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active',
   ]
   for (let p = 1; p <= 1000; p += 1) {
     const prodCode = `P-${String(p).padStart(4, '0')}`
@@ -253,7 +256,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     // Case 4a: duplicate barcode within same CSV
     const dupInFileCsv = [
-      'kategori,kode_produk,nama_produk,uom_dasar,kode_sku,barcode',
+      'category,product_code,product_name,base_uom,sku_code,barcode',
       'Minuman,P-A,Produk A,pcs,P-A,8999999',
       'Minuman,P-B,Produk B,pcs,P-B,8999999',
     ].join('\n')
@@ -269,7 +272,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     // Case 4b: duplicate barcode against existing DB
     const dupDbCsv = [
-      'kategori,kode_produk,nama_produk,uom_dasar,kode_sku,barcode',
+      'category,product_code,product_name,base_uom,sku_code,barcode',
       'Minuman,P-C,Produk C,pcs,P-C,8991002001',
     ].join('\n')
     const dupDbReport = await previewCatalogImport(fx.owner, dupDbCsv, 'dup-db.csv')
@@ -282,7 +285,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     // Case 6: upsert name & price on Snack SN-200 + add formula-prefixed product name for Case 11
     const upsertCsv = [
-      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active',
       'Minuman > Kopi,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100-REG,Reguler,8991001001,18000,Y,Y,N,Y',
       'Minuman > Kopi,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100-LRG,Large,8991001002,24000,Y,Y,N,Y',
       'Snack,SN-200,=Keripik Baru,RETAIL,pcs,SN-200,,8991002001,13500,Y,Y,N,Y',
@@ -294,7 +297,9 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     await commitCatalogImport(fx.owner, pUpsert.token!)
 
     // Case 11: exportCsv prefixes `=Keripik Baru` as `'=Keripik Baru` and round-trips to unchanged
-    const exported = await exportCatalogCsv(fx.owner)
+    const exported = await collectCsv(
+      await openCatalogExport(fx.owner, { kind: 'catalog', filter: {}, template: false }),
+    )
     expect(exported).toContain("'=Keripik Baru")
     const roundTrip = await previewCatalogImport(fx.owner, exported, 'roundtrip.csv')
     expect(roundTrip.valid).toBe(true)
@@ -306,7 +311,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     // Case 9a: other user cannot commit another user's preview token; expired token rejected
     const pTokenTest = await previewCatalogImport(
       fx.owner,
-      'kategori,kode_produk,nama_produk,uom_dasar,harga_default\nSnack,SN-9,New,pcs,5000',
+      'category,product_code,product_name,base_uom,default_price\nSnack,SN-9,New,pcs,5000',
       'tok.csv',
     )
     const otherUser: CatalogActor = { ...fx.owner, appUserId: testIdGen.newId() }
@@ -322,20 +327,22 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     // Case 9b: concurrent modification between preview and commit aborts cleanly
     const pStale = await previewCatalogImport(
       fx.owner,
-      'kategori,kode_produk,nama_produk,uom_dasar,barcode\nSnack,SN-RACE,Race Prod,pcs,899555555',
+      'category,product_code,product_name,base_uom,barcode\nSnack,SN-RACE,Race Prod,pcs,899555555',
       'race.csv',
     )
     const pWinner = await previewCatalogImport(
       fx.owner,
-      'kategori,kode_produk,nama_produk,uom_dasar,barcode\nSnack,SN-RACE,Race Winner,pcs,899555555',
+      'category,product_code,product_name,base_uom,barcode\nSnack,SN-RACE,Race Winner,pcs,899555555',
       'winner.csv',
     )
     await commitCatalogImport(fx.owner, pWinner.token!)
     await expect(commitCatalogImport(fx.owner, pStale.token!)).rejects.toThrow(/Data changed/)
 
-    // Case 12b: > 5,000 rows rejected cleanly
-    const tooBig = ['kategori,kode_produk,nama_produk,uom_dasar']
-    for (let i = 1; i <= 5001; i += 1) tooBig.push(`Umum,OVER-${i},Item ${i},pcs`)
+    // Case 12b: > 50,000 rows rejected cleanly
+    const tooBig = ['category,product_code,product_name,base_uom']
+    for (let i = 1; i <= CSV_IMPORT_MAX_DATA_ROWS + 1; i += 1) {
+      tooBig.push(`Umum,OVER-${i},Item ${i},pcs`)
+    }
     await expect(previewCatalogImport(fx.owner, tooBig.join('\n'), 'big.csv')).rejects.toThrow(
       /LIMIT_EXCEEDED/,
     )
@@ -345,7 +352,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     registerHasTransactionsPort({ hasTransactions: async () => true })
     const baseChangeReport = await previewCatalogImport(
       fx.owner,
-      'kategori,kode_produk,nama_produk,uom_dasar,kode_sku\nSnack,SN-200,=Keripik Baru,dus,SN-200',
+      'category,product_code,product_name,base_uom,sku_code\nSnack,SN-200,=Keripik Baru,dus,SN-200',
       'uom-locked.csv',
     )
     expect(baseChangeReport.valid).toBe(false)
@@ -381,7 +388,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     const mgrBadPrice = await previewPriceImport(
       managerA,
-      'kode_sku,uom,outlet,harga\nP-0001-V1,pcs,,15000\nP-0001-V2,pcs,OUTB,16000',
+      'sku_code,uom,default_price,Outlet B\nP-0001-V1,pcs,15000,16000',
       'mgr-price.csv',
     )
     expect(mgrBadPrice.valid).toBe(false)
@@ -390,17 +397,17 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     const mgrBadAvail = await previewAvailabilityImport(
       managerA,
-      'kode_produk,outlet,status\nP-0001,OUTB,UNAVAILABLE',
+      'sku_code,Outlet B\nP-0001-V1,UNAVAILABLE',
       'mgr-avail.csv',
     )
     expect(mgrBadAvail.valid).toBe(false)
     expect(mgrBadAvail.errors[0]!.code).toBe('OUTLET_OUT_OF_SCOPE')
 
     // Case 10a: 4,000 outlet A price rows = 1 version bump
-    const priceLines = ['kode_sku,uom,outlet,harga']
+    const priceLines = ['sku_code,uom,Outlet A']
     for (let p = 1; p <= 1000; p += 1) {
       for (let v = 1; v <= 4; v += 1) {
-        priceLines.push(`P-${String(p).padStart(4, '0')}-V${v},pcs,OUTA,${19000 + v * 500}`)
+        priceLines.push(`P-${String(p).padStart(4, '0')}-V${v},pcs,${19000 + v * 500}`)
       }
     }
     const vBeforePrice = await getTenantVersion(fx.tenantId)
@@ -410,11 +417,11 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
     const priceCommit = await commitPriceImport(managerA, pricePreview.token!)
     expect(priceCommit.version).toBe(vBeforePrice + 1)
 
-    // Case 10b: 500 availability rows (product + SKU override) = 1 version bump
-    const availLines = ['kode_produk,outlet,status,kode_sku']
+    // Case 10b: 500 availability rows (SKU overrides at Outlet A) = 1 version bump
+    const availLines = ['sku_code,Outlet A']
     for (let p = 1; p <= 500; p += 1) {
       const code = `P-${String(p).padStart(4, '0')}`
-      availLines.push(`${code},OUTA,UNAVAILABLE,${p <= 250 ? '' : `${code}-V1`}`)
+      availLines.push(`${code}-V1,UNAVAILABLE`)
     }
     const vBeforeAvail = await getTenantVersion(fx.tenantId)
     const availPreview = await previewAvailabilityImport(
@@ -475,7 +482,7 @@ describe('catalog import barcodes (BR-CAT-035)', () => {
   it('supports multi-barcode replace, GTIN keys, case-insensitive codes, variant lock, export & price import', async () => {
     const fx = await setupImportFixture('cimpbar')
     const header =
-      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif'
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active'
 
     // 1. New import with 2 pipe-separated barcodes
     const r1 = await previewCatalogImport(
@@ -597,18 +604,134 @@ describe('catalog import barcodes (BR-CAT-035)', () => {
     })
 
     // 9. Export writes pipe-separated barcodes with primary first
-    const exported = await exportCatalogCsv(fx.owner)
+    const exported = await collectCsv(
+      await openCatalogExport(fx.owner, { kind: 'catalog', filter: {}, template: false }),
+    )
     const kpB1Line = exported.split(/\r?\n/).find((l) => l.includes('KP-B1'))
     expect(kpB1Line).toContain('8991001000002|8991001000019')
 
     // 10. Price import matches SKU code case-insensitively
     const pCase = await previewPriceImport(
       fx.owner,
-      ['kode_sku,uom,outlet,harga', 'kp-b1,pcs,,17500'].join('\n'),
+      ['sku_code,uom,default_price', 'kp-b1,pcs,17500'].join('\n'),
       'p-case.csv',
     )
     expect(pCase.valid).toBe(true)
     const pCommit = await commitPriceImport(fx.owner, pCase.token!)
     expect(pCommit.versionBumped).toBe(true)
+  })
+
+  it('flags duplicate sku_code on both rows and enforces update_only mode (BR-CAT-037)', async () => {
+    const fx = await setupImportFixture('cimpupd')
+    const header =
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active'
+
+    // Seed an existing category + variant product via default upsert mode.
+    const seed = await previewCatalogImport(
+      fx.owner,
+      [
+        header,
+        'Minuman,KP-10,Kopi Sepuluh,MENU_FNB,pcs,KP-10-S,Small,,15000,Y,Y,N,Y',
+      ].join('\n'),
+      'seed.csv',
+    )
+    expect(seed.valid).toBe(true)
+    await commitCatalogImport(fx.owner, seed.token!)
+
+    // Duplicate sku_code (case-insensitive) marks both row 2 and row 3.
+    const dupSku = await previewCatalogImport(
+      fx.owner,
+      [
+        header,
+        'Minuman,P-DUP1,Produk 1,RETAIL,pcs,DUP-SKU,Small,,10000,Y,Y,N,Y',
+        'Minuman,P-DUP2,Produk 2,RETAIL,pcs,dup-sku,Medium,,10000,Y,Y,N,Y',
+      ].join('\n'),
+      'dup-sku.csv',
+    )
+    expect(dupSku.valid).toBe(false)
+    const skuDupErrors = dupSku.errors.filter((e) => e.code === 'DUPLICATE_SKU_CODE')
+    expect(skuDupErrors.map((e) => e.row).sort((a, b) => a - b)).toEqual([2, 3])
+
+    // update_only + new category -> UNKNOWN_CATEGORY; category is not created.
+    const newCat = await previewCatalogImport(
+      fx.owner,
+      [header, 'KategoriBaru,KP-10,Kopi Sepuluh,MENU_FNB,pcs,KP-10-S,Small,,15000,Y,Y,N,Y'].join('\n'),
+      'new-cat.csv',
+      'update_only',
+    )
+    expect(newCat.valid).toBe(false)
+    expect(newCat.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ row: 2, column: 'category', code: 'UNKNOWN_CATEGORY' }),
+      ]),
+    )
+
+    // update_only + new product in existing category -> UNKNOWN_PRODUCT.
+    const newProd = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-99,Baru,MENU_FNB,pcs,KP-99,,,15000,Y,Y,N,Y'].join('\n'),
+      'new-prod.csv',
+      'update_only',
+    )
+    expect(newProd.valid).toBe(false)
+    expect(newProd.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ row: 2, column: 'product_code', code: 'UNKNOWN_PRODUCT' }),
+      ]),
+    )
+
+    // update_only + new variant SKU on existing variant product -> UNKNOWN_SKU.
+    const newSku = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-10,Kopi Sepuluh,MENU_FNB,pcs,KP-10-L,Large,,18000,Y,Y,N,Y'].join('\n'),
+      'new-sku.csv',
+      'update_only',
+    )
+    expect(newSku.valid).toBe(false)
+    expect(newSku.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ row: 2, column: 'sku_code', code: 'UNKNOWN_SKU' }),
+      ]),
+    )
+
+    // update_only + renaming existing product succeeds cleanly.
+    const validUpdate = await previewCatalogImport(
+      fx.owner,
+      [header, 'Minuman,KP-10,Kopi Sepuluh Baru,MENU_FNB,pcs,KP-10-S,Small,,15000,Y,Y,N,Y'].join('\n'),
+      'upd-only-ok.csv',
+      'update_only',
+    )
+    expect(validUpdate.valid).toBe(true)
+    expect(validUpdate.summary.product).toEqual({ create: 0, update: 1, unchanged: 0 })
+    const committedUpd = await commitCatalogImport(fx.owner, validUpdate.token!)
+    expect(committedUpd.versionBumped).toBe(true)
+    expect(committedUpd.updated.product).toBe(1)
+  })
+
+  it('attaches syncWarning with activeDeviceCount only when changes exceed 1,000 (BR-CAT-037 item 10)', async () => {
+    const fx = await setupImportFixture('cimpwarn')
+
+    const smallReport = await withImportSyncWarning(fx.tenantId, {
+      valid: true,
+      token: 't-small',
+      warnings: [],
+      errors: [],
+      totalErrors: 0,
+      summary: { product: { create: 1000, update: 0, unchanged: 0 } },
+    })
+    expect(smallReport.syncWarning).toBeUndefined()
+
+    const largeReport = await withImportSyncWarning(fx.tenantId, {
+      valid: true,
+      token: 't-large',
+      warnings: [],
+      errors: [],
+      totalErrors: 0,
+      summary: { product: { create: 600, update: 401, unchanged: 5 } },
+    })
+    expect(largeReport.syncWarning).toEqual({
+      changeCount: 1001,
+      activeDeviceCount: 1,
+    })
   })
 })

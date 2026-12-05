@@ -41,6 +41,7 @@ export const ROLE_DEFAULTS: readonly RoleDefault[] = [
       'catalog.view',
       'catalog.manage',
       'catalog.import',
+      'catalog.export',
       'inventory.manage',
       'supplier.manage',
       'org.manage',
@@ -106,6 +107,6 @@ export const ROLE_DEFAULTS: readonly RoleDefault[] = [
     code: 'ACCOUNTANT',
     name: 'Accountant',
     discountLimitPct: '0.0000',
-    permissions: ['shift.view_variance', 'catalog.view', 'report.view', 'audit.view'],
+    permissions: ['shift.view_variance', 'catalog.view', 'catalog.export', 'report.view', 'audit.view'],
   },
 ] as const

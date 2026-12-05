@@ -15,6 +15,7 @@ import {
   deleteProduct,
   deleteUom,
   listCategories,
+  listPricesForSku,
   listProductVariants,
   listSkuUoms,
   registerHasTransactionsPort,
@@ -454,5 +455,82 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
 
     // Ensure AppError class intact
     expect(new AppError('FORBIDDEN', 'test').code).toBe('FORBIDDEN')
+  })
+
+  it('updates UOM factor and proportional prices in one version + one audit batch (BR-UOM-006)', async () => {
+    const { tenantId, owner, outletA } = await setupCatalogTenant('uomf')
+    const cat = await createCategory(owner, { name: 'Minuman' })
+    const pcs = await createUom(owner, { code: 'pcs', name: 'Pieces' })
+    const dus = await createUom(owner, { code: 'dus', name: 'Dus' })
+
+    const prod = await createProduct(owner, {
+      categoryId: cat.id,
+      code: 'TEH-24',
+      name: 'Teh Botol',
+      baseUomId: pcs.id,
+    })
+    const skuId = prod.skus[0]!.id
+    const baseSu = (await listSkuUoms(owner, skuId)).find((u) => u.isBase)!
+    const dusSu = await addSkuUom(owner, { skuId, uomId: dus.id, conversionFactor: '24' })
+    await setPrice(owner, { skuId, uomId: dus.id, outletId: null, price: 110000 })
+    await setPrice(owner, { skuId, uomId: dus.id, outletId: outletA.id, price: 120000 })
+
+    const vBefore = await getTenantVersion(tenantId)
+    const updatedSu = await updateSkuUom(owner, {
+      id: dusSu.id,
+      conversionFactor: '12',
+      priceUpdates: [
+        { outletId: null, price: 55000 },
+        { outletId: outletA.id, price: 60000 },
+      ],
+    })
+    expect(Number(updatedSu.conversionFactor)).toBe(12)
+    expect(await getTenantVersion(tenantId)).toBe(vBefore + 1)
+
+    const pricesAfter = await listPricesForSku(owner, skuId)
+    expect(pricesAfter.find((p) => p.uomId === dus.id && p.outletId === null)?.price).toBe(55000)
+    expect(pricesAfter.find((p) => p.uomId === dus.id && p.outletId === outletA.id)?.price).toBe(
+      60000,
+    )
+
+    const versionsAndBatches = await withTestTenant(tenantId, async (tx) => {
+      const suVer = await tx.execute(
+        sql`SELECT version FROM sku_uom WHERE tenant_id = ${tenantId}::uuid AND id = ${dusSu.id}::uuid`,
+      )
+      const peVer = await tx.execute(
+        sql`SELECT version FROM price_entry WHERE tenant_id = ${tenantId}::uuid AND sku_id = ${skuId}::uuid AND uom_id = ${dus.id}::uuid`,
+      )
+      const audits = await tx.execute(
+        sql`SELECT action, batch_id FROM audit_log WHERE tenant_id = ${tenantId}::uuid AND batch_id IS NOT NULL ORDER BY chain_seq DESC LIMIT 3`,
+      )
+      return {
+        suVer: Number((suVer.rows[0] as { version: string | number }).version),
+        peVers: peVer.rows.map((r) => Number((r as { version: string | number }).version)),
+        audits: audits.rows as Array<{ action: string; batch_id: string }>,
+      }
+    })
+    expect(versionsAndBatches.suVer).toBe(vBefore + 1)
+    expect(versionsAndBatches.peVers).toEqual([vBefore + 1, vBefore + 1])
+    expect(versionsAndBatches.audits.map((a) => a.action).sort()).toEqual([
+      'price.changed',
+      'price.changed',
+      'sku_uom.updated',
+    ])
+    expect(new Set(versionsAndBatches.audits.map((a) => a.batch_id)).size).toBe(1)
+
+    // Scoped actor cannot mutate tenant-wide default price via priceUpdates
+    const scopedManager: CatalogActor = { ...owner, outletIds: [outletA.id] }
+    await expect(
+      updateSkuUom(scopedManager, {
+        id: dusSu.id,
+        conversionFactor: '10',
+        priceUpdates: [{ outletId: null, price: 46000 }],
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+
+    // Base UOM conversion factor must stay 1
+    await expect(
+      updateSkuUom(owner, { id: baseSu.id, conversionFactor: '2' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
   })
 })

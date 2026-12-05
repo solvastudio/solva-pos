@@ -240,7 +240,8 @@
     "catalog": {
       "view": "View products and categories",
       "manage": "Manage products and prices",
-      "import": "Import catalog CSV"
+      "import": "Import catalog CSV",
+      "export": "Export catalog, UOM, price, and availability CSV"
     },
     "inventory": {
       "manage": "Manage stock and transfers"

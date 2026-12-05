@@ -8,34 +8,37 @@ import {
   Dialog,
   Download,
   Field,
+  Radio,
   Select,
   Stepper,
   Upload,
   useToast,
 } from '~/components/ui'
 import { commitImportFn, previewImportFn } from '~/functions/catalog/catalog-import.fn'
-import type { CommitImportResult, ImportKind, ImportReport } from '~/modules/catalog/shared'
+import {
+  CATALOG_CSV_COLUMNS,
+  CSV_IMPORT_MAX_BYTES,
+  KINDS_WITH_IMPORT_MODE,
+  type CommitImportResult,
+  type ImportKind,
+  type ImportMode,
+  type ImportReport,
+} from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
+import {
+  buildCatalogExportUrl,
+  catalogExportFileName,
+  downloadCatalogCsv,
+} from './catalog-export'
+import { buildErrorFileCsv } from './import-error-file'
 
-const MAX_BYTES = 2 * 1024 * 1024
+const LARGE_TEXTAREA_BYTES = 500 * 1024
 
-const TEMPLATES: Record<ImportKind, string> = {
-  catalog: [
-    'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
-    'Minuman,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100,,8991001000002|8991001000026,18000,Y,Y,N,Y',
-    'Pakaian,KA-200,Kaos Polos,RETAIL,pcs,KA-200-S,Ukuran S,8991001000019,75000,Y,Y,N,Y',
-  ].join('\n'),
-  price: [
-    'kode_sku,uom,outlet,harga',
-    'KP-100,pcs,,18000',
-    'KP-100,pcs,OUT01,20000',
-  ].join('\n'),
-  availability: [
-    'kode_produk,outlet,status,kode_sku',
-    'KP-100,OUT01,AVAILABLE,',
-    'KA-200,OUT01,UNAVAILABLE,KA-200-S',
-  ].join('\n'),
-}
+const CATALOG_TEMPLATE = [
+  CATALOG_CSV_COLUMNS.join(','),
+  'Minuman,KP-100,Kopi Aren,MENU_FNB,pcs,KP-100,,8991001000002|8991001000026,18000,Y,Y,N,Y',
+  'Pakaian,KA-200,Kaos Polos,RETAIL,pcs,KA-200-S,Ukuran S,8991001000019,75000,Y,Y,N,Y',
+].join('\n')
 
 function triggerDownload(fileName: string, content: string): void {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
@@ -49,29 +52,39 @@ function triggerDownload(fileName: string, content: string): void {
 
 export interface ImportWizardProps {
   tenantSlug: string
-  /** Holds `catalog.import`: the "catalog" CSV kind is offered. */
+  /** Holds `catalog.import`: the "catalog" and "uom" CSV kinds are offered. */
   canImportCatalog: boolean
+  /** Holds `catalog.export`: enables dynamic templates for UOM, price, and availability. */
+  canExport?: boolean
 }
 
-export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps) {
+export function ImportWizard({
+  tenantSlug,
+  canImportCatalog,
+  canExport = true,
+}: ImportWizardProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
   const toast = useToast()
   const queryClient = useQueryClient()
 
   const [kind, setKind] = useState<ImportKind>(canImportCatalog ? 'catalog' : 'price')
+  const [mode, setMode] = useState<ImportMode>('upsert')
   const [fileName, setFileName] = useState('import.csv')
   const [csvText, setCsvText] = useState('')
+  const [largeFileName, setLargeFileName] = useState<string | null>(null)
+  const [templateBusy, setTemplateBusy] = useState(false)
   const [report, setReport] = useState<ImportReport | null>(null)
   const [commitResult, setCommitResult] = useState<CommitImportResult | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const stepIndex = commitResult ? 2 : report ? 1 : 0
+  const supportsMode = KINDS_WITH_IMPORT_MODE.includes(kind)
 
   const previewMut = useMutation({
     retry: 0,
-    mutationFn: () => previewImportFn({ data: { kind, csvText, fileName } }),
+    mutationFn: () => previewImportFn({ data: { kind, csvText, fileName, mode } }),
     onSuccess: (res) => {
       if (!res.ok) {
         setErrorMsg(t(res.errorKey as never))
@@ -102,6 +115,9 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
       setErrorMsg(null)
       setCommitResult(res.data)
       queryClient.invalidateQueries({ queryKey: qk.products(tenantSlug) })
+      queryClient.invalidateQueries({ queryKey: ['catalog', tenantSlug, 'product'] })
+      queryClient.invalidateQueries({ queryKey: qk.categories(tenantSlug) })
+      queryClient.invalidateQueries({ queryKey: qk.uoms(tenantSlug) })
       queryClient.invalidateQueries({ queryKey: qk.priceMatrix(tenantSlug) })
       queryClient.invalidateQueries({ queryKey: qk.availabilityMatrix(tenantSlug) })
       toast.show({ tone: 'success', message: t('admin.import.doneTitle') })
@@ -113,29 +129,48 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
   })
 
   const totalAffected = report
-    ? Object.values(report.summary).reduce((acc, c) => acc + c.create + c.update, 0)
+    ? Object.values(report.summary).reduce(
+        (acc, c) => acc + c.create + c.update + (c.deactivate ?? 0),
+        0,
+      )
     : 0
 
   function handleFileChange(file: File | null) {
     if (!file) return
-    if (file.size > MAX_BYTES) {
+    if (file.size > CSV_IMPORT_MAX_BYTES) {
       setErrorMsg(t('admin.import.tooLargeError'))
       return
     }
     setFileName(file.name)
     file.text().then((txt) => {
       setCsvText(txt)
+      setLargeFileName(file.size > LARGE_TEXTAREA_BYTES ? file.name : null)
       setErrorMsg(null)
     })
   }
 
-  function downloadErrorsCsv() {
-    if (!report) return
-    const lines = ['row,column,code,messageKey']
-    for (const err of report.errors) {
-      lines.push(`${err.row},"${err.column}",${err.code},${err.messageKey}`)
+  async function handleDownloadTemplate() {
+    const outName = catalogExportFileName(kind, tenantSlug, new Date())
+    if (kind === 'catalog') {
+      triggerDownload(outName, CATALOG_TEMPLATE)
+      return
     }
-    triggerDownload(`errors-${fileName}`, lines.join('\n'))
+    setTemplateBusy(true)
+    try {
+      const result = await downloadCatalogCsv(
+        buildCatalogExportUrl(tenantSlug, kind, {}, true),
+        outName,
+      )
+      if (!result.ok) {
+        const fallback = t('admin.catalog.export.failed', { code: result.code })
+        toast.show({
+          tone: 'danger',
+          message: result.messageKey ? t(result.messageKey, { defaultValue: fallback }) : fallback,
+        })
+      }
+    } finally {
+      setTemplateBusy(false)
+    }
   }
 
   return (
@@ -167,7 +202,10 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                   onValueChange={(v) => setKind(v as ImportKind)}
                   options={[
                     ...(canImportCatalog
-                      ? [{ value: 'catalog', label: t('admin.import.kindCatalog') }]
+                      ? [
+                          { value: 'catalog', label: t('admin.import.kindCatalog') },
+                          { value: 'uom', label: t('admin.import.kindUom') },
+                        ]
                       : []),
                     { value: 'price', label: t('admin.import.kindPrice') },
                     { value: 'availability', label: t('admin.import.kindAvailability') },
@@ -175,15 +213,41 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                 />
               </Field>
             </div>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => triggerDownload(`template-${kind}.csv`, TEMPLATES[kind])}
-            >
-              <Download className="size-4" />
-              {t('admin.import.downloadTemplate')}
-            </Button>
+            {kind === 'catalog' || canExport ? (
+              <Button
+                type="button"
+                variant="secondary"
+                loading={templateBusy}
+                onClick={handleDownloadTemplate}
+              >
+                <Download className="size-4" />
+                {t('admin.import.downloadTemplate')}
+              </Button>
+            ) : (
+              <p className="text-caption text-ink-soft">
+                {t('admin.import.templateNeedsExport')}
+              </p>
+            )}
           </div>
+
+          <p className="text-caption text-ink-soft">{t('admin.import.spreadsheetGuide')}</p>
+
+          {supportsMode ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-body font-medium text-ink">{t('admin.import.modeLabel')}</p>
+              <Radio
+                ariaLabel={t('admin.import.modeLabel')}
+                value={mode}
+                onValueChange={(v) => setMode(v as ImportMode)}
+                options={[
+                  { value: 'upsert', label: t('admin.import.modeUpsert') },
+                  { value: 'update_only', label: t('admin.import.modeUpdateOnly') },
+                ]}
+              />
+            </div>
+          ) : (
+            <p className="text-caption text-ink-soft">{t('admin.import.modeAlwaysUpdate')}</p>
+          )}
 
           <Field label={t('admin.import.fileLabel')} htmlFor={`${idPrefix}-file`}>
             <input
@@ -199,9 +263,18 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
             <textarea
               id={`${idPrefix}-paste`}
               rows={8}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="w-full rounded-sm border border-line-input bg-surface p-3 font-mono text-caption text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              disabled={largeFileName !== null}
+              placeholder={
+                largeFileName !== null
+                  ? t('admin.import.largeFileLoaded', { name: largeFileName })
+                  : undefined
+              }
+              value={largeFileName !== null ? '' : csvText}
+              onChange={(e) => {
+                setLargeFileName(null)
+                setCsvText(e.target.value)
+              }}
+              className="w-full rounded-sm border border-line-input bg-surface p-3 font-mono text-caption text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:bg-surface-sunken disabled:text-ink-disabled disabled:cursor-not-allowed"
             />
           </Field>
 
@@ -223,7 +296,9 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
         <Card className="flex flex-col gap-4 p-6">
           {report.warnings.length > 0 ? (
             <div className="rounded-sm border border-warning-line bg-warning-soft p-3">
-              <p className="text-caption font-semibold text-ink">{t('admin.import.warningsTitle')}</p>
+              <p className="text-caption font-semibold text-ink">
+                {t('admin.import.warningsTitle')}
+              </p>
               <ul className="mt-1 list-disc pl-5 text-caption text-ink-soft">
                 {report.warnings.map((w) => (
                   <li key={w}>{w}</li>
@@ -232,13 +307,30 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
             </div>
           ) : null}
 
+          {report.syncWarning ? (
+            <div
+              role="status"
+              className="rounded-sm border border-warning-line bg-warning-soft p-3 text-body text-ink"
+            >
+              {t('admin.import.syncWarning', {
+                changes: report.syncWarning.changeCount,
+                devices: report.syncWarning.activeDeviceCount,
+              })}
+            </div>
+          ) : null}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {Object.entries(report.summary).map(([entity, counts]) => (
               <div key={entity} className="rounded-sm border border-line bg-surface-sunken p-3">
-                <p className="font-mono text-caption font-semibold text-ink">{entity}</p>
+                <p className="text-caption font-semibold text-ink">
+                  {t(`admin.import.entity.${entity}`, { defaultValue: entity })}
+                </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Chip status="synced" label={t('admin.import.summaryCreate', { count: counts.create })} />
-                  <Chip status="open_price" label={t('admin.import.summaryUpdate', { count: counts.update })} />
+                  <Chip
+                    status="open_price"
+                    label={t('admin.import.summaryUpdate', { count: counts.update })}
+                  />
                   <Chip
                     status="inactive"
                     label={t('admin.import.summaryUnchanged', { count: counts.unchanged })}
@@ -261,8 +353,15 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
               </h3>
               <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
                 {report.barcodeRemovals.map((r) => (
-                  <li key={`${r.row}-${r.barcode}`} className="px-3 py-2 font-mono text-caption text-ink">
-                    {t('admin.import.barcodeRemovalItem', { row: r.row, sku: r.skuCode, barcode: r.barcode })}
+                  <li
+                    key={`${r.row}-${r.barcode}`}
+                    className="px-3 py-2 font-mono text-caption text-ink"
+                  >
+                    {t('admin.import.barcodeRemovalItem', {
+                      row: r.row,
+                      sku: r.skuCode,
+                      barcode: r.barcode,
+                    })}
                   </li>
                 ))}
               </ul>
@@ -275,10 +374,23 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                 <h3 className="text-h3 font-semibold text-danger-ink">
                   {t('admin.import.errorsTitle', { count: report.totalErrors })}
                 </h3>
-                <Button type="button" size="sm" variant="secondary" onClick={downloadErrorsCsv}>
-                  <Download className="size-4" />
-                  {t('admin.import.downloadErrorsCsv')}
-                </Button>
+                {report.errorFile && report.errorFile.rows.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      if (!report.errorFile) return
+                      const csv = buildErrorFileCsv(report.errorFile, (key) =>
+                        t(`admin.${key}`, { defaultValue: key }),
+                      )
+                      triggerDownload(`errors-${fileName}`, csv)
+                    }}
+                  >
+                    <Download className="size-4" />
+                    {t('admin.import.downloadErrorsCsv')}
+                  </Button>
+                ) : null}
               </div>
               <div className="overflow-x-auto rounded-sm border border-line">
                 <table className="w-full text-left text-body">
@@ -286,7 +398,7 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                     <tr>
                       <th className="px-3 py-2">{t('admin.import.errorColRow')}</th>
                       <th className="px-3 py-2">{t('admin.import.errorColField')}</th>
-                      <th className="px-3 py-2">{t('admin.import.errorColCode')}</th>
+                      <th className="px-3 py-2">{t('admin.import.errorColMessage')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
@@ -295,9 +407,12 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                         <td className="px-3 py-2 font-mono">{err.row}</td>
                         <td className="px-3 py-2 font-mono">{err.column}</td>
                         <td className="px-3 py-2 text-danger-ink">
-                          {err.code}
+                          <div>{t(`admin.${err.messageKey}`, { defaultValue: err.code })}</div>
+                          <span className="font-mono text-caption text-ink-soft">{err.code}</span>
                           {err.code === 'VARIANT_MODE_LOCKED' ? (
-                            <p className="text-caption text-ink-soft">{t('admin.import.variantModeLockedHint')}</p>
+                            <p className="text-caption text-ink-soft">
+                              {t('admin.import.variantModeLockedHint')}
+                            </p>
                           ) : null}
                         </td>
                       </tr>
@@ -305,6 +420,14 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                   </tbody>
                 </table>
               </div>
+              {report.totalErrors > report.errors.length ? (
+                <p className="text-caption text-ink-soft">
+                  {t('admin.import.errorsTruncated', {
+                    shown: report.errors.length,
+                    total: report.totalErrors,
+                  })}
+                </p>
+              ) : null}
             </div>
           ) : null}
 
@@ -332,14 +455,27 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
 
           <Dialog
             open={confirmOpen}
-            onOpenChange={setConfirmOpen}
+            dismissible={!commitMut.isPending}
+            onOpenChange={(next) => {
+              if (!commitMut.isPending) setConfirmOpen(next)
+            }}
             title={t('admin.import.confirmTitle')}
           >
             <p className="text-body text-ink-soft">
               {t('admin.import.confirmDesc', { count: totalAffected })}
             </p>
+            {commitMut.isPending ? (
+              <p className="mt-2 text-caption text-ink-soft">
+                {t('admin.import.committingHint')}
+              </p>
+            ) : null}
             <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setConfirmOpen(false)}>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={commitMut.isPending}
+                onClick={() => setConfirmOpen(false)}
+              >
                 {t('common.cancel')}
               </Button>
               <Button
@@ -369,6 +505,7 @@ export function ImportWizard({ tenantSlug, canImportCatalog }: ImportWizardProps
                 setCommitResult(null)
                 setReport(null)
                 setCsvText('')
+                setLargeFileName(null)
               }}
             >
               {t('admin.import.startAnother')}

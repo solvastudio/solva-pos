@@ -31,13 +31,17 @@ import {
   listSkusByCodes,
   upsertSkuBatch,
 } from '../variant.repo'
+import type { ImportMode } from '../../domain/csv-columns'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
+import { buildImportErrorFile } from './error-file'
+import { IMPORT_TX_OPTIONS } from './tx-options'
 import { type CommitImportResult, type EntityDiffCounts, type ImportReport } from './types'
 import { createErrorCollector, parseAndValidateCatalogCsvRows } from './catalog-csv'
 import {
   groupRowsByProduct,
   loadImportSnapshot,
   planProductWrites,
+  rejectNewEntitiesInUpdateOnlyMode,
   resolveImportCategories,
   type CatalogImportPlan,
 } from './catalog-import-plan'
@@ -48,6 +52,7 @@ export async function previewCatalogImport(
   actor: CatalogActor,
   csvText: string,
   fileName: string,
+  mode: ImportMode = 'upsert',
   deps?: CatalogServiceDeps,
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
@@ -109,6 +114,17 @@ export async function previewCatalogImport(
     expectedNewSkuCodes,
   } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps })
 
+  if (mode === 'update_only') {
+    rejectNewEntitiesInUpdateOnlyMode({
+      col,
+      rows: structural.rows,
+      newCategoryIds: new Set(Array.from(plannedNewCats.values()).map((c) => c.id)),
+      resolvedCatIdByRow,
+      newProductCodes: new Set(expectedNewProductCodes.map((c) => c.toLowerCase())),
+      newSkuCodes: new Set(expectedNewSkuCodes.map((c) => c.toLowerCase())),
+    })
+  }
+
   if (col.totalErrors > 0) {
     return {
       valid: false,
@@ -116,6 +132,7 @@ export async function previewCatalogImport(
       errors: col.errors,
       totalErrors: col.totalErrors,
       summary,
+      errorFile: buildImportErrorFile(structural.headers, structural.rawRows, col),
     }
   }
 
@@ -374,7 +391,7 @@ export async function commitCatalogImport(
     )
 
     return nextVersion
-  })
+  }, IMPORT_TX_OPTIONS)
 
   return { version, versionBumped: true, created, updated, unchanged }
 }

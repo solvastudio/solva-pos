@@ -240,7 +240,8 @@
     "catalog": {
       "view": "Lihat produk dan kategori",
       "manage": "Kelola katalog produk dan harga",
-      "import": "Impor CSV katalog"
+      "import": "Impor CSV katalog",
+      "export": "Ekspor CSV katalog, satuan, harga, dan ketersediaan"
     },
     "inventory": {
       "manage": "Kelola stok dan transfer barang"

@@ -4,7 +4,7 @@ import { parseAndValidateCatalogCsvRows } from './catalog-csv'
 describe('catalog-import row validation', () => {
   it('validates fields and maps all structural row error codes cleanly', () => {
     const csv = [
-      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active',
       'Minuman > Kopi,KP-1,Kopi Susu,RETAIL,pcs,KP-1,,899001,15000,Y,Y,N,Y',
       ',BAD CODE!,Missing Cat,INVALID,P$C,,Reg,,abc,MAYBE,X,Z,?',
       'A > B > C,KP-2,Depth 3,RETAIL,pcs,KP-2,,, -5,Y,Y,N,Y',
@@ -24,7 +24,7 @@ describe('catalog-import row validation', () => {
 
   it('parses pipe-separated barcodes and enforces the non-variant SKU code rule', () => {
     const header =
-      'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif'
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active'
     const res = parseAndValidateCatalogCsvRows(
       [
         header,
@@ -50,10 +50,18 @@ describe('catalog-import row validation', () => {
     const many = Array.from({ length: 51 }, (_, i) => `B${i}`).join('|')
     const res = parseAndValidateCatalogCsvRows(
       [
-        'kategori,kode_produk,nama_produk,uom_dasar,barcode',
+        'category,product_code,product_name,base_uom,barcode',
         `Minuman,KP-9,Kopi,pcs,${many}`,
       ].join('\n'),
     )
     expect(res.errors.map((e) => e.code)).toContain('BARCODE_LIMIT')
+  })
+
+  it('rejects Indonesian CSV headers (EC-154)', () => {
+    expect(() =>
+      parseAndValidateCatalogCsvRows(
+        ['kategori,kode_produk,nama_produk,uom_dasar', 'Minuman,KP-1,Kopi,pcs'].join('\n'),
+      ),
+    ).toThrow(/MISSING_HEADER.*category/)
   })
 })

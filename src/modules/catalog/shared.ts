@@ -9,13 +9,16 @@ export type AvailabilityStatus = (typeof AVAILABILITY_STATUSES)[number]
 
 export * from './domain/availability'
 export * from './domain/barcode'
+export * from './domain/csv-columns'
 export * from './domain/ean-encode'
 export * from './domain/price'
 export * from './domain/price-adjust'
 export * from './domain/recipe'
 export * from './domain/search-tokens'
 export * from './domain/sku-code'
+export * from './domain/uom-factor'
 export * from './domain/variants'
+import type { CsvKind } from './domain/csv-columns'
 import type { AttributeValueRenamePlan, SkuCodeRenamePlan } from './domain/sku-code'
 import { BARCODE_MAX_LENGTH } from './domain/barcode'
 
@@ -346,7 +349,8 @@ export interface AvailabilityMatrixResult {
   pageSize: number
 }
 
-export type ImportKind = 'catalog' | 'price' | 'availability'
+/** Import kinds wired to the import server functions. */
+export type ImportKind = CsvKind
 
 export type ImportRowErrorCode =
   | 'REQUIRED'
@@ -355,8 +359,10 @@ export type ImportRowErrorCode =
   | 'UNKNOWN_OUTLET'
   | 'UNKNOWN_SKU'
   | 'UNKNOWN_PRODUCT'
+  | 'UNKNOWN_CATEGORY'
   | 'DUPLICATE_BARCODE'
   | 'DUPLICATE_SKU_CODE'
+  | 'DUPLICATE_ROW'
   | 'CATEGORY_DEPTH'
   | 'VARIANT_LIMIT'
   | 'BASE_UOM_LOCKED'
@@ -366,8 +372,11 @@ export type ImportRowErrorCode =
   | 'VARIANT_MODE_LOCKED'
   | 'BARCODE_LIMIT'
   | 'SKU_OVERRIDE_NEEDS_VARIANTS'
+  | 'FACTOR_CHANGE_NOT_ALLOWED'
+  | 'ITEM_INACTIVE'
 
 export interface RowError {
+  /** 1-based CSV line; 1 = header row (file-level problems such as an unknown outlet column). */
   row: number
   column: string
   code: ImportRowErrorCode
@@ -387,6 +396,25 @@ export interface ImportBarcodeRemoval {
   barcode: string
 }
 
+/** One rejected data row with its original cells, for the downloadable error file. */
+export interface ImportErrorFileRow {
+  row: number
+  cells: string[]
+  errors: Array<{ column: string; messageKey: string }>
+}
+
+/** Every rejected data row (not capped), so the user can fix and re-import (BR-CAT-037 item 9). */
+export interface ImportErrorFile {
+  headers: string[]
+  rows: ImportErrorFileRow[]
+}
+
+/** Shown when an import changes more rows than `LARGE_IMPORT_WARNING_THRESHOLD`. */
+export interface ImportSyncWarning {
+  changeCount: number
+  activeDeviceCount: number
+}
+
 export interface ImportReport {
   valid: boolean
   token?: string
@@ -395,6 +423,8 @@ export interface ImportReport {
   totalErrors: number
   summary: Record<string, EntityDiffCounts>
   barcodeRemovals?: ImportBarcodeRemoval[]
+  errorFile?: ImportErrorFile
+  syncWarning?: ImportSyncWarning
 }
 
 export interface CommitImportResult {

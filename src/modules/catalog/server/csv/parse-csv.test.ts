@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CsvImportError, parseCsv } from './parse-csv'
+import { CSV_MAX_DATA_ROWS, CsvImportError, parseCsv, readRawCell } from './parse-csv'
 
 const TEST_ALIASES = {
   kode_produk: 'kode_produk',
@@ -22,6 +22,7 @@ describe('parse-csv', () => {
 
     expect(parsed.delimiter).toBe(';')
     expect(parsed.warnings).toEqual(['Unknown column ignored: "extra_col"'])
+    expect(parsed.unmappedColumns).toEqual([{ index: 3, header: 'extra_col' }])
     expect(parsed.rows).toHaveLength(2)
     expect(parsed.rows[0]).toEqual({
       rowNumber: 2,
@@ -30,6 +31,7 @@ describe('parse-csv', () => {
         nama_produk: 'Kopi "Spesial"',
         catatan: 'Line 1\nLine 2',
       },
+      raw: ['KP-1', 'Kopi "Spesial"', 'Line 1\nLine 2', 'ignored'],
     })
     expect(parsed.rows[1]).toEqual({
       rowNumber: 3,
@@ -38,12 +40,13 @@ describe('parse-csv', () => {
         nama_produk: 'Teh',
         catatan: 'Plain',
       },
+      raw: ['KP-2', 'Teh', 'Plain', 'ignored2'],
     })
   })
 
   it('rejects files exceeding row, size, column, or cell limits with LIMIT_EXCEEDED', () => {
     const tooManyRows = ['kode_produk,nama_produk']
-    for (let i = 1; i <= 5001; i += 1) {
+    for (let i = 1; i <= CSV_MAX_DATA_ROWS + 1; i += 1) {
       tooManyRows.push(`P-${i},Product ${i}`)
     }
     expect(() =>
@@ -51,7 +54,9 @@ describe('parse-csv', () => {
         aliases: TEST_ALIASES,
         requiredColumns: ['kode_produk', 'nama_produk'],
       }),
-    ).toThrowError(new CsvImportError('LIMIT_EXCEEDED', 'Row count exceeds maximum 5000 data rows'))
+    ).toThrowError(
+      new CsvImportError('LIMIT_EXCEEDED', `Row count exceeds maximum ${CSV_MAX_DATA_ROWS} data rows`),
+    )
 
     const longCell = 'x'.repeat(501)
     expect(() =>
@@ -84,5 +89,33 @@ describe('parse-csv', () => {
         requiredColumns: ['kode_produk', 'nama_produk'],
       }),
     ).toThrowError(CsvImportError)
+  })
+
+  it('returns unmappedColumns without warnings when warnUnknownHeaders is false and reads raw cells safely', () => {
+    const parsed = parseCsv("sku_code,Kuta,Ubud\nA-1,'=1+1,2000", {
+      aliases: { sku_code: 'sku_code' },
+      requiredColumns: ['sku_code'],
+      warnUnknownHeaders: false,
+    })
+
+    expect(parsed.warnings).toEqual([])
+    expect(parsed.unmappedColumns).toEqual([
+      { index: 1, header: 'Kuta' },
+      { index: 2, header: 'Ubud' },
+    ])
+    expect(readRawCell(parsed.rows[0]!.raw, 1)).toBe('=1+1')
+    expect(readRawCell(parsed.rows[0]!.raw, 2)).toBe('2000')
+  })
+
+  it('pads missing trailing raw cells with empty strings and unwraps formula-escaped headers', () => {
+    const parsed = parseCsv("a,'=Kuta,c\n1,2", {
+      aliases: { a: 'a', c: 'c' },
+      requiredColumns: ['a'],
+      warnUnknownHeaders: false,
+    })
+
+    expect(parsed.unmappedColumns).toEqual([{ index: 1, header: '=Kuta' }])
+    expect(parsed.rows[0]!.raw).toEqual(['1', '2', ''])
+    expect(readRawCell(parsed.rows[0]!.raw, 2)).toBe('')
   })
 })

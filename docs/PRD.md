@@ -4,8 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
-| Status dokumen | **Draft 1.11 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
-| Tanggal | 2026-12-03 |
+| Status dokumen | **Draft 1.12 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
+| Tanggal | 2026-12-05 |
+| Revisi 1.12 | **Ekspor & impor CSV katalog (keputusan user 2026-12-04/05, KEP-30)**: empat berkas CSV berheader bahasa Inggris saja — `catalog.csv`, `uoms.csv` (baru, satu baris per SKU × satuan), `prices.csv` (matriks per nama outlet, menggantikan format panjang), `availability.csv` (matriks status efektif per nama outlet) (BR-CAT-036..040); aturan impor umum: upsert, mode "Tambah & ubah"/"Ubah saja", tidak pernah menghapus, sel kosong = tidak diubah, baris ganda ditolak, angka kanonik, batas 50.000 baris/10 MB, berkas error unduhan, peringatan impor besar (BR-CAT-037); ekspor mengikuti filter tabel produk lewat rute streaming, nama berkas, templat dari data tenant (BR-CAT-041); nama outlet unik per tenant (BR-TNT-005); izin baru `catalog.export` (BR-AUT-016); audit per entitas untuk impor UOM/harga/ketersediaan dan aksi `catalog.exported` (BR-AUD-010); ubah faktor UOM dengan dialog penyesuaian harga (BR-UOM-006); FR-CAT-024..029, EC-154..163, NFR-PERF-008 |
 | Revisi 1.11 | **Kode produk, kode SKU, dan multi-barcode (keputusan user 2026-12-03, KEP-29)**: satu field "Kode" di UI (produk tanpa varian: kode = `sku_code` dan `product.code` disamakan; produk bervarian: kode induk = awalan kode SKU) dan keunikan kode tanpa membedakan huruf besar/kecil (BR-CAT-023/024); banyak barcode per (SKU, UOM) dengan barcode utama (BR-CAT-025); penyimpanan barcode apa adanya + kunci pencocokan GTIN-14 (BR-CAT-026); barcode internal EAN-13 berawalan `20` (BR-CAT-027); konversi tanpa varian ⇄ bervarian dan rename nilai atribut (BR-CAT-028..030); laporan barcode tak dikenal (BR-CAT-031); `scanned_barcode` di baris penjualan (BR-CAT-032); cetak label (BR-CAT-033); scan di dokumen stok back-office (BR-CAT-034); impor CSV multi-barcode (BR-CAT-035); FR-CAT-015..023, FR-POS-017..019, FR-INV-012, EC-138..153 |
 | Revisi 1.10 | **Perombakan audit log (keputusan user 2026-11-29)**: audit perubahan master otomatis per field (BR-AUD-004), label entitas dan riwayat per record (BR-AUD-005), konteks permintaan dengan IP terpotong dan izin `audit.view_sensitive` (BR-AUD-006), audit autentikasi (BR-AUD-007), halaman Audit dengan penanda risiko dan ekspor per field (BR-AUD-008), aktor non-pengguna (BR-AUD-009); FR-AUD-005..010; KEP-28. Zona waktu tampilan audit mengikuti peramban (pengecualian atas DESIGN §6.3). |
 | Revisi 1.09 | **Jawaban user 2026-11-19 atas DOQ-26 (halaman penerima kode dan pengelolaan undangan)**: (1) penerima kode memakai **dua halaman publik terpisah** — `<DOMAIN>/<slug>/join` (bergabung dengan kode undangan) dan `<DOMAIN>/<slug>/reset` (atur ulang kata sandi dengan kode reset) — **BR-IDN-014**, BR-TEN-001/004 diselaraskan (`join`/`reset` adalah segmen kedua sehingga tidak bentrok dengan slug dan **daftar kata terlarang tidak berubah**), FLOW-23/28/29; (2) di `/admin` tab **Pengguna** ada daftar **"Undangan tertunda"** dengan aksi **Batalkan** dan **Terbitkan ulang** (kode baru, kode lama otomatis tidak berlaku); Owner hanya mengelola undangan tenantnya; setiap aksi diaudit — **BR-IDN-015**, FR-IDN-012..014, EC-129..137, V-48 (contoh: undangan kedaluwarsa 72 jam diterbitkan ulang; undangan salah alamat dibatalkan) |
@@ -867,6 +868,7 @@ Tenant
 - **BR-TNT-002** (`DISEPAKATI`): **NPWP dan status PKP melekat pada entitas hukum**, bukan outlet. Satu tenant dapat memiliki beberapa entitas hukum; setiap outlet milik tepat satu entitas hukum.
 - **BR-TNT-003** (`DISEPAKATI`): **Pajak daerah (tarif PB1) per outlet**, karena tarif dapat berbeda antar daerah.
 - **BR-TNT-004** (`DIUSULKAN`): Kode outlet (mis. `OUT01`) unik per tenant; kode register (mis. `POS02`) unik per outlet; kode **tidak dapat diubah** setelah ada transaksi (dipertahankan sebagai kehati-hatian; kode tidak lagi membentuk nomor invoice, BR-INV-003); prefiks invoice register hanya berlaku mulai periode `MMYY` berikutnya (BR-INV-003).
+- **BR-TNT-005** (`DISEPAKATI`, keputusan user 2026-12-04): **Nama outlet unik per tenant**, termasuk outlet nonaktif, tanpa membedakan huruf besar/kecil; spasi di awal dan akhir dipangkas saat disimpan. Nama outlet tidak boleh sama dengan nama kolom tetap berkas CSV (`sku_code`, `uom`, `product_name`, `variant_label`, `default_price`) maupun kolom tambahan berkas error (`error_column`, `error_message`, BR-CAT-037 butir 9), karena kolom itu diabaikan saat impor. Pembandingan memakai aturan pencocokan header CSV (huruf kecil, spasi dan `-` dianggap `_`), sehingga "Product Name" juga ditolak. Nama dipakai sebagai header kolom berkas CSV matriks (BR-CAT-037); mengganti nama outlet membuat berkas lama perlu diekspor ulang.
 
 ### 6.2 Diagram Relasi Teks (inti)
 
@@ -1068,7 +1070,7 @@ Setiap baris master membawa: `version`, `deleted_at` (tombstone), `created_at`, 
 
 **BR-UOM-005 — Presisi (`DISEPAKATI`: scale 4, OQ-09 terjawab).** Kuantitas dan faktor memakai `numeric` scale 4. Hasil konversi yang memerlukan lebih dari scale 4 ditolak saat input (tidak dibulatkan diam-diam).
 
-**BR-UOM-006 — Perubahan faktor (`DIUSULKAN`).** Mengubah faktor hanya berlaku ke depan; baris penjualan menyimpan **qty dalam UOM jual + faktor snapshot + qty dasar**, sehingga transaksi lama tidak berubah.
+**BR-UOM-006 — Perubahan faktor (`DISEPAKATI`, keputusan user 2026-12-04).** Faktor satuan turunan **boleh diubah di layar produk** dan hanya berlaku ke depan; baris penjualan, penerimaan barang, transfer, bill, dan retur menyimpan **qty dalam UOM transaksi + faktor snapshot + qty dasar**, sehingga transaksi lama tidak berubah. Faktor satuan dasar selalu 1. Saat faktor diubah, layar menampilkan harga satuan itu di setiap outlet (termasuk harga default) dan **mengusulkan** harga proporsional `harga_lama × faktor_baru ÷ faktor_lama`, dibulatkan half-up ke **kelipatan 100**; bila hasilnya di bawah 100, dibulatkan half-up ke rupiah (bukan menjadi 0). Usulan dapat diedit atau dibiarkan (harga lama tetap). Perubahan faktor dan harga disimpan dalam **satu transaksi, satu kenaikan versi**. Pembulatan kelipatan 100 hanya berlaku untuk **usulan di layar ini**, bukan untuk perhitungan transaksi (BR-MNY-*). Impor CSV **tidak** dapat mengubah faktor (BR-CAT-038). *Contoh:* dus 24 → 12 pcs, harga dus Rp110.000 → usulan Rp55.000; harga Rp100.000 dengan faktor 12 → 10 → 83.333,33 → usulan Rp83.300; harga Rp50 dengan faktor 12 → 10 → 41,67 → usulan Rp42.
 
 #### 7.2.3 Harga Jual
 
@@ -1197,7 +1199,7 @@ Mengubah status produk @ outlet **tidak menghapus** override SKU; override hanya
 
 **BR-CAT-034 — Scan barcode di dokumen stok back-office (`DISEPAKATI`; opname `DIUSULKAN`).** Penerimaan barang, transfer, dan opname menerima scan barcode dengan normalisasi dan lookup yang sama (BR-CAT-026). Barcode UOM turunan (mis. dus) mengisi UOM itu pada penerimaan dan transfer. Opname selalu dalam satuan dasar; scan barcode UOM turunan hanya memilih baris SKU-nya (`DIUSULKAN`). Barcode tak dikenal ikut dilaporkan (BR-CAT-031) bila outlet dokumen diketahui (`DIUSULKAN`).
 
-**BR-CAT-035 — Impor CSV barcode (`DISEPAKATI`).** Kolom `barcode` boleh berisi banyak barcode dipisah `|`. Impor ulang **mengganti** daftar barcode: barcode yang tidak tercantum dihapus (tombstone) dan pratinjau menampilkan barcode yang akan dihapus. Kolom `barcode` **kosong = tidak diubah**. Kolom ini berlaku untuk **UOM dasar** SKU (`DIUSULKAN`); barcode UOM turunan diatur di layar produk. Impor **menolak** perubahan status punya-varian; konversi hanya lewat layar produk (pesan error menunjuk tombol konversi). Untuk produk tanpa varian, `kode_sku` wajib sama dengan `kode_produk` atau dikosongkan (`DIUSULKAN`).
+**BR-CAT-035 — Impor CSV barcode (`DISEPAKATI`).** Kolom `barcode` boleh berisi banyak barcode dipisah `|`. Impor ulang **mengganti** daftar barcode: barcode yang tidak tercantum dihapus (tombstone) dan pratinjau menampilkan barcode yang akan dihapus. Kolom `barcode` **kosong = tidak diubah**. Di `catalog.csv` kolom ini berlaku untuk **UOM dasar** SKU; barcode satuan turunan diatur lewat `uoms.csv` (BR-CAT-038) atau layar produk. Kolom `barcode` pada baris satuan dasar di `uoms.csv` diabaikan. Impor **menolak** perubahan status punya-varian; konversi hanya lewat layar produk (pesan error menunjuk tombol konversi). Untuk produk tanpa varian, `sku_code` wajib sama dengan `product_code` atau dikosongkan (`DIUSULKAN`).
 
 ##### Contoh Kasus
 
@@ -1206,6 +1208,40 @@ Mengubah status produk @ outlet **tidak menghapus** override SKU; override hanya
 **Contoh 7 — UPC-A dan EAN-13.** Barcode `036000291452` (UPC-A) sudah tersimpan. Owner mencoba menyimpan `0036000291452` di SKU lain → ditolak karena `barcode_key` keduanya `00036000291452`.
 
 **Contoh 8 — Barcode internal.** Tenant baru menekan "Buat barcode internal" tiga kali → `2000000000015`, `2000000000022`, `2000000000039`. Bila owner pernah mengetik manual `2000000000046`, nomor urut ke-4 dilewati dan tombol berikutnya menghasilkan `2000000000053`.
+
+#### 7.2.6 Ekspor dan Impor CSV Katalog (KEP-30)
+
+**BR-CAT-036 — Empat berkas CSV, header bahasa Inggris (`DISEPAKATI`, keputusan user 2026-12-04).** Katalog diekspor dan diimpor lewat empat berkas. Header **hanya bahasa Inggris** dan tidak bergantung bahasa UI; header berbahasa Indonesia tidak lagi diterima. Nilai ya/tidak ditulis `Y`/`N`. Kolom berlabel *info* hanya untuk dibaca dan diabaikan saat impor.
+
+| Berkas | Satu baris per | Kolom (berurutan) |
+|---|---|---|
+| `catalog.csv` | SKU | `category`, `product_code`, `product_name`, `type`, `base_uom`, `sku_code`, `variant_label`, `barcode`, `default_price`, `taxable`, `track_stock`, `open_price`, `active` |
+| `uoms.csv` | SKU × satuan (termasuk satuan dasar) | `sku_code`, `uom`, `factor`, `is_base`, `barcode`, `product_name` (info), `variant_label` (info) |
+| `prices.csv` | SKU × satuan | `sku_code`, `uom`, `product_name` (info), `variant_label` (info), `default_price`, lalu satu kolom per **nama outlet** |
+| `availability.csv` | SKU | `sku_code`, `product_name` (info), `variant_label` (info), lalu satu kolom per **nama outlet** |
+
+`barcode` dan `default_price` di `catalog.csv` berlaku untuk satuan dasar. Kolom `active` diekspor sebagai "produk aktif **dan** SKU aktif". Saat impor, produk menjadi aktif bila minimal satu barisnya `Y`. Bila semua barisnya `N`, produk yang sudah ada menjadi nonaktif, kecuali produk itu masih aktif dan semua SKU-nya memang sudah nonaktif (status produk dipertahankan). Pada produk yang hasilnya nonaktif, status SKU yang sudah ada tidak diubah oleh impor, sehingga ekspor lalu impor tanpa edit tidak mengubah apa pun. Harga satuan dasar dapat ditulis lewat `catalog.csv` maupun `prices.csv`; impor yang terakhir menang.
+
+**BR-CAT-037 — Aturan impor umum (`DISEPAKATI`, keputusan user 2026-12-04).**
+1. **Upsert:** tiap baris dicocokkan dengan kunci alaminya (kode, tanpa beda huruf besar/kecil); bila belum ada dibuat, bila berbeda diperbarui, bila sama dilewati (dihitung "tidak berubah").
+2. **Mode impor** untuk `catalog.csv` dan `uoms.csv`: **"Tambah & ubah"** (bawaan) atau **"Ubah saja"**. Pada "Ubah saja", kategori, produk, SKU, atau satuan SKU yang belum ada menjadi error, tidak dibuat. `prices.csv` dan `availability.csv` selalu bersifat "ubah saja" karena SKU, satuan, dan outlet wajib sudah ada.
+3. **Impor tidak pernah menghapus** baris master. Baris yang tidak tercantum dan **sel kosong berarti tidak diubah**. Penghapusan dan perubahan berisiko dilakukan lewat layar admin.
+4. **Baris ganda** dengan kunci sama dalam satu berkas ditolak di kedua baris (`DUPLICATE_ROW`).
+5. **Angka kanonik saja:** harga = bilangan bulat ≥ 0 tanpa pemisah ribuan (`110000`); faktor = desimal bertitik (`1.5`) skala ≤ 4. Format lain (`110.000`, `Rp`, `1,5`) ditolak.
+6. **Kolom outlet** di berkas matriks dicocokkan dengan **nama outlet** (BR-TNT-005). Header yang tidak cocok dengan outlet aktif, atau menunjuk outlet nonaktif, adalah **error berkas** (bukan diabaikan). Header lain yang tidak dikenal diabaikan dengan peringatan.
+7. **Batas:** ≤ 50.000 baris data dan ≤ 10 MB per berkas; jumlah kolom ≤ kolom tetap + jumlah outlet aktif. Impor diproses **satu transaksi, satu kenaikan versi**, dan hanya baris yang berubah yang ditulis.
+8. **Pratinjau dan commit:** semua baris divalidasi dulu (semua-atau-tidak sama sekali). Bila data diubah pihak lain di antara pratinjau dan commit, impor **menimpa** perubahan itu.
+9. **Berkas error:** pratinjau menampilkan hingga 200 error dan menyediakan unduhan berisi **semua baris bermasalah** dengan isi aslinya ditambah kolom `error_column` dan `error_message` (bahasa UI), sehingga dapat diperbaiki lalu diimpor ulang.
+10. **Peringatan impor besar (`DIUSULKAN`):** bila perubahan > 1.000 baris, pratinjau menampilkan jumlah perangkat aktif yang akan menerima perubahan dan menyarankan impor di luar jam ramai. Peringatan tidak memblokir.
+11. **Cakupan outlet:** pengguna yang dibatasi outlet hanya dapat mengimpor kolom outlet dalam cakupannya; kolom lain (termasuk `default_price`) ditolak (`OUTLET_OUT_OF_SCOPE`).
+
+**BR-CAT-038 — `uoms.csv` (`DISEPAKATI`, keputusan user 2026-12-04).** Kunci baris = (`sku_code`, `uom`). Kode satuan wajib sudah ada di master satuan (tidak dibuat otomatis). Satuan SKU yang belum ada dibuat dengan faktor dari berkas (mode "Tambah & ubah"). Faktor yang **berbeda** dari faktor tersimpan ditolak (`FACTOR_CHANGE_NOT_ALLOWED`); ubah faktor hanya lewat layar produk (BR-UOM-006). Baris satuan dasar bersifat baca-saja: kolom `barcode` dan `is_base` diabaikan dengan peringatan (barcode satuan dasar diatur lewat `catalog.csv`). Kolom `is_base` selalu informatif. Kolom `barcode` satuan turunan mengikuti BR-CAT-035 (pemisah `|`, mengganti daftar, kosong = tidak diubah). Satuan yang tidak tercantum tidak diubah.
+
+**BR-CAT-039 — `prices.csv` matriks (`DISEPAKATI`, keputusan user 2026-12-04).** Kunci baris = (`sku_code`, `uom`); satuan wajib sudah terpasang pada SKU. Kolom `default_price` = harga default tenant (BR-PRC-002); kolom nama outlet = harga khusus outlet. Sel kosong = tidak diubah, sehingga **menghapus harga khusus outlet hanya lewat layar harga**. Harga `0` sah. Ekspor memuat setiap (SKU, satuan) termasuk yang belum berharga (sel kosong) dan produk open price. Pengguna yang dibatasi outlet menerima ekspor tanpa kolom `default_price` dan hanya kolom outlet dalam cakupannya.
+
+**BR-CAT-040 — `availability.csv` matriks status efektif (`DISEPAKATI`, keputusan user 2026-12-04/05).** Kunci baris = `sku_code`. Sel berisi **status efektif** SKU di outlet itu (`AVAILABLE`/`UNAVAILABLE`, BR-CAT-010). Impor hanya memproses sel yang berbeda dari status efektif saat ini: produk tanpa varian → status baris produk diubah; produk bervarian → **saklar induk tidak pernah diubah lewat CSV**; bila nilai baru sama dengan status induk, override SKU dicabut (tombstone), bila berbeda override SKU dibuat/diubah. Sel kosong = tidak diubah. Mengubah sel item nonaktif menjadi `AVAILABLE` ditolak (`ITEM_INACTIVE`); aktifkan dulu lewat `catalog.csv` atau layar produk. *Contoh:* induk Kaos di outlet Kuta = `AVAILABLE`; sel Kaos-S diubah ke `UNAVAILABLE` → override S dibuat; sel Kaos-M yang sebelumnya override `UNAVAILABLE` diubah ke `AVAILABLE` → override M dicabut.
+
+**BR-CAT-041 — Ekspor CSV (`DISEPAKATI`, keputusan user 2026-12-04/05).** Ekspor tersedia untuk pemegang `catalog.export` (BR-AUT-016) lewat satu tombol "Export CSV" yang menawarkan keempat berkas. Ekspor **mengikuti filter tabel produk** yang sedang aktif (pencarian, kategori beserta subkategorinya, tipe) dan memuat produk nonaktif. Berkas ditulis bertahap (streaming), UTF-8 dengan BOM, pemisah koma, sel berawalan `= + - @` diberi awalan `'` (anti formula-injection; dibuang lagi saat impor). Nama berkas `solva-<jenis>-<slug>-<YYYYMMDD>.csv` dengan `<jenis>` = `catalog`/`uoms`/`prices`/`availability` dan tanggal menurut zona waktu peramban. Hanya outlet aktif yang menjadi kolom. Templat impor `catalog.csv` berupa contoh statis; templat `uoms.csv`, `prices.csv`, dan `availability.csv` dibuat dari data tenant dengan sel isian kosong (mengimpornya tanpa diedit tidak mengubah apa pun). Setiap ekspor dicatat di audit (BR-AUD-010). Berkas dirancang untuk dibuka lewat fitur impor teks spreadsheet dengan kolom kode/barcode bertipe teks; halaman impor memuat panduan ini.
 
 ### 7.3 Diskon (KEP-10)
 
@@ -1456,6 +1492,7 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 | Kelola master & harga (online) | Y | Y | — | — | — | — | — |
 | Lihat katalog tanpa mengubah (`catalog.view`, BR-AUT-016) | Y | Y | Y | — | — | Y | Y |
 | Impor CSV katalog (`catalog.import`, BR-AUT-016) | Y | Y | — | — | — | — | — |
+| Ekspor CSV katalog, satuan, harga, ketersediaan (`catalog.export`, BR-AUT-016, BR-CAT-041) | Y | Y | — | — | — | — | Y |
 | Kelola pemasok (`supplier.manage`, BR-AUT-016) | Y | Y | — | — | — | Y | — |
 | GR, transfer, opname (online) | Y | Y | — | — | — | Y | — |
 | Kelola anggota (peran, penugasan outlet, nonaktifkan), reset PIN, device | Y | Y* | — | — | — | — | — |
@@ -1488,8 +1525,8 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 *Contoh:* kasir Dewi mengisi keranjang 3 item lalu idle 10 menit → layar PIN; PIN benar → keranjang utuh. Saat ia meminta diskon Rp7.000 dan dialog PIN supervisor terbuka, pengatur waktu berhenti. Lain waktu Dewi pulang dengan layar terkunci; Supervisor Budi membuka dengan PIN-nya: hanya "Tutup shift" tersedia; ia menghitung kas (blind) dan menutup shift Dewi; draf keranjang Dewi dibuang; audit mencatat "override buka kunci oleh Budi, shift Dewi ditutup, 1 draf dibuang".
 
 **BR-AUT-016 — Cakupan outlet, delegasi manajemen anggota, dan izin master data (`DISEPAKATI`, keputusan user, sesi tinjauan RBAC).**
-1. **Dua sumbu terpisah:** *permission* menentukan aksi; `user_outlet` menentukan cakupan outlet. Master data tenant-wide (produk, kategori, UoM, varian, pemasok) dikelola pemegang permission **tanpa** syarat akses seluruh outlet; produk baru tetap tenant-wide dan otomatis tersedia di semua outlet aktif. Tetap khusus akses seluruh outlet: harga default (tanpa outlet), ekspor katalog tanpa kode outlet, flag fitur, pembuatan outlet dan badan hukum, serta pengelolaan role.
-2. **Izin baru:** `catalog.view` (baca; `catalog.manage` juga cukup untuk membaca), `catalog.import` (impor CSV katalog; dipakai bersama `catalog.manage`), `supplier.manage` (tulis dan hapus pemasok; daftar pemasok tetap dapat dibaca pemegang `inventory.manage`), dan `org.manage` (kelola outlet, badan hukum, dan pengaturan outlet: pajak, struk, logo, metode pembayaran; membuat outlet dan badan hukum tetap mensyaratkan akses seluruh outlet; `user.manage` tidak lagi cukup untuk menulis data itu, tetapi `user.manage` atau `org.manage` cukup untuk membaca daftar outlet dan badan hukum). Bawaan: Manager mendapat keempatnya; Gudang mendapat `catalog.view` dan `supplier.manage`; Akuntan dan Supervisor mendapat `catalog.view`.
+1. **Dua sumbu terpisah:** *permission* menentukan aksi; `user_outlet` menentukan cakupan outlet. Master data tenant-wide (produk, kategori, UoM, varian, pemasok) dikelola pemegang permission **tanpa** syarat akses seluruh outlet; produk baru tetap tenant-wide dan otomatis tersedia di semua outlet aktif. Tetap khusus akses seluruh outlet: harga default (tanpa outlet), flag fitur, pembuatan outlet dan badan hukum, serta pengelolaan role. Ekspor CSV (BR-CAT-041) tidak mensyaratkan akses seluruh outlet: pengguna yang dibatasi outlet dapat mengekspor keempat berkas, tetapi berkas matriks hanya memuat kolom outlet dalam cakupannya dan `prices.csv` tanpa kolom `default_price`.
+2. **Izin baru:** `catalog.view` (baca; `catalog.manage` juga cukup untuk membaca), `catalog.import` (impor CSV katalog; dipakai bersama `catalog.manage`), `catalog.export` (ekspor keempat berkas CSV katalog; bawaan Owner, Manager, Accountant), `supplier.manage` (tulis dan hapus pemasok; daftar pemasok tetap dapat dibaca pemegang `inventory.manage`), dan `org.manage` (kelola outlet, badan hukum, dan pengaturan outlet: pajak, struk, logo, metode pembayaran; membuat outlet dan badan hukum tetap mensyaratkan akses seluruh outlet; `user.manage` tidak lagi cukup untuk menulis data itu, tetapi `user.manage` atau `org.manage` cukup untuk membaca daftar outlet dan badan hukum). Bawaan: Manager mendapat kelimanya; Gudang mendapat `catalog.view` dan `supplier.manage`; Akuntan mendapat `catalog.view` dan `catalog.export`; Supervisor mendapat `catalog.view`.
 3. **Satu role per anggota:** seorang anggota memegang satu role; cakupannya "seluruh outlet" atau daftar outlet tertentu, tidak dicampur. Skema `user_outlet.role_id` tidak berubah; aturan ditegakkan di aplikasi.
 4. **Delegasi ke Manager:** pemegang `user.invite`, `user.remove`, dan `user.reset_password` yang dibatasi outlet (mis. Manager) dapat mengundang, mengelola undangan tertunda, mengeluarkan anggota, dan menerbitkan kode reset password **hanya** untuk anggota yang seluruh penugasannya ada di cakupannya, dengan role yang tidak melebihi izin dan batas diskonnya sendiri. Undangan oleh aktor yang dibatasi outlet wajib menyebut outlet dalam cakupannya (tidak boleh seluruh tenant). Ketentuan ini menggantikan pembatasan "hanya Owner" pada BR-IDN-004/005/006/015 sebatas yang diatur di sini; aturan lintas-tenant BR-IDN-005 tetap berlaku.
 5. **Dokumen inventori:** daftar dan detail GR, transfer, dan stok opname, serta laporan stok dan nilai persediaan R-02 (juga bila tanpa filter outlet), dibatasi ke outlet dalam cakupan aktor; transfer terlihat bila outlet asal atau tujuan ada di cakupan. Transfer boleh dikirim ke outlet tujuan mana pun: daftar tujuan di UI memuat semua outlet aktif bagi pemegang `inventory.manage`, sedangkan outlet asal tetap harus dalam cakupan pengirim.
@@ -1766,6 +1803,8 @@ Kembali                 37.500
 **BR-AUD-008 — Penampil audit (`DISEPAKATI`).** Halaman Audit tersendiri di `/admin` (SCR-A12): filter aktor, outlet, kelompok entitas, rentang tanggal, dan pencarian nama entitas; penanda dan filter "Berisiko"; total hasil nyata dan paginasi kursor; panel detail dengan diff per field; ekspor CSV satu baris per field untuk rentang tanggal **wajib** dan **maksimal 90 hari**. Aksi berisiko tinggi: void, override diskon, selisih kas, penutupan shift paksa, perubahan peran dan izin, perubahan tarif pajak, penguncian PIN, penghapusan produk, login gagal beruntun, akun diblokir. Waktu ditampilkan dalam zona waktu peramban (disimpan UTC, BR-TIM-001); panel detail menambah waktu setempat outlet dan `business_date`.
 
 **BR-AUD-009 — Aktor non-pengguna (`DISEPAKATI`).** Entri tanpa aktor pengguna tampil sebagai **"Tim Solva"** (kanal `PLATFORM`) atau **"Sistem"** (lainnya). Identitas operator platform di payload hanya terlihat oleh pemegang `audit.view_sensitive`.
+
+**BR-AUD-010 — Audit impor dan ekspor CSV katalog (`DISEPAKATI`, keputusan user 2026-12-04/05).** Impor `uoms.csv`, `prices.csv`, dan `availability.csv` mencatat **satu entri per entitas yang berubah** (satuan SKU, barcode, harga, ketersediaan) berisi nilai sebelum dan sesudah, dengan kanal `IMPORT` dan satu `batch_id` per impor; tidak ada batas jumlah entri rinci. Nilai "sebelum" dibaca saat commit. Impor `catalog.csv` tetap mencatat satu entri ringkasan. Setiap ekspor CSV dicatat dengan aksi `catalog.exported` berisi jenis berkas, filter, dan jumlah baris.
 
 ### 7.19 Data Pelanggan Opsional (KEP-13)
 
@@ -2250,6 +2289,16 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-151 | Barcode tak dikenal yang sudah diabaikan di-scan lagi | Entri muncul lagi di daftar (BR-CAT-031) | — |
 | EC-152 | Scanner mengirim UPC-E 8 digit | Dibaca sebagai EAN-8 (batasan diketahui); anjuran setel scanner "expand UPC-E" (BR-CAT-026) | — |
 | EC-153 | Lebih dari 50 barcode pada satu (SKU, UOM) | Ditolak oleh pagar teknis (BR-CAT-025) | Barcode ke-51 ditolak |
+| EC-154 | Berkas CSV berheader bahasa Indonesia (`kode_produk`, `harga`) | Ditolak: kolom wajib tidak ditemukan; pesan menyebut header Inggris yang diharapkan (BR-CAT-036) | Templat lama → error kolom wajib |
+| EC-155 | Header kolom outlet salah ketik atau outlet sudah diganti nama | Error berkas, tidak ada yang diimpor (BR-CAT-037) | Header `Kutaa` → error; ekspor ulang |
+| EC-156 | Dua baris dengan kunci sama dalam satu berkas | Kedua baris ditolak `DUPLICATE_ROW` (BR-CAT-037) | `A-001,dus` muncul dua kali |
+| EC-157 | Harga ditulis `110.000` atau faktor `1,5` (format Excel lokal) | Ditolak sebagai format tidak valid (BR-CAT-037) | `110.000` → error |
+| EC-158 | `uoms.csv` mengubah faktor satuan yang sudah ada | Ditolak `FACTOR_CHANGE_NOT_ALLOWED`; ubah lewat layar produk (BR-CAT-038, BR-UOM-006) | dus 24 → 12 lewat CSV ditolak |
+| EC-159 | `uoms.csv` mengubah barcode pada baris satuan dasar | Diabaikan dengan peringatan; barcode dasar diatur lewat `catalog.csv` (BR-CAT-038) | — |
+| EC-160 | Sel `availability.csv` item nonaktif diubah ke `AVAILABLE` | Ditolak `ITEM_INACTIVE` (BR-CAT-040) | — |
+| EC-161 | Mode "Ubah saja" dengan kategori yang belum ada | Ditolak `UNKNOWN_CATEGORY`; kategori tidak dibuat (BR-CAT-037) | `Minuamn` → error |
+| EC-162 | Pengguna terbatas outlet mengimpor `prices.csv` dengan kolom outlet lain atau `default_price` | Ditolak `OUTLET_OUT_OF_SCOPE` (BR-CAT-037) | — |
+| EC-163 | Nama outlet baru sama (tanpa beda huruf) dengan outlet lain atau dengan nama kolom tetap | Ditolak saat simpan outlet (BR-TNT-005) | `kuta` saat `Kuta` sudah ada → ditolak |
 
 ---
 
@@ -2308,7 +2357,7 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-CAT-009 | Override ketersediaan per SKU pada outlet tertentu; hapus override = ikut induk | P0 | F2 | Kaos: 3 SKU Merah dikecualikan di B → efektif B = 3 SKU; hapus override → B = 6 | BR-CAT-010/016 |
 | FR-CAT-010 | Outlet baru otomatis mendapat penugasan default untuk semua produk aktif dalam satu transaksi (sesuai keputusan OQ-24) | P0 | F2 | 4.000 produk aktif → 4.000 baris dalam **satu** versi; override SKU tidak disalin | BR-CAT-011 |
 | FR-CAT-011 | Layar kelola ketersediaan: matriks produk × outlet, filter, pengaturan massal, tampil status efektif (perilaku layar, bukan desain visual) | P1 | F2 | Admin melihat SKU efektif per outlet (mis. A 6 / B 3 / C 6) | BR-CAT-010 |
-| FR-CAT-012 | Impor massal ketersediaan (CSV) dalam satu transaksi | P2 | F2 | Impor 500 penugasan → satu kenaikan versi | BR-CAT-014 |
+| FR-CAT-012 | Impor massal ketersediaan (CSV) dalam satu transaksi | P2 | F2 | Impor 500 penugasan → satu kenaikan versi | BR-CAT-014, BR-CAT-040 |
 | FR-CAT-013 | Audit perubahan ketersediaan; hak akses sesuai outlet | P0 | F2 | Entri audit memuat item, outlet, status lama/baru, aktor; Manager di luar outletnya ditolak | BR-CAT-021 |
 | FR-CAT-014 | Kolom penanda open price (`is_open_price`) pada produk di back-office; default tidak | P0 | F2 | Produk "Jasa Pengiriman" ditandai open price → tersinkron ke device; produk biasa tidak menampilkan input harga manual | BR-PRC-007 |
 | FR-CAT-015 | Kelola banyak barcode per (SKU, UOM): tambah, hapus, jadikan utama; peringatan check digit dan awalan timbangan | P0 | F2 | Tambah 2 barcode ke `pcs` → keduanya dapat di-scan; hapus utama → barcode berikutnya menjadi utama | BR-CAT-025/026 |
@@ -2319,7 +2368,13 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-CAT-020 | Rename nilai atribut dengan pratinjau perubahan kode SKU | P1 | F2 | `Merah` → `Maroon`: label berubah; kode `KAOS01-S-MER` ditawarkan menjadi `KAOS01-S-MAR` | BR-CAT-030 |
 | FR-CAT-021 | Halaman barcode tak dikenal: daftar per outlet, abaikan, daftarkan ke SKU | P1 | F3 | Barcode didaftarkan → entri hilang dari daftar | BR-CAT-031 |
 | FR-CAT-022 | Cetak lembar label barcode per outlet | P2 | F2 | 30 label A4 → 2 halaman (24 + 6) dengan harga outlet terpilih | BR-CAT-033 |
-| FR-CAT-023 | Impor/ekspor CSV dengan banyak barcode (pemisah `\|`), impor mengganti daftar, kolom kosong tidak mengubah | P1 | F2 | Impor `A\|B` atas `A\|C` → `C` dihapus dan tampil di pratinjau | BR-CAT-035 |
+| FR-CAT-023 | Impor/ekspor CSV dengan banyak barcode (pemisah `\|`), impor mengganti daftar, kolom kosong tidak mengubah | P1 | F2 | Impor `A\|B` atas `A\|C` → `C` dihapus dan tampil di pratinjau | BR-CAT-035, BR-CAT-038 |
+| FR-CAT-024 | Ekspor empat berkas CSV (`catalog.csv`, `uoms.csv`, `prices.csv`, `availability.csv`) berheader Inggris lewat satu tombol, mengikuti filter tabel produk, secara streaming | P1 | F2 | Produk A (pcs + dus) → `uoms.csv` berisi 2 baris A; `prices.csv` berisi 2 baris A dengan satu kolom per nama outlet aktif | BR-CAT-036, BR-CAT-041 |
+| FR-CAT-025 | Impor `uoms.csv`: tambah satuan SKU dan ganti barcode satuan turunan; faktor berbeda ditolak | P1 | F2 | Baris `A-001,dus,24,N,899…` untuk SKU tanpa dus → dus dibuat; faktor 12 atas dus 24 → `FACTOR_CHANGE_NOT_ALLOWED` | BR-CAT-038 |
+| FR-CAT-026 | Impor `prices.csv` matriks per nama outlet; sel kosong tidak mengubah | P1 | F2 | Sel `Kuta` kosong → harga Kuta tetap; sel `0` → harga 0 tersimpan | BR-CAT-039 |
+| FR-CAT-027 | Impor `availability.csv` status efektif per SKU dengan override minimal | P1 | F2 | Ekspor lalu impor tanpa edit → nol perubahan; ubah satu SKU varian → satu override | BR-CAT-040 |
+| FR-CAT-028 | Mode impor "Ubah saja", berkas error unduhan, peringatan impor besar | P1 | F2 | Mode "Ubah saja" + kode produk baru → `UNKNOWN_PRODUCT`; 1.200 perubahan → peringatan tampil | BR-CAT-037 |
+| FR-CAT-029 | Ubah faktor satuan turunan di layar produk dengan usulan harga proporsional | P2 | F2 | Dus 24 → 12, harga Rp110.000 → usulan Rp55.000; disimpan satu versi | BR-UOM-006 |
 
 ### 10.5 Harga (FR-PRC)
 
@@ -2614,6 +2669,7 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | NFR-PERF-005 | Server memproses `FinalizeSale` (termasuk movement & HPP) | p95 ≤ 500 ms per perintah |
 | NFR-PERF-006 | Pull inkremental 500 baris | ≤ 1 detik (jaringan 4G) |
 | NFR-PERF-007 | Verifikasi PIN (hash lambat) | 250–500 ms |
+| NFR-PERF-008 | Impor CSV katalog 50.000 baris (pratinjau + commit) dan ekspor streaming 50.000 baris (BR-CAT-037/041) | Pratinjau ≤ 60 detik, commit ≤ 120 detik, ekspor ≤ 60 detik pada VPS produksi; satu kenaikan versi (`DIUSULKAN`) |
 
 ### 11.2 Penyimpanan & Ketahanan Offline
 
@@ -3086,6 +3142,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | KEP-15 | Uji sync otomatis + audit log immutable di MVP; monitoring & backup di luar MVP (risiko); retensi server belum diputuskan | `DISEPAKATI` | FR-QA-*, BR-AUD-* |
 | KEP-16 | Fase: Fondasi → Master data → POS retail → Stok & HPP → F&B | `DISEPAKATI` (usulan awal) | Bab 13 |
 | KEP-17 | **Multi-bahasa UI masuk MVP** (revisi 0.91; sebelumnya diasumsikan di luar scope): UI berganti bahasa, bahasa struk per outlet, format locale | `DISEPAKATI` (bahasa, library, struk per kustomisasi: OQ-23 terjawab) | BR-I18N-*, FR-I18N-*, NFR-I18N-* |
+| KEP-30 | **Ekspor & impor CSV katalog** (rev. 1.12, keputusan user 2026-12-04/05): empat berkas berheader Inggris (`catalog.csv`, `uoms.csv`, `prices.csv` matriks, `availability.csv` matriks status efektif); upsert tanpa penghapusan, sel kosong = tidak diubah, mode "Ubah saja", batas 50.000 baris; nama outlet unik sebagai header; izin `catalog.export`; audit per entitas impor dan aksi `catalog.exported`; ubah faktor dengan usulan harga | `DISEPAKATI` | BR-CAT-035..041, BR-TNT-005, BR-UOM-006, BR-AUT-016, BR-AUD-010, FR-CAT-024..029 |
 | KEP-29 | **Kode produk, kode SKU, dan multi-barcode** (rev. 1.11, keputusan user 2026-12-03): satu field "Kode" (tanpa varian: = `sku_code`, `product.code` disamakan; bervarian: kode induk = awalan); keunikan kode tanpa beda huruf; ganti awalan massal dengan pratinjau; banyak barcode per (SKU, UOM) dengan barcode utama dan pagar teknis 50; barcode disimpan apa adanya + `barcode_key` GTIN-14; check digit salah = peringatan; barcode internal EAN-13 awalan `20`, awalan 21–29 dicadangkan; konversi varian dua arah; rename nilai atribut; laporan barcode tak dikenal; `scanned_barcode`; cetak label per outlet; scan di dokumen stok; impor CSV dengan pemisah `\|` mengganti daftar | `DISEPAKATI` | BR-CAT-023..035, FR-CAT-015..023, FR-POS-017..019, FR-INV-012 |
 | KEP-28 | **Perombakan audit log** (rev. 1.10, keputusan user 2026-11-29): model hybrid (aksi generik untuk master, aksi semantik untuk peristiwa berisiko); mesin diff per field dengan daftar putih per entitas; label entitas dan induk; IP terpotong (IPv4 /24, IPv6 /48) + keluarga peramban dengan izin `audit.view_sensitive` (hanya Owner); audit autentikasi (login gagal digabung per ambang); halaman Audit sendiri dengan penanda risiko; ekspor per field maksimal 90 hari; waktu tampil mengikuti zona peramban | `DISEPAKATI` | BR-AUD-004..009, FR-AUD-005..010, NFR-AUD-001 |
 | KEP-27 | **Identitas global + keanggotaan per tenant** (rev. 1.06/1.07, keputusan user 2026-11-19; plugin organization Better Auth): satu email = satu akun global (unik se-sistem), satu password, keanggotaan berperan per tenant; login hanya email, di-scope slug dengan pemeriksaan keanggotaan dan pesan generik; **cookie sesi per slug, login terpisah per tenant**; staf non-email PIN-only; tanpa email di MVP: **kode undangan (72 jam) dan kode reset (24 jam) sekali pakai terikat email, tanpa password sementara, penerbit tidak melihat/menetapkan password**; reset lintas tenant dibatasi (penolakan generik "hubungi operator platform"); ganti email hanya pemilik akun/operator; email tidak disalin ke data tenant; anggota keluar menyimpan penunjuk identitas; 2FA Owner di luar MVP; **kunci rate limit login = email lintas slug**; OQ-34 tanpa mitigasi; **rev. 1.08 (OQ-S39): kode 10 karakter berkelompok, penukaran satu langkah, retensi baris 7 hari, undangan aktif dihitung sebagai keanggotaan untuk reset, operator mereset lewat konteks salah satu tenant anggota, risiko pra-klaim email diterima dengan mitigasi (BR-IDN-013, RSK-19)**; **rev. 1.09 (DOQ-26): halaman publik terpisah `/<slug>/join` dan `/<slug>/reset`; daftar "Undangan tertunda" dengan Batalkan dan Terbitkan ulang, kelola per tenant, diaudit (BR-IDN-014/015)** | `DISEPAKATI` (OQ-35/36/37 terjawab; OQ-S39; DOQ-26) | BR-IDN-001..012, FR-IDN-001..010, NFR-SEC-011 |
@@ -3144,6 +3201,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Arsitektur modular monolith | KEP-20 | BR-ARC-001..012 | NFR-MNT-002 | F1–F5 | Lint dependensi di CI; uji atomik FinalizeSale |
 | Item open price | KEP-19 | BR-PRC-007 | FR-CAT-014, FR-POS-016 | F2/F3 | Contoh BR-PRC-007; vektor V-30 |
 | Kode & multi-barcode | KEP-29 | BR-CAT-023..035 | FR-CAT-015..023, FR-POS-017..019, FR-INV-012 | F2–F4 | Uji unit normalisasi barcode, uji DB keunikan, E2E scan |
+| Ekspor & impor CSV katalog | KEP-30 | BR-CAT-036..041, BR-TNT-005 | FR-CAT-024..029 | F2 | Uji round-trip fast-check (ekspor → impor = nol perubahan), uji beban 50.000 baris |
 
 ### Lampiran C — Parameter Konfigurasi & Nilai Default Usulan
 
@@ -3215,6 +3273,9 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Jendela dukungan kontrak lama (N−1) | Minimal 30 hari sejak rilis kontrak baru | Global | `DISEPAKATI` (OQ-29) |
 | Pembaruan keras | Hanya momen aman keras (tanpa shift terbuka, outbox kosong/terkunci aman) | Global | `DISEPAKATI` (BR-VER-004) |
 | Antrean log device | ≤ 500 entri; ≤ 100 entri per sync; ≤ 20 laporan / 10 menit / device | Device | `DIUSULKAN` |
+| Batas berkas impor/ekspor CSV katalog | 50.000 baris data, 10 MB | Global | `DISEPAKATI` (BR-CAT-037) |
+| Ambang peringatan impor besar | > 1.000 baris berubah | Global | `DIUSULKAN` (BR-CAT-037) |
+| Pembulatan usulan harga saat ubah faktor | Half-up kelipatan 100; di bawah 100 half-up ke rupiah | Global | `DISEPAKATI` (BR-UOM-006) |
 
 ### Lampiran D — Vektor Uji Kanonik (acuan CI client & server)
 

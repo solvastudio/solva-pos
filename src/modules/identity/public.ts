@@ -118,6 +118,7 @@ export {
   type DeviceContext,
 } from './server/device-auth'
 export {
+  countActiveDevices,
   createPairingCode,
   enrollDevice,
   EnrollConflictError,

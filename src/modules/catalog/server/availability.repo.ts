@@ -61,6 +61,22 @@ export async function listActiveOutletsWithCodes(
   })
 }
 
+/** Active outlets (is_active, not deleted) used as CSV matrix columns (BR-CAT-037 item 6). */
+export async function listMatrixOutlets(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<Array<{ id: string; code: string; name: string }>> {
+  const res = await tx.execute(
+    sql`SELECT id, code, name FROM outlet
+        WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL AND is_active = true
+        ORDER BY code ASC, id ASC`,
+  )
+  return res.rows.map((r) => {
+    const row = r as { id: string; code: string; name: string }
+    return { id: String(row.id), code: String(row.code), name: String(row.name) }
+  })
+}
+
 export async function listAvailabilityByProductIds(
   tx: TenantTx,
   tenantId: string,
@@ -415,4 +431,37 @@ export async function insertDefaultAvailabilityForProductsBatch(
       ON CONFLICT ON CONSTRAINT uq_item_outlet_avail__outlet_prod_sku DO NOTHING
     `)
   }
+}
+
+/** Tombstones availability rows by id in chunks; returns the tombstoned rows. */
+export async function tombstoneAvailabilityRowsByIds(
+  tx: TenantTx,
+  w: MasterWriter,
+  ids: readonly string[],
+  nowIso: string,
+): Promise<AvailabilityRow[]> {
+  if (ids.length === 0) return []
+  const out: AvailabilityRow[] = []
+  for (const batch of chunkArray(ids)) {
+    const rows = await tx
+      .update(itemOutletAvailability)
+      .set({
+        deletedAt: nowIso,
+        changedAt: nowIso,
+        changedBy: w.actorUserId,
+        version: w.version,
+        updatedAt: nowIso,
+        updatedBy: w.actorUserId,
+      })
+      .where(
+        and(
+          eq(itemOutletAvailability.tenantId, w.tenantId),
+          inArray(itemOutletAvailability.id, batch),
+          isNull(itemOutletAvailability.deletedAt),
+        ),
+      )
+      .returning(availabilitySelect)
+    out.push(...rows.map(toAvailabilityRow))
+  }
+  return out
 }

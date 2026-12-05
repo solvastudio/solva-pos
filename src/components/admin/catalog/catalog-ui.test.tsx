@@ -19,10 +19,12 @@ import {
   type PriceMatrixResult,
   type UomView,
 } from '~/modules/catalog/shared'
+import { CatalogExportDialog } from './CatalogExportDialog'
 import { ImportWizard } from './ImportWizard'
 import { ProductForm } from './ProductForm'
 import { ProductTable } from './ProductTable'
 import { UomBarcodeTab } from './UomBarcodeTab'
+import { UomFactorDialog } from './UomFactorDialog'
 import { VariantsTab } from './VariantsTab'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -35,6 +37,16 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 const previewConvertToSingleMock = vi.fn()
+const previewImportMock = vi.fn()
+
+vi.mock('~/functions/catalog/catalog-import.fn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/functions/catalog/catalog-import.fn')>()
+  return {
+    ...actual,
+    previewImportFn: (...args: Parameters<typeof actual.previewImportFn>) =>
+      previewImportMock(...args),
+  }
+})
 
 vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/functions/catalog/catalog-read.fn')>()
@@ -635,5 +647,195 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(
       await axe.run(container, { rules: { 'color-contrast': { enabled: false } } }),
     ).toMatchObject({ violations: [] })
+  })
+
+  it('CatalogExportDialog renders 4 kinds, fetches filtered export URL, and displays translated errors', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const origCreateObjectURL = URL.createObjectURL
+    const origRevokeObjectURL = URL.revokeObjectURL
+    URL.createObjectURL = vi.fn(() => 'blob:mock-csv')
+    URL.revokeObjectURL = vi.fn()
+    const anchorClickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response('sku_code\nKP-100', { status: 200 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'VALIDATION_FAILED',
+              messageKey: 'admin.catalog.export.tooManyRows',
+            },
+          }),
+          { status: 400, headers: { 'content-type': 'application/json' } },
+        ),
+      )
+
+    try {
+      wrap(
+        <CatalogExportDialog
+          open={true}
+          onOpenChange={onOpenChange}
+          tenantSlug="acme"
+          filter={{ q: 'kopi', type: 'RETAIL' }}
+        />,
+      )
+
+      const radios = screen.getAllByRole('radio')
+      expect(radios).toHaveLength(4)
+
+      await user.click(screen.getByRole('radio', { name: 'Prices (prices.csv)' }))
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/acme/admin/api/catalog-export?kind=price&q=kopi&type=RETAIL',
+        { credentials: 'same-origin' },
+      )
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+
+      await user.click(screen.getByRole('button', { name: 'Download' }))
+      expect(
+        await screen.findByText(
+          'The filtered result exceeds 50,000 rows. Narrow the product filter and try again.',
+        ),
+      ).toBeTruthy()
+    } finally {
+      URL.createObjectURL = origCreateObjectURL
+      URL.revokeObjectURL = origRevokeObjectURL
+      anchorClickSpy.mockRestore()
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('ImportWizard exposes UOM kind, toggles mode radio, and displays syncWarning + translated error file', async () => {
+    const user = userEvent.setup()
+    previewImportMock.mockReset()
+    previewImportMock
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          valid: true,
+          token: 'tok-1',
+          warnings: [],
+          errors: [],
+          totalErrors: 0,
+          summary: { product: { create: 1001, update: 0, unchanged: 0 } },
+          syncWarning: { changeCount: 1001, activeDeviceCount: 3 },
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          valid: false,
+          warnings: [],
+          errors: [
+            {
+              row: 2,
+              column: 'sku_code',
+              code: 'DUPLICATE_ROW',
+              messageKey: 'import.error.duplicateRow',
+            },
+          ],
+          totalErrors: 1,
+          summary: { sku_uom: { create: 0, update: 0, unchanged: 0 } },
+          errorFile: {
+            headers: ['sku_code', 'uom'],
+            rows: [
+              {
+                row: 2,
+                cells: ['KP-100', 'pcs'],
+                errors: [{ column: 'sku_code', messageKey: 'import.error.duplicateRow' }],
+              },
+            ],
+          },
+        },
+      })
+
+    wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} canExport={false} />)
+
+    const kindTrigger = screen.getByLabelText('Import type')
+    await user.click(kindTrigger)
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Catalog (Products & SKUs)',
+      'Units & barcodes',
+      'Prices',
+      'Outlet Availability',
+    ])
+    await user.click(screen.getByRole('option', { name: 'Units & barcodes' }))
+
+    // UOM shows mode radios and template permission hint when !canExport
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    expect(
+      screen.getByText('The template for this file is generated from your data and requires the export permission.'),
+    ).toBeTruthy()
+
+    await user.click(kindTrigger)
+    await user.click(screen.getByRole('option', { name: 'Prices' }))
+    expect(screen.queryAllByRole('radio')).toHaveLength(0)
+    expect(screen.getByText('This file only updates existing items.')).toBeTruthy()
+
+    // Large valid preview -> syncWarning banner rendered
+    await user.click(kindTrigger)
+    await user.click(screen.getByRole('option', { name: 'Catalog (Products & SKUs)' }))
+    expect(screen.getAllByRole('radio')).toHaveLength(2)
+    await user.type(screen.getByLabelText('Or paste CSV content'), 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+    expect(
+      await screen.findByText(
+        'This import changes 1001 rows and will be synced to 3 active devices. Run it outside busy hours if possible.',
+      ),
+    ).toBeTruthy()
+
+    // Invalid report -> Download error file + translated duplicateRow message
+    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+    expect(await screen.findByRole('button', { name: 'Download error file' })).toBeTruthy()
+    expect(screen.getByText('The same key appears on more than one row.')).toBeTruthy()
+  })
+
+  it('UomFactorDialog suggests proportional Rp100 price, preserves manual edits, and blocks invalid factor', async () => {
+    const user = userEvent.setup()
+    wrap(
+      <UomFactorDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        tenantSlug="acme"
+        productId="p1"
+        skuUom={{ id: 'su-dus', skuId: 's1', uomId: 'u-dus', conversionFactor: '24.0000' }}
+        uomCode="dus"
+        prices={[
+          { id: 'pr-1', skuId: 's1', uomId: 'u-dus', outletId: null, price: 110000, currency: 'IDR' },
+        ]}
+        outlets={[]}
+        canEditDefaultPrice={true}
+      />,
+    )
+
+    const factorInput = screen.getByLabelText('New factor') as HTMLInputElement
+    const saveBtn = screen.getByRole('button', { name: 'Save factor & prices' }) as HTMLButtonElement
+    expect(saveBtn.disabled).toBe(true)
+
+    await user.clear(factorInput)
+    await user.type(factorInput, '12')
+    const priceInput = screen.getByLabelText('Default price New price') as HTMLInputElement
+    expect(priceInput.value).toBe('55.000')
+    expect(saveBtn.disabled).toBe(false)
+
+    // Manual edit preserved when factor changes again
+    await user.clear(priceInput)
+    await user.type(priceInput, '56000')
+    await user.tab()
+    expect(priceInput.value).toBe('56.000')
+
+    await user.clear(factorInput)
+    await user.type(factorInput, '10')
+    expect(priceInput.value).toBe('56.000')
+
+    // Invalid factor format disables save and displays validation error
+    await user.clear(factorInput)
+    await user.type(factorInput, '1,5')
+    expect(saveBtn.disabled).toBe(true)
+    expect(screen.getByText('Enter a number greater than 0, e.g. 12 or 1.5')).toBeTruthy()
   })
 })

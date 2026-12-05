@@ -108,6 +108,15 @@ const saveSkuUomsInputSchema = z.discriminatedUnion('action', [
     action: z.literal('update'),
     id: z.string().uuid(),
     conversionFactor: z.string().trim().min(1).optional(),
+    priceUpdates: z
+      .array(
+        z.object({
+          outletId: z.string().uuid().nullable(),
+          price: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
+        }),
+      )
+      .max(500)
+      .optional(),
   }),
   z.object({
     action: z.literal('remove'),

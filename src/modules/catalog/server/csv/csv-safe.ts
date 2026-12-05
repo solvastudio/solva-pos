@@ -56,3 +56,11 @@ export function toCsv(
   }
   return lines.join('\n')
 }
+
+/** Serializes one CSV line (no trailing newline) with formula-injection protection. */
+export function toCsvLine(
+  cells: ReadonlyArray<string | number | boolean | null | undefined>,
+  delimiter: ',' | ';' = ',',
+): string {
+  return cells.map((cell) => formatQuotedField(csvSafeCell(cell), delimiter)).join(delimiter)
+}

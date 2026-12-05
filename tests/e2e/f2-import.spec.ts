@@ -49,7 +49,7 @@ test.describe('F2-K02 4,000-SKU CSV import commits atomically in 1 version and s
       await adminPage.goto(`/${tenant.slug}/admin/catalog/import`, { waitUntil: 'networkidle' })
 
       const csvLines = [
-        'kategori,kode_produk,nama_produk,tipe,uom_dasar,kode_sku,label_varian,barcode,harga_default,pajak,lacak_stok,open_price,aktif',
+        'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active',
       ]
       for (let i = 1; i <= 4000; i += 1) {
         csvLines.push(

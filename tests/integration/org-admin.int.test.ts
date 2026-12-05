@@ -423,4 +423,52 @@ describe('org-admin integration (legal entities, outlets, scopes, tenant isolati
     // The full outlet list still needs user.manage or org.manage.
     await expect(listOutlets(scoped)).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
+
+  it('enforces case-insensitive unique and non-reserved outlet names per tenant (BR-TNT-005)', async () => {
+    const t = await setupActiveOwnerActor(uniqueSlug('orgn'), 'Org Names')
+    const ent = await createLegalEntity(t.actor, {
+      name: 'Ent Names',
+      npwp: '555555555555555',
+      isPkp: true,
+    })
+
+    const baseInput = {
+      legalEntityId: ent.id,
+      timezone: 'Asia/Jakarta' as const,
+      dayCutoffTime: '00:00',
+      priceTaxMode: 'INCLUSIVE' as const,
+    }
+
+    const kuta = await createOutlet(t.actor, { ...baseInput, code: 'KUTA1', name: 'Kuta' })
+
+    // Case-insensitive duplicate rejected.
+    await expect(
+      createOutlet(t.actor, { ...baseInput, code: 'KUTA2', name: 'kuta' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: 'admin.settings.outlet.nameTaken' })
+
+    // Inactive outlet still reserves its name.
+    await updateOutlet(t.actor, { id: kuta.id, isActive: false })
+    await expect(
+      createOutlet(t.actor, { ...baseInput, code: 'KUTA3', name: 'KUTA' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED', message: 'admin.settings.outlet.nameTaken' })
+
+    // Reserved CSV column name rejected.
+    await expect(
+      createOutlet(t.actor, { ...baseInput, code: 'RES1', name: 'SKU_CODE' }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'admin.settings.outlet.nameReserved',
+    })
+
+    // Renaming the same outlet only by letter case is allowed.
+    const renamed = await updateOutlet(t.actor, { id: kuta.id, name: 'KUTA' })
+    expect(renamed.name).toBe('KUTA')
+
+    // Renaming another outlet to match Kuta's name is rejected.
+    const ubud = await createOutlet(t.actor, { ...baseInput, code: 'UBUD1', name: 'Ubud' })
+    await expect(updateOutlet(t.actor, { id: ubud.id, name: 'Kuta' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'admin.settings.outlet.nameTaken',
+    })
+  })
 })

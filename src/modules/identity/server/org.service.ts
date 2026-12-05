@@ -7,6 +7,10 @@ import { parseOrThrow } from '~/server/parse-or-throw'
 import { nowIsoFrom } from '~/server/service-deps'
 import type { OutletTimezoneValue } from '../shared'
 import {
+  isReservedOutletName,
+  outletNameKey,
+} from '../domain/outlet-name'
+import {
   createOutletSchema,
   legalEntityFormSchema,
   normalizeNpwpInput,
@@ -43,6 +47,7 @@ import {
 import {
   findOutletByCode,
   findOutletById,
+  findOutletByNameKey,
   insertOutletAndReceiptSettingRows,
   listOutletsRows,
   updateOutletRow,
@@ -313,6 +318,13 @@ export async function createOutlet(
     if (dupCode) {
       throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.codeTaken')
     }
+    if (isReservedOutletName(parsed.name)) {
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.nameReserved')
+    }
+    const dupName = await findOutletByNameKey(tx, actor.tenantId, outletNameKey(parsed.name))
+    if (dupName) {
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.nameTaken')
+    }
 
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       await insertOutletAndReceiptSettingRows(tx, w, {
@@ -408,6 +420,15 @@ export async function updateOutlet(
 
     const before = toOutletView(existingRow)
     const nextName = parsed.name ?? before.name
+    if (parsed.name !== undefined && outletNameKey(nextName) !== outletNameKey(before.name)) {
+      if (isReservedOutletName(nextName)) {
+        throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.nameReserved')
+      }
+      const dupName = await findOutletByNameKey(tx, actor.tenantId, outletNameKey(nextName))
+      if (dupName && dupName.id !== parsed.id) {
+        throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.nameTaken')
+      }
+    }
     const nextAddress = parsed.address !== undefined ? parsed.address?.trim() || null : before.address
     const nextPhone = parsed.phone !== undefined ? parsed.phone?.trim() || null : before.phone
     const nextTimezone = parsed.timezone ?? before.timezone

@@ -167,6 +167,32 @@ export async function toSkuUomBarcodeAuditRow(
   }
 }
 
+/** Batch form of `toSkuUomBarcodeAuditRow`. Keeps the input order. */
+export async function toSkuUomBarcodeAuditRows(
+  tx: TenantTx,
+  tenantId: string,
+  rows: ReadonlyArray<{ id: string; skuUomId: string; barcode: string; isPrimary: boolean }>,
+  skuUomRows: readonly SkuUomRow[],
+): Promise<SkuUomBarcodeAuditRow[]> {
+  if (rows.length === 0) return []
+  const skuUomById = new Map(skuUomRows.map((r) => [r.id, r] as const))
+  const parents = await toSkuUomAuditRows(tx, tenantId, skuUomRows)
+  const parentById = new Map(parents.map((p) => [p.id, p] as const))
+  return rows.map((row) => {
+    const su = skuUomById.get(row.skuUomId)
+    const parent = su ? parentById.get(su.id) : undefined
+    return {
+      id: row.id,
+      productId: parent?.productId ?? '',
+      productName: parent?.productName ?? '',
+      variantLabel: parent?.variantLabel ?? null,
+      uomCode: parent?.uomCode ?? '',
+      barcode: row.barcode,
+      isPrimary: row.isPrimary,
+    }
+  })
+}
+
 export interface CategoryAuditRow {
   readonly id: string
   readonly name: string

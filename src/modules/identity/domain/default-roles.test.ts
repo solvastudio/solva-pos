@@ -83,4 +83,9 @@ describe('identity/domain default roles and permission matrix', () => {
     }
     expect(byCode.get('WAREHOUSE')!.permissions).not.toContain('catalog.import')
   })
+
+  it('grants catalog.export to OWNER, MANAGER, and ACCOUNTANT only', () => {
+    const holders = ROLE_DEFAULTS.filter((r) => r.permissions.includes('catalog.export')).map((r) => r.code)
+    expect(holders.sort()).toEqual(['ACCOUNTANT', 'MANAGER', 'OWNER'])
+  })
 })

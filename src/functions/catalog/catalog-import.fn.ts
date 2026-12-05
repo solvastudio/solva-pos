@@ -1,34 +1,40 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
+  CSV_IMPORT_MAX_BYTES,
+  CSV_KINDS,
+  IMPORT_MODES,
+  type CommitImportResult,
+  type ImportReport,
+} from '~/modules/catalog/shared'
+import {
   commitAvailabilityImport,
   commitCatalogImport,
   commitPriceImport,
-  exportCatalogCsv,
+  commitUomImport,
   getIdempotentImportResult,
   previewAvailabilityImport,
   previewCatalogImport,
   previewPriceImport,
+  previewUomImport,
   storeIdempotentImportResult,
-  type CommitImportResult,
-  type ImportReport,
+  withImportSyncWarning,
 } from '~/modules/catalog/public'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { requirePermission } from '~/server/auth/auth-middleware'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
-const MAX_CSV_BODY_BYTES = 2 * 1024 * 1024
-
-const importKindSchema = z.enum(['catalog', 'price', 'availability'])
+const importKindSchema = z.enum(CSV_KINDS)
 
 const previewImportInputSchema = z.object({
   kind: importKindSchema,
   csvText: z
     .string()
-    .refine((val) => Buffer.byteLength(val, 'utf8') <= MAX_CSV_BODY_BYTES, {
-      message: 'CSV file size exceeds 2 MB limit',
+    .refine((val) => Buffer.byteLength(val, 'utf8') <= CSV_IMPORT_MAX_BYTES, {
+      message: 'CSV file size exceeds 10 MB limit',
     }),
   fileName: z.string().trim().min(1).max(160),
+  mode: z.enum(IMPORT_MODES).default('upsert'),
 })
 
 const commitImportInputSchema = z.object({
@@ -37,22 +43,27 @@ const commitImportInputSchema = z.object({
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
 })
 
-const exportCatalogInputSchema = z.object({
-  outletCode: z.string().trim().min(1).max(30).optional(),
-})
-
 export const previewImportFn = createServerFn({ method: 'POST' })
   .validator((raw: unknown) => previewImportInputSchema.parse(raw))
   .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
   .handler(async ({ data, context }): Promise<MutationActionResult<ImportReport>> => {
-    return runValidatedAction(() => {
-      if (data.kind === 'catalog') {
-        return previewCatalogImport(context.auth, data.csvText, data.fileName)
+    return runValidatedAction(async () => {
+      let report: ImportReport
+      switch (data.kind) {
+        case 'catalog':
+          report = await previewCatalogImport(context.auth, data.csvText, data.fileName, data.mode)
+          break
+        case 'uom':
+          report = await previewUomImport(context.auth, data.csvText, data.fileName, data.mode)
+          break
+        case 'price':
+          report = await previewPriceImport(context.auth, data.csvText, data.fileName)
+          break
+        case 'availability':
+          report = await previewAvailabilityImport(context.auth, data.csvText, data.fileName)
+          break
       }
-      if (data.kind === 'price') {
-        return previewPriceImport(context.auth, data.csvText, data.fileName)
-      }
-      return previewAvailabilityImport(context.auth, data.csvText, data.fileName)
+      return withImportSyncWarning(context.auth.tenantId, report)
     })
   })
 
@@ -73,12 +84,21 @@ export const commitImportFn = createServerFn({ method: 'POST' })
         }
       }
 
-      const res =
-        data.kind === 'catalog'
-          ? await commitCatalogImport(context.auth, data.token)
-          : data.kind === 'price'
-            ? await commitPriceImport(context.auth, data.token)
-            : await commitAvailabilityImport(context.auth, data.token)
+      let res: CommitImportResult
+      switch (data.kind) {
+        case 'catalog':
+          res = await commitCatalogImport(context.auth, data.token)
+          break
+        case 'uom':
+          res = await commitUomImport(context.auth, data.token)
+          break
+        case 'price':
+          res = await commitPriceImport(context.auth, data.token)
+          break
+        case 'availability':
+          res = await commitAvailabilityImport(context.auth, data.token)
+          break
+      }
 
       if (data.idempotencyKey) {
         storeIdempotentImportResult({
@@ -91,12 +111,4 @@ export const commitImportFn = createServerFn({ method: 'POST' })
       }
       return res
     })
-  })
-
-export const exportCatalogCsvFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => exportCatalogInputSchema.parse(raw ?? {}))
-  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
-  .handler(async ({ data, context }): Promise<{ csvText: string }> => {
-    const csvText = await exportCatalogCsv(context.auth, { outletCode: data.outletCode })
-    return { csvText }
   })

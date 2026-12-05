@@ -1,4 +1,4 @@
-import { D, percentOf, toMoney, type Money } from '~/lib/kernel'
+import { D, parseQty, percentOf, roundHalfUp, toMoney, type Money } from '~/lib/kernel'
 
 const NORMALIZED_PERCENT_RE = /^-?\d+(?:\.\d{1,4})?$/
 
@@ -43,4 +43,26 @@ export function copyPrices(
     }
   }
   return out
+}
+
+/**
+ * Suggested price after a UOM factor change (BR-UOM-006): price × newFactor ÷ oldFactor,
+ * rounded half-up to a multiple of 100; results below 100 are rounded half-up to the rupiah.
+ * Used only for the suggestion on the product screen, never for transaction math.
+ */
+export function proportionalUomPrice(price: number, oldFactor: string, newFactor: string): number {
+  const safePrice = toMoney(price)
+  if (safePrice < 0) {
+    throw new RangeError(`Price must be non-negative: ${price}`)
+  }
+  const oldF = new D(parseQty(oldFactor))
+  const newF = new D(parseQty(newFactor))
+  if (oldF.lte(0) || newF.lte(0)) {
+    throw new RangeError('Factors must be greater than zero')
+  }
+  const raw = new D(safePrice).times(newF).div(oldF)
+  if (raw.lt(100)) {
+    return roundHalfUp(raw)
+  }
+  return roundHalfUp(raw.div(100)) * 100
 }

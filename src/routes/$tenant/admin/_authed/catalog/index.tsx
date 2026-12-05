@@ -3,6 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
+import { CatalogExportDialog } from '~/components/admin/catalog/CatalogExportDialog'
 import { CategoryManager } from '~/components/admin/catalog/CategoryManager'
 import { ProductTable } from '~/components/admin/catalog/ProductTable'
 import { UomManager } from '~/components/admin/catalog/UomManager'
@@ -14,9 +15,7 @@ import {
   Search,
   Select,
   Upload,
-  useToast,
 } from '~/components/ui'
-import { exportCatalogCsvFn } from '~/functions/catalog/catalog-import.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { productListSearchSchema } from '~/lib/filters/catalog'
@@ -51,17 +50,16 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
 
 function CatalogListPage() {
   const { t } = useTranslation()
-  const toast = useToast()
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
   const search = Route.useSearch()
   const navigate = useNavigate()
 
-  const canManageTenantWide = session?.outletIds === null
   const canEditMaster = session?.permissions.includes('catalog.manage') ?? false
+  const canExport = session?.permissions.includes('catalog.export') ?? false
   const [searchDraft, setSearchDraft] = useState(search.q ?? '')
   const [catUomOpen, setCatUomOpen] = useState(false)
-  const [exporting, setExporting] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
 
   const filter = {
     search: search.q,
@@ -90,23 +88,6 @@ function CatalogListPage() {
     })
   }
 
-  async function handleExport() {
-    setExporting(true)
-    try {
-      const res = await exportCatalogCsvFn({ data: {} })
-      const blob = new Blob([res.csvText], { type: 'text/csv;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `catalog-${slug}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.show({ tone: 'success', message: t('admin.catalog.exportSucceeded') })
-    } finally {
-      setExporting(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -115,8 +96,8 @@ function CatalogListPage() {
           <Button type="button" variant="secondary" onClick={() => setCatUomOpen(true)}>
             {t('admin.catalog.categoriesUomsButton')}
           </Button>
-          {canManageTenantWide && canEditMaster ? (
-            <ExportCsvButton size="lg" loading={exporting} onClick={handleExport} />
+          {canExport ? (
+            <ExportCsvButton size="lg" loading={false} onClick={() => setExportOpen(true)} />
           ) : null}
           {canEditMaster ? (
             <>
@@ -247,6 +228,17 @@ function CatalogListPage() {
           <UomManager tenantSlug={slug} uoms={uoms} canManage={canEditMaster} />
         </div>
       </Dialog>
+
+      <CatalogExportDialog
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        tenantSlug={slug}
+        filter={{
+          q: search.q,
+          categoryId: search.categoryId,
+          type: search.type === 'ALL' ? undefined : search.type,
+        }}
+      />
     </div>
   )
 }

@@ -54,6 +54,7 @@ const LEGACY_ACTION_GROUP: Readonly<Record<LegacyAuditAction, AuditGroup>> = {
   'modifier.changed': 'CATALOG',
   'recipe.changed': 'CATALOG',
   'catalog.changed': 'CATALOG',
+  'catalog.exported': 'CATALOG',
 }
 
 const AUTH_GROUP: AuditGroup = 'SECURITY'

@@ -79,7 +79,7 @@ export type SetSkuOverrideInput = z.input<typeof setSkuOverrideSchema>
 export type ClearSkuOverrideInput = z.input<typeof clearSkuOverrideSchema>
 export type BulkSetAvailabilityInput = z.input<typeof bulkSetAvailabilitySchema>
 
-function availSnapshot(row: AvailabilityRow | null): Record<string, unknown> | null {
+export function availSnapshot(row: AvailabilityRow | null): Record<string, unknown> | null {
   if (!row || row.deletedAt !== null) return null
   return {
     outletId: row.outletId,

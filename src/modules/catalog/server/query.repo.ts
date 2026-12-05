@@ -1,7 +1,9 @@
 import '@tanstack/react-start/server-only'
-import { sql, type SQL } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { parseSafeBigint, type TenantTx } from '~/server/db'
 import type { ProductType } from '../shared'
+import { chunkArray } from './chunk'
+import { sku, skuUom } from './schema'
 
 export interface OutletSummary {
   id: string
@@ -467,4 +469,88 @@ export async function queryAvailabilityProductPage(
   })
 
   return { total, rows }
+}
+
+/**
+ * Product ids matching the admin product table filter (same conditions as queryAdminProductList),
+ * including inactive products, plus the exact row count for the requested export unit.
+ */
+export async function queryExportProductIds(
+  tx: TenantTx,
+  params: {
+    tenantId: string
+    rowUnit: 'sku' | 'sku_uom'
+    search?: string
+    categoryIds?: readonly string[] | null
+    productType?: ProductType
+  },
+): Promise<{ productIds: string[]; rowTotal: number }> {
+  const like = params.search ? `%${params.search}%` : null
+  const searchCond = like ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like})` : sql`TRUE`
+  const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
+  const typeCond = params.productType ? sql`p.product_type = ${params.productType}` : sql`TRUE`
+  const res = await tx.execute(sql`
+    SELECT p.id
+    FROM product p
+    WHERE p.tenant_id = ${params.tenantId}::uuid
+      AND p.deleted_at IS NULL
+      AND ${searchCond}
+      AND ${catCond}
+      AND ${typeCond}
+    ORDER BY lower(p.code) ASC, p.id ASC
+  `)
+  const productIds = res.rows.map((r) => String((r as { id: unknown }).id))
+  if (productIds.length === 0) {
+    return { productIds, rowTotal: 0 }
+  }
+
+  // Query by indexed product_id / sku_id chunks so bulk counts never degrade into a nested loop on stale stats.
+  if (params.rowUnit === 'sku') {
+    let rowTotal = 0
+    for (const prodBatch of chunkArray(productIds, 5000)) {
+      const [c] = await tx
+        .select({ cnt: count() })
+        .from(sku)
+        .where(
+          and(
+            eq(sku.tenantId, params.tenantId),
+            isNull(sku.deletedAt),
+            inArray(sku.productId, prodBatch),
+          ),
+        )
+      rowTotal += Number(c?.cnt ?? 0)
+    }
+    return { productIds, rowTotal }
+  }
+
+  const skuIds: string[] = []
+  for (const prodBatch of chunkArray(productIds, 5000)) {
+    const skuRows = await tx
+      .select({ id: sku.id })
+      .from(sku)
+      .where(
+        and(
+          eq(sku.tenantId, params.tenantId),
+          isNull(sku.deletedAt),
+          inArray(sku.productId, prodBatch),
+        ),
+      )
+    for (const r of skuRows) skuIds.push(r.id)
+  }
+
+  let rowTotal = 0
+  for (const skuBatch of chunkArray(skuIds, 5000)) {
+    const [c] = await tx
+      .select({ cnt: count() })
+      .from(skuUom)
+      .where(
+        and(
+          eq(skuUom.tenantId, params.tenantId),
+          isNull(skuUom.deletedAt),
+          inArray(skuUom.skuId, skuBatch),
+        ),
+      )
+    rowTotal += Number(c?.cnt ?? 0)
+  }
+  return { productIds, rowTotal }
 }

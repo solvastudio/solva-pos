@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { csvSafeCell, toCsv, unwrapCsvFormulaEscape } from './csv-safe'
+import { csvSafeCell, toCsv, toCsvLine, unwrapCsvFormulaEscape } from './csv-safe'
 import { parseCsv } from './parse-csv'
 
 describe('csv-safe', () => {
@@ -40,5 +40,9 @@ describe('csv-safe', () => {
     expect(parsed.rows[0]!.cells.catatan).toBe('Say "Hi"\nLine2')
     expect(parsed.rows[0]!.cells.quote).toBe("'NormalQuote")
     expect(unwrapCsvFormulaEscape("'hello")).toBe("'hello")
+  })
+
+  it('serializes a single line with formula-injection protection', () => {
+    expect(toCsvLine(['a,b', '=1', null, 5])).toBe(`"a,b",'=1,,5`)
   })
 })

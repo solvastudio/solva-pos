@@ -1,7 +1,8 @@
+import { CSV_IMPORT_MAX_BYTES, CSV_IMPORT_MAX_DATA_ROWS } from '../../domain/csv-columns'
 import { unwrapCsvFormulaEscape } from './csv-safe'
 
-export const CSV_MAX_BYTES = 2 * 1024 * 1024
-export const CSV_MAX_DATA_ROWS = 5_000
+export const CSV_MAX_BYTES = CSV_IMPORT_MAX_BYTES
+export const CSV_MAX_DATA_ROWS = CSV_IMPORT_MAX_DATA_ROWS
 export const CSV_MAX_COLUMNS = 30
 export const CSV_MAX_CELL_LENGTH = 500
 
@@ -29,13 +30,17 @@ export interface ParseCsvOptions<K extends string = string> {
   maxRows?: number
   maxColumns?: number
   maxCellLength?: number
+  /** When false, unknown headers are returned in `unmappedColumns` without a warning (matrix files). Default true. */
+  warnUnknownHeaders?: boolean
 }
 
 export interface ParseCsvResult<K extends string = string> {
   delimiter: ',' | ';'
   headers: string[]
   warnings: string[]
-  rows: Array<{ rowNumber: number; cells: Partial<Record<K, string>> }>
+  /** Headers that matched no alias, with their 0-based column index (trimmed text). */
+  unmappedColumns: Array<{ index: number; header: string }>
+  rows: Array<{ rowNumber: number; cells: Partial<Record<K, string>>; raw: string[] }>
 }
 
 export function normalizeCsvHeader(raw: string): string {
@@ -225,14 +230,19 @@ export function parseCsv<K extends string>(
   }
 
   const warnings: string[] = []
+  const unmappedColumns: Array<{ index: number; header: string }> = []
   const mappedHeaders: Array<K | null> = []
   const presentCanonical = new Set<K>()
 
-  for (const h of rawHeaders) {
+  for (let colIdx = 0; colIdx < rawHeaders.length; colIdx += 1) {
+    const h = rawHeaders[colIdx]!
     const norm = normalizeCsvHeader(h)
     const canonical = Object.hasOwn(opts.aliases, norm) ? opts.aliases[norm]! : null
     if (canonical === null) {
-      warnings.push(`Unknown column ignored: "${h.trim()}"`)
+      unmappedColumns.push({ index: colIdx, header: unwrapCsvFormulaEscape(h).trim() })
+      if (opts.warnUnknownHeaders !== false) {
+        warnings.push(`Unknown column ignored: "${h.trim()}"`)
+      }
       mappedHeaders.push(null)
     } else if (presentCanonical.has(canonical)) {
       warnings.push(`Duplicate column ignored: "${h.trim()}"`)
@@ -250,7 +260,7 @@ export function parseCsv<K extends string>(
   }
 
   const dataRecords = records.slice(1)
-  const rows: Array<{ rowNumber: number; cells: Partial<Record<K, string>> }> = []
+  const rows: Array<{ rowNumber: number; cells: Partial<Record<K, string>>; raw: string[] }> = []
   for (let i = 0; i < dataRecords.length; i += 1) {
     const rec = dataRecords[i]!
     const cells: Partial<Record<K, string>> = {}
@@ -260,9 +270,11 @@ export function parseCsv<K extends string>(
       const rawCell = rec[colIdx] ?? ''
       cells[canonical] = unwrapCsvFormulaEscape(rawCell).trim()
     }
+    const raw = rawHeaders.map((_, idx) => rec[idx] ?? '')
     rows.push({
       rowNumber: i + 2, // 1-indexed with header at row 1
       cells,
+      raw,
     })
   }
 
@@ -270,6 +282,12 @@ export function parseCsv<K extends string>(
     delimiter,
     headers: rawHeaders.map((h) => h.trim()),
     warnings,
+    unmappedColumns,
     rows,
   }
+}
+
+/** Reads a cell of an unmapped column the same way mapped cells are read (formula escape removed, trimmed). */
+export function readRawCell(raw: readonly string[], index: number): string {
+  return unwrapCsvFormulaEscape(raw[index] ?? '').trim()
 }

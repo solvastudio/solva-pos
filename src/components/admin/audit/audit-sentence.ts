@@ -58,6 +58,12 @@ export function describeAuditEntry(row: AuditLogView, t: TFunction, locale: Loca
       }
       break
     }
+    case 'catalog.exported': {
+      const kindCode = typeof after?.kind === 'string' ? after.kind : ''
+      const kind = t(`admin.catalog.export.kind.${kindCode}`, { defaultValue: kindCode })
+      const rowCount = typeof after?.rowCount === 'number' ? after.rowCount : 0
+      return t('admin.audit.sentence.exportSummary', { actor, kind, rowCount })
+    }
     case 'sale.void':
       return t('admin.audit.sentence.saleVoid', { actor, label })
     case 'shift.variance': {

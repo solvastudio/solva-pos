@@ -30,6 +30,7 @@ function CatalogImportPage() {
       <ImportWizard
         tenantSlug={slug}
         canImportCatalog={session?.permissions.includes('catalog.import') ?? false}
+        canExport={session?.permissions.includes('catalog.export') ?? false}
       />
     </div>
   )

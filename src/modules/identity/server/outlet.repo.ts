@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { legalEntity, outlet, outletReceiptSetting } from './schema'
@@ -111,6 +111,26 @@ export async function findOutletByCode(
     .select({ id: outlet.id })
     .from(outlet)
     .where(and(eq(outlet.tenantId, tenantId), eq(outlet.code, code)))
+    .limit(1)
+  return rows[0] ?? null
+}
+
+/** Finds a live outlet whose name matches case-insensitively (BR-TNT-005). */
+export async function findOutletByNameKey(
+  tx: TenantTx,
+  tenantId: string,
+  nameKey: string,
+): Promise<{ id: string } | null> {
+  const rows = await tx
+    .select({ id: outlet.id })
+    .from(outlet)
+    .where(
+      and(
+        eq(outlet.tenantId, tenantId),
+        sql`lower(${outlet.name}) = ${nameKey}`,
+        isNull(outlet.deletedAt),
+      ),
+    )
     .limit(1)
   return rows[0] ?? null
 }
