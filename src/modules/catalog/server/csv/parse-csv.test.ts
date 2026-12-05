@@ -9,6 +9,14 @@ const TEST_ALIASES = {
 } as const
 
 describe('parse-csv', () => {
+  it('skips delimiter-only and whitespace-only rows written by spreadsheet apps', () => {
+    const raw = 'product_code,nama_produk\r\nKP-1,Kopi\r\n,\r\n , \r\n\r\nKP-2,Teh\r\n,,\r\n'
+
+    const parsed = parseCsv(raw, { aliases: TEST_ALIASES })
+
+    expect(parsed.rows.map((r) => r.cells.kode_produk)).toEqual(['KP-1', 'KP-2'])
+  })
+
   it('handles UTF-8 BOM, semicolon delimiters, nested quotes, CRLF, and multiline quoted cells', () => {
     const raw =
       '\uFEFFproduct_code;nama_produk;catatan;extra_col\r\n' +

@@ -78,6 +78,10 @@ function detectDelimiterFromHeader(text: string): ',' | ';' {
   return semis > commas ? ';' : ','
 }
 
+function isBlankRecord(row: readonly string[]): boolean {
+  return row.every((cell) => cell.trim() === '')
+}
+
 function parseRawRecords(
   input: string,
   delimiter: ',' | ';',
@@ -145,8 +149,8 @@ function parseRawRecords(
       }
       row.push(field)
       field = ''
-      // Ignore completely empty lines between/after records
-      if (!(row.length === 1 && row[0] === '')) {
+      // Ignore blank lines, including delimiter-only lines (`,,,`) that spreadsheet apps write
+      if (!isBlankRecord(row)) {
         records.push(row)
         if (records.length - 1 > limits.maxRows) {
           throw new CsvImportError(
@@ -174,7 +178,7 @@ function parseRawRecords(
 
   if (field.length > 0 || row.length > 0) {
     row.push(field)
-    if (!(row.length === 1 && row[0] === '')) {
+    if (!isBlankRecord(row)) {
       records.push(row)
       if (records.length - 1 > limits.maxRows) {
         throw new CsvImportError(
