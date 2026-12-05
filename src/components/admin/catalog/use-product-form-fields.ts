@@ -12,6 +12,22 @@ export interface DraftAttribute {
   valuesRaw: string
 }
 
+/** Trims draft attributes and splits their comma-separated values; drops attributes without a name or any value. */
+export function parseDraftAttributes(
+  draftAttrs: readonly DraftAttribute[],
+): Array<{ id: string; name: string; values: string[] }> {
+  return draftAttrs
+    .map((a) => ({
+      id: a.id,
+      name: a.name.trim(),
+      values: a.valuesRaw
+        .split(',')
+        .map((v) => v.trim())
+        .filter(Boolean),
+    }))
+    .filter((a) => a.name.length > 0 && a.values.length > 0)
+}
+
 /** Editable product fields of the form, initialised from the loaded product (or sensible defaults). */
 export function useProductFormFields(
   prod: AdminProductDetail['product'] | null,

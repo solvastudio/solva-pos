@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { CartPanel } from '~/components/pos/sell/CartPanel'
 import { resolveCatalogPrice, skuUomKey } from '~/components/pos/sell/catalog-pricing'
@@ -13,19 +12,14 @@ import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { useSellCatalog } from '~/components/pos/sell/use-sell-catalog'
 import type { VariantPickerOption } from '~/components/pos/sell/VariantPickerDialog'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
-import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
+import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { CircleAlert, TriangleAlert } from '~/components/ui/icons'
 import { businessDate, toMoney, type OutletTimezone } from '~/lib/kernel'
 import { BARCODE_MAX_LENGTH, type PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import { createCatalogScanDeps, findByBarcode } from '~/pos/data/catalog.repo'
-import {
-  getOutlet,
-  getRoleForUserAtOutlet,
-  listActiveStaff,
-  listRegisters,
-} from '~/pos/data/master.repo'
-import { getMeta, setMeta } from '~/pos/data/meta.repo'
+import { getOutlet, getRoleForUserAtOutlet } from '~/pos/data/master.repo'
+import { getMeta } from '~/pos/data/meta.repo'
 import { recordUnknownBarcode } from '~/pos/data/unknown-barcode.repo'
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 import type { CartDiscount, CartLine, ResolvedCartItem } from '~/pos/domain/cart'
@@ -33,9 +27,7 @@ import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import { useCart, useCartLines, useSelectedCartLineId } from '~/pos/hooks/use-cart'
 import { useCartTotals } from '~/pos/hooks/use-cart-totals'
 import { useSellShortcuts } from '~/pos/hooks/use-shortcuts'
-import { useShift } from '~/pos/hooks/use-shift'
 import { isWedgeIgnoredTarget, WedgeBuffer } from '~/pos/scanner/wedge-buffer'
-import { clearSession, getSessionState } from '~/pos/session/session'
 import { posCartStore } from '~/pos/state/cart-store'
 import { enqueueAudit } from '~/pos/usecases/audit/enqueue-audit'
 import { resolveScan } from '~/pos/usecases/catalog/resolve-scan'
@@ -73,18 +65,10 @@ export interface SellScreenProps {
 
 export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
-  const cleanSlug = tenant.toLowerCase()
+  const shell = usePosShellActions(tenant, bootResult)
+  const { db, device, tenantName, cleanSlug, sessionStaff, openShift, navigate } = shell
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  const sessionStaff = getSessionState().staff
-
-  const db = bootResult.kind === 'READY' ? bootResult.db : null
-  const device = bootResult.kind === 'READY' ? bootResult.device : null
-  const tenantName =
-    bootResult.kind === 'READY' && bootResult.tenant?.name ? bootResult.tenant.name : tenant
-
-  const { openShift } = useShift(db, device?.register_id ?? null)
   // Read inside the catalog effect without making a shift change reload the whole catalog.
   const openShiftIdRef = useRef<string | null>(null)
   openShiftIdRef.current = openShift?.id ?? null
@@ -94,16 +78,10 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const selectedLineId = useSelectedCartLineId()
   const totals = useCartTotals()
 
-  const [staffName, setStaffName] = useState('')
-  const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
   const [roleLimitPct, setRoleLimitPct] = useState('0')
   const { catalog, loadFailed: catalogLoadFailed } = useSellCatalog(db, device?.outlet_id ?? null)
   const { categories, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap } = catalog
   const [configBlocked, setConfigBlocked] = useState(false)
-  const [clockState, setClockState] = useState<{ trustedNowMs: number; maxSeenMs: number }>({
-    trustedNowMs: Date.now(),
-    maxSeenMs: Date.now(),
-  })
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -122,6 +100,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const [customerModalOpen, setCustomerModalOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
+  // A one-off message, not derived state: search, scan, and add actions clear feedbackError.
   useEffect(() => {
     if (catalogLoadFailed) setFeedbackError(t('pos.sell.catalogLoadFailed'))
   }, [catalogLoadFailed, t])
@@ -132,27 +111,17 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
 
     void Promise.all([
       getOutlet(db, device.outlet_id),
-      listRegisters(db, device.outlet_id),
-      listActiveStaff(db),
       getRoleForUserAtOutlet(db, sessionStaff.staffId, device.outlet_id),
       getMeta(db, 'clock'),
     ]).then(
-      async ([outlet, regs, staffList, role, clock]) => {
+      async ([outlet, role, clock]) => {
         if (cancelled) return
 
-        const staffRec = staffList.find((s) => s.id === sessionStaff.staffId)
-        setStaffName(staffRec?.display_name ?? '')
-        const reg = regs.find((r) => r.id === device.register_id)
-        if (outlet && reg) setOutletLabel(formatPosOutletLabel(outlet, reg))
         if (role?.discount_limit_pct !== undefined) {
           setRoleLimitPct(String(role.discount_limit_pct))
         }
 
-        const now = Date.now()
-        const trustedNow = now + (clock?.offset_ms ?? 0)
-        const parsedMax = clock?.max_seen_time ? Date.parse(clock.max_seen_time) : Number.NaN
-        const maxSeen = Number.isFinite(parsedMax) ? Math.max(parsedMax, trustedNow) : trustedNow
-        setClockState({ trustedNowMs: trustedNow, maxSeenMs: maxSeen })
+        const trustedNow = Date.now() + (clock?.offset_ms ?? 0)
 
         const bDate = outlet
           ? businessDate(
@@ -438,25 +407,6 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     onOpenShortcuts: () => setShortcutsOpen(true),
   })
 
-  async function handleLockScreen() {
-    if (db && sessionStaff) {
-      // Locking must never fail on a clock read: fall back to the device clock.
-      const clock = await getMeta(db, 'clock').catch(() => undefined)
-      await setMeta(db, 'idle_lock', {
-        locked: true,
-        locked_staff_id: sessionStaff.staffId,
-        locked_at: new Date(Date.now() + (clock?.offset_ms ?? 0)).toISOString(),
-      })
-    }
-    clearSession()
-    void navigate({ href: `/${cleanSlug}/pos/login` })
-  }
-
-  function handleSwitchStaff() {
-    clearSession()
-    void navigate({ href: `/${cleanSlug}/pos/login` })
-  }
-
   async function handleApplyDiscount(
     discount: CartDiscount | null,
     approval?: { approverId: string; reason: string },
@@ -483,7 +433,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         approverUserId: approval.approverId,
         reasonCode: 'SUPERVISOR_OVERRIDE',
         reasonText: approval.reason,
-        occurredAtIso: new Date(clockState.trustedNowMs).toISOString(),
+        occurredAtIso: new Date(shell.clockBounds.trustedNowMs).toISOString(),
       })
     }
   }
@@ -492,15 +442,13 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     <PosWorkspaceShell
       tenantName={tenantName}
       tenantSlug={cleanSlug}
-      outletLabel={outletLabel}
-      staffName={staffName || sessionStaff?.staffId}
+      outletLabel={shell.outletLabel}
+      staffName={shell.staffName || undefined}
       shiftOpen={Boolean(openShift)}
       activeNav="sell"
-      onLocaleChange={(next) => {
-        if (db) void setMeta(db, 'locale', next)
-      }}
-      onLockScreen={() => void handleLockScreen()}
-      onSwitchStaff={handleSwitchStaff}
+      onLocaleChange={shell.handleLocaleChange}
+      onLockScreen={() => void shell.handleLockScreen()}
+      onSwitchStaff={shell.handleSwitchStaff}
       onOpenShortcuts={() => setShortcutsOpen(true)}
     >
       <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
@@ -653,8 +601,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
             deviceId={device?.device_id ?? ''}
             registerId={device?.register_id ?? ''}
             requesterId={sessionStaff?.staffId ?? ''}
-            trustedNowMs={clockState.trustedNowMs}
-            maxSeenMs={clockState.maxSeenMs}
+            trustedNowMs={shell.clockBounds.trustedNowMs}
+            maxSeenMs={shell.clockBounds.maxSeenMs}
             onOpenChange={(open) => {
               if (!open) setDiscountModal(null)
             }}

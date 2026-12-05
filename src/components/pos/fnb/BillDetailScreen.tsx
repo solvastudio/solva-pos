@@ -1,8 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BillItemModifierInput } from '~/lib/contracts'
-import { roundCashDue } from '~/lib/kernel'
-import { calcEqualSplit, type CartLineInput } from '~/lib/sales-calc'
 import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
@@ -35,11 +33,12 @@ import {
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
 import { canAddItem, canEditBill, canHandOver, canPay } from '~/pos/domain/bill-guards'
-import { computeBillTotals } from '~/pos/domain/bill-totals'
+import { computeBillTotals, computeEqualShareTotals } from '~/pos/domain/bill-totals'
 import type { CartDiscount, CartState, ResolvedCartItem } from '~/pos/domain/cart'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { cancelBillHandoverClient, handOverBillClient } from '~/pos/sync/handover-client'
+import { toBillPanelItemView } from './bill-panel-items'
 import { useBillDetailData } from './useBillDetailData'
 
 const LazyCustomerDialog = lazy(() =>
@@ -154,70 +153,13 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
 
   const panelItems: BillPanelItemView[] = useMemo(() => {
     if (isEqualShare && parentLocalBill) {
-      return parentLocalBill.items.map((it) => ({
-        id: it.id,
-        lineNo: it.line_no,
-        itemName: it.item_name,
-        uomCode: it.uom_code,
-        qty: it.qty,
-        unitPrice: it.unit_price,
-        discountType: it.discount_type,
-        discountPct: it.discount_pct,
-        discountInput: it.discount_input,
-        note: it.note,
-        status: it.status,
-        voidReasonText: it.void_reason_text ?? null,
-        modifiers: it.modifiers.map((m) => ({
-          modifierId: m.modifier_id,
-          name: m.name,
-          priceDelta: m.price_delta,
-          qty: m.qty,
-        })),
-      }))
+      return parentLocalBill.items.map(toBillPanelItemView)
     }
     if (!activeSource) return []
     if (activeSource.kind === 'local') {
-      return activeSource.data.items.map((it) => ({
-        id: it.id,
-        lineNo: it.line_no,
-        itemName: it.item_name,
-        uomCode: it.uom_code,
-        qty: it.qty,
-        unitPrice: it.unit_price,
-        discountType: it.discount_type,
-        discountPct: it.discount_pct,
-        discountInput: it.discount_input,
-        note: it.note,
-        status: it.status,
-        voidReasonText: it.void_reason_text ?? null,
-        modifiers: it.modifiers.map((m) => ({
-          modifierId: m.modifier_id,
-          name: m.name,
-          priceDelta: m.price_delta,
-          qty: m.qty,
-        })),
-      }))
+      return activeSource.data.items.map(toBillPanelItemView)
     }
-    return activeSource.data.items.map((it) => ({
-      id: it.id,
-      lineNo: it.line_no,
-      itemName: it.item_name,
-      uomCode: it.uom_code,
-      qty: it.qty,
-      unitPrice: it.unit_price,
-      discountType: it.discount_type,
-      discountPct: it.discount_pct,
-      discountInput: it.discount_input,
-      note: it.note,
-      status: it.status,
-      voidReasonText: it.void_reason_text ?? null,
-      modifiers: it.modifiers.map((m) => ({
-        modifierId: m.modifier_id,
-        name: m.name,
-        priceDelta: m.price_delta,
-        qty: m.qty,
-      })),
-    }))
+    return activeSource.data.items.map(toBillPanelItemView)
   }, [activeSource, isEqualShare, parentLocalBill])
 
   const effectiveConfig = useMemo(() => {
@@ -244,47 +186,15 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       localBill?.bill.share_index &&
       localBill?.bill.share_count
     ) {
-      const activeParent = parentLocalBill.items.filter((i) => i.status === 'ACTIVE')
-      if (activeParent.length > 0) {
-        const lines: CartLineInput[] = activeParent.map((it, idx) => ({
-          lineNo: idx + 1,
-          skuId: it.sku_id,
-          uomId: it.uom_id,
-          qty: it.qty as CartLineInput['qty'],
-          unitPrice: it.unit_price as CartLineInput['unitPrice'],
-          taxable: it.taxable,
-          discount:
-            it.discount_type === 'PERCENT' && it.discount_pct
-              ? { kind: 'PERCENT', percent: it.discount_pct }
-              : it.discount_type === 'NOMINAL' && it.discount_input !== null
-                ? { kind: 'NOMINAL', amount: it.discount_input as CartLineInput['unitPrice'] }
-                : undefined,
-        }))
-        const pBill = parentLocalBill.bill
-        const eq = calcEqualSplit(
-          {
-            lines,
-            billDiscount:
-              pBill.bill_discount_type === 'PERCENT' && pBill.bill_discount_pct
-                ? { kind: 'PERCENT', percent: pBill.bill_discount_pct }
-                : pBill.bill_discount_type === 'NOMINAL' && pBill.bill_discount_input !== null
-                  ? { kind: 'NOMINAL', amount: pBill.bill_discount_input as CartLineInput['unitPrice'] }
-                  : undefined,
-            config: effectiveConfig.config,
-          },
-          localBill.bill.share_count,
-        )
-        const share = eq.shares[localBill.bill.share_index - 1]
-        if (share) {
-          const cashTotal = roundCashDue(share.calc.grandTotal, effectiveConfig.cashRoundingUnit)
-          return {
-            calc: { ...share.calc, lines: [] },
-            cashTotal,
-            roundingDelta: (cashTotal - share.calc.grandTotal) as typeof share.calc.grandTotal,
-            activeItemCount: activeParent.length,
-          }
-        }
-      }
+      const shareTotals = computeEqualShareTotals({
+        parentBill: parentLocalBill.bill,
+        parentItems: parentLocalBill.items,
+        shareIndex: localBill.bill.share_index,
+        shareCount: localBill.bill.share_count,
+        config: effectiveConfig.config,
+        cashRoundingUnit: effectiveConfig.cashRoundingUnit,
+      })
+      if (shareTotals) return shareTotals
     }
     if (!viewBill) {
       return computeBillTotals({

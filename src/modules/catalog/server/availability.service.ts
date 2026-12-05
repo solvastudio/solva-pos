@@ -29,6 +29,7 @@ import {
   findAvailabilityRow,
   listAvailabilityForOutlet,
   tombstoneAvailabilityRow,
+  tombstoneAvailabilityRowsByIds,
   upsertAvailabilityBatch,
   upsertAvailabilityRow,
   type AvailabilityRow,
@@ -683,12 +684,15 @@ export async function saveAvailabilityAcrossOutlets(
         )
         for (const clr of parsed.clears.filter((c) => c.outletId === outletId)) {
           const existing = afterUpsert.get(availabilityKey(clr.productId, clr.skuId))
-          if (existing) {
-            await tombstoneAvailabilityRow(tx, w, existing.id, nowIso)
-            clearedRows.push(existing)
-          }
+          if (existing) clearedRows.push(existing)
         }
       }
+      await tombstoneAvailabilityRowsByIds(
+        tx,
+        w,
+        clearedRows.map((r) => r.id),
+        nowIso,
+      )
       return { savedByOutlet, clearedRows }
     })
 
@@ -712,6 +716,7 @@ export async function saveAvailabilityAcrossOutlets(
       })
       entries.push(...outletEntries)
     }
+    await warmAvailabilityLabelCache(tx, actor.tenantId, result.clearedRows, cache)
     for (const row of result.clearedRows) {
       const info = await resolveAvailabilityTargetLabel(tx, actor.tenantId, row, cache)
       entries.push({

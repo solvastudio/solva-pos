@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { ReturnDoneCard } from '~/components/pos/returns/ReturnDoneCard'
 import { ReturnLineCard } from '~/components/pos/returns/ReturnLineCard'
+import { ReturnPreviewCard } from '~/components/pos/returns/ReturnPreviewCard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -10,14 +12,12 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
 import { Segmented } from '~/components/ui/Segmented'
 import { Select } from '~/components/ui/Select'
-import { Check, Search, WifiOff } from '~/components/ui/icons'
+import { Search, WifiOff } from '~/components/ui/icons'
 import type { ReturnDisposition } from '~/lib/contracts'
 import {
   businessDate,
   cmpQty,
-  formatMoney,
   parseQty,
-  toMoney,
   type IsoInstant,
   type OutletTimezone,
 } from '~/lib/kernel'
@@ -29,6 +29,7 @@ import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
 import { findLocalSaleByInvoiceNo, getSaleWithDetails } from '~/pos/data/sale.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import { checkReturnEligibility } from '~/pos/domain/return-eligibility'
+import { buildReturnLineInputs } from '~/pos/domain/return-line-inputs'
 import { stepReturnQty } from '~/pos/domain/return-qty-step'
 import {
   createCreditNote,
@@ -233,35 +234,10 @@ export function ReturnScreen({
     return null
   }, [refundChoice, source, cashMethod])
 
-  const selectedLineInputs = useMemo((): ReturnLineInput[] => {
-    if (!source) return []
-    const out: ReturnLineInput[] = []
-    for (const line of source.lines) {
-      const raw = (qtyDrafts[line.saleLineId] ?? '0').trim()
-      if (!raw || raw === '0') continue
-      try {
-        const parsed = parseQty(raw)
-        if (cmpQty(parsed, parseQty('0')) <= 0) continue
-        if (cmpQty(parsed, parseQty(line.remainingQty)) > 0) continue
-        out.push({
-          qtySold: parseQty(line.soldQty),
-          qtyAlreadyReturned: parseQty(line.returnedQty),
-          qtyReturn: parsed,
-          originalNet: toMoney(line.originalNet),
-          originalScAlloc: toMoney(line.serviceAlloc),
-          originalTaxAlloc: toMoney(line.taxAlloc),
-          returnedSoFar: {
-            net: toMoney(line.returnedNet),
-            sc: toMoney(line.returnedSc),
-            tax: toMoney(line.returnedTax),
-          },
-        })
-      } catch {
-        // Ignore partial decimal drafts until valid.
-      }
-    }
-    return out
-  }, [source, qtyDrafts])
+  const selectedLineInputs = useMemo(
+    (): ReturnLineInput[] => (source ? buildReturnLineInputs(source.lines, qtyDrafts) : []),
+    [source, qtyDrafts],
+  )
 
   const preview = useMemo(() => {
     if (!source || selectedLineInputs.length === 0) return null
@@ -355,48 +331,17 @@ export function ReturnScreen({
         </div>
 
         {doneResult ? (
-          <Card className="flex flex-col items-center gap-4 p-6 text-center">
-            <div className="flex size-12 items-center justify-center rounded-full bg-success-soft text-success-ink">
-              <Check className="size-6" />
-            </div>
-            <h2 className="text-h2 font-semibold text-ink">{t('pos.return.doneTitle')}</h2>
-            <div className="w-full max-w-sm rounded-card border border-line bg-surface-sunken p-4 text-body">
-              <div className="flex items-center justify-between">
-                <span className="text-ink-soft">{t('pos.return.doneCnNo')}</span>
-                <span className="font-mono font-semibold text-ink">{doneResult.creditNote.cn_no}</span>
-              </div>
-              <div className="mt-2 flex items-center justify-between">
-                <span className="text-ink-soft">{t('pos.return.doneTotalRefund')}</span>
-                <span className="font-mono text-h3 font-semibold text-ink">
-                  {formatMoney(doneResult.totalRefund, locale)}
-                </span>
-              </div>
-            </div>
-            <div className="flex w-full max-w-sm flex-wrap gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                size="lg"
-                className="flex-1"
-                onClick={() => {
-                  setDoneResult(null)
-                  setSource(null)
-                  setLookupInput('')
-                }}
-              >
-                {t('pos.return.newReturnButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                className="flex-1"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
-              >
-                {t('pos.return.viewHistoryButton')}
-              </Button>
-            </div>
-          </Card>
+          <ReturnDoneCard
+            cnNo={doneResult.creditNote.cn_no}
+            totalRefund={doneResult.totalRefund}
+            locale={locale}
+            onNewReturn={() => {
+              setDoneResult(null)
+              setSource(null)
+              setLookupInput('')
+            }}
+            onViewHistory={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+          />
         ) : (
           <>
             {saleId === 'lookup' ? (
@@ -547,42 +492,13 @@ export function ReturnScreen({
                   ) : null}
                 </Card>
 
-                <Card className="flex flex-col gap-2 p-4 text-body">
-                  <h2 className="text-h3 font-semibold text-ink">{t('pos.return.previewHeading')}</h2>
-                  {preview && previewTotal !== null ? (
-                    <>
-                      <div className="flex justify-between">
-                        <span className="text-ink-soft">{t('pos.return.previewNet')}</span>
-                        <span className="font-mono text-ink">{formatMoney(preview.netTotal, locale)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-ink-soft">{t('pos.return.previewTax')}</span>
-                        <span className="font-mono text-ink">{formatMoney(preview.taxTotal, locale)}</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-ink-soft">{t('pos.return.previewRounding')}</span>
-                        <span className="font-mono text-ink">{formatMoney(preview.rounding, locale)}</span>
-                      </div>
-                      <div className="mt-1 flex justify-between border-t border-line pt-2 font-semibold text-ink">
-                        <span>{t('pos.return.previewTotal')}</span>
-                        <span className="font-mono text-h3">{formatMoney(previewTotal, locale)}</span>
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-ink-soft">{t('pos.return.noLinesSelectedHint')}</p>
-                  )}
-
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="xl"
-                    fullWidth
-                    disabled={!eligibility?.ok || !preview || !activeRefundMethod}
-                    onClick={() => setApprovalOpen(true)}
-                  >
-                    {t('pos.return.submitButton')}
-                  </Button>
-                </Card>
+                <ReturnPreviewCard
+                  preview={preview}
+                  previewTotal={previewTotal}
+                  locale={locale}
+                  submitDisabled={!eligibility?.ok || !preview || !activeRefundMethod}
+                  onSubmit={() => setApprovalOpen(true)}
+                />
               </>
             ) : null}
           </>

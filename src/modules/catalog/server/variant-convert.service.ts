@@ -37,8 +37,8 @@ import {
 import {
   listActiveOutletsWithCodes,
   listAvailabilityByProductIds,
-  tombstoneAvailabilityRow,
-  upsertAvailabilityRow,
+  tombstoneAvailabilityRowsByIds,
+  upsertAvailabilityBatch,
 } from './availability.repo'
 import { getSkuStockReaderPort } from './ports'
 import { listActivePriceEntriesBySku, upsertPriceEntryBatch } from './price.repo'
@@ -478,25 +478,30 @@ export async function convertToSingle(
           )
 
           // Fold the remaining SKU's overrides into product-level rows, then drop every SKU override (BR-CAT-029).
-          let folded = 0
-          let removed = 0
-          for (const row of state.availability) {
-            if (row.deletedAt || row.skuId === null) continue
-            if (row.skuId === remaining.id) {
-              await upsertAvailabilityRow(tx, w, {
-                id: newIdFrom(deps),
-                outletId: row.outletId,
-                productId: prod.id,
-                skuId: null,
-                status: row.status,
-                nowIso,
-              })
-              folded += 1
-            }
-            await tombstoneAvailabilityRow(tx, w, row.id, nowIso)
-            removed += 1
+          const skuOverrides = state.availability.filter((row) => !row.deletedAt && row.skuId !== null)
+          const foldItems = skuOverrides
+            .filter((row) => row.skuId === remaining.id)
+            .map((row) => ({
+              id: newIdFrom(deps),
+              outletId: row.outletId,
+              productId: prod.id,
+              skuId: null,
+              status: row.status,
+              nowIso,
+            }))
+          await upsertAvailabilityBatch(tx, w, foldItems)
+          await tombstoneAvailabilityRowsByIds(
+            tx,
+            w,
+            skuOverrides.map((row) => row.id),
+            nowIso,
+          )
+          return {
+            updatedProduct,
+            updatedSku,
+            folded: foldItems.length,
+            removed: skuOverrides.length,
           }
-          return { updatedProduct, updatedSku, folded, removed }
         },
       )
 

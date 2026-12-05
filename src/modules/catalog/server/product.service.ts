@@ -77,7 +77,7 @@ import {
   tombstoneProductAttributeRows,
   tombstoneSkuAttributeValuesForSkus,
   tombstoneSkuRows,
-  updateSkuRow,
+  updateSkuCodesAndLabels,
   upsertSkuBatch,
   type AttributeValueRow,
   type ProductAttributeRow,
@@ -550,11 +550,12 @@ export async function updateProduct(
         if (baseUomChanged && parsed.baseUomId !== undefined) {
           await updateBaseSkuUomForProduct(tx, w, existing.id, parsed.baseUomId, nowIso)
         }
-        const renamedSkus: SkuRow[] = []
-        for (const r of skuRenames) {
-          const row = await updateSkuRow(tx, w, { id: r.id, skuCode: r.to, nowIso })
-          if (row) renamedSkus.push(row)
-        }
+        const renamedSkus = await updateSkuCodesAndLabels(
+          tx,
+          w,
+          skuRenames.map((r) => ({ id: r.id, skuCode: r.to })),
+          nowIso,
+        )
         return { updated, renamedSkus }
       })
 

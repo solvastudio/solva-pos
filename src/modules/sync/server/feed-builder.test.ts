@@ -120,4 +120,77 @@ describe('feed-builder helpers', () => {
       },
     ])
   })
+
+  it('calls inScopeBatch once per page and deletes live rows missing from its result', async () => {
+    const rows = [
+      {
+        id: '01950000-0000-7000-8000-00000000000A',
+        tenantId: 't1',
+        version: 5,
+        code: 'KEEP',
+        secretKey: null,
+        createdBy: null,
+        updatedBy: null,
+        deletedAt: null,
+      },
+      {
+        id: '01950000-0000-7000-8000-00000000000b',
+        tenantId: 't1',
+        version: 6,
+        code: 'DROP',
+        secretKey: null,
+        createdBy: null,
+        updatedBy: null,
+        deletedAt: null,
+      },
+      {
+        id: '01950000-0000-7000-8000-00000000000c',
+        tenantId: 't1',
+        version: 7,
+        code: 'GONE',
+        secretKey: null,
+        createdBy: null,
+        updatedBy: null,
+        deletedAt: '2026-11-20T00:00:00.000Z',
+      },
+    ]
+    const fakeTx = {
+      select: () => ({
+        from: () => ({
+          where: async () => rows,
+        }),
+      }),
+    } as unknown as TenantTx
+    const batchCalls: string[][] = []
+
+    const source = buildFeedSource({
+      entity: 'mock_entity',
+      table: mockTable,
+      columns: {
+        id: mockTable.id,
+        tenantId: mockTable.tenantId,
+        version: mockTable.version,
+        deletedAt: mockTable.deletedAt,
+      },
+      inScopeBatch: async (liveRows) => {
+        batchCalls.push(liveRows.map((r) => String(r.id)))
+        return new Set(['01950000-0000-7000-8000-00000000000a'])
+      },
+    })
+
+    const hydrated = await source.hydrate(
+      fakeTx,
+      rows.map((r) => r.id),
+      { tenantId: 't1', outletId: 'o1', registerId: 'r1', deviceId: 'd1' },
+    )
+
+    expect(batchCalls).toEqual([
+      ['01950000-0000-7000-8000-00000000000a', '01950000-0000-7000-8000-00000000000b'],
+    ])
+    expect(hydrated.map((r) => [r.op, r.id])).toEqual([
+      ['upsert', '01950000-0000-7000-8000-00000000000a'],
+      ['delete', '01950000-0000-7000-8000-00000000000b'],
+      ['delete', '01950000-0000-7000-8000-00000000000c'],
+    ])
+  })
 })

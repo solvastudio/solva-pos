@@ -33,7 +33,7 @@ export interface FeedTableSpec<T extends PgTable> {
    * Coarse scope filter applied during incremental `selectKeys`:
    * - Small tables whose scope can move rows OUT of scope (e.g. `app_user`, `user_outlet`,
    *   `register_invoice_prefix`) keep `selectKeys` scoped by tenant only so scope departures still
-   *   enter `hydrate` and emit `op: 'delete'` via `inScope`.
+   *   enter `hydrate` and emit `op: 'delete'` via `inScope` or `inScopeBatch`.
    * - Large tables (e.g. outlet-scoped entities or catalog) filter outlet in `selectKeys`.
    */
   selectScopeWhere?: (scope: FeedScope) => SQL | undefined
@@ -47,7 +47,7 @@ export interface FeedTableSpec<T extends PgTable> {
   /**
    * When `true` (large/outlet-partitioned catalog tables), `selectScopeWhere` is applied directly
    * inside `selectKeys` so only the index-covered tenant/outlet slice enters k-way merge.
-   * When `false`, `selectKeys` scans the tenant feed index and defers scope filtering to `inScope`.
+   * When `false`, `selectKeys` scans the tenant feed index and defers scope filtering to `inScope`/`inScopeBatch`.
    */
   scopeInSelectKeys?: boolean
   /** Exact scope predicate used in `snapshotPage` and `count`. Falls back to `selectScopeWhere`. */
@@ -57,14 +57,20 @@ export interface FeedTableSpec<T extends PgTable> {
   /** Enables physical `DELETE` cleanup of tombstoned rows at or below `tombstone_floor_version`. */
   purgeBelowFloor?: boolean
   /**
-   * Optional scope predicate evaluated during `hydrate`. When false for a non-deleted row,
+   * Optional per-row scope predicate evaluated during `hydrate`. When false for a non-deleted row,
    * `hydrate` emits `{ op: 'delete', id, version }` for this device.
    */
-  inScope?: (
-    row: Record<string, unknown>,
+  inScope?: (row: Record<string, unknown>, scope: FeedScope) => boolean
+  /**
+   * Optional scope check that needs the database. Called once per `hydrate` page with every
+   * non-deleted row; returns the lowercase ids that stay in scope. Rows missing from the set are
+   * emitted as `{ op: 'delete', id, version }`.
+   */
+  inScopeBatch?: (
+    rows: ReadonlyArray<Record<string, unknown>>,
     scope: FeedScope,
     tx: TenantTx,
-  ) => boolean | Promise<boolean>
+  ) => Promise<ReadonlySet<string>>
   /** Projects a snake_case DB row down to wire fields (`created_by`/`updated_by` are always stripped). */
   project?: (row: Record<string, unknown>) => Record<string, unknown>
 }
@@ -205,26 +211,36 @@ export function buildFeedSource<T extends PgTable>(spec: FeedTableSpec<T>): Feed
         .from(spec.table as PgTable)
         .where(and(eq(columns.tenantId, scope.tenantId), inArray(columns.id, [...ids])))
 
-      const out: FeedRow[] = []
       const deletedColName = columns.deletedAt?.name ?? null
       const idColName = columns.id.name
       const versionColName = columns.version.name
 
-      for (const raw of rawRows) {
+      const parsedRows = rawRows.map((raw) => {
         const snakeRow = toSnakeWireRow(tableCols, raw as Record<string, unknown>)
-        const id = String(snakeRow[idColName]).toLowerCase()
-        const version = Number(snakeRow[versionColName])
-
         const isDeleted =
           deletedColName !== null &&
           snakeRow[deletedColName] !== null &&
           snakeRow[deletedColName] !== undefined
-        if (isDeleted) {
-          out.push({ entity: spec.entity, op: 'delete', id, version })
-          continue
+        return {
+          snakeRow,
+          id: String(snakeRow[idColName]).toLowerCase(),
+          version: Number(snakeRow[versionColName]),
+          isDeleted,
         }
+      })
+      const liveRows = parsedRows.filter((p) => !p.isDeleted).map((p) => p.snakeRow)
+      const batchInScope =
+        spec.inScopeBatch && liveRows.length > 0
+          ? await spec.inScopeBatch(liveRows, scope, tx)
+          : null
 
-        if (spec.inScope && !(await spec.inScope(snakeRow, scope, tx))) {
+      const out: FeedRow[] = []
+      for (const { snakeRow, id, version, isDeleted } of parsedRows) {
+        const outOfScope =
+          !isDeleted &&
+          ((batchInScope !== null && !batchInScope.has(id)) ||
+            (spec.inScope !== undefined && !spec.inScope(snakeRow, scope)))
+        if (isDeleted || outOfScope) {
           out.push({ entity: spec.entity, op: 'delete', id, version })
           continue
         }

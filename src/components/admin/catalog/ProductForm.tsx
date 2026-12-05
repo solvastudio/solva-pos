@@ -42,7 +42,7 @@ import { ProductAvailabilityTab } from './ProductAvailabilityTab'
 import { ProductPricesTab } from './ProductPricesTab'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
-import { useProductFormFields } from './use-product-form-fields'
+import { parseDraftAttributes, useProductFormFields } from './use-product-form-fields'
 
 export interface ProductFormProps {
   tenantSlug: string
@@ -122,16 +122,10 @@ export function ProductForm({
 
   const variantPreview = useMemo(() => {
     if (isEditing || !hasVariants) return { specs: [], error: null as string | null }
-    const validAttrs = draftAttrs
-      .map((a) => ({
-        name: a.name.trim(),
-        values: a.valuesRaw
-          .split(',')
-          .map((v) => v.trim())
-          .filter(Boolean)
-          .map((v, i) => ({ id: `${a.id}-${i}`, value: v })),
-      }))
-      .filter((a) => a.name.length > 0 && a.values.length > 0)
+    const validAttrs = parseDraftAttributes(draftAttrs).map((a) => ({
+      name: a.name,
+      values: a.values.map((v, i) => ({ id: `${a.id}-${i}`, value: v })),
+    }))
 
     if (validAttrs.length === 0) return { specs: [], error: null }
     try {
@@ -169,15 +163,7 @@ export function ProductForm({
         })
       }
       const attrsPayload = hasVariants
-        ? draftAttrs
-            .map((a) => ({
-              name: a.name.trim(),
-              values: a.valuesRaw
-                .split(',')
-                .map((v) => v.trim())
-                .filter(Boolean),
-            }))
-            .filter((a) => a.name.length > 0 && a.values.length > 0)
+        ? parseDraftAttributes(draftAttrs).map((a) => ({ name: a.name, values: a.values }))
         : undefined
       return createProductFn({
         data: {

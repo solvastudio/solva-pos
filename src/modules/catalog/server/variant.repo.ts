@@ -323,6 +323,39 @@ export async function updateSkuRow(
   return rows[0] ?? null
 }
 
+/**
+ * Sets `sku_code` and/or `variant_label` on many live SKUs with one UPDATE per chunk.
+ * A field left `undefined` keeps its current value. Returns the updated live rows in input order.
+ */
+export async function updateSkuCodesAndLabels(
+  tx: TenantTx,
+  w: MasterWriter,
+  items: ReadonlyArray<{ id: string; skuCode?: string; variantLabel?: string | null }>,
+  nowIso: string,
+): Promise<SkuRow[]> {
+  if (items.length === 0) return []
+  for (const batch of chunkArray(items)) {
+    const values = batch.map(
+      (i) =>
+        sql`(${i.id}::uuid, ${i.skuCode !== undefined}::boolean, ${i.skuCode ?? null}::text, ${i.variantLabel !== undefined}::boolean, ${i.variantLabel ?? null}::text)`,
+    )
+    await tx.execute(sql`
+      UPDATE sku AS s
+      SET sku_code = CASE WHEN v.set_code THEN v.sku_code ELSE s.sku_code END,
+          variant_label = CASE WHEN v.set_label THEN v.variant_label ELSE s.variant_label END,
+          version = ${w.version},
+          updated_at = ${nowIso}::timestamptz,
+          updated_by = ${w.actorUserId}::uuid
+      FROM (VALUES ${sql.join(values, sql`, `)}) AS v(id, set_code, sku_code, set_label, variant_label)
+      WHERE s.tenant_id = ${w.tenantId}::uuid AND s.id = v.id AND s.deleted_at IS NULL
+    `)
+  }
+  const byId = new Map(
+    (await listSkusByIds(tx, w.tenantId, items.map((i) => i.id))).map((s) => [s.id, s] as const),
+  )
+  return items.flatMap((i) => byId.get(i.id) ?? [])
+}
+
 export async function insertSkuAttributeValueRow(
   tx: TenantTx,
   tenantId: string,

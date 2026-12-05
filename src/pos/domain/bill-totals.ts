@@ -8,6 +8,7 @@ import {
   type Money,
 } from '~/lib/kernel'
 import {
+  calcEqualSplit,
   calcLineGross,
   calcSale,
   type DiscountInput,
@@ -111,6 +112,73 @@ export function computeBillTotals(input: {
     cashTotal,
     roundingDelta,
     activeItemCount: activeItems.length,
+  }
+}
+
+export type EqualShareItemFields = Pick<
+  BillItemRecord,
+  | 'sku_id'
+  | 'uom_id'
+  | 'qty'
+  | 'unit_price'
+  | 'taxable'
+  | 'discount_type'
+  | 'discount_pct'
+  | 'discount_input'
+  | 'status'
+>
+
+/**
+ * Totals of one share of an equal split: runs `calcEqualSplit` over the parent's ACTIVE items and
+ * returns share `shareIndex` (1-based), or `null` when the parent has no ACTIVE item or the share
+ * does not exist.
+ */
+export function computeEqualShareTotals(input: {
+  parentBill: BillDiscountFields
+  parentItems: readonly EqualShareItemFields[]
+  shareIndex: number
+  shareCount: number
+  config: SaleConfigSnapshot
+  cashRoundingUnit: CashRoundingUnit
+}): BillTotalsView | null {
+  const activeParent = input.parentItems.filter((i) => i.status === 'ACTIVE')
+  if (activeParent.length === 0) return null
+  const lines: CartLineInput[] = activeParent.map((it, idx) => ({
+    lineNo: idx + 1,
+    skuId: it.sku_id,
+    uomId: it.uom_id,
+    qty: it.qty as CartLineInput['qty'],
+    unitPrice: it.unit_price as CartLineInput['unitPrice'],
+    taxable: it.taxable,
+    discount:
+      it.discount_type === 'PERCENT' && it.discount_pct
+        ? { kind: 'PERCENT', percent: it.discount_pct }
+        : it.discount_type === 'NOMINAL' && it.discount_input !== null
+          ? { kind: 'NOMINAL', amount: it.discount_input as CartLineInput['unitPrice'] }
+          : undefined,
+  }))
+  const pBill = input.parentBill
+  const eq = calcEqualSplit(
+    {
+      lines,
+      billDiscount:
+        pBill.bill_discount_type === 'PERCENT' && pBill.bill_discount_pct
+          ? { kind: 'PERCENT', percent: pBill.bill_discount_pct }
+          : pBill.bill_discount_type === 'NOMINAL' && pBill.bill_discount_input !== null
+            ? { kind: 'NOMINAL', amount: pBill.bill_discount_input as CartLineInput['unitPrice'] }
+            : undefined,
+      config: input.config,
+    },
+    input.shareCount,
+  )
+  const share = eq.shares[input.shareIndex - 1]
+  if (!share) return null
+  const cashTotal = roundCashDue(share.calc.grandTotal, input.cashRoundingUnit)
+  return {
+    calc: { ...share.calc, lines: [] },
+    cashTotal,
+    roundingDelta: (cashTotal - share.calc.grandTotal) as Money,
+    activeItemCount: activeParent.length,
   }
 }
 

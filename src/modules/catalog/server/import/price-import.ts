@@ -19,7 +19,6 @@ import {
 } from '../auth'
 import { listMatrixOutlets } from '../availability.repo'
 import {
-  CsvImportError,
   normalizeCsvHeader,
   parseCsv,
   readRawCell,
@@ -31,7 +30,7 @@ import { listSkuUomsBySkuIds } from '../sku-uom.repo'
 import { listUoms } from '../uom.repo'
 import { listSkusByCodes } from '../variant.repo'
 import { createErrorCollector } from './catalog-csv'
-import { buildImportErrorFile } from './error-file'
+import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
 import { IMPORT_TX_OPTIONS } from './tx-options'
@@ -147,27 +146,22 @@ export async function previewPriceImport(
       IMPORT_TX_OPTIONS,
     )
   } catch (err) {
-    if (err instanceof CsvImportError) {
-      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
-    }
-    throw err
+    rethrowCsvImportError(err)
   }
 
   const { parsed, outletColumns, hasDefaultPriceCol } = dbState
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings: parsed.warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(parsed.headers, parsed.rows, col),
-    }
+      headers: parsed.headers,
+      rows: parsed.rows,
+    })
   }
 
   const rows: ValidatedPriceRow[] = []
-  const seenKeys = new Map<string, number>()
-  const flaggedDupRows = new Set<number>()
+  const isDuplicateRow = createDuplicateRowChecker(col)
 
   for (const rawRow of parsed.rows) {
     const c = rawRow.cells
@@ -186,19 +180,8 @@ export async function previewPriceImport(
       ok = false
     }
 
-    if (skuCode && uomCode) {
-      const key = `${skuCode.toLowerCase()}::${uomCode}`
-      const prev = seenKeys.get(key)
-      if (prev !== undefined) {
-        if (!flaggedDupRows.has(prev)) {
-          flaggedDupRows.add(prev)
-          col.push(prev, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        }
-        col.push(rn, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        ok = false
-      } else {
-        seenKeys.set(key, rn)
-      }
+    if (skuCode && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
+      ok = false
     }
 
     const cells: ParsedPriceCell[] = []
@@ -291,14 +274,13 @@ export async function previewPriceImport(
   }
 
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings: parsed.warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(parsed.headers, parsed.rows, col),
-    }
+      headers: parsed.headers,
+      rows: parsed.rows,
+    })
   }
 
   const token = newIdFrom(deps)

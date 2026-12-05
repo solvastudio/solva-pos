@@ -196,7 +196,7 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
   })
 
   it('generates Kaos 3x2 variants, adds XL (+2 SKUs), removes Hitam conditionally on HasTransactionsPort, and enforces 3/100 limits', async () => {
-    const { owner } = await setupCatalogTenant('catv1')
+    const { tenantId, owner } = await setupCatalogTenant('catv1')
     const cat = await createCategory(owner, { name: 'Pakaian' })
     const pcs = await createUom(owner, { code: 'pcs', name: 'Pieces' })
 
@@ -262,6 +262,16 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
 
     const afterAdd = await listProductVariants(owner, kaos.product.id)
     expect(afterAdd.skus).toHaveLength(8)
+    const newSkuIds = addXl.createdSkus.map((s) => s.id)
+    // Each new SKU links one value per attribute (Size + Warna).
+    expect(afterAdd.links.filter((l) => newSkuIds.includes(l.skuId))).toHaveLength(4)
+    const newBaseUomCount = await withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT count(*)::int AS cnt FROM sku_uom WHERE tenant_id = ${tenantId}::uuid AND sku_id = ANY(ARRAY[${newSkuIds[0]!}::uuid, ${newSkuIds[1]!}::uuid]) AND is_base = true AND deleted_at IS NULL`,
+      )
+      return (res.rows[0] as { cnt: number }).cnt
+    })
+    expect(newBaseUomCount).toBe(2)
 
     // Remove Hitam when HasTransactionsPort returns false -> tombstones 4 SKUs cleanly
     const removed = await removeAttributeValue(owner, {

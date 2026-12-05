@@ -27,7 +27,6 @@ import {
 } from '../availability.repo'
 import { availSnapshot } from '../availability.service'
 import {
-  CsvImportError,
   parseCsv,
   readRawCell,
   type ParseCsvResult,
@@ -36,7 +35,7 @@ import { listProductsByIds } from '../product.repo'
 import { listSkusByCodes } from '../variant.repo'
 import { planAvailabilityCell, type CellContext } from './availability-matrix'
 import { createErrorCollector } from './catalog-csv'
-import { buildImportErrorFile } from './error-file'
+import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
 import { IMPORT_TX_OPTIONS } from './tx-options'
@@ -139,27 +138,22 @@ export async function previewAvailabilityImport(
       IMPORT_TX_OPTIONS,
     )
   } catch (err) {
-    if (err instanceof CsvImportError) {
-      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
-    }
-    throw err
+    rethrowCsvImportError(err)
   }
 
   const { parsed, outletColumns } = dbState
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings: parsed.warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(parsed.headers, parsed.rows, col),
-    }
+      headers: parsed.headers,
+      rows: parsed.rows,
+    })
   }
 
   const rows: ValidatedAvailRow[] = []
-  const seenSkuCodes = new Map<string, number>()
-  const flaggedDupRows = new Set<number>()
+  const isDuplicateRow = createDuplicateRowChecker(col)
 
   for (const rawRow of parsed.rows) {
     const c = rawRow.cells
@@ -170,19 +164,8 @@ export async function previewAvailabilityImport(
     if (!skuCode) {
       col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
       ok = false
-    } else {
-      const key = skuCode.toLowerCase()
-      const prev = seenSkuCodes.get(key)
-      if (prev !== undefined) {
-        if (!flaggedDupRows.has(prev)) {
-          flaggedDupRows.add(prev)
-          col.push(prev, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        }
-        col.push(rn, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        ok = false
-      } else {
-        seenSkuCodes.set(key, rn)
-      }
+    } else if (isDuplicateRow(skuCode.toLowerCase(), rn)) {
+      ok = false
     }
 
     const cells: ValidatedAvailRow['cells'] = []
@@ -300,14 +283,13 @@ export async function previewAvailabilityImport(
   }
 
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings: parsed.warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(parsed.headers, parsed.rows, col),
-    }
+      headers: parsed.headers,
+      rows: parsed.rows,
+    })
   }
 
   const token = newIdFrom(deps)

@@ -353,4 +353,46 @@ describe('catalog-availability integration (V-27 DB end-to-end, 4,000-product se
     const outletBRows = await listOutletAvailabilityRows(owner, outletB.id)
     expect(outletBRows.some((r) => r.skuId === targetSku.id)).toBe(false)
   })
+
+  it('clears many SKU overrides across outlets in one batch and labels every audit entry', async () => {
+    const { tenantId, owner, outletA, outletB } = await setupAvailabilityTenant('cavailclr')
+    const cat = await createCategory(owner, { name: 'Apparel' })
+    const pcs = await createUom(owner, { code: 'pcs', name: 'Pieces' })
+    const kaos = await createProduct(owner, {
+      categoryId: cat.id,
+      code: 'KAOS-CLR',
+      name: 'Kaos Clear',
+      hasVariants: true,
+      baseUomId: pcs.id,
+      attributes: [{ name: 'Size', values: ['S', 'M'] }],
+    })
+    const clears: Array<{ outletId: string; productId: string; skuId: string }> = []
+    for (const outlet of [outletA, outletB]) {
+      for (const s of kaos.skus) {
+        await setSkuOverride(owner, {
+          outletId: outlet.id,
+          productId: kaos.product.id,
+          skuId: s.id,
+          status: 'UNAVAILABLE',
+        })
+        clears.push({ outletId: outlet.id, productId: kaos.product.id, skuId: s.id })
+      }
+    }
+
+    const saved = await saveAvailabilityAcrossOutlets(owner, { updates: [], clears })
+
+    expect(saved.savedCount).toBe(4)
+    for (const outlet of [outletA, outletB]) {
+      const rows = await listOutletAvailabilityRows(owner, outlet.id)
+      expect(rows.some((r) => r.productId === kaos.product.id && r.skuId !== null)).toBe(false)
+    }
+    const clearedAudits = await withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(
+        sql`SELECT entity_label FROM audit_log WHERE tenant_id = ${tenantId}::uuid AND action = 'availability.changed' AND (after_data IS NULL OR after_data = 'null'::jsonb)`,
+      )
+      return res.rows as Array<{ entity_label: string | null }>
+    })
+    expect(clearedAudits).toHaveLength(4)
+    expect(clearedAudits.every((a) => typeof a.entity_label === 'string' && a.entity_label.length > 0)).toBe(true)
+  })
 })

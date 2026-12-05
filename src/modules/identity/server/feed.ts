@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { buildFeedSource, omitWireColumns, type FeedSource } from '~/modules/sync/public'
 import { staffPin } from './pin-schema'
 import {
@@ -195,20 +195,23 @@ export function identityFeedSources(): FeedSource[] {
               AND (uo.outlet_id = ${scope.outletId}::uuid OR uo.outlet_id IS NULL)
           )`,
         ),
-      inScope: async (row, scope, tx) => {
-        if (row.membership_status !== 'ACTIVE' || row.is_active !== true) {
-          return false
-        }
-        const userId = String(row.id)
-        const res = await tx.execute(
-          sql`SELECT 1 FROM user_outlet
-              WHERE tenant_id = ${scope.tenantId}::uuid
-                AND user_id = ${userId}::uuid
-                AND deleted_at IS NULL
-                AND (outlet_id = ${scope.outletId}::uuid OR outlet_id IS NULL)
-              LIMIT 1`,
-        )
-        return res.rows.length > 0
+      inScopeBatch: async (rows, scope, tx) => {
+        const candidateIds = rows
+          .filter((row) => row.membership_status === 'ACTIVE' && row.is_active === true)
+          .map((row) => String(row.id))
+        if (candidateIds.length === 0) return new Set<string>()
+        const linked = await tx
+          .select({ userId: userOutlet.userId })
+          .from(userOutlet)
+          .where(
+            and(
+              eq(userOutlet.tenantId, scope.tenantId),
+              inArray(userOutlet.userId, candidateIds),
+              isNull(userOutlet.deletedAt),
+              or(eq(userOutlet.outletId, scope.outletId), isNull(userOutlet.outletId)),
+            ),
+          )
+        return new Set(linked.map((r) => String(r.userId).toLowerCase()))
       },
       project: (row) => omitWireColumns(row, ['auth_user_id', 'membership_status']),
     }),
@@ -233,22 +236,29 @@ export function identityFeedSources(): FeedSource[] {
             AND au.membership_status = 'ACTIVE'
             AND au.is_active = true
         )`,
-      inScope: async (row, scope, tx) => {
-        const outId = row.outlet_id
-        if (outId !== null && outId !== scope.outletId) {
-          return false
-        }
-        const userId = String(row.user_id)
-        const res = await tx.execute(
-          sql`SELECT 1 FROM app_user
-              WHERE tenant_id = ${scope.tenantId}::uuid
-                AND id = ${userId}::uuid
-                AND deleted_at IS NULL
-                AND membership_status = 'ACTIVE'
-                AND is_active = true
-              LIMIT 1`,
+      inScopeBatch: async (rows, scope, tx) => {
+        const candidates = rows.filter(
+          (row) => row.outlet_id === null || row.outlet_id === scope.outletId,
         )
-        return res.rows.length > 0
+        if (candidates.length === 0) return new Set<string>()
+        const activeUsers = await tx
+          .select({ id: appUser.id })
+          .from(appUser)
+          .where(
+            and(
+              eq(appUser.tenantId, scope.tenantId),
+              inArray(appUser.id, [...new Set(candidates.map((row) => String(row.user_id)))]),
+              isNull(appUser.deletedAt),
+              eq(appUser.membershipStatus, 'ACTIVE'),
+              eq(appUser.isActive, true),
+            ),
+          )
+        const activeUserIds = new Set(activeUsers.map((u) => String(u.id).toLowerCase()))
+        return new Set(
+          candidates
+            .filter((row) => activeUserIds.has(String(row.user_id).toLowerCase()))
+            .map((row) => String(row.id)),
+        )
       },
     }),
 

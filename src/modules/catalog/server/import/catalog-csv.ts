@@ -133,10 +133,7 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
     })
   } catch (err) {
     if (err instanceof CsvImportError) {
-      throw new AppError(
-        err.code === 'LIMIT_EXCEEDED' ? 'VALIDATION_FAILED' : 'VALIDATION_FAILED',
-        `${err.code}: ${err.message}`,
-      )
+      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
     }
     throw err
   }

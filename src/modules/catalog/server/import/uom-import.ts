@@ -23,7 +23,7 @@ import {
   type CatalogActor,
   type CatalogServiceDeps,
 } from '../auth'
-import { CsvImportError, parseCsv } from '../csv/parse-csv'
+import { parseCsv } from '../csv/parse-csv'
 import { listProductsByIds } from '../product.repo'
 import {
   insertBarcodeRowsBatch,
@@ -38,7 +38,7 @@ import { listUoms } from '../uom.repo'
 import { listSkusByCodes } from '../variant.repo'
 import { planBarcodeReplace } from './barcode-replace-plan'
 import { createErrorCollector, validateBarcodeCell } from './catalog-csv'
-import { buildImportErrorFile } from './error-file'
+import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import type { CommitImportResult, EntityDiffCounts, ImportReport } from './types'
@@ -103,16 +103,12 @@ export async function previewUomImport(
       requiredColumns: ['sku_code', 'uom'],
     })
   } catch (err) {
-    if (err instanceof CsvImportError) {
-      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
-    }
-    throw err
+    rethrowCsvImportError(err)
   }
 
   const col = createErrorCollector()
   const rows: ValidatedUomRow[] = []
-  const seenKeys = new Map<string, number>()
-  const flaggedDupRows = new Set<number>()
+  const isDuplicateRow = createDuplicateRowChecker(col)
 
   for (const rawRow of parsed.rows) {
     const c = rawRow.cells
@@ -142,19 +138,8 @@ export async function previewUomImport(
       rowOk = false
     }
 
-    if (skuCode && uomCode) {
-      const key = `${skuCode.toLowerCase()}::${uomCode}`
-      const prev = seenKeys.get(key)
-      if (prev !== undefined) {
-        if (!flaggedDupRows.has(prev)) {
-          flaggedDupRows.add(prev)
-          col.push(prev, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        }
-        col.push(rn, 'sku_code', 'DUPLICATE_ROW', 'import.error.duplicateRow')
-        rowOk = false
-      } else {
-        seenKeys.set(key, rn)
-      }
+    if (skuCode && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
+      rowOk = false
     }
 
     if (rowOk && factorParsed !== false && barcodeResult !== false) {
@@ -393,14 +378,13 @@ export async function previewUomImport(
   }
 
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(parsed.headers, parsed.rows, col),
-    }
+      headers: parsed.headers,
+      rows: parsed.rows,
+    })
   }
 
   const token = newIdFrom(deps)

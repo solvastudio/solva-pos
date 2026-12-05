@@ -33,7 +33,7 @@ import {
 } from '../variant.repo'
 import type { ImportMode } from '../../domain/csv-columns'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
-import { buildImportErrorFile } from './error-file'
+import { invalidImportReport } from './import-report'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import { type CommitImportResult, type EntityDiffCounts, type ImportReport } from './types'
 import { createErrorCollector, parseAndValidateCatalogCsvRows } from './catalog-csv'
@@ -126,14 +126,13 @@ export async function previewCatalogImport(
   }
 
   if (col.totalErrors > 0) {
-    return {
-      valid: false,
+    return invalidImportReport({
       warnings: structural.warnings,
-      errors: col.errors,
-      totalErrors: col.totalErrors,
+      col,
       summary,
-      errorFile: buildImportErrorFile(structural.headers, structural.rawRows, col),
-    }
+      headers: structural.headers,
+      rows: structural.rawRows,
+    })
   }
 
   const token = newIdFrom(deps)

@@ -38,21 +38,23 @@ import { getHasTransactionsPort } from './ports'
 import { tombstonePriceEntriesForSkus } from './price.repo'
 import { findProductById } from './product.repo'
 import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
-import { listSkuUomsBySkuIds, tombstoneSkuUomsBySkus, upsertSkuUomRow } from './sku-uom.repo'
+import { listSkuUomsBySkuIds, tombstoneSkuUomsBySkus, upsertSkuUomBatch } from './sku-uom.repo'
 import {
   findSkuById,
   insertAttributeValueRow,
-  insertSkuAttributeValueRow,
-  insertSkuRow,
+  insertSkuAttributeValueBatch,
   listAttributeValuesByAttributes,
   listProductAttributes,
   listSkuAttributeValueLinks,
+  listSkusByIds,
   listSkusByProduct,
   tombstoneAttributeValueRow,
   tombstoneSkuAttributeValuesForSkus,
   tombstoneSkuRows,
   updateAttributeValueRow,
+  updateSkuCodesAndLabels,
   updateSkuRow,
+  upsertSkuBatch,
   type AttributeValueRow,
   type ProductAttributeRow,
   type SkuAttributeValueRow,
@@ -240,37 +242,47 @@ export async function addAttributeValue(
             nowIso,
           })
 
-          const createdSkus: SkuRow[] = []
-          for (let idx = 0; idx < toCreate.length; idx += 1) {
-            const spec = toCreate[idx]!
-            const skuRow = await insertSkuRow(tx, w, {
-              id: newIdFrom(deps),
-              productId: prod.id,
-              skuCode: spec.skuCode,
-              variantLabel: spec.variantLabel,
-              isDefault: false,
-              isActive: true,
-              sortOrder: nextSortStart + idx,
-              nowIso,
-            })
-            for (const valId of spec.valueIds) {
-              await insertSkuAttributeValueRow(tx, w.tenantId, w.actorUserId, {
+          const skuItems = toCreate.map((spec, idx) => ({
+            id: newIdFrom(deps),
+            productId: prod.id,
+            skuCode: spec.skuCode,
+            variantLabel: spec.variantLabel,
+            isDefault: false,
+            isActive: true,
+            sortOrder: nextSortStart + idx,
+            nowIso,
+          }))
+          await upsertSkuBatch(tx, w, skuItems)
+          await insertSkuAttributeValueBatch(
+            tx,
+            w.tenantId,
+            w.actorUserId,
+            toCreate.flatMap((spec, idx) =>
+              spec.valueIds.map((valId) => ({
                 id: newIdFrom(deps),
-                skuId: skuRow.id,
+                skuId: skuItems[idx]!.id,
                 attributeValueId: valId,
                 nowIso,
-              })
-            }
-            await upsertSkuUomRow(tx, w, {
+              })),
+            ),
+          )
+          await upsertSkuUomBatch(
+            tx,
+            w,
+            skuItems.map((s) => ({
               id: newIdFrom(deps),
-              skuId: skuRow.id,
+              skuId: s.id,
               uomId: prod.baseUomId,
               conversionFactor: '1',
               isBase: true,
               nowIso,
-            })
-            createdSkus.push(skuRow)
-          }
+            })),
+          )
+          const newSkuIds = skuItems.map((s) => s.id)
+          const newSkuById = new Map(
+            (await listSkusByIds(tx, w.tenantId, newSkuIds)).map((s) => [s.id, s] as const),
+          )
+          const createdSkus: SkuRow[] = newSkuIds.flatMap((id) => newSkuById.get(id) ?? [])
 
           return { attributeValue: createdValue, createdSkus }
         },
@@ -539,19 +551,20 @@ export async function renameAttributeValue(
           if (!ok) {
             throw new AppError('VALIDATION_FAILED', 'Attribute value not found')
           }
-          const updated: SkuRow[] = []
-          for (const id of touchedIds) {
-            const label = labelById.get(id)
-            const code = codeById.get(id)
-            const row = await updateSkuRow(tx, w, {
-              id,
-              ...(label !== undefined ? { variantLabel: label } : {}),
-              ...(code !== undefined ? { skuCode: code } : {}),
-              nowIso,
-            })
-            if (row) updated.push(row)
-          }
-          return updated
+          return updateSkuCodesAndLabels(
+            tx,
+            w,
+            touchedIds.map((id) => {
+              const label = labelById.get(id)
+              const code = codeById.get(id)
+              return {
+                id,
+                ...(label !== undefined ? { variantLabel: label } : {}),
+                ...(code !== undefined ? { skuCode: code } : {}),
+              }
+            }),
+            nowIso,
+          )
         },
       )
 
