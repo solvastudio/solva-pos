@@ -1,19 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Button,
   Card,
+  Check,
   Chip,
   Dialog,
   Download,
   Field,
+  Info,
   Radio,
   Select,
   Stepper,
   Upload,
+  X,
   useToast,
 } from '~/components/ui'
+import { cn } from '~/lib/cn'
 import { commitImportFn, previewImportFn } from '~/functions/catalog/catalog-import.fn'
 import {
   CATALOG_CSV_COLUMNS,
@@ -40,6 +44,12 @@ const CATALOG_TEMPLATE = [
   'Pakaian,KA-200,Kaos Polos,RETAIL,pcs,KA-200-S,Ukuran S,8991001000019,75000,Y,Y,N,Y',
 ].join('\n')
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
 function triggerDownload(fileName: string, content: string): void {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -65,12 +75,15 @@ export function ImportWizard({
 }: ImportWizardProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()
 
   const [kind, setKind] = useState<ImportKind>(canImportCatalog ? 'catalog' : 'price')
   const [mode, setMode] = useState<ImportMode>('upsert')
   const [fileName, setFileName] = useState('import.csv')
+  const [selectedFile, setSelectedFile] = useState<{ name: string; size: number } | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
   const [csvText, setCsvText] = useState('')
   const [largeFileName, setLargeFileName] = useState<string | null>(null)
   const [templateBusy, setTemplateBusy] = useState(false)
@@ -81,6 +94,8 @@ export function ImportWizard({
 
   const stepIndex = commitResult ? 2 : report ? 1 : 0
   const supportsMode = KINDS_WITH_IMPORT_MODE.includes(kind)
+  const hasCsvInput = csvText.trim().length > 0
+  const dataRowCount = hasCsvInput ? Math.max(0, csvText.trim().split(/\r?\n/).length - 1) : 0
 
   const previewMut = useMutation({
     retry: 0,
@@ -135,6 +150,14 @@ export function ImportWizard({
       )
     : 0
 
+  function clearSelectedFile() {
+    setSelectedFile(null)
+    setLargeFileName(null)
+    setCsvText('')
+    setFileName('import.csv')
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
   function handleFileChange(file: File | null) {
     if (!file) return
     if (file.size > CSV_IMPORT_MAX_BYTES) {
@@ -142,6 +165,7 @@ export function ImportWizard({
       return
     }
     setFileName(file.name)
+    setSelectedFile({ name: file.name, size: file.size })
     file.text().then((txt) => {
       setCsvText(txt)
       setLargeFileName(file.size > LARGE_TEXTAREA_BYTES ? file.name : null)
@@ -192,100 +216,189 @@ export function ImportWizard({
       ) : null}
 
       {stepIndex === 0 ? (
-        <Card className="flex flex-col gap-4 p-6">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-56 flex-1">
-              <Field label={t('admin.import.kindLabel')} htmlFor={`${idPrefix}-kind`}>
-                <Select
-                  id={`${idPrefix}-kind`}
-                  value={kind}
-                  onValueChange={(v) => setKind(v as ImportKind)}
+        <Card padding="admin" className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-56 flex-1">
+                <Field label={t('admin.import.kindLabel')} htmlFor={`${idPrefix}-kind`}>
+                  <Select
+                    id={`${idPrefix}-kind`}
+                    value={kind}
+                    onValueChange={(v) => {
+                      setKind(v as ImportKind)
+                      setErrorMsg(null)
+                    }}
+                    options={[
+                      ...(canImportCatalog
+                        ? [
+                            { value: 'catalog', label: t('admin.import.kindCatalog') },
+                            { value: 'uom', label: t('admin.import.kindUom') },
+                          ]
+                        : []),
+                      { value: 'price', label: t('admin.import.kindPrice') },
+                      { value: 'availability', label: t('admin.import.kindAvailability') },
+                    ]}
+                  />
+                </Field>
+              </div>
+              {kind === 'catalog' || canExport ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  loading={templateBusy}
+                  leadingIcon={<Download className="size-4" />}
+                  onClick={handleDownloadTemplate}
+                >
+                  {t('admin.import.downloadTemplate')}
+                </Button>
+              ) : (
+                <p className="text-caption text-ink-soft">
+                  {t('admin.import.templateNeedsExport')}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-start gap-2 rounded-control border border-line bg-surface-sunken px-3 py-2 text-caption text-ink-soft">
+              <Info className="mt-0.5 size-4 shrink-0 text-ink-soft" aria-hidden="true" />
+              <span>{t('admin.import.spreadsheetGuide')}</span>
+            </div>
+          </div>
+
+          <div className="border-t border-line pt-5">
+            {supportsMode ? (
+              <div className="flex flex-col gap-2">
+                <p className="text-label font-medium text-ink">{t('admin.import.modeLabel')}</p>
+                <Radio
+                  ariaLabel={t('admin.import.modeLabel')}
+                  value={mode}
+                  onValueChange={(v) => setMode(v as ImportMode)}
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                   options={[
-                    ...(canImportCatalog
-                      ? [
-                          { value: 'catalog', label: t('admin.import.kindCatalog') },
-                          { value: 'uom', label: t('admin.import.kindUom') },
-                        ]
-                      : []),
-                    { value: 'price', label: t('admin.import.kindPrice') },
-                    { value: 'availability', label: t('admin.import.kindAvailability') },
+                    { value: 'upsert', label: t('admin.import.modeUpsert') },
+                    { value: 'update_only', label: t('admin.import.modeUpdateOnly') },
                   ]}
                 />
-              </Field>
-            </div>
-            {kind === 'catalog' || canExport ? (
-              <Button
-                type="button"
-                variant="secondary"
-                loading={templateBusy}
-                onClick={handleDownloadTemplate}
-              >
-                <Download className="size-4" />
-                {t('admin.import.downloadTemplate')}
-              </Button>
+              </div>
             ) : (
-              <p className="text-caption text-ink-soft">
-                {t('admin.import.templateNeedsExport')}
-              </p>
+              <div className="flex items-center gap-2 text-caption text-ink-soft">
+                <Info className="size-4 shrink-0" aria-hidden="true" />
+                <span>{t('admin.import.modeAlwaysUpdate')}</span>
+              </div>
             )}
           </div>
 
-          <p className="text-caption text-ink-soft">{t('admin.import.spreadsheetGuide')}</p>
-
-          {supportsMode ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-body font-medium text-ink">{t('admin.import.modeLabel')}</p>
-              <Radio
-                ariaLabel={t('admin.import.modeLabel')}
-                value={mode}
-                onValueChange={(v) => setMode(v as ImportMode)}
-                options={[
-                  { value: 'upsert', label: t('admin.import.modeUpsert') },
-                  { value: 'update_only', label: t('admin.import.modeUpdateOnly') },
-                ]}
+          <div className="flex flex-col gap-4 border-t border-line pt-5">
+            <Field label={t('admin.import.fileLabel')} htmlFor={`${idPrefix}-file`}>
+              <input
+                ref={fileInputRef}
+                id={`${idPrefix}-file`}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
+                className="sr-only"
               />
-            </div>
-          ) : (
-            <p className="text-caption text-ink-soft">{t('admin.import.modeAlwaysUpdate')}</p>
-          )}
+              {selectedFile ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line-strong bg-surface-sunken px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-action-soft text-on-action-soft">
+                      <Check className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-body font-medium text-ink">{selectedFile.name}</p>
+                      <p className="text-caption text-ink-soft">
+                        {formatFileSize(selectedFile.size)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {t('admin.import.changeFile')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      leadingIcon={<X className="size-4" />}
+                      onClick={clearSelectedFile}
+                    >
+                      {t('admin.import.clearFile')}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault()
+                    setIsDragging(true)
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    setIsDragging(false)
+                    handleFileChange(e.dataTransfer.files?.[0] ?? null)
+                  }}
+                  className={cn(
+                    'flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed px-4 py-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2',
+                    isDragging
+                      ? 'border-action bg-action-soft'
+                      : 'border-line-strong bg-surface-sunken/60 hover:border-action hover:bg-surface-hover',
+                  )}
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-surface text-ink-brand shadow-pill">
+                    <Upload className="size-5" aria-hidden="true" />
+                  </span>
+                  <span className="text-body font-medium text-ink">
+                    {t('admin.import.dropzoneTitle')}
+                  </span>
+                  <span className="text-caption text-ink-soft">
+                    {t('admin.import.dropzoneHint')}
+                  </span>
+                </button>
+              )}
+            </Field>
 
-          <Field label={t('admin.import.fileLabel')} htmlFor={`${idPrefix}-file`}>
-            <input
-              id={`${idPrefix}-file`}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-              className="block w-full text-body text-ink file:mr-3 file:min-h-control-md file:rounded-sm file:border file:border-line file:bg-surface-sunken file:px-3 file:text-body file:font-medium file:text-ink"
-            />
-          </Field>
+            <Field label={t('admin.import.orPasteLabel')} htmlFor={`${idPrefix}-paste`}>
+              <textarea
+                id={`${idPrefix}-paste`}
+                rows={5}
+                disabled={largeFileName !== null}
+                placeholder={
+                  largeFileName !== null
+                    ? t('admin.import.largeFileLoaded', { name: largeFileName })
+                    : t('admin.import.pastePlaceholder')
+                }
+                value={largeFileName !== null ? '' : csvText}
+                onChange={(e) => {
+                  setLargeFileName(null)
+                  setSelectedFile(null)
+                  if (fileInputRef.current) fileInputRef.current.value = ''
+                  setCsvText(e.target.value)
+                }}
+                className="w-full resize-y rounded-control border border-line-input bg-surface p-3 font-mono text-caption text-ink placeholder:text-ink-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
+              />
+            </Field>
+          </div>
 
-          <Field label={t('admin.import.orPasteLabel')} htmlFor={`${idPrefix}-paste`}>
-            <textarea
-              id={`${idPrefix}-paste`}
-              rows={8}
-              disabled={largeFileName !== null}
-              placeholder={
-                largeFileName !== null
-                  ? t('admin.import.largeFileLoaded', { name: largeFileName })
-                  : undefined
-              }
-              value={largeFileName !== null ? '' : csvText}
-              onChange={(e) => {
-                setLargeFileName(null)
-                setCsvText(e.target.value)
-              }}
-              className="w-full rounded-sm border border-line-input bg-surface p-3 font-mono text-caption text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:bg-surface-sunken disabled:text-ink-disabled disabled:cursor-not-allowed"
-            />
-          </Field>
-
-          <div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <p className="text-caption text-ink-soft">
+              {hasCsvInput
+                ? t('admin.import.readyRowsHint', { count: dataRowCount })
+                : t('admin.import.emptyInputHint')}
+            </p>
             <Button
               type="button"
               loading={previewMut.isPending}
-              disabled={csvText.trim().length === 0}
+              disabled={!hasCsvInput}
+              leadingIcon={<Upload className="size-4" />}
               onClick={() => previewMut.mutate()}
             >
-              <Upload className="size-4" />
               {t('admin.import.runPreview')}
             </Button>
           </div>
@@ -293,7 +406,16 @@ export function ImportWizard({
       ) : null}
 
       {stepIndex === 1 && report ? (
-        <Card className="flex flex-col gap-4 p-6">
+        <Card padding="admin" className="flex flex-col gap-5">
+          {report.valid ? (
+            <div
+              role="status"
+              className="flex items-center gap-2 rounded-control border border-success-line bg-success-soft px-3 py-2.5 text-body font-medium text-success-ink"
+            >
+              <Check className="size-4 shrink-0" aria-hidden="true" />
+              <span>{t('admin.import.validReadyBanner')}</span>
+            </div>
+          ) : null}
           {report.warnings.length > 0 ? (
             <div className="rounded-sm border border-warning-line bg-warning-soft p-3">
               <p className="text-caption font-semibold text-ink">
@@ -431,7 +553,7 @@ export function ImportWizard({
             </div>
           ) : null}
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <Button
               type="button"
               variant="secondary"
@@ -491,26 +613,28 @@ export function ImportWizard({
       ) : null}
 
       {stepIndex === 2 && commitResult ? (
-        <Card className="flex flex-col gap-4 p-6">
-          <h3 className="text-h3 font-semibold text-ink">{t('admin.import.doneTitle')}</h3>
-          <p aria-live="polite" className="text-body text-ink-soft">
-            {commitResult.versionBumped
-              ? t('admin.import.doneVersionBumped')
-              : t('admin.import.doneNoChanges')}
-          </p>
-          <div>
-            <Button
-              type="button"
-              onClick={() => {
-                setCommitResult(null)
-                setReport(null)
-                setCsvText('')
-                setLargeFileName(null)
-              }}
-            >
-              {t('admin.import.startAnother')}
-            </Button>
+        <Card padding="admin" className="flex flex-col items-center gap-4 py-8 text-center">
+          <div className="flex size-12 items-center justify-center rounded-full bg-success-soft text-success-ink">
+            <Check className="size-6" aria-hidden="true" />
           </div>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-h2 font-semibold text-ink">{t('admin.import.doneTitle')}</h3>
+            <p aria-live="polite" className="text-body text-ink-soft">
+              {commitResult.versionBumped
+                ? t('admin.import.doneVersionBumped')
+                : t('admin.import.doneNoChanges')}
+            </p>
+          </div>
+          <Button
+            type="button"
+            onClick={() => {
+              setCommitResult(null)
+              setReport(null)
+              clearSelectedFile()
+            }}
+          >
+            {t('admin.import.startAnother')}
+          </Button>
         </Card>
       ) : null}
     </div>

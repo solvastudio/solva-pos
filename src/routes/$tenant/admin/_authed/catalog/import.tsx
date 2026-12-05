@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ImportWizard } from '~/components/admin/catalog/ImportWizard'
+import { Undo2 } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
@@ -16,14 +17,18 @@ function CatalogImportPage() {
   const { session } = Route.useRouteContext()
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-h1 font-semibold text-ink">{t('admin.import.title')}</h1>
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-h1 font-semibold text-ink">{t('admin.import.title')}</h1>
+          <p className="text-body text-ink-soft">{t('admin.import.subtitle')}</p>
+        </div>
         <Link
           to={tenantHref(slug, '/admin/catalog')}
-          className="text-body font-medium text-action hover:underline"
+          className="inline-flex h-control-sm items-center gap-1.5 rounded-control px-2.5 text-label font-medium text-ink-brand hover:bg-surface-hover"
         >
-          {t('admin.import.backToCatalog')}
+          <Undo2 className="size-4 shrink-0" aria-hidden="true" />
+          <span>{t('admin.import.backToCatalog')}</span>
         </Link>
       </div>
 

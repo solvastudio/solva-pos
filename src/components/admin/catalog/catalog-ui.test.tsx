@@ -363,11 +363,26 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(screen.queryByRole('button', { name: /Add product/i })).toBeNull()
   })
 
-  it('ImportWizard renders steps and passes axe checks', async () => {
+  it('ImportWizard renders steps, supports selecting and clearing a CSV file, and passes axe checks', async () => {
+    const user = userEvent.setup()
     const { container } = wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} />)
-    expect(screen.getByText('1. Upload & Validate')).toBeTruthy()
+    expect(screen.getByText('Upload & Validate')).toBeTruthy()
+    expect(screen.getByText('Choose a CSV file or drag and drop here')).toBeTruthy()
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement
+    const file = new File(['product_code,name\nKP-1,Kopi'], 'items.csv', { type: 'text/csv' })
+    await user.upload(fileInput, file)
+
+    expect(await screen.findByText('items.csv')).toBeTruthy()
+    expect(screen.getByText('27 B')).toBeTruthy()
+    expect(screen.getByText('Ready to validate (1 data row(s))')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Validate & preview' }) as HTMLButtonElement).disabled).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(screen.queryByText('items.csv')).toBeNull()
+    expect((screen.getByRole('button', { name: 'Validate & preview' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('FeatureFlagsPanel shows empty state for empty registry and renders flags from injected test registry', async () => {
