@@ -287,7 +287,7 @@ describe('pull full resync & tombstone floor cleaner integration', () => {
         { snapshot_token: expiredToken, entity: 'outlet', after_id: null, page_size: 10 },
         { nowMs: () => baseNowMs + SNAPSHOT_TOKEN_TTL_MS + 5_000 },
       ),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' } satisfies Partial<AppError>)
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' } satisfies Partial<AppError>)
   })
 
   it('advances tombstone_floor only for tombstones older than 30 days and triggers CURSOR_BELOW_FLOOR', async () => {

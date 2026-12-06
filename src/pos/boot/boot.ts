@@ -158,6 +158,7 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
       revoked: meta.sync_flags?.revoked ?? meta.device_flags?.revoked,
       credentialExpired: meta.sync_flags?.credential_expired ?? meta.device_flags?.credential_expired,
       tenantSuspended: meta.sync_flags?.tenant_suspended ?? meta.device_flags?.tenant_suspended,
+      unauthorized: meta.sync_flags?.unauthorized ?? meta.device_flags?.unauthorized,
       updateRequired:
         meta.sync_flags?.update_required || isClientVersionBelowMin(meta.min_supported ?? null),
     },

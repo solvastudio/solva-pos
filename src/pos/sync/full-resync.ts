@@ -12,7 +12,7 @@ import type { SolvaDb } from '../db/solva-db'
 import { logDevice } from '../maintenance/device-log'
 import { applyFullResyncSnapshot } from './applier'
 import type { SyncClock } from './clock'
-import { deviceFetch } from './device-http'
+import { deviceFetch, type TerminalAuthLockCode } from './device-http'
 import { buildDeviceReport, runIncrementalPull } from './puller'
 
 export interface FullResyncProgress {
@@ -32,7 +32,7 @@ export interface RunFullResyncOptions {
   pushOk?: boolean
   fetch?: typeof fetch
   onProgress?: (p: FullResyncProgress) => void
-  onAuthTerminal?: (code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED') => void
+  onAuthTerminal?: (code: TerminalAuthLockCode) => void
 }
 
 function countsMatch(

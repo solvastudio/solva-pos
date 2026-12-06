@@ -23,11 +23,12 @@ const ALL_VARIANTS: SystemVariant[] = [
   'revoked',
   'credential_expired',
   'tenant_suspended',
+  'device_unknown',
   'local_db_failed',
 ]
 
 describe('SystemScreen (SCR-P15)', () => {
-  it('renders all 8 variants with zero axe violations and copyable error code when applicable', async () => {
+  it('renders all 9 variants with zero axe violations and copyable error code when applicable', async () => {
     const user = userEvent.setup()
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', {

@@ -55,6 +55,26 @@ describe('pos/session/device-state', () => {
       }),
     ).toEqual({ kind: 'TENANT_SUSPENDED' })
 
+    // The server does not know the credential: locked, but below the other server-notified locks
+    expect(
+      computeDeviceState({
+        hasDevice: true,
+        trustedNowMs: tSync,
+        lastSuccessSyncAtMs: tSync,
+        maxSeenTimeMs: tSync,
+        flags: { unauthorized: true },
+      }),
+    ).toEqual({ kind: 'UNKNOWN_DEVICE' })
+    expect(
+      computeDeviceState({
+        hasDevice: true,
+        trustedNowMs: tSync,
+        lastSuccessSyncAtMs: tSync,
+        maxSeenTimeMs: tSync,
+        flags: { tenantSuspended: true, unauthorized: true },
+      }),
+    ).toEqual({ kind: 'TENANT_SUSPENDED' })
+
     // V-35: last sync 30 Nov 20:00 WIB -> OK / LEASE_WARNING through 7 Dec 19:59, LOCKED_LEASE after 7 Dec 20:00
     expect(
       computeDeviceState({

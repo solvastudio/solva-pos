@@ -8,6 +8,7 @@ export type SystemVariant =
   | 'revoked'
   | 'credential_expired'
   | 'tenant_suspended'
+  | 'device_unknown'
   | 'local_db_failed'
 
 export type RouteDecision =
@@ -38,6 +39,8 @@ export function decideRoute(result: BootResult): RouteDecision {
       return { to: 'system', variant: 'credential_expired' }
     case 'TENANT_SUSPENDED':
       return { to: 'system', variant: 'tenant_suspended' }
+    case 'UNKNOWN_DEVICE':
+      return { to: 'system', variant: 'device_unknown' }
     case 'LOCKED_CLOCK':
       return { to: 'system', variant: 'clock_back' }
     case 'LOCKED_LEASE':

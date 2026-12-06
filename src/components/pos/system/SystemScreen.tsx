@@ -22,6 +22,7 @@ const VARIANT_CODE: Record<SystemVariant, string | null> = {
   revoked: 'DEVICE_REVOKED',
   credential_expired: 'CREDENTIAL_EXPIRED',
   tenant_suspended: 'TENANT_SUSPENDED',
+  device_unknown: 'UNAUTHORIZED',
   local_db_failed: 'LOCAL_DB_FAILED',
 }
 
@@ -42,13 +43,15 @@ function VariantIcon({ variant }: { variant: SystemVariant }) {
       return <KeyRound className={cls} aria-hidden="true" />
     case 'tenant_suspended':
       return <CirclePause className={cls} aria-hidden="true" />
+    case 'device_unknown':
+      return <Ban className={cls} aria-hidden="true" />
     case 'local_db_failed':
       return <ShieldAlert className={cls} aria-hidden="true" />
   }
 }
 
 /**
- * Centered blocking system screen (SCR-P15) across all 8 lock/sync/duplicate states.
+ * Centered blocking system screen (SCR-P15) across all 9 lock/sync/duplicate states.
  * Never offers "Use this tab" on `duplicate_instance` or destructive reset on `local_db_failed`.
  */
 export function SystemScreen({
@@ -74,7 +77,8 @@ export function SystemScreen({
     variant === 'tenant_suspended' ||
     variant === 'local_db_failed'
 
-  const showRepair = variant === 'revoked' || variant === 'credential_expired'
+  const showRepair =
+    variant === 'revoked' || variant === 'credential_expired' || variant === 'device_unknown'
   const showReload = variant === 'update_required'
 
   return (

@@ -124,4 +124,39 @@ describe('pos/sync/engine (in-process integration)', () => {
     ctrl.stop()
     await ctrl.waitForIdle?.()
   })
+
+  it('lets only the newest of two overlapping starts run the sync loop', async () => {
+    const db = await openTenantDb(T1)
+    await setMeta(db, 'device', {
+      device_id: DEV_1,
+      credential: 'cred-eng',
+      credential_expires_at: '2027-01-01T00:00:00.000Z',
+      tenant_id: T1,
+      slug: 'acme',
+      register_id: REG_1,
+      outlet_id: OUT_1,
+      register_type: 'CASHIER',
+    })
+
+    const offlineFetch = vi.fn().mockRejectedValue(new TypeError('offline'))
+    const startOpts = {
+      db,
+      tenantId: T1,
+      deviceId: DEV_1,
+      isPrimaryLock: true,
+      locks: new FakeLockManager(),
+      fetch: offlineFetch as unknown as typeof fetch,
+    }
+
+    // Both starts are in flight at once (e.g. a remounted screen); neither has been awaited yet.
+    const first = startSyncEngine(startOpts)
+    const second = startSyncEngine(startOpts)
+    const [firstCtrl, secondCtrl] = await Promise.all([first, second])
+
+    expect(firstCtrl.active).toBe(false)
+    expect(secondCtrl.active).toBe(true)
+
+    secondCtrl.stop()
+    await secondCtrl.waitForIdle?.()
+  })
 })

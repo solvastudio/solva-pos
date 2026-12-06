@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tenantDbName } from '../locks/names'
 import { closeTenantDb, openTenantDb } from '../db/solva-db'
 import type { MetaKey, MetaValueMap } from '../db/types'
-import { bulkGetMeta, getMeta, setMeta } from './meta.repo'
+import { bulkGetMeta, getMeta, setMeta, writePairingMeta } from './meta.repo'
 
 const T = '0192a000-0000-7000-8000-00000000a001'
 
@@ -120,5 +120,41 @@ describe('pos/data/meta.repo', () => {
     await expect(setMeta(db, 'locale', 'fr-FR' as never)).rejects.toThrow()
     await expect(setMeta(db, 'catalog_cursor', -5 as never)).rejects.toThrow()
     await expect(setMeta(db, 'storage', { persist: 'MAYBE', used_pct: 120 } as never)).rejects.toThrow()
+  })
+
+  it('clears the lock flags learned from the server when the device is paired again', async () => {
+    const db = await openTenantDb(T)
+    await setMeta(db, 'sync_flags', {
+      revoked: true,
+      server_behind: true,
+      server_max_schema: 1,
+    })
+
+    await writePairingMeta(db, {
+      device: {
+        device_id: 'dev-2',
+        credential: 'cred-new',
+        credential_expires_at: '2027-01-01T00:00:00.000Z',
+        tenant_id: T,
+        slug: 'kopi-1',
+        register_id: 'reg-1',
+        outlet_id: 'out-1',
+        register_type: 'CASHIER',
+      },
+      tenant: { id: T, name: 'Kopi 1', default_locale: 'id-ID' },
+      locale: 'id-ID',
+      clock: {
+        offset_ms: 0,
+        offset_at: '2026-11-20T01:00:00.000Z',
+        max_seen_time: '2026-11-20T01:00:01.000Z',
+      },
+    })
+
+    expect(await getMeta(db, 'sync_flags')).toEqual({})
+    expect(await getMeta(db, 'device_flags')).toEqual({
+      revoked: false,
+      credential_expired: false,
+      tenant_suspended: false,
+    })
   })
 })

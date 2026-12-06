@@ -155,11 +155,13 @@ export const META_SCHEMAS = {
     revoked: z.boolean().optional(),
     credential_expired: z.boolean().optional(),
     tenant_suspended: z.boolean().optional(),
+    unauthorized: z.boolean().optional(),
   }),
   sync_flags: z.object({
     revoked: z.boolean().optional(),
     credential_expired: z.boolean().optional(),
     tenant_suspended: z.boolean().optional(),
+    unauthorized: z.boolean().optional(),
     update_required: z.boolean().optional(),
     server_max_schema: z.number().int().positive().optional(),
     server_behind: z.boolean().optional(),

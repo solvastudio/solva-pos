@@ -419,6 +419,10 @@
           "title": "Business service suspended",
           "body": "Service for this tenant is currently unavailable. Contact your service provider."
         },
+        "device_unknown": {
+          "title": "Device not recognised by the server",
+          "body": "The server does not recognise this device, so no data can be sent. Pending transactions stay saved on this device. Export the queue if needed, then ask for a new pairing code to link it again."
+        },
         "local_db_failed": {
           "title": "Local storage could not be opened",
           "body": "Local data could not be opened on this device. Export any pending transactions before seeking support."

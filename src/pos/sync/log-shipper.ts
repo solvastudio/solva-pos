@@ -2,7 +2,7 @@ import { DeviceLogRequestSchema, DeviceLogResponseSchema } from '~/lib/contracts
 import { markDeviceLogSent, takePendingDeviceLogBatch } from '../data/device-log.repo'
 import type { SolvaDb } from '../db/solva-db'
 import type { SyncClock } from './clock'
-import { deviceFetch, type DeviceAuthFailureCode } from './device-http'
+import { deviceFetch, type DeviceAuthFailureCode, type TerminalAuthLockCode } from './device-http'
 
 export const DEFAULT_LOG_SHIP_BATCH = 100
 
@@ -16,7 +16,7 @@ export interface RunLogShipperOptions {
   clock: SyncClock
   batchLimit?: number
   fetch?: typeof fetch
-  onAuthTerminal?: (code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED') => void
+  onAuthTerminal?: (code: TerminalAuthLockCode) => void
 }
 
 /**

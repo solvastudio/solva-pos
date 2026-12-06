@@ -16,6 +16,7 @@ import { checkAndPruneStorage } from '../maintenance/storage'
 import { computeDeviceState } from '../session/device-state'
 import { createSyncClock } from './clock'
 import { createConnectivityMonitor } from './connectivity'
+import type { TerminalAuthLockCode } from './device-http'
 import { runFullResync, type FullResyncProgress } from './full-resync'
 import { runDeviceLogShipper } from './log-shipper'
 import { runIncrementalPull } from './puller'
@@ -38,9 +39,7 @@ export interface StartSyncEngineOptions {
   locks?: LockManagerLike | null
   fetch?: typeof fetch
   nowMs?: () => number
-  onTerminalLockDetected?: (
-    code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED',
-  ) => void
+  onTerminalLockDetected?: (code: TerminalAuthLockCode) => void
 }
 
 export interface SyncController {
@@ -54,6 +53,8 @@ export interface SyncController {
 
 const sharedStore: SyncStateStore = createSyncStateStore(createInitialSyncState())
 let activeController: SyncController | null = null
+// Bumped on every start: an engine still booting must not go live once a newer start has begun.
+let startGeneration = 0
 
 export function getGlobalSyncStore(): SyncStateStore {
   return sharedStore
@@ -81,6 +82,7 @@ export async function startSyncEngine(
     }
   }
 
+  const generation = (startGeneration += 1)
   if (activeController) {
     activeController.stop()
   }
@@ -139,6 +141,7 @@ export async function startSyncEngine(
         revoked: syncFlags?.revoked,
         credentialExpired: syncFlags?.credential_expired,
         tenantSuspended: syncFlags?.tenant_suspended,
+        unauthorized: syncFlags?.unauthorized,
         updateRequired: syncFlags?.update_required,
       },
     })
@@ -153,7 +156,8 @@ export async function startSyncEngine(
       devState.kind === 'LOCKED_CLOCK' ||
       devState.kind === 'REVOKED' ||
       devState.kind === 'CREDENTIAL_EXPIRED' ||
-      devState.kind === 'TENANT_SUSPENDED'
+      devState.kind === 'TENANT_SUSPENDED' ||
+      devState.kind === 'UNKNOWN_DEVICE'
     ) {
       deviceBanner = 'LOCKED'
     }
@@ -294,6 +298,17 @@ export async function startSyncEngine(
   schedulerRef = scheduler
 
   await refreshDexieSnapshot()
+  if (generation !== startGeneration) {
+    // A newer start began while this one was booting: it owns the sync loop, so this one never goes live.
+    stopped = true
+    return {
+      active: false,
+      store: sharedStore,
+      kick: () => {},
+      runFullResync: async () => 'FAILED',
+      stop: () => {},
+    }
+  }
   const unsubDexie = subscribeSyncStateInputs(opts.db, () => {
     void refreshDexieSnapshot().catch(() => {})
   })

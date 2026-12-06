@@ -33,6 +33,7 @@ describe('pos/boot/route-decision', () => {
       [{ ...dummyReadyBase, state: { kind: 'REVOKED' } }, { to: 'system', variant: 'revoked' }],
       [{ ...dummyReadyBase, state: { kind: 'CREDENTIAL_EXPIRED' } }, { to: 'system', variant: 'credential_expired' }],
       [{ ...dummyReadyBase, state: { kind: 'TENANT_SUSPENDED' } }, { to: 'system', variant: 'tenant_suspended' }],
+      [{ ...dummyReadyBase, state: { kind: 'UNKNOWN_DEVICE' } }, { to: 'system', variant: 'device_unknown' }],
       [{ ...dummyReadyBase, state: { kind: 'LOCKED_CLOCK' } }, { to: 'system', variant: 'clock_back' }],
       [{ ...dummyReadyBase, state: { kind: 'LOCKED_LEASE' } }, { to: 'system', variant: 'lease_expired' }],
       [{ ...dummyReadyBase, state: { kind: 'OK' } }, { to: 'login' }],

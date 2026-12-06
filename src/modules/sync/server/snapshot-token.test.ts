@@ -43,6 +43,26 @@ describe('snapshot-token HMAC signing and verification', () => {
     ).toThrowError(/expired/i)
   })
 
+  it('never answers UNAUTHORIZED, which would lock a healthy POS as an unknown device', () => {
+    const t0 = 1_700_000_000_000
+    const token = signSnapshotToken(
+      { deviceId: DEVICE_A, snapshotVersion: 12 },
+      { secret: SECRET, nowMs: () => t0 },
+    )
+    const verifyCodes = (value: string, nowMs: number) => {
+      try {
+        verifySnapshotToken(value, DEVICE_A, { secret: SECRET, nowMs: () => nowMs })
+        return null
+      } catch (err) {
+        return (err as { code?: string }).code ?? null
+      }
+    }
+
+    expect(verifyCodes(token, t0 + SNAPSHOT_TOKEN_TTL_MS + 1)).toBe('VALIDATION_FAILED')
+    expect(verifyCodes('not-a-token', t0)).toBe('VALIDATION_FAILED')
+    expect(verifyCodes(`${token.split('.')[0]}.AAAA`, t0)).toBe('VALIDATION_FAILED')
+  })
+
   it('rejects tokens presented by a different device', () => {
     const t0 = 1_700_000_000_000
     const token = signSnapshotToken(

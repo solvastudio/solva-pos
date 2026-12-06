@@ -419,6 +419,10 @@
           "title": "Layanan tenant ditangguhkan",
           "body": "Layanan untuk tenant ini sedang tidak tersedia. Hubungi penyedia layanan."
         },
+        "device_unknown": {
+          "title": "Perangkat tidak dikenal server",
+          "body": "Server tidak mengenali perangkat ini, sehingga data tidak dapat dikirim. Transaksi yang tertunda tetap tersimpan di perangkat. Ekspor antrean bila perlu, lalu minta kode pairing baru untuk memasangkan ulang."
+        },
         "local_db_failed": {
           "title": "Data lokal tidak dapat dibuka",
           "body": "Penyimpanan lokal perangkat tidak bisa dibuka. Ekspor transaksi tertunda lalu hubungi dukungan."

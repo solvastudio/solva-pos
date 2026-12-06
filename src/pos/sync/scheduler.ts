@@ -144,9 +144,7 @@ export function createSyncScheduler(opts: SyncSchedulerOptions): SyncScheduler {
           // 2. Push outgoing outbox queue.
           const pushRes = await opts.runPushStep()
           if (pushRes.kind === 'auth') {
-            if (pushRes.kind === 'auth') {
-              opts.onStoppedTerminal?.()
-            }
+            opts.onStoppedTerminal?.()
             return
           }
           if (pushRes.kind === 'rate_limited') {

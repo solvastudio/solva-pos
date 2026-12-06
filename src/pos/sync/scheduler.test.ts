@@ -88,6 +88,52 @@ describe('pos/sync/scheduler', () => {
     scheduler.stop()
   })
 
+  it('stops after an auth failure on push: no pull, no backoff timer, one terminal callback', async () => {
+    const db = await openTenantDb(T1)
+    const clock = createSyncClock({ db, nowMs: () => Date.UTC(2026, 10, 20, 8, 0, 0) })
+
+    let pushCalls = 0
+    let pullCalls = 0
+    let timersArmed = 0
+    let terminalCalls = 0
+
+    const scheduler = createSyncScheduler({
+      db,
+      tenantId: T1,
+      deviceId: DEV_1,
+      clock,
+      connectivity: mockConnectivity(),
+      locks: new FakeLockManager(),
+      runPushStep: async () => {
+        pushCalls += 1
+        return { kind: 'auth' }
+      },
+      runPullStep: async () => {
+        pullCalls += 1
+        return { kind: 'ok' }
+      },
+      runFullResyncStep: async () => ({ kind: 'ok' }),
+      onStoppedTerminal: () => {
+        terminalCalls += 1
+      },
+      setTimeoutFn: () => {
+        timersArmed += 1
+        return 1
+      },
+      clearTimeoutFn: () => {},
+    })
+
+    await scheduler.runNowForTests()
+
+    expect(pushCalls).toBe(1)
+    expect(pullCalls).toBe(0)
+    expect(timersArmed).toBe(0)
+    expect(terminalCalls).toBe(1)
+    expect(await getMeta(db, 'last_success_sync_at')).toBeNull()
+
+    scheduler.stop()
+  })
+
   it('re-arms backoff timer when an intermediate empty push leaves deferred PENDING outbox rows', async () => {
     const db = await openTenantDb(T1)
     const locks = new FakeLockManager()

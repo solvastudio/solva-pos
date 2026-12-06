@@ -19,6 +19,7 @@ const VALID_VARIANTS = new Set<SystemVariant>([
   'revoked',
   'credential_expired',
   'tenant_suspended',
+  'device_unknown',
   'local_db_failed',
 ])
 

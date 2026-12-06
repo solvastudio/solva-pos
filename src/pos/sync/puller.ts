@@ -16,7 +16,7 @@ import { applyPulledBillsBlock } from './bills-block'
 import type { SyncClock } from './clock'
 import { applyCommandUpdates } from './command-updates'
 import { logDevice } from '../maintenance/device-log'
-import { deviceFetch, type DeviceAuthFailureCode } from './device-http'
+import { deviceFetch, type DeviceAuthFailureCode, type TerminalAuthLockCode } from './device-http'
 
 export const DEFAULT_PULL_PAGE_SIZE = 500
 export const DEFAULT_PULL_TIMEOUT_MS = 15_000
@@ -39,7 +39,7 @@ export interface RunIncrementalPullOptions {
   unstable?: boolean
   immediateApply?: boolean
   fetch?: typeof fetch
-  onAuthTerminal?: (code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED') => void
+  onAuthTerminal?: (code: TerminalAuthLockCode) => void
 }
 
 export async function buildDeviceReport(

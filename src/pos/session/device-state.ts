@@ -11,6 +11,7 @@ export type DeviceState =
   | { kind: 'REVOKED' }
   | { kind: 'CREDENTIAL_EXPIRED' }
   | { kind: 'TENANT_SUSPENDED' }
+  | { kind: 'UNKNOWN_DEVICE' }
   | { kind: 'UPDATE_REQUIRED' }
 
 /**
@@ -34,6 +35,7 @@ export interface ComputeDeviceStateInput {
     revoked?: boolean
     credentialExpired?: boolean
     tenantSuspended?: boolean
+    unauthorized?: boolean
     updateRequired?: boolean
   }
 }
@@ -44,12 +46,13 @@ export interface ComputeDeviceStateInput {
  * 2. revoked => REVOKED
  * 3. credentialExpired => CREDENTIAL_EXPIRED
  * 4. tenantSuspended (when notified by server / post-lease) => TENANT_SUSPENDED
- * 5. trustedNowMs < maxSeenTimeMs - 5 min => LOCKED_CLOCK
- * 6. lastSuccessSyncAtMs == null => UPDATE_REQUIRED (if flagged) else OK
- * 7. trustedNowMs - lastSuccessSyncAtMs > 7 days => LOCKED_LEASE
- * 8. trustedNowMs - lastSuccessSyncAtMs > 6 days => LEASE_WARNING
- * 9. updateRequired => UPDATE_REQUIRED
- * 10. OK
+ * 5. unauthorized (server does not know this credential) => UNKNOWN_DEVICE
+ * 6. trustedNowMs < maxSeenTimeMs - 5 min => LOCKED_CLOCK
+ * 7. lastSuccessSyncAtMs == null => UPDATE_REQUIRED (if flagged) else OK
+ * 8. trustedNowMs - lastSuccessSyncAtMs > 7 days => LOCKED_LEASE
+ * 9. trustedNowMs - lastSuccessSyncAtMs > 6 days => LEASE_WARNING
+ * 10. updateRequired => UPDATE_REQUIRED
+ * 11. OK
  */
 export function computeDeviceState(input: ComputeDeviceStateInput): DeviceState {
   if (!input.hasDevice) {
@@ -65,6 +68,9 @@ export function computeDeviceState(input: ComputeDeviceStateInput): DeviceState 
   }
   if (flags.tenantSuspended) {
     return { kind: 'TENANT_SUSPENDED' }
+  }
+  if (flags.unauthorized) {
+    return { kind: 'UNKNOWN_DEVICE' }
   }
 
   if (input.trustedNowMs < input.maxSeenTimeMs - CLOCK_BACK_TOLERANCE_MS) {

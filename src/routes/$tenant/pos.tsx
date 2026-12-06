@@ -214,7 +214,9 @@ function PosLayoutComponent() {
                 ? 'revoked'
                 : code === 'CREDENTIAL_EXPIRED'
                   ? 'credential_expired'
-                  : 'tenant_suspended'
+                  : code === 'UNAUTHORIZED'
+                    ? 'device_unknown'
+                    : 'tenant_suspended'
             controller?.stop()
             bootResult.releaseLock()
             invalidateBootPosCache(tenant)

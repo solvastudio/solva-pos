@@ -78,5 +78,7 @@ export async function writePairingMeta(
       credential_expired: false,
       tenant_suspended: false,
     })
+    // Flags learned from the server belong to the previous pairing; keeping them would re-lock the new one.
+    await setMeta(tx, 'sync_flags', {})
   })
 }

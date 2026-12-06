@@ -18,6 +18,13 @@ export type DeviceAuthFailureCode =
   | 'TENANT_SUSPENDED'
   | 'FORBIDDEN'
 
+/** Server answers after which this device must stop syncing until it is paired again. */
+export type TerminalAuthLockCode =
+  | 'DEVICE_REVOKED'
+  | 'CREDENTIAL_EXPIRED'
+  | 'TENANT_SUSPENDED'
+  | 'UNAUTHORIZED'
+
 export type DeviceResult<T> =
   | { kind: 'ok'; data: T; serverTimeMs?: number; rttMs: number }
   | { kind: 'rate_limited'; retryAfterMs: number }
@@ -37,7 +44,7 @@ export interface DeviceFetchOptions {
   nowMs?: () => number
   perfNow?: () => number
   clock?: SyncClock | null
-  onTerminalAuthLock?: (code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED') => void
+  onTerminalAuthLock?: (code: TerminalAuthLockCode) => void
 }
 
 const KNOWN_AUTH_CODES = new Set<DeviceAuthFailureCode>([
@@ -78,6 +85,7 @@ async function persistSyncFlag(
     revoked: boolean
     credential_expired: boolean
     tenant_suspended: boolean
+    unauthorized: boolean
     update_required: boolean
     server_max_schema: number
     server_behind: boolean
@@ -204,6 +212,10 @@ export async function deviceFetch<T>(
     } else if (errCode === 'TENANT_SUSPENDED') {
       await persistSyncFlag(options.db, { tenant_suspended: true })
       options.onTerminalAuthLock?.('TENANT_SUSPENDED')
+    } else if (errCode === 'UNAUTHORIZED') {
+      // The server does not know this credential (e.g. its device row is gone): retrying can never succeed.
+      await persistSyncFlag(options.db, { unauthorized: true })
+      options.onTerminalAuthLock?.('UNAUTHORIZED')
     }
     return { kind: 'auth', code: errCode }
   }

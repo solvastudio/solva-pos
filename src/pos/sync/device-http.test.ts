@@ -78,6 +78,23 @@ describe('pos/sync/device-http', () => {
     expect(revokedRes).toEqual({ kind: 'auth', code: 'DEVICE_REVOKED' })
     expect((await getMeta(db, 'sync_flags'))?.revoked).toBe(true)
 
+    // 401 UNAUTHORIZED (server does not know the credential) -> auth + persisted flag + terminal lock callback
+    const onTerminalAuthLock = vi.fn()
+    const unknownRes = await deviceFetch('/api/pos/v1/push', {
+      db,
+      onTerminalAuthLock,
+      fetch: vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED', ref: 'r2' } }), {
+            status: 401,
+          }),
+        ) as unknown as typeof fetch,
+    })
+    expect(unknownRes).toEqual({ kind: 'auth', code: 'UNAUTHORIZED' })
+    expect((await getMeta(db, 'sync_flags'))?.unauthorized).toBe(true)
+    expect(onTerminalAuthLock).toHaveBeenCalledExactlyOnceWith('UNAUTHORIZED')
+
     // 426 UPDATE_REQUIRED -> persists min_supported & update_required
     const updRes = await deviceFetch('/api/pos/v1/pull', {
       db,

@@ -47,7 +47,8 @@ export function verifySnapshotToken(
 ): SnapshotTokenPayload {
   const dotIdx = token.indexOf('.')
   if (dotIdx <= 0 || dotIdx === token.length - 1 || token.indexOf('.', dotIdx + 1) !== -1) {
-    throw new AppError('UNAUTHORIZED', 'Malformed snapshot token')
+    // Not UNAUTHORIZED: that code means "unknown device" and permanently locks the POS (see deviceFetch).
+    throw new AppError('VALIDATION_FAILED', 'Malformed snapshot token')
   }
 
   const encodedPayload = token.slice(0, dotIdx)
@@ -58,14 +59,14 @@ export function verifySnapshotToken(
   const providedBuf = Buffer.from(providedSig, 'utf8')
   const expectedBuf = Buffer.from(expectedSig, 'utf8')
   if (providedBuf.length !== expectedBuf.length || !timingSafeEqual(providedBuf, expectedBuf)) {
-    throw new AppError('UNAUTHORIZED', 'Invalid snapshot token signature')
+    throw new AppError('VALIDATION_FAILED', 'Invalid snapshot token signature')
   }
 
   let parsed: unknown
   try {
     parsed = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'))
   } catch {
-    throw new AppError('UNAUTHORIZED', 'Invalid snapshot token encoding')
+    throw new AppError('VALIDATION_FAILED', 'Invalid snapshot token encoding')
   }
 
   if (
@@ -76,7 +77,7 @@ export function verifySnapshotToken(
     (parsed as SnapshotTokenPayload).snapshotVersion < 0 ||
     !Number.isSafeInteger((parsed as SnapshotTokenPayload).iat)
   ) {
-    throw new AppError('UNAUTHORIZED', 'Invalid snapshot token payload')
+    throw new AppError('VALIDATION_FAILED', 'Invalid snapshot token payload')
   }
 
   const payload = parsed as SnapshotTokenPayload
@@ -86,7 +87,7 @@ export function verifySnapshotToken(
 
   const nowMs = (opts?.nowMs ?? (() => Date.now()))()
   if (nowMs - payload.iat > SNAPSHOT_TOKEN_TTL_MS || payload.iat > nowMs + 60_000) {
-    throw new AppError('UNAUTHORIZED', 'Snapshot token expired')
+    throw new AppError('VALIDATION_FAILED', 'Snapshot token expired')
   }
 
   return payload

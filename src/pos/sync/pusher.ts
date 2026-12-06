@@ -14,7 +14,7 @@ import {
 import type { SolvaDb } from '../db/solva-db'
 import { nextDelayMs } from './backoff'
 import type { SyncClock } from './clock'
-import { deviceFetch, type DeviceAuthFailureCode } from './device-http'
+import { deviceFetch, type DeviceAuthFailureCode, type TerminalAuthLockCode } from './device-http'
 
 export const NORMAL_PUSH_BATCH_SIZE = 20
 export const UNSTABLE_PUSH_BATCH_SIZE = 5
@@ -34,7 +34,7 @@ export interface RunPushOptions {
   unstable?: boolean
   rng?: () => number
   fetch?: typeof fetch
-  onAuthTerminal?: (code: 'DEVICE_REVOKED' | 'CREDENTIAL_EXPIRED' | 'TENANT_SUSPENDED') => void
+  onAuthTerminal?: (code: TerminalAuthLockCode) => void
 }
 
 /**

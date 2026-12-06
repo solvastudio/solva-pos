@@ -1686,6 +1686,7 @@ Varian (satu komponen, ikon/teks berbeda; `z-system`, tanpa navigasi lain):
 | Instance ganda | tab kedua `/pos` (EC-021) | "Gunakan tab ini" tidak disediakan; pesan "Aplikasi sudah terbuka di tab/jendela lain" |
 | Device dicabut | otorisasi gagal (FLOW-16) | Pasangkan ulang (SCR-P01), Ekspor |
 | Kredensial kedaluwarsa | `CREDENTIAL_EXPIRED` | Kalimat tindakan katalog §5.5.2 + `KODE#id`; **Pasangkan ulang** (SCR-P01) dan **Ekspor pending** |
+| Perangkat tidak dikenal server | Server menjawab `UNAUTHORIZED` (401 dengan kode aplikasi) pada panggilan perangkat: baris device atau register tidak ada lagi di server | Sinkronisasi berhenti; kode `UNAUTHORIZED#id`; **Pasangkan ulang** (SCR-P01) dan **Ekspor pending**. Pairing ulang menghapus flag kunci lokal. Pemulihan seri invoice lewat wizard Recover Register hanya bila register masih ada di server |
 | Tenant ditangguhkan (sisi device) | Server menandai tenant ditangguhkan saat sync | Pesan seperti SCR-S01 (tanpa nama tenant) **plus** "Ekspor transaksi pending" — data pending tidak boleh tidak dapat diselamatkan. Perilaku server terhadap perintah pending tenant ditangguhkan: **perlu diselaraskan di PRD** |
 | Gagal memperbarui data lokal | `Dexie.open()` versi baru gagal (kuota penuh/bug migrasi); data **tidak dihapus** | **Ekspor pending** (dibaca tanpa skema baru), **Coba lagi**, `KODE#id` (CMP-36); **tidak ada** tombol "reset data" tanpa ekspor lebih dulu |
 Tidak ada login/transaksi baru pada layar ini.
