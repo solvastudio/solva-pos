@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { createHash } from 'node:crypto'
-import { and, asc, eq, gte, lte, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
 import type { TenantTx } from '~/server/db'
 import { auditChainHead, auditLog } from './schema'
 
@@ -73,19 +73,25 @@ export async function lockHead(
   return rows[0] ?? null
 }
 
-export async function findById(
+const LOOKUP_CHUNK = 500
+
+/** Returns id -> chainSeq for the ids that already exist; queries in chunks to bound the parameter count. */
+export async function findByIds(
   tx: TenantTx,
-  id: string,
-): Promise<{ id: string; chainSeq: number } | null> {
-  const rows = await tx
-    .select({
-      id: auditLog.id,
-      chainSeq: auditLog.chainSeq,
-    })
-    .from(auditLog)
-    .where(eq(auditLog.id, id))
-    .limit(1)
-  return rows[0] ?? null
+  ids: readonly string[],
+): Promise<Map<string, number>> {
+  const found = new Map<string, number>()
+  for (let i = 0; i < ids.length; i += LOOKUP_CHUNK) {
+    const rows = await tx
+      .select({
+        id: auditLog.id,
+        chainSeq: auditLog.chainSeq,
+      })
+      .from(auditLog)
+      .where(inArray(auditLog.id, ids.slice(i, i + LOOKUP_CHUNK) as string[]))
+    for (const row of rows) found.set(row.id, row.chainSeq)
+  }
+  return found
 }
 
 export async function findByChainSeq(

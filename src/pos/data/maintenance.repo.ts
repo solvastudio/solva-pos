@@ -127,9 +127,10 @@ export async function executeRetentionChunk(
 
   if (ackedOutbox.length > 0) {
     await db.transaction('rw', db.outbox_command, async () => {
-      for (const row of ackedOutbox) {
-        await db.outbox_command.update(row.id, { payload: null })
-      }
+      await db.outbox_command
+        .where('id')
+        .anyOf(ackedOutbox.map((row) => row.id))
+        .modify({ payload: null })
     })
     outboxPayloadsStripped = ackedOutbox.length
   }

@@ -34,7 +34,7 @@ import {
   type CatalogServiceDeps,
 } from './auth'
 import { tombstoneAvailabilityForSkus } from './availability.repo'
-import { getHasTransactionsPort } from './ports'
+import { filterIdsWithTransactions } from './ports'
 import { tombstonePriceEntriesForSkus } from './price.repo'
 import { findProductById } from './product.repo'
 import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
@@ -363,10 +363,9 @@ export async function removeAttributeValue(
       throw new AppError('VALIDATION_FAILED', 'admin.catalog.cannotRemoveAllSkus')
     }
 
-    for (const skuId of affectedSkuIds) {
-      if (await getHasTransactionsPort().hasTransactions(skuId, tx)) {
-        throw new AppError('VALIDATION_FAILED', 'admin.catalog.variantInUse')
-      }
+    const skusWithTransactions = await filterIdsWithTransactions(affectedSkuIds, tx)
+    if (skusWithTransactions.size > 0) {
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.variantInUse')
     }
 
     const skuById = new Map(skus.map((s) => [s.id, s]))

@@ -226,58 +226,72 @@ export async function hasActiveStaffPinsForDevice(
   return rows.length > 0
 }
 
-export async function upsertStaffPinRow(
+export interface StaffPinUpsertInput {
+  id: string
+  tenantId: string
+  userId: string
+  deviceId: string
+  deviceSalt: Buffer
+  pinHash: Buffer
+  kdfAlgo: 'ARGON2ID' | 'PBKDF2_SHA256'
+  kdfParams: PinKdfParams
+  kdfSalt: Buffer
+  pinEpoch: number
+  nowIso: string
+}
+
+const STAFF_PIN_UPSERT_CHUNK = 200
+
+/**
+ * Upserts many `staff_pin` rows (conflict key: user + device) in chunked statements.
+ * Callers must pass at most one row per (userId, deviceId): PostgreSQL rejects a statement that updates
+ * the same row twice.
+ */
+export async function upsertStaffPinRows(
   tx: TenantTx,
   w: MasterWriter,
-  input: {
-    id: string
-    tenantId: string
-    userId: string
-    deviceId: string
-    deviceSalt: Buffer
-    pinHash: Buffer
-    kdfAlgo: 'ARGON2ID' | 'PBKDF2_SHA256'
-    kdfParams: PinKdfParams
-    kdfSalt: Buffer
-    pinEpoch: number
-    nowIso: string
-  },
+  rows: readonly StaffPinUpsertInput[],
 ): Promise<void> {
-  await tx
-    .insert(staffPin)
-    .values({
-      id: input.id,
-      tenantId: input.tenantId,
-      version: w.version,
-      createdAt: input.nowIso,
-      updatedAt: input.nowIso,
-      createdBy: w.actorUserId,
-      updatedBy: w.actorUserId,
-      deletedAt: null,
-      userId: input.userId,
-      deviceId: input.deviceId,
-      deviceSalt: input.deviceSalt,
-      pinHash: input.pinHash,
-      kdfAlgo: input.kdfAlgo,
-      kdfParams: input.kdfParams,
-      kdfSalt: input.kdfSalt,
-      pinEpoch: input.pinEpoch,
-    })
-    .onConflictDoUpdate({
-      target: [staffPin.userId, staffPin.deviceId],
-      set: {
-        version: w.version,
-        updatedAt: input.nowIso,
-        updatedBy: w.actorUserId,
-        deletedAt: null,
-        deviceSalt: input.deviceSalt,
-        pinHash: input.pinHash,
-        kdfAlgo: input.kdfAlgo,
-        kdfParams: input.kdfParams,
-        kdfSalt: input.kdfSalt,
-        pinEpoch: input.pinEpoch,
-      },
-    })
+  for (let i = 0; i < rows.length; i += STAFF_PIN_UPSERT_CHUNK) {
+    const batch = rows.slice(i, i + STAFF_PIN_UPSERT_CHUNK)
+    await tx
+      .insert(staffPin)
+      .values(
+        batch.map((input) => ({
+          id: input.id,
+          tenantId: input.tenantId,
+          version: w.version,
+          createdAt: input.nowIso,
+          updatedAt: input.nowIso,
+          createdBy: w.actorUserId,
+          updatedBy: w.actorUserId,
+          deletedAt: null,
+          userId: input.userId,
+          deviceId: input.deviceId,
+          deviceSalt: input.deviceSalt,
+          pinHash: input.pinHash,
+          kdfAlgo: input.kdfAlgo,
+          kdfParams: input.kdfParams,
+          kdfSalt: input.kdfSalt,
+          pinEpoch: input.pinEpoch,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [staffPin.userId, staffPin.deviceId],
+        set: {
+          version: w.version,
+          updatedAt: sql`excluded.updated_at`,
+          updatedBy: w.actorUserId,
+          deletedAt: null,
+          deviceSalt: sql`excluded.device_salt`,
+          pinHash: sql`excluded.pin_hash`,
+          kdfAlgo: sql`excluded.kdf_algo`,
+          kdfParams: sql`excluded.kdf_params`,
+          kdfSalt: sql`excluded.kdf_salt`,
+          pinEpoch: sql`excluded.pin_epoch`,
+        },
+      })
+  }
 }
 
 export async function tombstoneStaffPinsByIds(

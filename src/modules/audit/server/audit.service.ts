@@ -13,7 +13,7 @@ import { truncateIp, uaFamily } from '../domain/request-context'
 import {
   ensureHead,
   findByChainSeq,
-  findById,
+  findByIds,
   GENESIS_HASH,
   insertEntries,
   lockHead,
@@ -171,13 +171,14 @@ export async function appendAuditBatch(
 
   const results: Array<AppendedAudit | null> = inputs.map(() => null)
   const pending: Array<{ index: number; input: AuditEntryInput; id: string }> = []
+  const existingSeqById = await findByIds(tx, explicitIds)
 
   for (let index = 0; index < inputs.length; index += 1) {
     const input = inputs[index]!
     if (input.id) {
-      const existing = await findById(tx, input.id)
-      if (existing) {
-        results[index] = { id: existing.id, chainSeq: existing.chainSeq, replay: true }
+      const existingSeq = existingSeqById.get(input.id)
+      if (existingSeq !== undefined) {
+        results[index] = { id: input.id, chainSeq: existingSeq, replay: true }
         continue
       }
     }

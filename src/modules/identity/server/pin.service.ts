@@ -23,7 +23,7 @@ import {
   listActiveDeviceIdsForUser,
   listExistingStaffPinsForUser,
   tombstoneStaffPinsByIds,
-  upsertStaffPinRow,
+  upsertStaffPinRows,
   upsertUserPinCredential,
   type UserPinCredentialRow,
 } from './pin.repo'
@@ -70,23 +70,26 @@ export async function deriveStaffPinsForUser(
 
   if (!cred) return
 
-  for (const deviceId of targetDeviceIds) {
-    const deviceSalt = generateSalt16()
-    const pinHash = staffPinHash(deviceSalt, cred.verifier)
-    await upsertStaffPinRow(tx, w, {
-      id: existingByDevice.get(deviceId)?.id ?? identityIdGen.newId(),
-      tenantId: params.tenantId,
-      userId: params.userId,
-      deviceId,
-      deviceSalt,
-      pinHash,
-      kdfAlgo: cred.kdfAlgo,
-      kdfParams: cred.kdfParams,
-      kdfSalt: cred.kdfSalt,
-      pinEpoch: cred.pinEpoch,
-      nowIso: params.nowIso,
-    })
-  }
+  await upsertStaffPinRows(
+    tx,
+    w,
+    targetDeviceIds.map((deviceId) => {
+      const deviceSalt = generateSalt16()
+      return {
+        id: existingByDevice.get(deviceId)?.id ?? identityIdGen.newId(),
+        tenantId: params.tenantId,
+        userId: params.userId,
+        deviceId,
+        deviceSalt,
+        pinHash: staffPinHash(deviceSalt, cred.verifier),
+        kdfAlgo: cred.kdfAlgo,
+        kdfParams: cred.kdfParams,
+        kdfSalt: cred.kdfSalt,
+        pinEpoch: cred.pinEpoch,
+        nowIso: params.nowIso,
+      }
+    }),
+  )
 }
 
 /**
@@ -106,23 +109,26 @@ export async function deriveStaffPinsForDevice(
 ): Promise<void> {
   const creds =
     params.credentials ?? (await listActiveCredentialsForOutlet(tx, params.tenantId, params.outletId))
-  for (const cred of creds) {
-    const deviceSalt = generateSalt16()
-    const pinHash = staffPinHash(deviceSalt, cred.verifier)
-    await upsertStaffPinRow(tx, w, {
-      id: identityIdGen.newId(),
-      tenantId: params.tenantId,
-      userId: cred.userId,
-      deviceId: params.deviceId,
-      deviceSalt,
-      pinHash,
-      kdfAlgo: cred.kdfAlgo,
-      kdfParams: cred.kdfParams,
-      kdfSalt: cred.kdfSalt,
-      pinEpoch: cred.pinEpoch,
-      nowIso: params.nowIso,
-    })
-  }
+  await upsertStaffPinRows(
+    tx,
+    w,
+    creds.map((cred) => {
+      const deviceSalt = generateSalt16()
+      return {
+        id: identityIdGen.newId(),
+        tenantId: params.tenantId,
+        userId: cred.userId,
+        deviceId: params.deviceId,
+        deviceSalt,
+        pinHash: staffPinHash(deviceSalt, cred.verifier),
+        kdfAlgo: cred.kdfAlgo,
+        kdfParams: cred.kdfParams,
+        kdfSalt: cred.kdfSalt,
+        pinEpoch: cred.pinEpoch,
+        nowIso: params.nowIso,
+      }
+    }),
+  )
 }
 
 async function applySetOrResetPin(

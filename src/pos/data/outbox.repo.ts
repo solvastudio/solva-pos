@@ -157,9 +157,7 @@ export async function listSendable(
 export async function markOutboxSending(db: SolvaDb, ids: readonly string[]): Promise<void> {
   if (ids.length === 0) return
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const id of ids) {
-      await db.outbox_command.update(id, { status: 'SENDING' })
-    }
+    await db.outbox_command.where('id').anyOf([...ids]).modify({ status: 'SENDING' })
   })
 }
 
@@ -174,9 +172,10 @@ export async function resetSending(db: SolvaDb): Promise<number> {
 
   if (stale.length === 0) return 0
   await db.transaction('rw', db.outbox_command, async () => {
-    for (const row of stale) {
-      await db.outbox_command.update(row.id, { status: 'PENDING' })
-    }
+    await db.outbox_command
+      .where('id')
+      .anyOf(stale.map((row) => row.id))
+      .modify({ status: 'PENDING' })
   })
   return stale.length
 }

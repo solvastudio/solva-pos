@@ -102,4 +102,30 @@ describe('pos/data/outbox.repo', () => {
 
     expect(batch.map((r) => r.device_seq)).toEqual(Array.from({ length: 20 }, (_, k) => 151 + k))
   })
+
+  it('marks many commands SENDING in one call and resets them all to PENDING on boot', async () => {
+    const db = await openTenantDb(T1)
+    const idOf = (i: number) => `0192f1c2-0000-7000-8000-${String(i).padStart(12, '0')}`
+    const ids = [1, 2, 3, 4].map(idOf)
+
+    for (const id of ids) {
+      await enqueueCommandStandalone(db, {
+        id,
+        type: 'AppendAudit',
+        payload: { entry: { action: id } },
+        schemaVersion: 1,
+        registerId: REG,
+        createdAtDevice: '2026-11-20T01:00:00.000Z',
+      })
+    }
+
+    // The last id does not exist: it must be ignored, not abort the batch.
+    await markOutboxSending(db, [ids[0]!, ids[1]!, ids[2]!, idOf(99)])
+    const afterMark = await db.outbox_command.bulkGet(ids)
+    expect(afterMark.map((r) => r?.status)).toEqual(['SENDING', 'SENDING', 'SENDING', 'PENDING'])
+
+    expect(await resetSending(db)).toBe(3)
+    const afterReset = await db.outbox_command.bulkGet(ids)
+    expect(afterReset.map((r) => r?.status)).toEqual(['PENDING', 'PENDING', 'PENDING', 'PENDING'])
+  })
 })

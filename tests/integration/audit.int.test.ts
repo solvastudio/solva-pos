@@ -466,6 +466,58 @@ describe('audit batching, context columns, and generic actions', () => {
     })
   })
 
+  it('2b. marks every pre-existing explicit id as replay in one batch and keeps chain_seq contiguous', async () => {
+    const t = await createTestTenant(uniqueSlug('audbrep2'))
+    const deps = makeDeps()
+    const idA = testIds.newId()
+    const idB = testIds.newId()
+    const idNew = testIds.newId()
+    const base = {
+      action: 'price.changed',
+      entityType: 'price_entry',
+      occurredAt: '2026-11-19T12:00:00.000Z',
+    }
+
+    await withTestTenant(t.id, (tx) =>
+      appendAuditBatch(tx, [{ ...base, id: idA }, { ...base, id: idB }], deps),
+    )
+
+    const res = await withTestTenant(t.id, (tx) =>
+      appendAuditBatch(tx, [{ ...base, id: idA }, { ...base, id: idNew }, { ...base, id: idB }], deps),
+    )
+
+    expect(res[0]).toEqual({ id: idA, chainSeq: 1, replay: true })
+    expect(res[1]).toEqual({ id: idNew, chainSeq: 3, replay: false })
+    expect(res[2]).toEqual({ id: idB, chainSeq: 2, replay: true })
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 3 })
+    })
+  })
+
+  it('2c. detects replays across the id lookup chunk boundary (501 explicit ids)', async () => {
+    const t = await createTestTenant(uniqueSlug('audbchunk'))
+    const deps = makeDeps()
+    const inputs = Array.from({ length: 501 }, () => ({
+      id: testIds.newId(),
+      action: 'price.changed',
+      entityType: 'price_entry',
+      occurredAt: '2026-11-19T12:00:00.000Z',
+    }))
+
+    const first = await withTestTenant(t.id, (tx) => appendAuditBatch(tx, inputs, deps))
+    expect(first.every((r) => !r.replay)).toBe(true)
+
+    // The 501st id sits alone in the second lookup chunk: it must still be recognised as a replay.
+    const second = await withTestTenant(t.id, (tx) => appendAuditBatch(tx, inputs, deps))
+    expect(second.every((r) => r.replay)).toBe(true)
+    expect(second.map((r) => r.chainSeq)).toEqual(first.map((r) => r.chainSeq))
+
+    await withTenantReadOnly(t.id, async (tx) => {
+      expect(await verifyAuditChain(tx)).toEqual({ ok: true, checked: 501 })
+    })
+  })
+
   it('3. rejects duplicate explicit ids within the same batch', async () => {
     const t = await createTestTenant(uniqueSlug('audbdup'))
     const deps = makeDeps()
