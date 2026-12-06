@@ -89,6 +89,8 @@ async function seedEnvAndSale() {
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: false,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(25_000), source: 'DEFAULT' },
     },

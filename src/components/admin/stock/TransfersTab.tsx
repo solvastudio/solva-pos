@@ -26,7 +26,7 @@ export function TransfersTab() {
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
   const destinations = useTransferDestinations()
-  const skus = useSkuOptions()
+  const skus = useSkuOptions({ stockableOnly: true })
   const listQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'transfers'],
     queryFn: () => listTransfersFn({ data: {} }),
@@ -158,7 +158,7 @@ function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; on
     queryKey: ['admin', slug, 'stock', 'transfer', transferId],
     queryFn: () => getTransferFn({ data: { id: transferId } }),
   })
-  const skus = useSkuOptions()
+  const skus = useSkuOptions({ stockableOnly: true })
   const [received, setReceived] = useState<Record<string, string>>({})
   const [closeReason, setCloseReason] = useState('')
 

@@ -738,3 +738,22 @@ export async function getMinEffectiveBasePriceForProduct(
   }
   return minPrice
 }
+
+/** Number of non-deleted modifier group links attached to the product. */
+export async function countModifierGroupLinksForProduct(
+  tx: TenantTx,
+  tenantId: string,
+  productId: string,
+): Promise<number> {
+  const rows = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(modifierGroupProduct)
+    .where(
+      and(
+        eq(modifierGroupProduct.tenantId, tenantId),
+        eq(modifierGroupProduct.productId, productId),
+        isNull(modifierGroupProduct.deletedAt),
+      ),
+    )
+  return rows[0]?.n ?? 0
+}

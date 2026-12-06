@@ -4,8 +4,8 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Rancangan Skema Database (server PostgreSQL + client Dexie/IndexedDB) + Kamus Data |
-| Status dokumen | **Draft 0.20 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
-| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. |
+| Status dokumen | **Draft 0.21 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
+| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. **0.21** (2026-12-05): tipe produk dapat diubah dan snapshot tipe (PRD KEP-31, BR-CAT-042..048) — kolom `product.is_sellable` + `ck_product__sellable_retail_only`; snapshot `sale_line.product_type`/`track_stock` dan `bill_item.product_type`/`track_stock` (diisi ulang dari produk saat migrasi); kontrak perintah `schema_version` 2 untuk seluruh tipe perintah (field baru di `FinalizeSale` dan event `ITEM_ADDED`); Dexie versi 4. |
 | Tanggal | 2026-12-05 |
 | Peran penyusun | Senior Database Architect + Backend Systems Engineer |
 | Sumber kebenaran aturan bisnis | `docs/PRD.md` (ID `BR-xxx`, `FR-xxx`, `KEP-xx`, `EC-xxx`, `OQ-xx`). **Bila dokumen ini berbeda dari PRD, PRD yang menang**; perbedaan terhadap brief awal dicatat di Bab 7 |
@@ -348,6 +348,8 @@ Keputusan user 2026-11-18 (selaras `docs/ARCHITECTURE.md` §3.2/§9.6; kini terc
 | **Versi skema Dexie** | `12` | Dexie `meta.dexie_version` (lokal saja) | **Tidak** | Bentuk store/indeks lokal; tidak dikirim ke server |
 
 **Kapan `schema_version` naik** — hanya bila format perintah/event berubah **tidak kompatibel**: isian wajib baru, ubah nama/tipe/satuan, hapus/ubah makna. Isian **opsional** baru tidak wajib menaikkan.
+
+**Kenaikan pertama (rev. 0.21, BR-CAT-044):** kontrak naik dari 1 ke **2** karena `SaleLine` (`FinalizeSale`) dan payload event `ITEM_ADDED` mendapat key wajib baru `product_type` dan `track_stock` (nilai boleh `null`). Karena `schema_version` berlaku untuk seluruh perintah, **setiap tipe perintah** mendaftarkan skema v2 (tipe yang tidak berubah memakai skema v1 yang sama). Upcaster server dan migrator klien v1 → v2 mengisi kedua field dengan `null`; server mengisi `null` itu dengan nilai produk saat memproses. Server menerima v1 dan v2 selama jendela dukungan (AD-29).
 
 **Nama kolom final dan bentuknya** (konsisten dengan konvensi §1.5; sudah dipakai di Bab 4):
 
@@ -1044,16 +1046,17 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (≤ 5.000 S
 | `category_id` | `uuid` | `string` | NN, FK→`category` | Kategori atau sub-kategori. |
 | `code` | `text` | `string` | NN, CHK `^[A-Za-z0-9\-_.]{1,30}$` | Kode produk induk (mis. `KAOS01`). Produk tanpa varian: **selalu sama** dengan `sku_code` SKU implisit, disamakan server dalam transaksi yang sama (BR-CAT-023). Unik tanpa beda huruf. |
 | `name` | `text` | `string` | NN, CHK ≤ 160 | Disalin ke `sale_line.item_name` (snapshot). |
-| `product_type` | `text` | `string` | NN, DEF `'RETAIL'`, CHK IN (`RETAIL`,`MENU_FNB`) | `MENU_FNB` memicu konsumsi resep (bukan stok SKU menu) saat dibayar (BR-RCP-005). |
+| `product_type` | `text` | `string` | NN, DEF `'RETAIL'`, CHK IN (`RETAIL`,`MENU_FNB`) | `MENU_FNB` memicu konsumsi resep (bukan stok SKU menu) saat dibayar (BR-RCP-005). **Dapat diubah** dengan syarat BR-CAT-042 (diperiksa server). Disalin ke `sale_line.product_type` dan `bill_item.product_type` sebagai snapshot (BR-CAT-044). |
 | `has_variants` | `boolean` | `boolean` | NN, DEF `false` | False → satu SKU implisit `is_default` (BR-CAT-003). |
 | `base_uom_id` | `uuid` | `string` | NN, FK→`uom` | **Satuan dasar tempat stok disimpan** (BR-UOM-001); seluruh SKU produk ini berbagi base UOM (PRD §6.3 menaruhnya di produk). Tidak dapat diubah setelah ada `stock_movement`/`sale_line` (trigger). |
-| `track_stock` | `boolean` | `boolean` | NN, DEF `true` | Pelacakan stok per produk (BR-STK-004); efektif bila `outlet.inventory_enabled_at IS NOT NULL`. Untuk `MENU_FNB`: bermakna "konsumsi resep dicatat". |
+| `track_stock` | `boolean` | `boolean` | NN, DEF `true` | Pelacakan stok per produk (BR-STK-004); efektif bila `outlet.inventory_enabled_at IS NOT NULL`. Untuk `MENU_FNB`: bermakna "konsumsi resep dicatat". Tidak berubah saat tipe diubah (BR-CAT-042). Disalin ke `sale_line.track_stock` dan `bill_item.track_stock` sebagai snapshot (BR-CAT-044). |
 | `taxable` | `boolean` | `boolean` | NN, DEF `true` | False → baris keluar dari dasar pajak (BR-TAX-008). Disalin ke `sale_line.taxable`. |
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | Nonaktif **global** mengalahkan ketersediaan outlet (BR-CAT-004/010 butir 4a). Produk yang pernah bertransaksi **tidak dihapus**, hanya `is_active = false`. |
 | `is_open_price` | `boolean` | `boolean` | NN, DEF `false` | Penanda item open price: harga diketik kasir (BR-PRC-007, FR-CAT-014). Disalin ke `sale_line.is_open_price` sebagai snapshot. |
+| `is_sellable` | `boolean` | `boolean` (Dexie: `boolean \| undefined`, `undefined` = `true`) | NN, DEF `true` | "Dijual di kasir" (BR-CAT-046). Hanya bermakna untuk `RETAIL`; `MENU_FNB` selalu `true` (CHECK di bawah; server memaksa `true` saat tipe menjadi `MENU_FNB`). `false` → tidak tampil di grid/pencarian/daftar bill/scan kasir; tetap ada di GR, transfer, opname, dan pemilih bahan resep. |
 | `sort_order` | `integer` | `number` | NN, DEF `0` | — |
 
-Constraint tabel: `UQ (tenant_id, lower(code)) WHERE deleted_at IS NULL` (BR-CAT-023) · `UQ (id, tenant_id)` (untuk FK komposit). Dexie: kolom turunan `search_tokens: string[]` (multiEntry) dihitung client saat menerima baris (§6.3).
+Constraint tabel: `UQ (tenant_id, lower(code)) WHERE deleted_at IS NULL` (BR-CAT-023) · `UQ (id, tenant_id)` (untuk FK komposit) · `ck_product__sellable_retail_only`: `CHK (product_type = 'RETAIL' OR is_sellable)` (BR-CAT-046). Dexie: kolom turunan `search_tokens: string[]` (multiEntry) dihitung client saat menerima baris (§6.3).
 
 #### 4.2.4 `product_attribute` dan `attribute_value` — struktur varian
 
@@ -1662,6 +1665,8 @@ Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR
 | `price_source` | `text` | `string` | NN, CHK IN (`OUTLET`,`TENANT_DEFAULT`,`OPEN_PRICE`) | Asal harga (BR-PRC-002/007); `OPEN_PRICE` dikecualikan dari flag harga stale. |
 | `is_open_price` | `boolean` | `boolean` | NN, DEF `false` | **Snapshot penanda** (tetap benar walau master berubah, EC-056; BR-PRC-007). |
 | `taxable` | `boolean` | `boolean` | NN, DEF `true` | Snapshot `product.taxable` (BR-TAX-008). |
+| `product_type` | `text` | `string \| null` | NULL, CHK IN (`RETAIL`,`MENU_FNB`) | **Snapshot** `product.product_type` saat item masuk keranjang/bill (BR-CAT-044). `NULL` hanya untuk `SHARE`. Dasar pemotongan stok/konsumsi resep, default retur, dan laporan per tipe. Untuk perintah kontrak v1 (tanpa snapshot) server mengisi nilai produk saat memproses. |
+| `track_stock` | `boolean` | `boolean \| null` | NULL | **Snapshot** `product.track_stock` pada momen yang sama (BR-CAT-044). `NULL` hanya untuk `SHARE`. |
 | `discount_type` | `text` | `string \| null` | NULL, CHK IN (`PERCENT`,`NOMINAL`) | Satu diskon per baris (BR-DSC-002). |
 | `discount_pct` | `numeric(7,4)` | `string \| null` | NULL, CHK 0..100 | — |
 | `discount_input` | `bigint` | `number \| null` | NULL, CHK `>= 0` | Nominal diketik. |
@@ -1676,7 +1681,7 @@ Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR
 | `note` | `text` | `string \| null` | NULL, CHK ≤ 200 | Catatan baris (bagian kriteria "sejenis" pada merge, BR-SPL-022). |
 | `source_bill_item_id` | `uuid` | `string \| null` | NULL | Penelusuran ke `bill_item` (F&B). |
 
-Constraint tambahan: `CHK (line_kind <> 'STOCK_BASIS' OR (line_gross = 0 AND line_discount = 0 AND line_net = 0 AND bill_discount_alloc = 0 AND service_alloc = 0 AND tax_alloc = 0))` · `CHK (price_source <> 'OPEN_PRICE' OR (is_open_price AND unit_price > 0))` (harga open price integer > 0, EC-055) · `CHK ((discount_type IS NULL) = (discount_pct IS NULL AND discount_input IS NULL))`. **Harga stale** (BR-PRC-003) **tidak** disimpan di kolom: server membandingkan `unit_price` dengan harga master saat memproses dan membuat flag `HARGA_STALE` (selisih ditulis di `data_flag.diff_amount`, mis. −1.000).
+Constraint tambahan: `ck_sale_line__type_snapshot`: `CHK (line_kind = 'SHARE' OR (product_type IS NOT NULL AND track_stock IS NOT NULL))` (BR-CAT-044) · `CHK (line_kind <> 'STOCK_BASIS' OR (line_gross = 0 AND line_discount = 0 AND line_net = 0 AND bill_discount_alloc = 0 AND service_alloc = 0 AND tax_alloc = 0))` · `CHK (price_source <> 'OPEN_PRICE' OR (is_open_price AND unit_price > 0))` (harga open price integer > 0, EC-055) · `CHK ((discount_type IS NULL) = (discount_pct IS NULL AND discount_input IS NULL))`. **Harga stale** (BR-PRC-003) **tidak** disimpan di kolom: server membandingkan `unit_price` dengan harga master saat memproses dan membuat flag `HARGA_STALE` (selisih ditulis di `data_flag.diff_amount`, mis. −1.000).
 
 *Contoh (V-03):* diskon bill 10.000 dialokasikan LR ke tiga baris `line_net` 70.000/16.000/44.500 → `bill_discount_alloc` 5.364/1.226/3.410 (Σ 10.000).
 
@@ -1920,6 +1925,8 @@ Proyeksi item aktif pada bill, diturunkan dari event; diperlukan untuk snapshot 
 | `conversion_factor` | `numeric(18,4)` | `string` | NN | Snapshot. |
 | `unit_price` | `bigint` | `number` | NN, CHK `>= 0` | Harga menu + Σ selisih modifier. |
 | `price_source`, `is_open_price`, `taxable` | | | | Sama seperti `sale_line`. |
+| `product_type` | `text` | `string` | NN, CHK IN (`RETAIL`,`MENU_FNB`) | **Snapshot** saat item ditambahkan (`ITEM_ADDED`, BR-CAT-044); disalin ke `sale_line.product_type` saat bill dibayar. Event kontrak v1 tanpa snapshot: server mengisi nilai produk saat memproses event. |
+| `track_stock` | `boolean` | `boolean` | NN | **Snapshot** `product.track_stock` pada momen yang sama. |
 | `discount_type`, `discount_pct`, `discount_input`, `discount_approved_by` | | | | Diskon baris sementara. |
 | `note` | `text` | `string \| null` | NULL | Bagian kriteria "sejenis" (BR-SPL-022). |
 | `status` | `text` | `string` | NN, DEF `'ACTIVE'`, CHK IN (`ACTIVE`,`VOIDED`,`MOVED`) | `VOIDED` = `ITEM_VOIDED` (**event, bukan penghapusan**; BR-FNB-005); `MOVED` = dipindah ke bill lain oleh split/merge. |
@@ -1928,7 +1935,7 @@ Proyeksi item aktif pada bill, diturunkan dari event; diperlukan untuk snapshot 
 | `origin_item_id` | `uuid` | `string \| null` | NULL, FK→`bill_item` | — |
 | `created_event_id` | `uuid` | `string` | NN, FK→`bill_event` | Event pembuat. |
 
-Constraint: `CHK (status <> 'VOIDED' OR void_reason_text IS NOT NULL)` · `UQ (bill_id, line_no)`.
+Constraint: `CHK (status <> 'VOIDED' OR void_reason_text IS NOT NULL)` · `UQ (bill_id, line_no)` · `ck_bill_item__product_type`: `CHK (product_type IN ('RETAIL','MENU_FNB'))`.
 
 **`bill_item_modifier`**: `id`, `tenant_id`, `bill_item_id` FK→`bill_item`, `modifier_id` FK→`modifier`, `name` (snapshot), `price_delta bigint` (snapshot), `qty smallint DEF 1`; `UQ (bill_item_id, modifier_id)`. Kriteria "item sejenis" pada merge membandingkan SKU, UOM, **kumpulan modifier**, harga satuan, diskon baris, dan `note` (BR-SPL-022).
 
@@ -2711,6 +2718,14 @@ db.version(3).stores({
 
 Upgrade ke v3 menghapus `meta.cursor` dan penanda tahap pull agar seluruh master ditarik ulang (baris `sku_uom_barcode` belum ada di device lama). Outbox dan transaksi lokal **tidak** disentuh.
 
+```ts
+// v4 — product type snapshot (BR-CAT-044) and "sellable" flag (BR-CAT-046); no index change
+db.version(4).stores({}).upgrade(/* migrates pending outbox payloads to contract v2, fills snapshot fields
+  on local cart drafts and bill items from the local product row, then clears the master pull cursor */);
+```
+
+Upgrade ke v4: (1) migrasi payload `outbox_command` yang belum `ACKED` ke kontrak v2 (migrator mengisi `product_type`/`track_stock` = `null`); (2) mengisi `product_type`/`track_stock` pada item `cart_draft` dan `bill_item` lokal dari baris `product` lokal (bila produknya tidak ada, biarkan `null`); (3) menghapus `meta.cursor` dan penanda tahap pull agar `product.is_sellable` ditarik ulang. Sampai pull selesai, `is_sellable` yang `undefined` dianggap `true`.
+
 **Penjelasan indeks lokal penting**
 
 | Kebutuhan | Indeks | Kinerja/aturan |
@@ -3446,6 +3461,8 @@ Diproses idempoten oleh `idempotency_command`; tiap perintah **atomik dalam satu
 | `ReportUnknownBarcodes` | `unknown_barcode` (upsert per outlet + `barcode_key`) | — | BR-CAT-031, FR-POS-019; payload `{ entries: [{ barcode, count }] }` (1..200 entri, `barcode` 1..64 karakter, `count` bilangan bulat ≥ 1); barcode yang sudah terdaftar diabaikan; kegagalan bisnis tidak ada (selalu diterima) |
 
 `HandOverBill`, `AcceptBill`, `CancelBillHandover` berbaris di `idempotency_command` dengan `channel='ONLINE'` (`device_seq` `NULL`, tanpa antrean/dependensi FIFO). `EnrollDevice` **bukan** perintah push (§4.6.2).
+
+**Kontrak v2 (rev. 0.21):** baris `lines[]` pada `FinalizeSale` dan payload event `ITEM_ADDED` pada `AppendBillEvents` membawa `product_type` (`RETAIL`/`MENU_FNB`/`null`) dan `track_stock` (`boolean`/`null`). Klien v2 selalu mengisi keduanya untuk baris non-`SHARE`; `null` hanya muncul dari upcast perintah v1 atau untuk baris `SHARE`. Server mengisi `null` dengan nilai produk saat memproses dan menyimpan hasilnya (BR-CAT-044).
 
 Saluran non-perintah (kegagalan **tidak** masuk "perlu perhatian"): pengiriman `device_log` (BR-LOG-010 butir 4), laporan status device (`device_sync_status`).
 

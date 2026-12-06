@@ -214,12 +214,12 @@ export async function listIngredientOptionRows(
     isNull(product.deletedAt),
     eq(product.isActive, true),
     eq(sku.isActive, true),
-    sql`NOT EXISTS (
+    sql`(${product.productType} = 'RETAIL' OR NOT EXISTS (
       SELECT 1 FROM recipe_item r
       WHERE r.tenant_id = ${sku.tenantId}
         AND r.menu_sku_id = ${sku.id}
         AND r.deleted_at IS NULL
-    )`,
+    ))`,
   ]
   if (excludeMenuSkuId) {
     conditions.push(ne(sku.id, excludeMenuSkuId))
@@ -234,6 +234,12 @@ export async function listIngredientOptionRows(
       productType: product.productType,
       trackStock: product.trackStock,
       uomCode: uom.code,
+      hasDormantRecipe: sql<boolean>`EXISTS (
+        SELECT 1 FROM recipe_item r
+        WHERE r.tenant_id = ${sku.tenantId}
+          AND r.menu_sku_id = ${sku.id}
+          AND r.deleted_at IS NULL
+      )`,
     })
     .from(sku)
     .innerJoin(
@@ -251,4 +257,41 @@ export async function listIngredientOptionRows(
     ...r,
     productType: r.productType as ProductType,
   }))
+}
+
+/** Names of non-deleted menu products whose recipe uses one of the SKUs as an ingredient, sorted. */
+export async function listMenuNamesUsingIngredients(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<string[]> {
+  if (skuIds.length === 0) return []
+  const rows = await tx
+    .selectDistinct({ name: product.name })
+    .from(recipeItem)
+    .innerJoin(sku, and(eq(sku.tenantId, recipeItem.tenantId), eq(sku.id, recipeItem.menuSkuId)))
+    .innerJoin(product, and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId), isNull(product.deletedAt)))
+    .where(and(eq(recipeItem.tenantId, tenantId), inArray(recipeItem.ingredientSkuId, [...skuIds]), isNull(recipeItem.deletedAt)))
+    .orderBy(asc(product.name))
+  return rows.map((r) => r.name)
+}
+
+/** Number of non-deleted recipe rows whose menu SKU belongs to the product. */
+export async function countRecipeItemsForSkus(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<number> {
+  if (skuIds.length === 0) return 0
+  const rows = await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(recipeItem)
+    .where(
+      and(
+        eq(recipeItem.tenantId, tenantId),
+        inArray(recipeItem.menuSkuId, [...skuIds]),
+        isNull(recipeItem.deletedAt),
+      ),
+    )
+  return rows[0]?.n ?? 0
 }

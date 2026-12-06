@@ -63,6 +63,7 @@ const AUDIT_COLUMN_MAP: Readonly<
       taxable: 'taxable',
       is_active: 'isActive',
       is_open_price: 'isOpenPrice',
+      is_sellable: 'isSellable',
       sort_order: { skip: 'cosmetic display order, not business data' },
     },
   },

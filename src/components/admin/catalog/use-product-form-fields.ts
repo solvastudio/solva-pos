@@ -43,6 +43,7 @@ export function useProductFormFields(
   const [trackStock, setTrackStock] = useState(prod?.trackStock ?? true)
   const [taxable, setTaxable] = useState(prod?.taxable ?? true)
   const [isOpenPrice, setIsOpenPrice] = useState(prod?.isOpenPrice ?? false)
+  const [isSellable, setIsSellable] = useState(prod?.isSellable ?? true)
   const [isActive, setIsActive] = useState(prod?.isActive ?? true)
   const [hasVariants, setHasVariants] = useState(prod?.hasVariants ?? false)
   const [draftAttrs, setDraftAttrs] = useState<DraftAttribute[]>([
@@ -68,6 +69,8 @@ export function useProductFormFields(
     setTaxable,
     isOpenPrice,
     setIsOpenPrice,
+    isSellable,
+    setIsSellable,
     isActive,
     setIsActive,
     hasVariants,

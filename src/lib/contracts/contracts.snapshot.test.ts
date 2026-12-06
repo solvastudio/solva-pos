@@ -204,6 +204,15 @@ const REQUIRED_FIELDS_BY_VERSION: Record<number, Record<string, Record<string, s
   },
 }
 
+REQUIRED_FIELDS_BY_VERSION[2] = {
+  ...REQUIRED_FIELDS_BY_VERSION[1]!,
+  'FinalizeSale.lines.item': {
+    ...REQUIRED_FIELDS_BY_VERSION[1]!['FinalizeSale.lines.item']!,
+    product_type: 'string|null',
+    track_stock: 'boolean|null',
+  },
+}
+
 interface JsonSchemaNode {
   type?: string | string[]
   const?: unknown
@@ -216,6 +225,7 @@ interface JsonSchemaNode {
 
 function summarizeType(node: JsonSchemaNode): string {
   if (typeof node.type === 'string') return node.type
+  if (Array.isArray(node.type)) return [...new Set(node.type)].join('|')
   if (node.const !== undefined) return typeof node.const
   if (Array.isArray(node.enum) && node.enum.length > 0) return typeof node.enum[0]
   if (Array.isArray(node.anyOf)) {
@@ -271,7 +281,7 @@ function assertMatchesVersionContract(
 
 describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
   it('matches committed JSON Schema snapshots for every registered command version', () => {
-    expect(SCHEMA_VERSION).toBe(1)
+    expect(SCHEMA_VERSION).toBe(2)
 
     const allSchemas: Record<string, unknown> = {}
     for (const [cmdType, versionMap] of Object.entries(COMMAND_PAYLOAD_SCHEMAS)) {
@@ -289,7 +299,7 @@ describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
   it('rejects unversioned additions of required fields or type changes relative to v1 baseline', () => {
     const baseline = REQUIRED_FIELDS_BY_VERSION[SCHEMA_VERSION]!
 
-    const finalizeSale = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.FinalizeSale[1]!, {
+    const finalizeSale = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.FinalizeSale[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
@@ -305,13 +315,13 @@ describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
       baseline['FinalizeSale.payments.item']!,
     )
 
-    const voidSale = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.VoidSale[1]!, {
+    const voidSale = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.VoidSale[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
     assertMatchesVersionContract('VoidSale', voidSale, baseline['VoidSale']!)
 
-    const cn = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.FinalizeCreditNote[1]!, {
+    const cn = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.FinalizeCreditNote[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
@@ -331,13 +341,13 @@ describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
       baseline['FinalizeCreditNote.refunds.item']!,
     )
 
-    const openShift = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.OpenShift[1]!, {
+    const openShift = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.OpenShift[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
     assertMatchesVersionContract('OpenShift.shift', openShift.properties!.shift!, baseline['OpenShift.shift']!)
 
-    const movement = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.RecordCashMovement[1]!, {
+    const movement = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.RecordCashMovement[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
@@ -347,19 +357,19 @@ describe('contracts JSON Schema snapshots & version-bump enforcement', () => {
       baseline['RecordCashMovement.movement']!,
     )
 
-    const closeShift = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.CloseShift[1]!, {
+    const closeShift = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.CloseShift[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
     assertMatchesVersionContract('CloseShift', closeShift, baseline['CloseShift']!)
 
-    const reportPinState = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.ReportPinState[1]!, {
+    const reportPinState = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.ReportPinState[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode
     assertMatchesVersionContract('ReportPinState', reportPinState, baseline['ReportPinState']!)
 
-    const reportUnknown = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.ReportUnknownBarcodes[1]!, {
+    const reportUnknown = z.toJSONSchema(COMMAND_PAYLOAD_SCHEMAS.ReportUnknownBarcodes[SCHEMA_VERSION]!, {
       io: 'input',
       unrepresentable: 'any',
     }) as JsonSchemaNode

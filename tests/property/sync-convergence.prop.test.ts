@@ -4,6 +4,8 @@ import { sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   FinalizeSalePayloadV1,
+  FinalizeSalePayloadV2,
+  parseCommandPayload,
   type PushCommandEnvelope,
   type RecordCashMovementPayloadV1,
   type VoidSalePayloadV1,
@@ -398,7 +400,7 @@ function makeSaleCommand(
 
   // Verify schema and numerical consistency
   FinalizeSalePayloadV1.parse(payload)
-  const verified = verifyFinalizeSalePayload(payload)
+  const verified = verifyFinalizeSalePayload(FinalizeSalePayloadV2.parse(parseCommandPayload('FinalizeSale', 1, payload)))
   expect(verified.ok).toBe(true)
 
   return {

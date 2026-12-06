@@ -1,4 +1,9 @@
 import type { z } from 'zod'
+import {
+  identityStep,
+  liftAppendBillEventsToV2,
+  liftFinalizeSaleToV2,
+} from '../commands/snapshot-v2'
 import type { CommandType } from '../enums'
 
 export type PayloadUpcasterFn = (payload: unknown) => unknown
@@ -12,22 +17,23 @@ export type CommandUpcasterSchemaRegistry = Partial<Record<CommandType, Record<n
  * - Upcaster runs on the server so old supported command versions or historical stored payloads can always be lifted
  *   to the latest in-memory representation without mutating historical DB logs (`upcaster != migrator`).
  * - Keep all prior schemas and golden fixtures intact forever.
- * - When bumping to v2: add `1: (p) => ...` upcaster here alongside the client migrator and v2 schema.
+ * - v2 (BR-CAT-044): FinalizeSale lines and ITEM_ADDED events gain product_type/track_stock;
+ *   other command types are unchanged (identity step).
  */
 export const UPCASTERS: CommandUpcasterMap = {
-  FinalizeSale: {},
-  VoidSale: {},
-  FinalizeCreditNote: {},
-  OpenShift: {},
-  RecordCashMovement: {},
-  CloseShift: {},
-  AppendAudit: {},
-  AppendBillEvents: {},
-  HandOverBill: {},
-  AcceptBill: {},
-  CancelBillHandover: {},
-  ReportPinState: {},
-  ReportUnknownBarcodes: {},
+  FinalizeSale: { 1: liftFinalizeSaleToV2 },
+  VoidSale: { 1: identityStep },
+  FinalizeCreditNote: { 1: identityStep },
+  OpenShift: { 1: identityStep },
+  RecordCashMovement: { 1: identityStep },
+  CloseShift: { 1: identityStep },
+  AppendAudit: { 1: identityStep },
+  AppendBillEvents: { 1: liftAppendBillEventsToV2 },
+  HandOverBill: { 1: identityStep },
+  AcceptBill: { 1: identityStep },
+  CancelBillHandover: { 1: identityStep },
+  ReportPinState: { 1: identityStep },
+  ReportUnknownBarcodes: { 1: identityStep },
 }
 
 export interface UpcastOptions {

@@ -19,6 +19,7 @@ export interface RawProductSummaryRow {
   categoryId: string
   productType: ProductType
   isActive: boolean
+  isSellable: boolean
   skuCount: number
   minPrice: number | null
   maxPrice: number | null
@@ -106,6 +107,7 @@ export async function queryAdminProductList(
     search?: string
     categoryIds?: readonly string[] | null
     productType?: ProductType
+    sellable?: boolean
     page: number
     pageSize: number
     scopedOutletIds: readonly string[]
@@ -118,6 +120,8 @@ export async function queryAdminProductList(
     : sql`TRUE`
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const typeCond = params.productType ? sql`p.product_type = ${params.productType}` : sql`TRUE`
+  const sellableCond =
+    params.sellable === undefined ? sql`TRUE` : sql`p.is_sellable = ${params.sellable}`
   const availOutletCond = buildOutletScopeSql(sql`a.outlet_id`, params.scopedOutletIds)
   const priceOutletCond =
     params.scopedOutletIds.length === 0
@@ -126,19 +130,20 @@ export async function queryAdminProductList(
 
   const res = await tx.execute(sql`
     WITH filtered AS (
-      SELECT p.id, p.code, p.name, p.category_id, p.product_type, p.is_active, p.sort_order
+      SELECT p.id, p.code, p.name, p.category_id, p.product_type, p.is_active, p.is_sellable, p.sort_order
       FROM product p
       WHERE p.tenant_id = ${params.tenantId}::uuid
         AND p.deleted_at IS NULL
         AND ${searchCond}
         AND ${catCond}
         AND ${typeCond}
+        AND ${sellableCond}
     ),
     counted AS (
       SELECT count(*)::int AS total FROM filtered
     ),
     paged AS (
-      SELECT id, code, name, category_id, product_type, is_active, sort_order
+      SELECT id, code, name, category_id, product_type, is_active, is_sellable, sort_order
       FROM filtered
       ORDER BY sort_order ASC, name ASC, id ASC
       LIMIT ${params.pageSize}
@@ -188,6 +193,7 @@ export async function queryAdminProductList(
       pg.category_id,
       pg.product_type,
       pg.is_active,
+      pg.is_sellable,
       COALESCE(sa.sku_count, 0)::int AS sku_count,
       pa.min_price,
       pa.max_price,
@@ -209,6 +215,7 @@ export async function queryAdminProductList(
         AND ${searchCond}
         AND ${catCond}
         AND ${typeCond}
+        AND ${sellableCond}
     `)
     return {
       total: Number((cntRes.rows[0] as { total?: number } | undefined)?.total ?? 0),
@@ -225,6 +232,7 @@ export async function queryAdminProductList(
       category_id: string
       product_type: string
       is_active: boolean
+      is_sellable: boolean
       sku_count: number
       min_price: number | string | null
       max_price: number | string | null
@@ -238,6 +246,7 @@ export async function queryAdminProductList(
       categoryId: String(row.category_id),
       productType: row.product_type as ProductType,
       isActive: Boolean(row.is_active),
+      isSellable: Boolean(row.is_sellable),
       skuCount: Number(row.sku_count),
       minPrice: row.min_price === null ? null : parseSafeBigint(row.min_price),
       maxPrice: row.max_price === null ? null : parseSafeBigint(row.max_price),

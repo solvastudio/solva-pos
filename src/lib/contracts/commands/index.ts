@@ -3,10 +3,11 @@ import type { CommandType } from '../enums'
 import { upcastStoredPayload, type CommandUpcasterMap } from '../upcasters'
 import { AppendAuditPayloadV1 } from './append-audit'
 import { FinalizeCreditNotePayloadV1 } from './finalize-credit-note'
-import { FinalizeSalePayloadV1 } from './finalize-sale'
+import { FinalizeSalePayloadV1, FinalizeSalePayloadV2 } from './finalize-sale'
 import {
   AcceptBillPayloadV1,
   AppendBillEventsPayloadV1,
+  AppendBillEventsPayloadV2,
   CancelBillHandoverPayloadV1,
   HandOverBillPayloadV1,
 } from './fnb'
@@ -40,19 +41,19 @@ export class ContractError extends Error {
 }
 
 export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandType, Record<number, z.ZodType>> = {
-  FinalizeSale: { 1: FinalizeSalePayloadV1 },
-  VoidSale: { 1: VoidSalePayloadV1 },
-  FinalizeCreditNote: { 1: FinalizeCreditNotePayloadV1 },
-  OpenShift: { 1: OpenShiftPayloadV1 },
-  RecordCashMovement: { 1: RecordCashMovementPayloadV1 },
-  CloseShift: { 1: CloseShiftPayloadV1 },
-  AppendAudit: { 1: AppendAuditPayloadV1 },
-  AppendBillEvents: { 1: AppendBillEventsPayloadV1 },
-  HandOverBill: { 1: HandOverBillPayloadV1 },
-  AcceptBill: { 1: AcceptBillPayloadV1 },
-  CancelBillHandover: { 1: CancelBillHandoverPayloadV1 },
-  ReportPinState: { 1: ReportPinStatePayloadV1 },
-  ReportUnknownBarcodes: { 1: ReportUnknownBarcodesPayloadV1 },
+  FinalizeSale: { 1: FinalizeSalePayloadV1, 2: FinalizeSalePayloadV2 },
+  VoidSale: { 1: VoidSalePayloadV1, 2: VoidSalePayloadV1 },
+  FinalizeCreditNote: { 1: FinalizeCreditNotePayloadV1, 2: FinalizeCreditNotePayloadV1 },
+  OpenShift: { 1: OpenShiftPayloadV1, 2: OpenShiftPayloadV1 },
+  RecordCashMovement: { 1: RecordCashMovementPayloadV1, 2: RecordCashMovementPayloadV1 },
+  CloseShift: { 1: CloseShiftPayloadV1, 2: CloseShiftPayloadV1 },
+  AppendAudit: { 1: AppendAuditPayloadV1, 2: AppendAuditPayloadV1 },
+  AppendBillEvents: { 1: AppendBillEventsPayloadV1, 2: AppendBillEventsPayloadV2 },
+  HandOverBill: { 1: HandOverBillPayloadV1, 2: HandOverBillPayloadV1 },
+  AcceptBill: { 1: AcceptBillPayloadV1, 2: AcceptBillPayloadV1 },
+  CancelBillHandover: { 1: CancelBillHandoverPayloadV1, 2: CancelBillHandoverPayloadV1 },
+  ReportPinState: { 1: ReportPinStatePayloadV1, 2: ReportPinStatePayloadV1 },
+  ReportUnknownBarcodes: { 1: ReportUnknownBarcodesPayloadV1, 2: ReportUnknownBarcodesPayloadV1 },
 }
 
 export function hasRegisteredCommandSchema(type: CommandType): boolean {

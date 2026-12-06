@@ -20,11 +20,16 @@ export async function getTableById(db: SolvaDb, tableId: string): Promise<FnbTab
 
 /**
  * Loads active modifier groups & options linked to a product sorted by `sort_order`.
+ * Returns [] when the product is not an F&B menu (BR-CAT-043).
  */
 export async function listProductModifierGroupsWithOptions(
   db: SolvaDb,
   productId: string,
 ): Promise<ProductModifierGroupWithOptions[]> {
+  // Modifiers apply to F&B menus only; links kept on a RETAIL product are dormant (BR-CAT-043).
+  const product = await db.product.get(productId)
+  if (!product || product.product_type !== 'MENU_FNB') return []
+
   const links = await db.modifier_group_product.where('product_id').equals(productId).toArray()
   const activeLinks = links.filter((l) => !l.deleted_at).sort((a, b) => a.sort_order - b.sort_order)
   if (activeLinks.length === 0) return []

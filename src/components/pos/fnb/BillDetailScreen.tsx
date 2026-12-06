@@ -330,6 +330,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       uomCode: baseOpt?.uom.code ?? item.baseUom?.code ?? 'pcs',
       conversionFactor: baseOpt?.skuUom.conversion_factor ?? '1',
       taxable: item.product.taxable,
+      productType: item.product.product_type as 'RETAIL' | 'MENU_FNB',
+      trackStock: item.product.track_stock,
       allowFraction: item.baseUom?.allow_fraction ?? false,
       price: item.price,
     }
@@ -645,6 +647,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
                 uomCode: parentItem.baseUom?.code ?? 'pcs',
                 conversionFactor: '1',
                 taxable: parentItem.product.taxable,
+                productType: parentItem.product.product_type as 'RETAIL' | 'MENU_FNB',
+                trackStock: parentItem.product.track_stock,
                 allowFraction: parentItem.baseUom?.allow_fraction ?? false,
                 price: opt.price,
               }

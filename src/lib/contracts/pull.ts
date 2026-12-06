@@ -6,6 +6,7 @@ import {
   BILL_STATUS,
   DISCOUNT_TYPE,
   PRICE_SOURCE,
+  PRODUCT_TYPE,
   STORAGE_PERSIST_STATUS,
 } from './enums'
 import { ReleaseBlockSchema } from './release'
@@ -140,6 +141,9 @@ export const BillSnapshotItemSchema = z
     price_source: z.enum(PRICE_SOURCE),
     is_open_price: z.boolean(),
     taxable: z.boolean(),
+    // Sent only to devices on contract v2+ (BR-CAT-044).
+    product_type: z.enum(PRODUCT_TYPE).optional(),
+    track_stock: z.boolean().optional(),
     discount_type: z.enum(DISCOUNT_TYPE).nullable(),
     discount_pct: z.string().nullable(),
     discount_input: zMoneyNonNeg.nullable(),

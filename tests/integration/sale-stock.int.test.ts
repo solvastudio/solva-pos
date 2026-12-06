@@ -43,7 +43,14 @@ async function receive(t: InventoryTenant, skuId: string, qty: string, value: nu
   )
 }
 
-async function sell(t: InventoryTenant, skuId: string, qty: string, processedAt: string, occurredAt = '2026-11-20T14:00:00.000Z') {
+async function sell(
+  t: InventoryTenant,
+  skuId: string,
+  qty: string,
+  processedAt: string,
+  occurredAt = '2026-11-20T14:00:00.000Z',
+  opts: { productType?: 'RETAIL' | 'MENU_FNB'; trackStock?: boolean } = {},
+) {
   const lineId = idGen.newId()
   const res = await withTenant(t.tenantId, (tx) =>
     applySaleStock(tx, {
@@ -55,7 +62,17 @@ async function sell(t: InventoryTenant, skuId: string, qty: string, processedAt:
       processedAt,
       commandId: null,
       actorId: t.actorUserId,
-      lines: [{ lineId, lineNo: 1, lineKind: 'ITEM', skuId, qtyBase: parseQty(qty) }],
+      lines: [
+        {
+          lineId,
+          lineNo: 1,
+          lineKind: 'ITEM',
+          skuId,
+          productType: opts.productType ?? 'RETAIL',
+          trackStock: opts.trackStock ?? true,
+          qtyBase: parseQty(qty),
+        },
+      ],
     }),
   )
   return { res, lineId }
@@ -110,7 +127,7 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
       processedAt: '2026-11-20T16:00:00.000Z',
       commandId: null,
       actorId: t.actorUserId,
-      lines: [{ lineId, lineNo: 1, lineKind: 'ITEM' as const, skuId: t.skuA, qtyBase: parseQty('5') }],
+      lines: [{ lineId, lineNo: 1, lineKind: 'ITEM' as const, skuId: t.skuA, productType: 'RETAIL' as const, trackStock: true, qtyBase: parseQty('5') }],
     }
     const first = await withTenant(t.tenantId, (tx) => applySaleStock(tx, input))
     expect(first.costTotal).toBe(40000)
@@ -167,11 +184,16 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
     const baseline = await movementCount(t, t.skuA)
 
     await setSkuProductFlags(t.tenantId, t.skuA, { trackStock: false })
-    const untracked = await sell(t, t.skuA, '1', '2026-11-20T16:00:00.000Z')
+    const untracked = await sell(t, t.skuA, '1', '2026-11-20T16:00:00.000Z', '2026-11-20T14:00:00.000Z', {
+      trackStock: false,
+    })
     expect(untracked.res.costTotal).toBeNull()
 
     await setSkuProductFlags(t.tenantId, t.skuA, { trackStock: true, productType: 'MENU_FNB' })
-    const fnb = await sell(t, t.skuA, '1', '2026-11-20T16:00:00.000Z')
+    const fnb = await sell(t, t.skuA, '1', '2026-11-20T16:00:00.000Z', '2026-11-20T14:00:00.000Z', {
+      productType: 'MENU_FNB',
+      trackStock: true,
+    })
     expect(fnb.res.costTotal).toBeNull()
     expect(await movementCount(t, t.skuA)).toBe(baseline)
   })

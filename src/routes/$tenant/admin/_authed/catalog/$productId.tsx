@@ -60,6 +60,7 @@ function EditProductPage() {
         detail={detail}
         categories={categories}
         uoms={uoms}
+        businessType={session?.businessType ?? 'BOTH'}
         canEditMaster={session?.permissions.includes('catalog.manage') ?? false}
         canManageTenantWide={session?.outletIds === null}
         scopedOutletIds={session?.outletIds ?? null}

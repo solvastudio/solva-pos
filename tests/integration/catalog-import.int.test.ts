@@ -35,11 +35,13 @@ import {
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
-import { pullPage, startPullCycle, type SyncDeviceIdentity } from '~/modules/sync/public'
+import { processPush, pullPage, startPullCycle, type SyncDeviceIdentity } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools } from '~/server/db'
 import { collectCsv } from '../helpers/collect-stream'
+import { ownerClient, withClient } from './helpers/db'
+import { setupFnbTenant } from './helpers/fnb'
 import { uniqueSlug, withTestTenant } from './helpers/tenants'
 
 const testIdGen = createIdGenerator({
@@ -732,6 +734,204 @@ describe('catalog import barcodes (BR-CAT-035)', () => {
     expect(largeReport.syncWarning).toEqual({
       changeCount: 1001,
       activeDeviceCount: 1,
+    })
+  })
+
+  it('supports sellable column, round-trips N, enforces FNB_NOT_ALLOWED and TYPE_CHANGE_BLOCKED with commit re-check', async () => {
+    const f = await setupFnbTenant('cimp-tchg')
+    const legacyHeader =
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active'
+    const fullHeader = `${legacyHeader},sellable`
+
+    // 1. Legacy CSV without sellable creates RETAIL products ING-DEF & ING-RACE with is_sellable = true
+    const pNew = await previewCatalogImport(
+      f.catalogActor,
+      [
+        legacyHeader,
+        'Minuman,ING-DEF,Gula Pasir,RETAIL,pcs,ING-DEF,,,5000,Y,Y,N,Y',
+        'Minuman,ING-RACE,Air Mineral,RETAIL,pcs,ING-RACE,,,4000,Y,Y,N,Y',
+      ].join('\n'),
+      'legacy-no-sellable.csv',
+    )
+    expect(pNew.valid).toBe(true)
+    await commitCatalogImport(f.catalogActor, pNew.token!)
+
+    const ingSkus = await withTestTenant(f.tenantId, async (tx) => {
+      const r = await tx.execute(
+        sql`SELECT p.code, p.is_sellable, s.id AS sku_id
+            FROM product p
+            JOIN sku s ON s.product_id = p.id
+            WHERE p.tenant_id = ${f.tenantId}::uuid AND p.code IN ('ING-DEF', 'ING-RACE')`,
+      )
+      return r.rows as Array<{ code: string; is_sellable: boolean; sku_id: string }>
+    })
+    const ingDefRow = ingSkus.find((r) => r.code === 'ING-DEF')!
+    const ingRaceRow = ingSkus.find((r) => r.code === 'ING-RACE')!
+    expect(ingDefRow.is_sellable).toBe(true)
+
+    // 2. Existing product set to is_sellable = false; re-import with empty sellable cell keeps false & is unchanged; export + re-import round-trips unchanged
+    const pSetOff = await previewCatalogImport(
+      f.catalogActor,
+      [fullHeader, 'Minuman,ING-DEF,Gula Pasir,RETAIL,pcs,ING-DEF,,,5000,Y,Y,N,Y,N'].join('\n'),
+      'set-off.csv',
+    )
+    expect(pSetOff.valid).toBe(true)
+    await commitCatalogImport(f.catalogActor, pSetOff.token!)
+
+    const pKeepEmpty = await previewCatalogImport(
+      f.catalogActor,
+      [fullHeader, 'Minuman,ING-DEF,Gula Pasir,RETAIL,pcs,ING-DEF,,,5000,Y,Y,N,Y,'].join('\n'),
+      'empty-sellable.csv',
+    )
+    expect(pKeepEmpty.valid).toBe(true)
+    expect(pKeepEmpty.summary.product).toEqual({ create: 0, update: 0, unchanged: 1 })
+
+    const exported = await collectCsv(
+      await openCatalogExport(f.catalogActor, {
+        kind: 'catalog',
+        filter: { search: 'ING-DEF' },
+        template: false,
+      }),
+    )
+    expect(exported).toContain(',ING-DEF,,,5000,Y,Y,N,Y,N')
+    const pRoundTrip = await previewCatalogImport(f.catalogActor, exported, 'roundtrip-sellable.csv')
+    expect(pRoundTrip.errors).toEqual([])
+    expect(pRoundTrip.valid).toBe(true)
+    expect(pRoundTrip.summary.product).toEqual({ create: 0, update: 0, unchanged: 1 })
+
+    // 3. Seed stock != 0 on RETAIL product (ING-DEF) -> changing RETAIL->MENU_FNB blocked with stockNotZero
+    await withTestTenant(f.tenantId, (tx) =>
+      tx.execute(sql`
+        INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value)
+        VALUES (${f.outletA}::uuid, ${ingDefRow.sku_id}::uuid, ${f.tenantId}::uuid, 5, 1000)
+        ON CONFLICT (outlet_id, sku_id) DO UPDATE SET qty = 5
+      `),
+    )
+    const pStockBlock = await previewCatalogImport(
+      f.catalogActor,
+      [fullHeader, 'Minuman,ING-DEF,Gula Pasir,MENU_FNB,pcs,ING-DEF,,,5000,Y,Y,N,Y,Y'].join('\n'),
+      'blocked-stock.csv',
+    )
+    expect(pStockBlock.valid).toBe(false)
+    expect(pStockBlock.errors[0]).toMatchObject({
+      row: 2,
+      column: 'type',
+      code: 'TYPE_CHANGE_BLOCKED',
+      messageKey: 'import.error.typeChange.stockNotZero',
+    })
+
+    // 4. Commit re-check: preview changing clean RETAIL (ING-RACE) -> MENU_FNB passes, then open bill holds ING-RACE before commit -> commit aborts
+    const pValidChange = await previewCatalogImport(
+      f.catalogActor,
+      [fullHeader, 'Minuman,ING-RACE,Air Mineral,MENU_FNB,pcs,ING-RACE,,,4000,Y,Y,N,Y,Y'].join('\n'),
+      'valid-change-before-bill.csv',
+    )
+    expect(pValidChange.valid).toBe(true)
+
+    const billId = testIdGen.newId()
+    const ts = '2026-11-25T10:00:00.000Z'
+    const pushRes = await processPush(
+      f.cashierDev,
+      {
+        sent_at_device: ts,
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: testIdGen.newId(),
+            type: 'AppendBillEvents',
+            schema_version: 2,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: ts,
+            payload: {
+              bill_id: billId,
+              events: [
+                {
+                  id: testIdGen.newId(),
+                  bill_id: billId,
+                  bill_seq: 1,
+                  device_id: f.cashierDev.deviceId,
+                  register_id: f.cashierDev.registerId,
+                  device_seq: 1,
+                  staff_id: f.appUserId,
+                  event_type: 'BILL_OPENED',
+                  payload: { table_id: f.tableA1Id, bill_ref: 'M1-RACE' },
+                  created_at_device: ts,
+                  clock_offset_ms: 0,
+                  occurred_at: ts,
+                  business_date: '2026-11-25',
+                  schema_version: 2,
+                  app_version: 'v1.6.0',
+                },
+                {
+                  id: testIdGen.newId(),
+                  bill_id: billId,
+                  bill_seq: 2,
+                  device_id: f.cashierDev.deviceId,
+                  register_id: f.cashierDev.registerId,
+                  device_seq: 2,
+                  staff_id: f.appUserId,
+                  event_type: 'ITEM_ADDED',
+                  payload: {
+                    item_id: testIdGen.newId(),
+                    line_no: 1,
+                    sku_id: ingRaceRow.sku_id,
+                    uom_id: f.pcsUomId,
+                    sku_code: 'ING-RACE',
+                    item_name: 'Air Mineral',
+                    uom_code: 'pcs',
+                    qty: '1',
+                    conversion_factor: '1',
+                    unit_price: 4000,
+                    price_source: 'TENANT_DEFAULT',
+                    is_open_price: false,
+                    taxable: true,
+                    product_type: 'RETAIL',
+                    track_stock: true,
+                    modifiers: [],
+                  },
+                  created_at_device: ts,
+                  clock_offset_ms: 0,
+                  occurred_at: ts,
+                  business_date: '2026-11-25',
+                  schema_version: 2,
+                  app_version: 'v1.6.0',
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 2, appVersion: 'v1.6.0', syncProtocol: 1, requestRef: 'cimp-race' },
+    )
+    expect(pushRes.results[0]?.outcome).toBe('ACK')
+
+    await expect(commitCatalogImport(f.catalogActor, pValidChange.token!)).rejects.toThrow(
+      /Data changed since preview/,
+    )
+
+    // 5. RETAIL tenant + new MENU_FNB row -> FNB_NOT_ALLOWED
+    await withClient(ownerClient, async (c) => {
+      await c.query('BEGIN')
+      try {
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [f.tenantId])
+        await c.query(`UPDATE tenant SET business_type = 'RETAIL' WHERE id = $1`, [f.tenantId])
+        await c.query('COMMIT')
+      } catch (err) {
+        await c.query('ROLLBACK')
+        throw err
+      }
+    })
+    const pFnbNotAllowed = await previewCatalogImport(
+      f.catalogActor,
+      [fullHeader, 'Minuman,NEW-MENU,Es Teh,MENU_FNB,pcs,NEW-MENU,,,5000,Y,N,N,Y,Y'].join('\n'),
+      'fnb-not-allowed.csv',
+    )
+    expect(pFnbNotAllowed.valid).toBe(false)
+    expect(pFnbNotAllowed.errors[0]).toMatchObject({
+      row: 2,
+      column: 'type',
+      code: 'FNB_NOT_ALLOWED',
     })
   })
 })

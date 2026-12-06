@@ -1,12 +1,18 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  createModifierGroup,
   getRecipeForMenuSku,
+  linkModifierGroupProduct,
   listIngredientOptions,
   saveRecipe,
+  unlinkModifierGroupProduct,
+  updateProduct,
 } from '~/modules/catalog/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
+import { AppError } from '~/server/error-classify'
+import { ownerClient, withClient } from './helpers/db'
 import { setupFnbTenant } from './helpers/fnb'
 
 describe('Recipe / Single-level BOM service integration', () => {
@@ -92,5 +98,109 @@ describe('Recipe / Single-level BOM service integration', () => {
     expect(options.some((o) => o.skuId === f.menuSkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.menu2SkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.ingTrackedSkuId)).toBe(true)
+  })
+
+  it('handles dormant RETAIL recipes, ingredientHasDormantRecipe errors, and RETAIL tenant rules', async () => {
+    const f = await setupFnbTenant('fnb-dormant')
+
+    // Give menu2 a recipe while still MENU_FNB, then convert menu2 to RETAIL so its recipe sleeps.
+    await saveRecipe(f.catalogActor, {
+      menuSkuId: f.menu2SkuId,
+      items: [{ ingredientSkuId: f.ingUntrackedSkuId, qty: '5' }],
+    })
+    const grp = await createModifierGroup(f.catalogActor, {
+      name: 'Dormant Mod',
+      selectionType: 'SINGLE',
+      minSelect: 0,
+      maxSelect: 1,
+      isActive: true,
+    })
+    await linkModifierGroupProduct(f.catalogActor, {
+      modifierGroupId: grp.id,
+      productId: f.menu2ProductId,
+      sortOrder: 0,
+    })
+    await updateProduct(f.catalogActor, {
+      id: f.menu2ProductId,
+      productType: 'RETAIL',
+    })
+
+    // 1. listIngredientOptions surfaces the dormant RETAIL SKU with hasDormantRecipe: true.
+    const opts = await listIngredientOptions(f.catalogActor, f.menuSkuId)
+    const dormantOpt = opts.find((o) => o.skuId === f.menu2SkuId)
+    expect(dormantOpt).toBeTruthy()
+    expect(dormantOpt?.hasDormantRecipe).toBe(true)
+
+    // 2. Trying to use that RETAIL-with-dormant-recipe SKU as an ingredient yields a clear i18n key.
+    await expect(
+      saveRecipe(f.catalogActor, {
+        menuSkuId: f.menuSkuId,
+        items: [{ ingredientSkuId: f.menu2SkuId, qty: '1' }],
+      }),
+    ).rejects.toThrow('admin.recipe.ingredientHasDormantRecipe')
+
+    // 3. Clearing the dormant recipe on a RETAIL product succeeds and soft-deletes recipe_item rows.
+    const cleared = await saveRecipe(f.catalogActor, {
+      menuSkuId: f.menu2SkuId,
+      items: [],
+    })
+    expect(cleared.items).toHaveLength(0)
+
+    const remainingActive = await withTenant(f.tenantId, async (tx) => {
+      const res = await tx.execute<{ cnt: string }>(
+        sql`SELECT count(*)::text AS cnt FROM recipe_item
+            WHERE menu_sku_id = ${f.menu2SkuId} AND deleted_at IS NULL`,
+      )
+      return Number(res.rows[0]!.cnt)
+    })
+    expect(remainingActive).toBe(0)
+
+    // 4. RETAIL tenant: saveRecipe with items -> FEATURE_DISABLED; unlink modifier -> succeeds.
+    await withClient(ownerClient, async (c) => {
+      await c.query('BEGIN')
+      try {
+        await c.query("SELECT set_config('app.tenant_id', $1, true)", [f.tenantId])
+        const res = await c.query(`UPDATE tenant SET business_type = 'RETAIL' WHERE id = $1`, [
+          f.tenantId,
+        ])
+        expect(res.rowCount).toBe(1)
+        await c.query('COMMIT')
+      } catch (err) {
+        await c.query('ROLLBACK')
+        throw err
+      }
+    })
+
+    let featureErr: unknown
+    try {
+      await saveRecipe(f.catalogActor, {
+        menuSkuId: f.menuSkuId,
+        items: [{ ingredientSkuId: f.ingUntrackedSkuId, qty: '1' }],
+      })
+    } catch (err) {
+      featureErr = err
+    }
+    expect(featureErr).toBeInstanceOf(AppError)
+    expect((featureErr as AppError).code).toBe('FEATURE_DISABLED')
+
+    let linkErr: unknown
+    try {
+      await linkModifierGroupProduct(f.catalogActor, {
+        modifierGroupId: grp.id,
+        productId: f.menuProductId,
+        sortOrder: 0,
+      })
+    } catch (err) {
+      linkErr = err
+    }
+    expect(linkErr).toBeInstanceOf(AppError)
+    expect((linkErr as AppError).code).toBe('FEATURE_DISABLED')
+
+    await expect(
+      unlinkModifierGroupProduct(f.catalogActor, {
+        modifierGroupId: grp.id,
+        productId: f.menu2ProductId,
+      }),
+    ).resolves.toBeUndefined()
   })
 })

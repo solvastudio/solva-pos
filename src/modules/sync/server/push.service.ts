@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { ZodError } from 'zod'
 import {
   ContractError,
+  getLatestSchemaVersion,
   hasRegisteredCommandSchema,
   parseCommandPayload,
   SUPPORTED_SCHEMA_VERSIONS,
@@ -205,10 +206,14 @@ function parseCommandOrReject(
   cmd: PushCommandEnvelope,
 ): unknown {
   try {
-    const contractPayload = hasRegisteredCommandSchema(cmd.type)
+    const hasContract = hasRegisteredCommandSchema(cmd.type)
+    const contractPayload = hasContract
       ? parseCommandPayload(cmd.type, cmd.schema_version, cmd.payload)
       : cmd.payload
-    return handler.parse(contractPayload, cmd.schema_version)
+    const parsedVersion = hasContract
+      ? (getLatestSchemaVersion(cmd.type) ?? cmd.schema_version)
+      : cmd.schema_version
+    return handler.parse(contractPayload, parsedVersion)
   } catch (err: unknown) {
     if (err instanceof CommandRejected) throw err
     if (err instanceof ContractError) {

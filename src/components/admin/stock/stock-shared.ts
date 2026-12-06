@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
@@ -47,10 +48,14 @@ export function useTransferDestinations() {
   return query.data ?? []
 }
 
-export function useSkuOptions() {
+/** Stock document SKU options; `stockableOnly` drops F&B menu SKUs for GR and transfer (BR-CAT-045). */
+export function useSkuOptions(opts: { stockableOnly?: boolean } = {}) {
   const { slug } = useCurrentTenant()
   const query = useQuery({ queryKey: ['admin', slug, 'stock', 'skus'], queryFn: () => listSkuOptionsFn() })
-  return query.data ?? []
+  return useMemo(() => {
+    const all = query.data ?? []
+    return opts.stockableOnly ? all.filter((s) => s.productType !== 'MENU_FNB') : all
+  }, [query.data, opts.stockableOnly])
 }
 
 export interface GrDraftLine {

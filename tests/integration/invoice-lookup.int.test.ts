@@ -616,4 +616,231 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
     )
     expect(crossOutletRes.status).toBe(404)
   })
+
+  it('returns disposition_default = BUANG for MENU_FNB sale_line snapshot even after product becomes RETAIL (BR-RTR-008)', async () => {
+    const slug = uniqueSlug('inv-lk-disp')
+    const email = `owner-${slug}@example.test`
+    const created = await createTenant(testOp, {
+      name: `Disp ${slug}`,
+      slug,
+      ownerEmail: email,
+      ownerDisplayName: 'Owner',
+    })
+    const tenantId = created.tenantId
+    const meta = await getTenantAuthMetadataBySlug(slug)
+    await redeemInvite({
+      tenantId,
+      tenantSlug: slug,
+      authOrgId: meta!.authOrgId,
+      email,
+      code: created.ownerInvite.code,
+      password: 'OwnerPassword123!',
+    })
+    const actor: IdentityAuthActor = {
+      tenantId,
+      tenantSlug: slug,
+      authOrgId: meta!.authOrgId,
+      appUserId: created.ownerInvite.appUserId,
+      permissions: new Set(PERMISSION_CODES),
+      outletIds: null,
+      roleCodes: ['OWNER'],
+    }
+    const le = await createLegalEntity(actor, { name: 'PT Disp', isPkp: false })
+    const outletA = await createOutlet(actor, {
+      legalEntityId: le.id,
+      code: 'OUT1',
+      name: 'Outlet 1',
+      timezone: 'Asia/Jakarta',
+      dayCutoffTime: '04:00',
+      priceTaxMode: 'EXCLUSIVE',
+    })
+    const reg = await createRegister(actor, {
+      outletId: outletA.id,
+      code: 'POS01',
+      name: 'POS 1',
+      registerType: 'CASHIER',
+      invoicePrefix: 'OUT01-POS01',
+    })
+    const pair = await createPairingCode(actor, reg.id)
+    const dev = await enrollDevice({ slug, code: pair.code, device_name: 'Kasir' }, '10.9.0.5', { minDelayMs: 0 })
+
+    const seeded = await masterTx(tenantId, async (c, v) => {
+      const catId = (await c.query<{ id: string }>(`INSERT INTO category (tenant_id, version, name) VALUES ($1, $2, 'Food') RETURNING id`, [tenantId, v])).rows[0]!.id
+      const pcsId = (await c.query<{ id: string }>(`INSERT INTO uom (tenant_id, version, code, name) VALUES ($1, $2, 'pcs', 'Pcs') RETURNING id`, [tenantId, v])).rows[0]!.id
+      const prodId = (
+        await c.query<{ id: string }>(
+          `INSERT INTO product (tenant_id, version, category_id, code, name, product_type, base_uom_id, track_stock) VALUES ($1, $2, $3, 'M1', 'Mie Goreng', 'MENU_FNB', $4, false) RETURNING id`,
+          [tenantId, v, catId, pcsId],
+        )
+      ).rows[0]!.id
+      const skuId = (await c.query<{ id: string }>(`INSERT INTO sku (tenant_id, version, product_id, sku_code, is_default) VALUES ($1, $2, $3, 'M1-1', true) RETURNING id`, [tenantId, v, prodId])).rows[0]!.id
+      const cashRow = await c.query<{ id: string }>(`SELECT id FROM payment_method WHERE tenant_id = $1 AND code = 'CASH' AND deleted_at IS NULL LIMIT 1`, [tenantId])
+      const cashMethodId =
+        cashRow.rows[0]?.id ??
+        (await c.query<{ id: string }>(`INSERT INTO payment_method (tenant_id, version, code, name, kind) VALUES ($1, $2, 'CASH', 'Tunai', 'CASH') RETURNING id`, [tenantId, v])).rows[0]!.id
+      return { pcsId, prodId, skuId, cashMethodId, version: v }
+    })
+
+    const syncDevice: SyncDeviceIdentity = {
+      tenantId,
+      deviceId: dev.device_id,
+      registerId: reg.id,
+      outletId: outletA.id,
+      registerType: 'CASHIER',
+    }
+    const shiftId = idGen.newId()
+    const saleId = idGen.newId()
+    const lineId = idGen.newId()
+    const invNo = formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period: invoicePeriod('2026-11-20'), seq: 1 })
+    const pushRes = await processPush(
+      syncDevice,
+      {
+        sent_at_device: '2026-11-20T05:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: shiftId,
+            type: 'OpenShift',
+            schema_version: 2,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: '2026-11-20T04:00:00.000Z',
+            payload: {
+              shift: {
+                id: shiftId,
+                created_by: actor.appUserId,
+                created_at_device: '2026-11-20T04:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T04:00:00.000Z',
+                business_date: '2026-11-20',
+                opening_cash: 0,
+              },
+            },
+          },
+          {
+            id: saleId,
+            type: 'FinalizeSale',
+            schema_version: 2,
+            device_seq: 2,
+            depends_on: [shiftId],
+            created_at_device: '2026-11-20T05:00:00.000Z',
+            payload: {
+              sale: {
+                id: saleId,
+                shift_id: shiftId,
+                created_by: actor.appUserId,
+                created_at_device: '2026-11-20T05:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T05:00:00.000Z',
+                business_date: '2026-11-20',
+                invoice_no: invNo,
+                invoice_prefix: 'OUT01-POS01',
+                invoice_period: invoicePeriod('2026-11-20'),
+                invoice_seq: 1,
+                legal_entity_id: le.id,
+                legal_entity_npwp: null,
+                legal_entity_is_pkp: false,
+                price_tax_mode: 'EXCLUSIVE',
+                tax_profile: 'NONE',
+                tax_rate: '0.0000',
+                tax_rate_id: null,
+                service_charge_rate: '0.0000',
+                service_charge_taxable: true,
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                currency: 'IDR',
+                gross_total: 20_000,
+                line_discount_total: 0,
+                bill_discount_type: null,
+                bill_discount_pct: null,
+                bill_discount_input: null,
+                bill_discount_total: 0,
+                discount_approved_by: null,
+                net_subtotal: 20_000,
+                service_charge: 0,
+                tax_base: 20_000,
+                tax_amount: 0,
+                dpp: 20_000,
+                grand_total: 20_000,
+                rounding: 0,
+                customer_name: null,
+                customer_phone: null,
+                catalog_cursor: seeded.version,
+                bill_id: null,
+                bill_ref: null,
+              },
+              lines: [
+                {
+                  id: lineId,
+                  line_no: 1,
+                  line_kind: 'ITEM',
+                  product_id: seeded.prodId,
+                  sku_id: seeded.skuId,
+                  uom_id: seeded.pcsId,
+                  sku_code: 'M1-1',
+                  item_name: 'Mie Goreng',
+                  uom_code: 'pcs',
+                  qty: '1',
+                  conversion_factor: '1',
+                  qty_base: '1',
+                  unit_price: 20_000,
+                  price_source: 'OUTLET',
+                  is_open_price: false,
+                  taxable: false,
+                  product_type: 'MENU_FNB',
+                  track_stock: false,
+                  discount_type: null,
+                  discount_pct: null,
+                  discount_input: null,
+                  discount_approved_by: null,
+                  line_gross: 20_000,
+                  line_discount: 0,
+                  line_net: 20_000,
+                  bill_discount_alloc: 0,
+                  service_alloc: 0,
+                  tax_alloc: 0,
+                  note: null,
+                  source_bill_item_id: null,
+                  modifiers: [],
+                },
+              ],
+              payments: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: seeded.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: 20_000,
+                  cash_tendered: 20_000,
+                  change_given: 0,
+                  reference: null,
+                  is_rounding_settler: true,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 2, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'inv-lk-disp' },
+    )
+    expect(pushRes.results.map((r) => r.outcome)).toEqual(['ACK', 'ACK'])
+
+    await masterTx(tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET product_type = 'RETAIL', track_stock = true, version = $2 WHERE id = $1`, [
+        seeded.prodId,
+        v,
+      ])
+    })
+
+    const res = await handleGetInvoice(
+      new Request(`http://localhost/api/pos/v1/invoice?no=${invNo}`, {
+        headers: { authorization: `Bearer ${dev.credential}` },
+      }),
+    )
+    expect(res.status).toBe(200)
+    const json = (await res.json()) as { lines: Array<{ disposition_default: string }> }
+    expect(json.lines[0]!.disposition_default).toBe('BUANG')
+  })
 })

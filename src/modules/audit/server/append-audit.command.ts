@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { AppendAuditPayloadV1 } from '~/lib/contracts'
+import { parseCommandPayload, type AppendAuditPayloadV1 } from '~/lib/contracts'
 import {
   CommandRejected,
   type CommandContext,
@@ -17,14 +17,7 @@ export const appendAuditCommandHandler: CommandHandler<AppendAuditPayloadV1, Ten
   type: 'AppendAudit',
 
   parse(payload: unknown, schemaVersion: number): AppendAuditPayloadV1 {
-    if (schemaVersion !== 1) {
-      throw new CommandRejected(
-        'STRUCTURAL',
-        'SCHEMA_NOT_MIGRATABLE',
-        `Unsupported AppendAudit schema version: ${schemaVersion}`,
-      )
-    }
-    return AppendAuditPayloadV1.parse(payload)
+    return parseCommandPayload('AppendAudit', schemaVersion, payload) as AppendAuditPayloadV1
   },
 
   async handle(

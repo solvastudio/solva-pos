@@ -8,6 +8,7 @@ import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
+import { assertNoMenuSkus } from './menu-sku-guard'
 import { transfer as transferTable, transferLine as transferLineTable } from './schema'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { createStockMinusFlags, createTransferVarianceFlags, resolveStockMinus } from './stock-flags.service'
@@ -106,6 +107,11 @@ export async function saveTransferDraft(
     throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferNeedsLine')
   }
   return withTenant(actor.tenantId, async (tx) => {
+    await assertNoMenuSkus(
+      tx,
+      actor.tenantId,
+      input.lines.map((l) => l.skuId),
+    )
     const pairs = input.lines.map((l) => ({ skuId: l.skuId, uomId: l.uomId }))
     const uomRes = await tx.execute<{ sku_id: string; uom_id: string; conversion_factor: string }>(sql`
       SELECT sku_id, uom_id, conversion_factor::text AS conversion_factor FROM sku_uom
@@ -203,6 +209,11 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
 
     const lines = await loadTransferLines(tx, actor.tenantId, id)
     if (lines.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.emptyTransfer')
+    await assertNoMenuSkus(
+      tx,
+      actor.tenantId,
+      lines.map((l) => l.skuId),
+    )
     const docNo = await nextDocNo(tx, {
       tenantId: actor.tenantId,
       outletId: cur.fromOutletId,

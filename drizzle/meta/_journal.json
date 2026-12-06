@@ -414,6 +414,13 @@
       "when": 1796446932523,
       "tag": "0058_sku_active_limit_statement_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796515755466,
+      "tag": "0059_product_type_snapshot",
+      "breakpoints": true
     }
   ]
 }

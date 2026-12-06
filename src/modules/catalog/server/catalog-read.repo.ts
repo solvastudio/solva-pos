@@ -348,15 +348,21 @@ export async function findMissingModifierId(
   return null
 }
 
+/**
+ * Product type / track_stock per SKU. `lock` row-locks the product rows until the transaction ends, in id order
+ * so concurrent lockers cannot deadlock: 'update' for a type change, 'share' for stock documents that must not
+ * race a type change (BR-CAT-042).
+ */
 export async function getSkuProductTypes(
   tx: TenantTx,
   tenantId: string,
   skuIds: readonly string[],
+  opts: { lock?: 'update' | 'share' } = {},
 ): Promise<Map<string, { productType: ProductType; trackStock: boolean }>> {
   const out = new Map<string, { productType: ProductType; trackStock: boolean }>()
   const uniqueIds = [...new Set(skuIds)]
   if (uniqueIds.length === 0) return out
-  const rows = await tx
+  const query = tx
     .select({
       skuId: sku.id,
       productType: product.productType,
@@ -365,6 +371,7 @@ export async function getSkuProductTypes(
     .from(sku)
     .innerJoin(product, and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId)))
     .where(and(eq(sku.tenantId, tenantId), inArray(sku.id, uniqueIds)))
+  const rows = opts.lock ? await query.orderBy(product.id).for(opts.lock, { of: product }) : await query
   for (const r of rows) {
     out.set(r.skuId, { productType: r.productType as ProductType, trackStock: r.trackStock })
   }

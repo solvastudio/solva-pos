@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   AcceptBillPayloadV1,
   AppendBillEventsPayloadV1,
+  AppendBillEventsPayloadV2,
   CancelBillHandoverPayloadV1,
   HandOverBillPayloadV1,
+  parseItemAddedPayload,
 } from './fnb'
 import { parseCommandPayload } from './index'
 
@@ -277,5 +279,62 @@ describe('contracts/commands/fnb (v1)', () => {
       ],
     }) as AppendBillEventsPayloadV1
     expect(merged.events[0]?.event_type).toBe('BILL_MERGED')
+  })
+
+  it('v2 requires snapshot keys on ITEM_ADDED while v1 keeps accepting legacy payloads; parseItemAddedPayload handles both', () => {
+    const itemAddedPayloadV1 = {
+      item_id: ITEM_ID,
+      line_no: 1,
+      sku_id: SKU_ID,
+      uom_id: UOM_ID,
+      sku_code: 'NASGOR-01',
+      item_name: 'Nasi Goreng',
+      uom_code: 'pcs',
+      qty: '1',
+      conversion_factor: '1',
+      unit_price: 40000,
+      base_unit_price: 35000,
+      price_source: 'TENANT_DEFAULT',
+      is_open_price: false,
+      taxable: true,
+      modifiers: [{ modifier_id: MOD_ID, name: 'Extra Telur', price_delta: 5000, qty: 1 }],
+    }
+
+    const evtBase = {
+      id: EV2,
+      bill_id: BILL_ID,
+      bill_seq: 2,
+      device_id: DEV_ID,
+      register_id: REG_ID,
+      device_seq: 11,
+      staff_id: STAFF_ID,
+      event_type: 'ITEM_ADDED' as const,
+      payload: itemAddedPayloadV1,
+      created_at_device: '2026-11-24T12:41:00.000Z',
+      clock_offset_ms: 0,
+      occurred_at: '2026-11-24T12:41:00.000Z',
+      business_date: '2026-11-24',
+      schema_version: 2,
+      app_version: 'v1.6.0',
+    }
+
+    expect(() =>
+      AppendBillEventsPayloadV2.parse({ bill_id: BILL_ID, events: [evtBase] }),
+    ).toThrow(ZodError)
+    expect(
+      AppendBillEventsPayloadV1.parse({ bill_id: BILL_ID, events: [{ ...evtBase, schema_version: 1 }] }).events,
+    ).toHaveLength(1)
+
+    const parsedV1 = parseItemAddedPayload(itemAddedPayloadV1)
+    expect(parsedV1.product_type).toBeNull()
+    expect(parsedV1.track_stock).toBeNull()
+
+    const parsedV2 = parseItemAddedPayload({
+      ...itemAddedPayloadV1,
+      product_type: 'MENU_FNB',
+      track_stock: true,
+    })
+    expect(parsedV2.product_type).toBe('MENU_FNB')
+    expect(parsedV2.track_stock).toBe(true)
   })
 })

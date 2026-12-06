@@ -494,7 +494,8 @@
       "unknownBarcode": "Unknown barcode.",
       "unavailable": "{{name}} is not available at this outlet.",
       "noPrice": "Price is not set for {{name}}.",
-      "inactive": "{{name}} is currently inactive."
+      "inactive": "{{name}} is currently inactive.",
+      "notSellable": "{{name}} is an ingredient and is not sold at the register."
     },
     "shellNav": {
       "navLabel": "POS Navigation",

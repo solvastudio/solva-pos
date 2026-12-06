@@ -2,7 +2,8 @@ import { ZodError } from 'zod'
 import { describe, expect, it } from 'vitest'
 import v04Fixture from '../../../../tests/fixtures/contracts/v1/FinalizeSale.json'
 import v11Fixture from '../../../../tests/fixtures/contracts/v1/FinalizeSale.v11.json'
-import { FinalizeSalePayloadV1 } from './finalize-sale'
+import v04V2Fixture from '../../../../tests/fixtures/contracts/v2/FinalizeSale.json'
+import { FinalizeSalePayloadV1, FinalizeSalePayloadV2 } from './finalize-sale'
 
 describe('contracts/commands/finalize-sale (v1)', () => {
   it('accepts V-04 (3 lines, single cash) and V-11 (QRIS + rounding settler cash) fixtures', () => {
@@ -78,5 +79,30 @@ describe('contracts/commands/finalize-sale (v1)', () => {
     const empty = structuredClone(v04Fixture) as { lines: Array<Record<string, unknown>> }
     empty.lines[0]!.scanned_barcode = ''
     expect(() => FinalizeSalePayloadV1.parse(empty)).toThrow(ZodError)
+  })
+
+  it('v2 requires product_type and track_stock pair and forbids snapshot on SHARE; v1 rejects v2 fields', () => {
+    expect(() => FinalizeSalePayloadV2.parse(v04Fixture)).toThrow(ZodError)
+    expect(() => FinalizeSalePayloadV1.parse(v04V2Fixture)).toThrow(ZodError)
+
+    const parsedV2 = FinalizeSalePayloadV2.parse(v04V2Fixture)
+    expect(parsedV2.lines[0]!.product_type).toBe('RETAIL')
+    expect(parsedV2.lines[0]!.track_stock).toBe(true)
+
+    const partialNull = structuredClone(v04V2Fixture) as { lines: Array<Record<string, unknown>> }
+    partialNull.lines[0]!.product_type = 'RETAIL'
+    partialNull.lines[0]!.track_stock = null
+    expect(() => FinalizeSalePayloadV2.parse(partialNull)).toThrow(ZodError)
+
+    const shareWithSnap = structuredClone(v04V2Fixture) as { lines: Array<Record<string, unknown>> }
+    shareWithSnap.lines[0]!.line_kind = 'SHARE'
+    shareWithSnap.lines[0]!.product_id = null
+    shareWithSnap.lines[0]!.sku_id = null
+    shareWithSnap.lines[0]!.uom_id = null
+    expect(() => FinalizeSalePayloadV2.parse(shareWithSnap)).toThrow(ZodError)
+
+    shareWithSnap.lines[0]!.product_type = null
+    shareWithSnap.lines[0]!.track_stock = null
+    expect(FinalizeSalePayloadV2.parse(shareWithSnap).lines[0]!.product_type).toBeNull()
   })
 })

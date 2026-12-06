@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { parseCommandPayload, type AppendBillEventsPayloadV1 } from '~/lib/contracts'
+import { parseCommandPayload, type AppendBillEventsPayloadV2 } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
 import { filterMissingCatalogRefs, findMissingModifierId } from '~/modules/catalog/public'
 import { findMissingAppUserId, findTenantBusinessType } from '~/modules/identity/public'
@@ -19,11 +19,11 @@ import {
   BillProjectionError,
   BillSplitPayloadSchema,
   emptyBill,
-  ItemAddedPayloadSchema,
+  parseItemAddedPayload,
   ModifierSetPayloadSchema,
   TableSetPayloadSchema,
   verifyBillItemUnitPrice,
-  type BillEventEnvelopeV1,
+  type BillEventEnvelopeV2,
   type BillProjectionState,
 } from '../shared'
 import { flagDoubleTableBillsIfNeeded, flagFnbOnRetailTenant } from './bill-flags.service'
@@ -54,7 +54,7 @@ const SERVER_ONLY_EVENT_TYPES = new Set([
 async function validateEnvelopeAndReferences(
   tx: TenantTx,
   ctx: CommandContext,
-  payload: AppendBillEventsPayloadV1,
+  payload: AppendBillEventsPayloadV2,
 ): Promise<void> {
   const tenantId = ctx.device.tenantId
   const outletId = ctx.device.outletId
@@ -90,7 +90,7 @@ async function validateEnvelopeAndReferences(
     } else if (evt.event_type === 'TABLE_SET') {
       tableIds.push(TableSetPayloadSchema.parse(evt.payload).table_id)
     } else if (evt.event_type === 'ITEM_ADDED') {
-      const p = ItemAddedPayloadSchema.parse(evt.payload)
+      const p = parseItemAddedPayload(evt.payload)
       skuIds.push(p.sku_id)
       uomIds.push(p.uom_id)
       for (const m of p.modifiers) modifierIds.push(m.modifier_id)
@@ -125,8 +125,8 @@ async function validateEnvelopeAndReferences(
 async function selectPendingEvents(
   tx: TenantTx,
   tenantId: string,
-  payload: AppendBillEventsPayloadV1,
-): Promise<BillEventEnvelopeV1[]> {
+  payload: AppendBillEventsPayloadV2,
+): Promise<BillEventEnvelopeV2[]> {
   // 2. Event-level idempotency check
   const existingById = await loadExistingBillEventIds(
     tx,
@@ -134,7 +134,7 @@ async function selectPendingEvents(
     payload.events.map((e) => e.id),
   )
 
-  const pendingEvents: BillEventEnvelopeV1[] = []
+  const pendingEvents: BillEventEnvelopeV2[] = []
   for (const evt of payload.events) {
     const prior = existingById.get(evt.id)
     if (prior) {
@@ -156,7 +156,7 @@ interface AppliedEvents {
   prevState: BillProjectionState
   nextState: BillProjectionState
   hasPrebillPrinted: boolean
-  tableChangeEvent: BillEventEnvelopeV1 | null
+  tableChangeEvent: BillEventEnvelopeV2 | null
   handledSplitOrMerge: boolean
 }
 
@@ -168,8 +168,8 @@ async function applyPendingEvents(
   tx: TenantTx,
   ctx: CommandContext,
   args: {
-    payload: AppendBillEventsPayloadV1
-    pendingEvents: readonly BillEventEnvelopeV1[]
+    payload: AppendBillEventsPayloadV2
+    pendingEvents: readonly BillEventEnvelopeV2[]
     lockedRow: BillRow | null
     lockedBills: ReadonlyMap<string, BillRow>
     sourceStatesById: ReadonlyMap<string, BillProjectionState>
@@ -182,13 +182,15 @@ async function applyPendingEvents(
   let prevState = args.initialState
   let nextState = prevState
   let hasPrebillPrinted = false
-  let tableChangeEvent: BillEventEnvelopeV1 | null = null
+  let tableChangeEvent: BillEventEnvelopeV2 | null = null
   let handledSplitOrMerge = false
 
   for (const evt of pendingEvents) {
     if (evt.event_type === 'BILL_SPLIT') {
       if (nextState !== prevState) {
-        await persistBillProjectionDiff(tx, {
+        // Continue from the persisted state: v1 ITEM_ADDED items now carry their resolved snapshot,
+        // which the split copies to the children (BR-CAT-044).
+        nextState = await persistBillProjectionDiff(tx, {
           tenantId,
           outletId,
           prevState,
@@ -260,17 +262,17 @@ async function applyPendingEvents(
  * Handles `AppendBillEvents` inside a single tenant transaction (ARCH §5.2, BR-FNB-005/010/012):
  * `idempotency_command` -> `bill FOR UPDATE` -> `bill_event` insert -> projection update -> flags.
  */
-export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayloadV1, TenantTx> = {
+export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayloadV2, TenantTx> = {
   type: 'AppendBillEvents',
 
-  parse(payload: unknown, schemaVersion: number): AppendBillEventsPayloadV1 {
-    return parseCommandPayload('AppendBillEvents', schemaVersion, payload) as AppendBillEventsPayloadV1
+  parse(payload: unknown, schemaVersion: number): AppendBillEventsPayloadV2 {
+    return parseCommandPayload('AppendBillEvents', schemaVersion, payload) as AppendBillEventsPayloadV2
   },
 
   async handle(
     tx: TenantTx,
     ctx: CommandContext,
-    payload: AppendBillEventsPayloadV1,
+    payload: AppendBillEventsPayloadV2,
   ): Promise<Record<string, unknown>> {
     const tenantId = ctx.device.tenantId
     const outletId = ctx.device.outletId
@@ -470,7 +472,7 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
       if (evt.event_type !== 'ITEM_ADDED' && evt.event_type !== 'MODIFIER_SET') continue
       const p =
         evt.event_type === 'ITEM_ADDED'
-          ? ItemAddedPayloadSchema.parse(evt.payload)
+          ? parseItemAddedPayload(evt.payload)
           : ModifierSetPayloadSchema.parse(evt.payload)
       if (p.base_unit_price === undefined) continue
       const check = verifyBillItemUnitPrice(

@@ -10,6 +10,7 @@ export interface ProductListQueryFilter {
   search?: string
   categoryId?: string
   type?: ProductType
+  sellable?: 'YES' | 'NO'
   page?: number
   pageSize?: number
 }

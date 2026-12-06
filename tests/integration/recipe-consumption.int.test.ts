@@ -516,4 +516,103 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
       expect(negFlags.length).toBeGreaterThanOrEqual(1)
     })
   })
+
+  it('V-51: voiding a menu-snapshot sale after the product became retail reverses the recipe consumption', async () => {
+    const f = await setupFnbTenant('rcp-v51')
+    const skus = await seedV17Catalog(f)
+    await seedV17Balances(f, skus)
+
+    const cmdId = newTestId()
+    const saleId = newTestId()
+    const { lineIds, result } = await pushMenuSale({
+      f,
+      seq: 1,
+      deviceSeq: 1,
+      cmdId,
+      saleId,
+      lines: [
+        {
+          productId: skus.nasgor.productId,
+          skuId: skus.nasgor.skuId,
+          skuCode: 'NG-V17-1',
+          itemName: 'Nasi Goreng V17',
+          qty: '1',
+          unitPrice: 35000,
+        },
+      ],
+    })
+    expect(result.outcome).toBe('ACK')
+
+    // Change the product from MENU_FNB to RETAIL before VoidSale arrives.
+    await masterTx(f.tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET product_type = 'RETAIL', version = $2 WHERE id = $1`, [
+        skus.nasgor.productId,
+        v,
+      ])
+    })
+
+    const voidRes = await processPush(
+      f.cashierDev,
+      {
+        sent_at_device: '2026-11-24T14:10:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: newTestId(),
+            type: 'VoidSale',
+            schema_version: 2,
+            device_seq: 2,
+            created_at_device: '2026-11-24T14:10:00.000Z',
+            depends_on: [cmdId],
+            payload: {
+              sale_id: saleId,
+              voided_at: '2026-11-24T14:10:00.000Z',
+              voided_by: f.appUserId,
+              void_approved_by: skus.supervisorId,
+              reason_code: 'MISTAKE',
+              reason_text: 'Void after product became retail',
+            },
+          },
+        ],
+      },
+      { schemaVersion: 2, appVersion: 'v1.6.0', syncProtocol: 1, requestRef: `req-v51-${newTestId()}` },
+    )
+    expect(voidRes.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(f.tenantId, async (tx) => {
+      const voidMoves = await tx.execute<{ sku_id: string; qty_delta: string }>(sql`
+        SELECT sku_id, qty_delta::text
+        FROM stock_movement
+        WHERE tenant_id = ${f.tenantId}::uuid
+          AND source_id = ${lineIds[0]!}::uuid
+          AND movement_type = 'SALE_VOID'
+      `)
+      expect(voidMoves.rows).toHaveLength(4)
+      const bySku = new Map(voidMoves.rows.map((r) => [r.sku_id, normalizeQty(r.qty_delta as Qty)]))
+      expect(bySku.get(skus.beras.skuId)).toBe('150')
+      expect(bySku.get(skus.telur.skuId)).toBe('1')
+      expect(bySku.get(skus.minyak.skuId)).toBe('20')
+      expect(bySku.get(skus.kecap.skuId)).toBe('10')
+
+      const menuMoves = await tx.execute<{ cnt: string }>(sql`
+        SELECT count(*)::text AS cnt
+        FROM stock_movement
+        WHERE tenant_id = ${f.tenantId}::uuid AND sku_id = ${skus.nasgor.skuId}::uuid
+      `)
+      expect(Number(menuMoves.rows[0]!.cnt)).toBe(0)
+
+      const bals = await tx.execute<{ sku_id: string; qty: string; inventory_value: string }>(sql`
+        SELECT sku_id, qty::text, inventory_value::text
+        FROM stock_balance
+        WHERE tenant_id = ${f.tenantId}::uuid AND outlet_id = ${f.outletA}::uuid
+      `)
+      const balBySku = new Map(
+        bals.rows.map((r) => [r.sku_id, { qty: normalizeQty(r.qty as Qty), val: Number(r.inventory_value) }]),
+      )
+      expect(balBySku.get(skus.beras.skuId)).toEqual({ qty: '25000', val: 350000 })
+      expect(balBySku.get(skus.telur.skuId)).toEqual({ qty: '120', val: 228000 })
+      expect(balBySku.get(skus.minyak.skuId)).toEqual({ qty: '8000', val: 112000 })
+      expect(balBySku.get(skus.kecap.skuId)).toEqual({ qty: '5000', val: 40000 })
+    })
+  })
 })

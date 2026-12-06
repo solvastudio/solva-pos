@@ -581,4 +581,25 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
       })
     }
   })
+
+  it('enforces ck_product__sellable_retail_only on MENU_FNB products (BR-CAT-046)', async () => {
+    const t = await createTestTenant(uniqueSlug('cat-sell'))
+    const base = await seedBaseCatalog(t.id, { hasVariants: false })
+
+    await masterTx(t.id, async (client, version) => {
+      await client.query(
+        `UPDATE product SET product_type = 'MENU_FNB', version = $2 WHERE id = $1`,
+        [base.prodId, version],
+      )
+    })
+
+    await expect(
+      masterTx(t.id, async (client, version) => {
+        await client.query(
+          `UPDATE product SET is_sellable = false, version = $2 WHERE id = $1`,
+          [base.prodId, version],
+        )
+      }),
+    ).rejects.toMatchObject({ constraint: 'ck_product__sellable_retail_only' })
+  })
 })

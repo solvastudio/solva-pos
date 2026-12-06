@@ -61,10 +61,15 @@ export function ProductTable({
       id: 'type',
       header: t('admin.catalog.colType'),
       cell: (r) => (
-        <Chip
-          status={r.productType === 'MENU_FNB' ? 'type_fnb' : 'type_retail'}
-          label={t(`admin.catalog.type${r.productType}`)}
-        />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip
+            status={r.productType === 'MENU_FNB' ? 'type_fnb' : 'type_retail'}
+            label={t(`admin.catalog.type${r.productType}`)}
+          />
+          {r.productType === 'RETAIL' && !r.isSellable ? (
+            <Chip status="tag" label={t('admin.catalog.notSellableChip')} />
+          ) : null}
+        </div>
       ),
     },
     {

@@ -227,8 +227,10 @@ describe('integration: fnb bills snapshot, pull block, and GET bill detail', () 
     expect(snapA.items).toHaveLength(1)
     expect(snapA.items[0]!.product_id).toBe(f.menuProductId)
     expect(snapA.items[0]!.modifiers[0]!.name).toBe('Extra Sambal')
+    expect('product_type' in snapA.items[0]!).toBe(false)
+    expect('track_stock' in snapA.items[0]!).toBe(false)
 
-    // 5. Repeat pull with same bills_etag -> 'unchanged'
+    // 5. Repeat pull with same bills_etag -> 'unchanged'; pull with schemaVersion 2 -> returns snapshots + new etag
     const etag = pull1.bills.etag
     const pull2 = await handlePull(
       f.cashierDev,
@@ -237,6 +239,20 @@ describe('integration: fnb bills snapshot, pull block, and GET bill detail', () 
     )
     if ('full_resync_required' in pull2) throw new Error('unexpected resync')
     expect(pull2.bills).toBe('unchanged')
+
+    const pullV2 = await handlePull(
+      f.cashierDev,
+      { cursor: null, cycle: null, page_size: 500, attention_ids: [], bills_etag: etag },
+      { schemaVersion: 2, appVersion: 'v1.6.0', syncProtocol: 1, requestRef: 'p2-v2' },
+    )
+    if ('full_resync_required' in pullV2) throw new Error('unexpected resync')
+    expect(pullV2.bills).toBeDefined()
+    expect(pullV2.bills).not.toBe('unchanged')
+    if (!pullV2.bills || pullV2.bills === 'unchanged') return
+    expect(pullV2.bills.etag).not.toBe(etag)
+    const snapAV2 = pullV2.bills.rows.find((r) => r.bill_id === billAId)!
+    expect(snapAV2.items[0]!.product_type).toBe('MENU_FNB')
+    expect(snapAV2.items[0]!.track_stock).toBe(false)
 
     // 6. Waiter pulls: own Bill A is NOT in waiter's snapshot; Bill B IS in waiter's snapshot
     const pullWaiter = await handlePull(

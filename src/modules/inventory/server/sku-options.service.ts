@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { D } from '~/lib/kernel'
 import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
-import { BARCODE_MAX_LENGTH, barcodeKey } from '~/modules/catalog/shared'
+import { BARCODE_MAX_LENGTH, barcodeKey, type ProductType } from '~/modules/catalog/shared'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { withTenant, type TenantTx } from '~/server/db'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
@@ -14,6 +14,7 @@ export interface SkuOption {
   readonly skuId: string
   readonly skuCode: string
   readonly productName: string
+  readonly productType: ProductType
   readonly baseUomId: string
   readonly baseUomCode: string
 }
@@ -25,10 +26,11 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       sku_id: string
       sku_code: string
       product_name: string
+      product_type: ProductType
       base_uom_id: string
       base_uom_code: string
     }>(sql`
-      SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, p.base_uom_id, u.code AS base_uom_code
+      SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, p.product_type, p.base_uom_id, u.code AS base_uom_code
       FROM sku s
       JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
       JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
@@ -42,6 +44,7 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       skuId: r.sku_id,
       skuCode: r.sku_code,
       productName: r.product_name,
+      productType: r.product_type,
       baseUomId: r.base_uom_id,
       baseUomCode: r.base_uom_code,
     }))

@@ -2,7 +2,7 @@ import { liveQuery, type Observable, type Table } from 'dexie'
 import { SCHEMA_VERSION, type BillItemModifierInput } from '~/lib/contracts'
 import { parseQty, qtyToBase, toMoney } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
-import { computeModifierDeltaSum, type BillEventEnvelopeV1 } from '~/modules/fnb/shared'
+import { computeModifierDeltaSum, type BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import type { SolvaDb } from '../db/solva-db'
 import type {
   BillEventRecord,
@@ -123,7 +123,7 @@ export async function openBill(
     customer?: { name?: string; phone?: string }
   },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const newId = deps.newId ?? (() => defaultIdGen.newId())
   const billId = input.billId ?? newId()
 
@@ -147,7 +147,7 @@ export async function openBill(
       })
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: billId,
         bill_seq: billSeq,
@@ -189,7 +189,7 @@ export async function addBillItem(
     staffId: string
   },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; itemId: string; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; itemId: string; event: BillEventEnvelopeV2 }> {
   const availCheck = canAddItem(input.isAvailable)
   if (!availCheck.ok) {
     throw new BillRepoError('ITEM_UNAVAILABLE', 'Menu item is currently unavailable')
@@ -247,7 +247,7 @@ export async function addBillItem(
       const displayName = input.item.variantLabel
         ? `${input.item.itemName} — ${input.item.variantLabel}`
         : input.item.itemName
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -271,6 +271,8 @@ export async function addBillItem(
           price_source: priceSource,
           is_open_price: isOpenPrice,
           taxable: input.item.taxable,
+          product_type: input.item.productType,
+          track_stock: input.item.trackStock,
           note: input.note ? input.note.slice(0, 200) : null,
           modifiers: mods,
         },
@@ -295,7 +297,7 @@ export async function changeBillItemQty(
   db: SolvaDb,
   input: { billId: string; itemId: string; qtyInput: string; allowFraction?: boolean; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   let qtyParsed: string
   try {
     const q = parseQty(input.qtyInput.trim().replace(',', '.'))
@@ -314,7 +316,7 @@ export async function changeBillItemQty(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -341,7 +343,7 @@ export async function voidBillItem(
   db: SolvaDb,
   input: { billId: string; itemId: string; reasonText: string; reasonCode?: string | null; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const cleanReason = input.reasonText.trim()
   if (!cleanReason) {
     throw new BillRepoError('VOID_REASON_REQUIRED', 'Void reason is required')
@@ -357,7 +359,7 @@ export async function voidBillItem(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -386,7 +388,7 @@ export async function setBillItemModifiers(
   db: SolvaDb,
   input: { billId: string; itemId: string; modifiers: readonly BillItemModifierInput[]; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const res = await appendLocalEventsTx(db, deps, {
     billId: input.billId,
     staffId: input.staffId,
@@ -409,7 +411,7 @@ export async function setBillItemModifiers(
 
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -441,14 +443,14 @@ export async function setBillCustomer(
   db: SolvaDb,
   input: { billId: string; customerName?: string | null; customerPhone?: string | null; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const res = await appendLocalEventsTx(db, deps, {
     billId: input.billId,
     staffId: input.staffId,
     buildEvents: async ({ baseBill, nextBillSeq, nextDeviceSeq, env }) => {
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -478,7 +480,7 @@ export async function setBillTable(
   db: SolvaDb,
   input: { billId: string; tableId: string; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const res = await appendLocalEventsTx(db, deps, {
     billId: input.billId,
     staffId: input.staffId,
@@ -489,7 +491,7 @@ export async function setBillTable(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -522,7 +524,7 @@ export async function setBillDiscount(
     approval?: { approverId: string; reason: string }
   },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const res = await appendLocalEventsTx(db, deps, {
     billId: input.billId,
     staffId: input.staffId,
@@ -543,7 +545,7 @@ export async function setBillDiscount(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -576,7 +578,7 @@ export async function printPrebill(
   db: SolvaDb,
   input: { billId: string; staffId: string; receiptLocale?: 'id-ID' | 'en-US' },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const receiptSetting = await db.outlet_receipt_setting.toCollection().first()
   const locale: 'id-ID' | 'en-US' =
     input.receiptLocale ?? (receiptSetting?.receipt_locale === 'en-US' ? 'en-US' : 'id-ID')
@@ -588,7 +590,7 @@ export async function printPrebill(
     buildEvents: async ({ baseBill, nextBillSeq, nextDeviceSeq, env }) => {
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,
@@ -638,7 +640,7 @@ export async function cancelBill(
   db: SolvaDb,
   input: { billId: string; staffId: string },
   deps: BillMutationDeps = {},
-): Promise<{ bill: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const res = await appendLocalEventsTx(db, deps, {
     billId: input.billId,
     staffId: input.staffId,
@@ -653,7 +655,7 @@ export async function cancelBill(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV1 = {
+      const evt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: input.billId,
         bill_seq: billSeq,

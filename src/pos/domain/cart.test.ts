@@ -29,6 +29,8 @@ const KOPI = {
   uomCode: 'pcs',
   conversionFactor: '1',
   taxable: true,
+  productType: 'RETAIL' as const,
+  trackStock: true,
   allowFraction: false,
   price: { kind: 'PRICE' as const, price: toMoney(18_500), source: 'OUTLET' as const },
 }
@@ -42,6 +44,8 @@ const GULA = {
   uomCode: 'pcs',
   conversionFactor: '1',
   taxable: true,
+  productType: 'RETAIL' as const,
+  trackStock: true,
   allowFraction: false,
   price: { kind: 'PRICE' as const, price: toMoney(16_000), source: 'DEFAULT' as const },
 }
@@ -55,6 +59,8 @@ const SUSU = {
   uomCode: 'pcs',
   conversionFactor: '1',
   taxable: true,
+  productType: 'RETAIL' as const,
+  trackStock: true,
   allowFraction: false,
   price: { kind: 'PRICE' as const, price: toMoney(17_900), source: 'OUTLET' as const },
 }
@@ -176,6 +182,8 @@ describe('pos/domain/cart (V-04, V-24, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'OPEN_PRICE', suggested: null },
       },

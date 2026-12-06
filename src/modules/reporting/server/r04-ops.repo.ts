@@ -110,6 +110,7 @@ export async function queryOpsReport(
         gapInvoice: [],
         attention: [],
         itemTidakTersedia: [],
+        tanpaResep: [],
         openPrice: [],
         orphanBills: [],
         duplicateBills: [],
@@ -129,7 +130,13 @@ export async function queryOpsReport(
   const nomorKonflik = await queryNomorKonflik(tx, input, outletIdSqlList)
   const gapInvoice = await queryGapInvoice(tx, input, outletIdSqlList)
   const attention = await queryAttention(tx, input, outletIdSqlList)
-  const itemTidakTersedia = await queryItemTidakTersedia(tx, input, outletIdSqlList)
+  const itemTidakTersedia = await querySaleLineFlag(
+    tx,
+    input,
+    outletIdSqlList,
+    'ITEM_TIDAK_TERSEDIA',
+  )
+  const tanpaResep = await querySaleLineFlag(tx, input, outletIdSqlList, 'TANPA_RESEP')
   const openPrice = await queryOpenPrice(tx, input, outletIdSqlList)
   const orphanBills = await queryOrphanBills(tx, input, outletIdSqlList)
   const duplicateBills = await queryDuplicateBills(tx, input, outletIdSqlList)
@@ -144,6 +151,7 @@ export async function queryOpsReport(
       gapInvoice,
       attention,
       itemTidakTersedia,
+      tanpaResep,
       openPrice,
       orphanBills,
       duplicateBills,
@@ -641,13 +649,14 @@ type ItemTidakTersediaDbRow = {
   customer_phone: string | null
 }
 
-async function queryItemTidakTersedia(
+async function querySaleLineFlag(
   tx: TenantTx,
   input: OpsReportQueryInput,
   outletIdSqlList: SQL,
+  flagCode: 'ITEM_TIDAK_TERSEDIA' | 'TANPA_RESEP',
 ): Promise<OpsItemUnavailableRow[]> {
-  // 7. itemTidakTersedia (ITEM_TIDAK_TERSEDIA)
-  const unavailRes = await tx.execute<ItemTidakTersediaDbRow>(sql`
+  // 7. Sale-line flags: itemTidakTersedia (ITEM_TIDAK_TERSEDIA) and tanpaResep (TANPA_RESEP, BR-RCP-006)
+  const res = await tx.execute<ItemTidakTersediaDbRow>(sql`
     SELECT
       df.id AS flag_id,
       df.outlet_id,
@@ -667,14 +676,14 @@ async function queryItemTidakTersedia(
     JOIN sale_line sl ON sl.tenant_id = df.tenant_id AND sl.id = df.entity_id
     JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
-      AND df.flag_code = 'ITEM_TIDAK_TERSEDIA'
+      AND df.flag_code = ${flagCode}
       AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, s.invoice_no ASC, sl.line_no ASC
     LIMIT 1000
   `)
 
-  const itemTidakTersedia: OpsItemUnavailableRow[] = unavailRes.rows.map((r) => ({
+  const rows: OpsItemUnavailableRow[] = res.rows.map((r) => ({
     flagId: r.flag_id,
     outletId: r.outlet_id,
     outletCode: r.outlet_code,
@@ -689,7 +698,7 @@ async function queryItemTidakTersedia(
     lineGross: toSafeReportMoney(r.line_gross),
     customerPhone: maskCustomerPhone(r.customer_phone, input.canViewCustomerPhone),
   }))
-  return itemTidakTersedia
+  return rows
 }
 
 type OpenPriceDbRow = {

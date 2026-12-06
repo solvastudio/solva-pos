@@ -14,6 +14,7 @@ import {
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
 import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { masterTx } from './helpers/master'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -67,7 +68,7 @@ async function sell(t: InventoryTenant, skuId: string, qty: string) {
       processedAt: nowIso,
       commandId: null,
       actorId: t.actorUserId,
-      lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId, qtyBase: parseQty(qty) }],
+      lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId, productType: 'RETAIL', trackStock: true, qtyBase: parseQty(qty) }],
     }),
   )
 }
@@ -176,5 +177,29 @@ describe('stock tracking activation (BR-STK-004)', () => {
       return r.rows[0]!.inventory_enabled_at
     })
     expect(v).not.toBeNull()
+  })
+
+  it('allows stocktake on MENU_FNB SKUs so legacy balances can be zeroed (BR-CAT-045)', async () => {
+    const t = await setupInventoryTenant('opn-menu')
+    await enableOutletTracking(t.actor, t.outletA)
+    await seed(t, t.skuA, '4', 20000)
+
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product p SET product_type = 'MENU_FNB', version = $2 FROM sku s WHERE s.id = $1 AND s.product_id = p.id`,
+        [t.skuA, v],
+      )
+    })
+
+    const s = await createStocktake(t.actor, {
+      outletId: t.outletA,
+      businessDate: '2026-11-20',
+      scope: 'SELECTED',
+      skuIds: [t.skuA],
+    })
+    const [line] = await countLines(t, s.id)
+    await saveStocktakeCounts(t.actor, s.id, [{ lineId: line!.id, countedQty: '0' }])
+    await postStocktake(t.actor, s.id)
+    expect(await bal(t, t.skuA)).toEqual({ qty: '0', value: 0 })
   })
 })

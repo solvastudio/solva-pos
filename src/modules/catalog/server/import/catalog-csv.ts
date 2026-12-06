@@ -34,6 +34,8 @@ export interface ValidatedCatalogCsvRow {
   trackStock: boolean
   isOpenPrice: boolean
   isActive: boolean
+  /** Null = column empty or absent: keep the current value, or Y for a new product (BR-CAT-046). */
+  isSellable: boolean | null
 }
 
 export interface ErrorCollector {
@@ -263,6 +265,20 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
       col.push(rn, 'active', 'INVALID_FORMAT', 'import.error.invalidFormat')
       rowOk = false
     }
+    let isSellable: boolean | null = null
+    const rawSellable = c.sellable?.trim() ?? ''
+    if (rawSellable.length > 0) {
+      const v = parseBoolYN(rawSellable, true)
+      if (v === null) {
+        col.push(rn, 'sellable', 'INVALID_FORMAT', 'import.error.invalidFormat')
+        rowOk = false
+      } else if (v === false && rawType === 'MENU_FNB') {
+        col.push(rn, 'sellable', 'SELLABLE_RETAIL_ONLY', 'import.error.sellableRetailOnly')
+        rowOk = false
+      } else {
+        isSellable = v
+      }
+    }
 
     if (rowOk && taxable !== null && trackStock !== null && isOpenPrice !== null && isActive !== null) {
       rows.push({
@@ -280,6 +296,7 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
         trackStock,
         isOpenPrice,
         isActive,
+        isSellable,
       })
     }
   }

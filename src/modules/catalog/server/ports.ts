@@ -75,3 +75,64 @@ export function getSkuStockReaderPort(): SkuStockReaderPort {
 export function __clearSkuStockReaderPortForTests(): void {
   activeStockReader = defaultStockReader
 }
+
+export interface OpenBillWithSkuRow {
+  billId: string
+  billRef: string
+  tableCode: string
+}
+
+export interface OpenBillsBySkuReaderPort {
+  /** Server-known OPEN bills holding an ACTIVE item with one of the SKUs (BR-CAT-042). */
+  listOpenBillsWithSkus(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<OpenBillWithSkuRow[]>
+}
+
+const defaultOpenBillsReader: OpenBillsBySkuReaderPort = {
+  async listOpenBillsWithSkus() {
+    return []
+  },
+}
+
+let activeOpenBillsReader: OpenBillsBySkuReaderPort = defaultOpenBillsReader
+
+export function registerOpenBillsBySkuReaderPort(port: OpenBillsBySkuReaderPort): void {
+  activeOpenBillsReader = port
+}
+
+export function getOpenBillsBySkuReaderPort(): OpenBillsBySkuReaderPort {
+  return activeOpenBillsReader
+}
+
+export function __clearOpenBillsBySkuReaderPortForTests(): void {
+  activeOpenBillsReader = defaultOpenBillsReader
+}
+
+export interface PendingStockDocRow {
+  kind: 'TRANSFER' | 'GOODS_RECEIPT'
+  docNo: string
+}
+
+export interface PendingStockDocsReaderPort {
+  /** SENT transfers and DRAFT goods receipts holding one of the SKUs (BR-CAT-042). */
+  listPendingDocsWithSkus(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<PendingStockDocRow[]>
+}
+
+const defaultPendingStockDocsReader: PendingStockDocsReaderPort = {
+  async listPendingDocsWithSkus() {
+    return []
+  },
+}
+
+let activePendingStockDocsReader: PendingStockDocsReaderPort = defaultPendingStockDocsReader
+
+export function registerPendingStockDocsReaderPort(port: PendingStockDocsReaderPort): void {
+  activePendingStockDocsReader = port
+}
+
+export function getPendingStockDocsReaderPort(): PendingStockDocsReaderPort {
+  return activePendingStockDocsReader
+}
+
+export function __clearPendingStockDocsReaderPortForTests(): void {
+  activePendingStockDocsReader = defaultPendingStockDocsReader
+}

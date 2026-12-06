@@ -20,6 +20,7 @@ describe('catalog/server audit-specs', () => {
       trackStock: true,
       taxable: false,
       isActive: true,
+      isSellable: true,
       isOpenPrice: false,
       skuCount: 1,
     })
@@ -36,6 +37,7 @@ describe('catalog/server audit-specs', () => {
         trackStock: true,
         taxable: false,
         isActive: true,
+        isSellable: true,
         isOpenPrice: false,
       }).length,
     ).toBeGreaterThan(0)

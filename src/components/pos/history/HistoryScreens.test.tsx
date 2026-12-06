@@ -135,6 +135,8 @@ async function seedHistoryDb(): Promise<{ db: SolvaDb; bootResult: BootResult; s
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: false,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(15_000), source: 'DEFAULT' },
     },

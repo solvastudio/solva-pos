@@ -24,7 +24,7 @@ vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listTransfersFn: transfersMock,
   listTransferDestinationsFn: destinationsMock,
   listSkuOptionsFn: async () => [
-    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', productType: 'RETAIL' as const, baseUomId: 'u-pcs', baseUomCode: 'pcs' },
   ],
   getTransferFn: async () => null,
   lookupStockBarcodeFn: lookupMock,

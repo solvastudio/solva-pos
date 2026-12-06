@@ -23,6 +23,7 @@ import {
   PAYMENT_METHOD_KIND,
   PRICE_SOURCE,
   PRICE_TAX_MODE,
+  PRODUCT_TYPE,
   RETURN_DISPOSITION,
   SALE_LINE_KIND,
   SALE_STATUS,
@@ -185,6 +186,10 @@ export const saleLine = pgTable(
     priceSource: text('price_source').notNull(),
     isOpenPrice: boolean('is_open_price').notNull().default(false),
     taxable: boolean('taxable').notNull().default(true),
+    // Snapshot of product.product_type / track_stock when the item entered the cart or bill (BR-CAT-044).
+    // NULL only for SHARE lines.
+    productType: text('product_type'),
+    trackStock: boolean('track_stock'),
     discountType: text('discount_type'),
     discountPct: percentNumeric('discount_pct'),
     discountInput: moneyBigint('discount_input'),
@@ -218,6 +223,14 @@ export const saleLine = pgTable(
     }),
     check('ck_sale_line__line_no', sql`${t.lineNo} > 0`),
     check('ck_sale_line__line_kind', sql.raw(`line_kind IN (${sqlInList(SALE_LINE_KIND)})`)),
+    check(
+      'ck_sale_line__product_type',
+      sql.raw(`product_type IS NULL OR product_type IN (${sqlInList(PRODUCT_TYPE)})`),
+    ),
+    check(
+      'ck_sale_line__type_snapshot',
+      sql`${t.lineKind} = 'SHARE' OR (${t.productType} IS NOT NULL AND ${t.trackStock} IS NOT NULL)`,
+    ),
     check(
       'ck_sale_line__non_share_refs',
       sql`${t.lineKind} = 'SHARE' OR (${t.skuId} IS NOT NULL AND ${t.uomId} IS NOT NULL)`,

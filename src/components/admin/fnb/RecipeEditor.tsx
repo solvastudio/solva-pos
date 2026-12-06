@@ -5,6 +5,7 @@ import {
   Button,
   Card,
   Chip,
+  Dialog,
   EmptyState,
   Field,
   Input,
@@ -31,13 +32,17 @@ export interface RecipeEditorProps {
   tenantSlug: string
   detail: AdminProductDetail
   canEdit: boolean
+  mode?: 'edit' | 'readOnly' | 'dormant'
 }
 
-export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps) {
+export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: RecipeEditorProps) {
   const { t, i18n } = useTranslation()
+  const translate = t as (k: string, p?: Record<string, string | number>) => string
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const toast = useToast()
   const queryClient = useQueryClient()
+  const effectiveCanEdit = mode === 'edit' && canEdit
+  const [confirmDeleteDormant, setConfirmDeleteDormant] = useState(false)
 
   const activeSkus = useMemo(() => detail.skus, [detail.skus])
   const [selectedSkuId, setSelectedSkuId] = useState(activeSkus[0]?.id ?? '')
@@ -80,6 +85,7 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
             productType: 'RETAIL',
             trackStock: item.ingredientTrackStock,
             uomCode: item.uomCode,
+            hasDormantRecipe: false,
           })
         }
       }
@@ -115,14 +121,44 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
       queryClient.invalidateQueries({ queryKey: qk.recipeForSku(tenantSlug, selectedSkuId) })
+      queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, detail.product.id) })
       toast.show({ tone: 'success', message: t('admin.recipe.saved') })
     },
     onError: (err) => setErrorMsg(err.message),
+  })
+
+  const deleteDormantMut = useMutation({
+    retry: 0,
+    mutationFn: async () => {
+      for (const s of activeSkus) {
+        const res = await saveRecipeFn({ data: { menuSkuId: s.id, items: [] } })
+        if (!res.ok) return res
+      }
+      return { ok: true as const }
+    },
+    onSuccess: (res) => {
+      if (!res.ok) {
+        setErrorMsg(translate(res.errorKey, res.errorParams))
+        setConfirmDeleteDormant(false)
+        return
+      }
+      setErrorMsg(null)
+      setConfirmDeleteDormant(false)
+      for (const s of activeSkus) {
+        queryClient.invalidateQueries({ queryKey: qk.recipeForSku(tenantSlug, s.id) })
+      }
+      queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, detail.product.id) })
+      toast.show({ tone: 'success', message: t('admin.recipe.saved') })
+    },
+    onError: (err) => {
+      setErrorMsg(err.message)
+      setConfirmDeleteDormant(false)
+    },
   })
 
   if (!selectedSkuId) {
@@ -155,6 +191,15 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
         ) : null}
       </div>
 
+      {mode === 'dormant' ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink"
+        >
+          <span>{t('admin.recipe.dormantBanner')}</span>
+        </div>
+      ) : null}
+
       {errorMsg ? (
         <p role="alert" className="text-body text-danger-ink">
           {errorMsg}
@@ -171,7 +216,7 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
         </div>
       ) : null}
 
-      {canEdit ? (
+      {effectiveCanEdit ? (
         <div className="flex flex-wrap items-center gap-2">
           <div className="w-full max-w-md">
             <IngredientPicker
@@ -233,7 +278,7 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
                     inputMode="decimal"
                     aria-label={`${t('admin.recipe.qtyLabel')} ${meta?.productName ?? ''}`}
                     value={row.qty}
-                    disabled={!canEdit}
+                    disabled={!effectiveCanEdit}
                     onChange={(e) =>
                       setRows((prev) =>
                         prev.map((item, i) => (i === idx ? { ...item, qty: e.target.value } : item)),
@@ -250,7 +295,7 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
                     : '—'}
                 </div>
                 <div className="flex justify-end md:col-span-1">
-                  {canEdit ? (
+                  {effectiveCanEdit ? (
                     <Button
                       type="button"
                       variant="ghost"
@@ -279,12 +324,47 @@ export function RecipeEditor({ tenantSlug, detail, canEdit }: RecipeEditorProps)
             </span>
           ) : null}
         </div>
-        {canEdit ? (
+        {effectiveCanEdit ? (
           <Button type="button" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
             {t('admin.recipe.saveButton')}
           </Button>
         ) : null}
+        {mode === 'dormant' && canEdit ? (
+          <Button
+            type="button"
+            variant="danger"
+            loading={deleteDormantMut.isPending}
+            onClick={() => setConfirmDeleteDormant(true)}
+          >
+            {t('admin.recipe.deleteDormant')}
+          </Button>
+        ) : null}
       </div>
+
+      <Dialog
+        open={confirmDeleteDormant}
+        onOpenChange={setConfirmDeleteDormant}
+        title={t('admin.recipe.deleteDormant')}
+      >
+        <p className="text-body text-ink-soft">{t('admin.recipe.deleteDormantConfirm')}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirmDeleteDormant(false)}
+          >
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            loading={deleteDormantMut.isPending}
+            onClick={() => deleteDormantMut.mutate()}
+          >
+            {t('admin.recipe.deleteDormant')}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   )
 }

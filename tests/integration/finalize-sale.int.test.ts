@@ -25,6 +25,7 @@ import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
 import { SALES_CALC_VECTORS } from '../../src/lib/sales-calc/sales-calc.vectors'
 import { appClient, withClient } from './helpers/db'
+import { enableOutletInventory } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 import { uniqueSlug } from './helpers/tenants'
 
@@ -813,4 +814,135 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
     console.info(`FinalizeSale 200x sequential latency: p50=${p50.toFixed(1)}ms, p95=${p95.toFixed(1)}ms`)
     expect(p95).toBeLessThanOrEqual(800)
   }, 60_000)
+
+  it('persists product_type and track_stock snapshots on sale_line for retail FinalizeSale (BR-CAT-044)', async () => {
+    const env = await setupSaleEnv(uniqueSlug('fs-snap'))
+    const v04 = SALES_CALC_VECTORS.find((v) => v.id === 'V-04')!
+    const cmd = buildSaleEnvelopeFromVector(env, {
+      calcInput: v04.input,
+      paymentsInput: v04.settlement!.payments,
+      deviceSeq: 1,
+      invoiceSeq: 1,
+    })
+
+    const res = await processPush(
+      env.syncDevice,
+      { sent_at_device: '2026-11-20T10:05:00.000Z', clock_offset_ms: 0, commands: [cmd] },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'req-snap' },
+    )
+    expect(res.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const rows = await tx.execute(
+        `SELECT product_type, track_stock FROM sale_line WHERE sale_id = '${cmd.id}' ORDER BY line_no ASC`,
+      )
+      expect(rows.rows).toEqual([
+        { product_type: 'RETAIL', track_stock: true },
+        { product_type: 'RETAIL', track_stock: true },
+        { product_type: 'RETAIL', track_stock: true },
+      ])
+    })
+  })
+
+  it('V-50: v2 FinalizeSale uses RETAIL snapshot for stock even after product changes to MENU_FNB', async () => {
+    const env = await setupSaleEnv(uniqueSlug('fs-v50'))
+    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
+
+    // Change sku-kopi product in DB to MENU_FNB before pushing the offline v2 sale.
+    await masterTx(env.tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET product_type = 'MENU_FNB', track_stock = false, version = $2 WHERE id = $1`, [
+        env.skus['sku-kopi']!.productId,
+        v,
+      ])
+    })
+
+    const v04 = SALES_CALC_VECTORS.find((v) => v.id === 'V-04')!
+    const cmdV1 = buildSaleEnvelopeFromVector(env, {
+      calcInput: v04.input,
+      paymentsInput: v04.settlement!.payments,
+      deviceSeq: 1,
+      invoiceSeq: 1,
+      mutatePayload: (payload) => {
+        const lines = payload.lines as Array<Record<string, unknown>>
+        for (const line of lines) {
+          line.product_type = 'RETAIL'
+          line.track_stock = true
+        }
+      },
+    })
+    const cmd: PushCommandEnvelope = { ...cmdV1, schema_version: 2 }
+
+    const res = await processPush(
+      env.syncDevice,
+      { sent_at_device: '2026-11-20T10:05:00.000Z', clock_offset_ms: 0, commands: [cmd] },
+      { schemaVersion: 2, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'req-v50' },
+    )
+    expect(res.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const lineRows = await tx.execute(
+        `SELECT sku_id, product_type, track_stock FROM sale_line WHERE sale_id = '${cmd.id}' ORDER BY line_no ASC`,
+      )
+      expect(lineRows.rows).toEqual([
+        { sku_id: env.skus['sku-kopi']!.skuId, product_type: 'RETAIL', track_stock: true },
+        { sku_id: env.skus['sku-gula']!.skuId, product_type: 'RETAIL', track_stock: true },
+        { sku_id: env.skus['sku-susu']!.skuId, product_type: 'RETAIL', track_stock: true },
+      ])
+
+      const moves = await tx.execute(
+        `SELECT movement_type, sku_id FROM stock_movement WHERE tenant_id = '${env.tenantId}'`,
+      )
+      expect(moves.rows.some((r) => (r as { sku_id: string }).sku_id === env.skus['sku-kopi']!.skuId && (r as { movement_type: string }).movement_type === 'SALE')).toBe(true)
+
+      const flags = await tx.execute(
+        `SELECT flag_code FROM data_flag WHERE tenant_id = '${env.tenantId}' AND command_id = '${cmd.id}'`,
+      )
+      const codes = flags.rows.map((r) => (r as { flag_code: string }).flag_code)
+      expect(codes).toContain('STOK_MINUS')
+      expect(codes).not.toContain('TANPA_RESEP')
+    })
+  })
+
+  it('V-54: legacy v1 FinalizeSale derives MENU_FNB snapshot from current catalog product_type', async () => {
+    const env = await setupSaleEnv(uniqueSlug('fs-v54'))
+    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
+
+    await masterTx(env.tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET product_type = 'MENU_FNB', track_stock = false, version = $2 WHERE id = $1`, [
+        env.skus['sku-kopi']!.productId,
+        v,
+      ])
+    })
+
+    const v04 = SALES_CALC_VECTORS.find((v) => v.id === 'V-04')!
+    const cmd = buildSaleEnvelopeFromVector(env, {
+      calcInput: v04.input,
+      paymentsInput: v04.settlement!.payments,
+      deviceSeq: 1,
+      invoiceSeq: 1,
+    })
+
+    const res = await processPush(
+      env.syncDevice,
+      { sent_at_device: '2026-11-20T10:05:00.000Z', clock_offset_ms: 0, commands: [cmd] },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'req-v54' },
+    )
+    expect(res.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const lineRows = await tx.execute(
+        `SELECT product_type, track_stock FROM sale_line WHERE sale_id = '${cmd.id}' ORDER BY line_no ASC`,
+      )
+      expect(lineRows.rows).toEqual([
+        { product_type: 'MENU_FNB', track_stock: false },
+        { product_type: 'RETAIL', track_stock: true },
+        { product_type: 'RETAIL', track_stock: true },
+      ])
+
+      const kopiMoves = await tx.execute(
+        `SELECT movement_type FROM stock_movement WHERE tenant_id = '${env.tenantId}' AND sku_id = '${env.skus['sku-kopi']!.skuId}'`,
+      )
+      expect(kopiMoves.rows).toEqual([])
+    })
+  })
 })

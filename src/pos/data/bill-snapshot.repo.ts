@@ -187,6 +187,8 @@ export async function materializeAcceptedBill(
     price_source: it.price_source,
     is_open_price: it.is_open_price,
     taxable: it.taxable,
+    product_type: it.product_type ?? null,
+    track_stock: it.track_stock ?? null,
     discount_type: it.discount_type ?? null,
     discount_pct: it.discount_pct ?? null,
     discount_input: it.discount_input ?? null,

@@ -432,6 +432,9 @@ export interface SaleLineRecord extends IdRecord {
   price_source: 'OUTLET' | 'TENANT_DEFAULT' | 'OPEN_PRICE'
   is_open_price: boolean
   taxable: boolean
+  /** Snapshot copied from the FinalizeSale payload line (BR-CAT-044); absent on older local sales. */
+  product_type?: 'RETAIL' | 'MENU_FNB' | null
+  track_stock?: boolean | null
   discount_type: 'PERCENT' | 'NOMINAL' | null
   discount_pct: string | null
   discount_input: number | null
@@ -661,6 +664,8 @@ export interface ProductRecord extends IdRecord {
   taxable: boolean
   is_active: boolean
   is_open_price: boolean
+  /** "Sold at the register" (BR-CAT-046). Missing on rows pulled before Dexie v4: treat as true. */
+  is_sellable?: boolean
   sort_order: number
   search_tokens: string[]
   deleted_at?: string | null
@@ -819,6 +824,9 @@ export interface BillItemRecord extends IdRecord {
   price_source: 'OUTLET' | 'TENANT_DEFAULT' | 'OPEN_PRICE'
   is_open_price: boolean
   taxable: boolean
+  /** Product type / track_stock snapshot taken when the item was added (BR-CAT-044). */
+  product_type?: 'RETAIL' | 'MENU_FNB' | null
+  track_stock?: boolean | null
   discount_type: 'PERCENT' | 'NOMINAL' | null
   discount_pct: string | null
   discount_input: number | null
@@ -879,6 +887,8 @@ export interface BillSnapshotItemRecord {
   price_source: 'OUTLET' | 'TENANT_DEFAULT' | 'OPEN_PRICE'
   is_open_price: boolean
   taxable: boolean
+  product_type?: 'RETAIL' | 'MENU_FNB'
+  track_stock?: boolean
   discount_type: 'PERCENT' | 'NOMINAL' | null
   discount_pct: string | null
   discount_input: number | null

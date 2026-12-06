@@ -3,7 +3,7 @@ import { APP_VERSION } from '~/lib/app-version'
 import {
   AppendAuditPayloadV1,
   SCHEMA_VERSION,
-  type AppendBillEventsPayloadV1,
+  type AppendBillEventsPayloadV2,
 } from '~/lib/contracts'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
@@ -11,7 +11,7 @@ import {
   applyBillEvent,
   emptyBill,
   isAwaitingPayment,
-  type BillEventEnvelopeV1,
+  type BillEventEnvelopeV2,
   type BillProjectionItem,
   type BillProjectionState,
 } from '~/modules/fnb/shared'
@@ -55,6 +55,8 @@ export function toProjectionStateFromLocal(
       priceSource: it.price_source,
       isOpenPrice: it.is_open_price,
       taxable: it.taxable,
+      productType: it.product_type ?? null,
+      trackStock: it.track_stock ?? null,
       discountType: it.discount_type,
       discountPct: it.discount_pct,
       discountInput: it.discount_input,
@@ -175,6 +177,8 @@ export async function applyProjectionInTx(
         price_source: nextItem.priceSource,
         is_open_price: nextItem.isOpenPrice,
         taxable: nextItem.taxable,
+        product_type: nextItem.productType,
+        track_stock: nextItem.trackStock,
         discount_type: nextItem.discountType,
         discount_pct: nextItem.discountPct,
         discount_input: nextItem.discountInput,
@@ -297,12 +301,12 @@ export async function appendLocalEventsTx(
       nextDeviceSeq: () => Promise<number>
       env: Awaited<ReturnType<typeof readEnvForBillAction>>
     }) => Promise<{
-      events: BillEventEnvelopeV1[]
+      events: BillEventEnvelopeV2[]
       baseBill: Partial<BillRecord>
       productIdsByItemId?: Map<string, string | null>
     }>
   },
-): Promise<{ bill: BillRecord; events: BillEventEnvelopeV1[] }> {
+): Promise<{ bill: BillRecord; events: BillEventEnvelopeV2[] }> {
   const env = await readEnvForBillAction(db, deps)
 
   const stores = [
@@ -414,7 +418,7 @@ export async function appendLocalEventsTx(
     })
 
     const cmdId = env.newId()
-    const payload: AppendBillEventsPayloadV1 = {
+    const payload: AppendBillEventsPayloadV2 = {
       bill_id: params.billId,
       events: built.events,
     }

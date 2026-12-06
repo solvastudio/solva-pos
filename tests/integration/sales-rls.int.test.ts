@@ -131,8 +131,8 @@ async function seedTenantTxBundle(tenantId: string, tag: string) {
     )
     const saleLineId = randomUUID()
     await c.query(
-      `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, line_gross, line_net)
-       VALUES ($1, $2, $3, $4, '2026-11-20', 1, 'ITEM', $5, $6, $7, 'SKU1', 'Prod 1', 'PCS', '1', '1', '1', 10000, 'OUTLET', 10000, 10000)`,
+      `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, product_type, track_stock, line_gross, line_net)
+       VALUES ($1, $2, $3, $4, '2026-11-20', 1, 'ITEM', $5, $6, $7, 'SKU1', 'Prod 1', 'PCS', '1', '1', '1', 10000, 'OUTLET', 'RETAIL', true, 10000, 10000)`,
       [saleLineId, tenantId, saleId, outletId, prodId, skuId, uomId],
     )
     await c.query(

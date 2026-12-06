@@ -8,6 +8,7 @@ import { withTenant, type TenantTx } from '~/server/db'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { auditInventoryEvent } from './audit'
 import { draftDocNo, nextDocNo } from './doc-no'
+import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { findMovementIdsBySource, loadInventoryEnabledAt } from './sale-stock.repo'
 import { createStockMinusFlags, resolveStockMinus } from './stock-flags.service'
@@ -96,6 +97,11 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
   requireActorPermission(actor, 'inventory.manage', { outletId: input.outletId })
   return withTenant(actor.tenantId, async (tx) => {
     const lines = await deriveLines(tx, actor.tenantId, input.lines)
+    await assertNoMenuSkus(
+      tx,
+      actor.tenantId,
+      lines.map((l) => l.skuId),
+    )
     const total = lines.reduce((acc, l) => acc + l.lineValue, 0)
 
     if (input.id) {
@@ -226,6 +232,11 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
     if (lines.length === 0) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.emptyDocNotPostable')
     }
+    await assertNoMenuSkus(
+      tx,
+      actor.tenantId,
+      lines.map((l) => l.skuId),
+    )
     const docNo = await nextDocNo(tx, {
       tenantId: actor.tenantId,
       outletId: cur.outletId,

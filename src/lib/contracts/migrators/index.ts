@@ -1,4 +1,9 @@
 import type { z } from 'zod'
+import {
+  identityStep,
+  liftAppendBillEventsToV2,
+  liftFinalizeSaleToV2,
+} from '../commands/snapshot-v2'
 import type { CommandType } from '../enums'
 
 export type PayloadStepFn = (payload: unknown) => unknown
@@ -11,23 +16,23 @@ export type CommandSchemaRegistry = Partial<Record<CommandType, Record<number, z
  * Contract evolution rules (AD-29, SCHEMA §2.5, BR-SYN-022):
  * - Migrator (client, forward at upgrade/outbox time) is distinct from Upcaster (server, read/accept older versions).
  * - Golden fixtures for every released schema version MUST be preserved forever (`tests/fixtures/contracts/vN/`).
- * - When bumping a contract to v2: add the v2 Zod schema, add a `1: (p) => ...` entry here and in `UPCASTERS`,
- *   add v2 golden fixtures, and update `SUPPORTED_SCHEMA_VERSIONS = [2, 1]` and `SCHEMA_VERSION = 2`.
+ * - v2 (BR-CAT-044): FinalizeSale lines and ITEM_ADDED events gain product_type/track_stock;
+ *   other command types are unchanged (identity step).
  */
 export const MIGRATORS: CommandMigratorMap = {
-  FinalizeSale: {},
-  VoidSale: {},
-  FinalizeCreditNote: {},
-  OpenShift: {},
-  RecordCashMovement: {},
-  CloseShift: {},
-  AppendAudit: {},
-  AppendBillEvents: {},
-  HandOverBill: {},
-  AcceptBill: {},
-  CancelBillHandover: {},
-  ReportPinState: {},
-  ReportUnknownBarcodes: {},
+  FinalizeSale: { 1: liftFinalizeSaleToV2 },
+  VoidSale: { 1: identityStep },
+  FinalizeCreditNote: { 1: identityStep },
+  OpenShift: { 1: identityStep },
+  RecordCashMovement: { 1: identityStep },
+  CloseShift: { 1: identityStep },
+  AppendAudit: { 1: identityStep },
+  AppendBillEvents: { 1: liftAppendBillEventsToV2 },
+  HandOverBill: { 1: identityStep },
+  AcceptBill: { 1: identityStep },
+  CancelBillHandover: { 1: identityStep },
+  ReportPinState: { 1: identityStep },
+  ReportUnknownBarcodes: { 1: identityStep },
 }
 
 export interface MigrateOptions {

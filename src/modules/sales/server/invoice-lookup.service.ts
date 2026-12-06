@@ -98,7 +98,8 @@ export async function lookupInvoiceForReturn(params: {
           bill_discount_alloc: l.billDiscountAlloc,
           service_alloc: l.serviceAlloc,
           tax_alloc: l.taxAlloc,
-          disposition_default: 'KEMBALI_STOK',
+          // Follows the line snapshot, not the current product type (BR-RTR-008, BR-CAT-044).
+          disposition_default: l.productType === 'MENU_FNB' ? 'BUANG' : 'KEMBALI_STOK',
           returned_so_far: {
             qty: prev ? normalizeNumeric(prev.qtyReturnedSum) : '0',
             net: prev?.netSum ?? 0,

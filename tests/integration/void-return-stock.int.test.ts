@@ -73,7 +73,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
         processedAt: '2026-11-20T10:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: saleLine, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('7') }],
+        lines: [{ lineId: saleLine, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('7') }],
       }),
     )
     expect(sale.costTotal).toBe(70000)
@@ -123,7 +123,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
         processedAt: '2026-11-20T10:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: saleLine, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('7') }],
+        lines: [{ lineId: saleLine, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('7') }],
       }),
     )
     const cn = await withTenant(t.tenantId, (tx) =>
@@ -141,6 +141,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
             lineNo: 1,
             saleLineId: saleLine,
             skuId: t.skuA,
+            productType: 'RETAIL',
             disposition: 'KEMBALI_STOK',
             qtyReturnedBase: parseQty('1'),
             saleQtyBase: parseQty('7'),
@@ -194,7 +195,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
         processedAt: '2026-11-20T10:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: line7, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('7') }],
+        lines: [{ lineId: line7, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('7') }],
       }),
     )
     const one = await withTenant(t.tenantId, (tx) =>
@@ -212,6 +213,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
             lineNo: 1,
             saleLineId: line7,
             skuId: t.skuA,
+            productType: 'RETAIL',
             disposition: 'KEMBALI_STOK',
             qtyReturnedBase: parseQty('1'),
             saleQtyBase: parseQty('7'),
@@ -240,6 +242,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
             lineNo: 1,
             saleLineId: line7,
             skuId: t.skuA,
+            productType: 'RETAIL',
             disposition: 'BUANG',
             qtyReturnedBase: parseQty('1'),
             saleQtyBase: parseQty('7'),
@@ -269,7 +272,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
         processedAt: '2026-11-20T10:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: line, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('3') }],
+        lines: [{ lineId: line, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('3') }],
       }),
     )
     let beforeQty = '0'
@@ -291,6 +294,7 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
               lineNo: 1,
               saleLineId: line,
               skuId: t.skuA,
+              productType: 'RETAIL',
               disposition: 'KEMBALI_STOK',
               qtyReturnedBase: parseQty('1'),
               saleQtyBase: parseQty('3'),

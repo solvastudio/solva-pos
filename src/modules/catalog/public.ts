@@ -55,10 +55,16 @@ export {
 } from './server/category.service'
 export {
   __clearHasTransactionsPortForTests,
+  __clearOpenBillsBySkuReaderPortForTests,
+  __clearPendingStockDocsReaderPortForTests,
   __clearSkuStockReaderPortForTests,
   registerHasTransactionsPort,
+  registerOpenBillsBySkuReaderPort,
+  registerPendingStockDocsReaderPort,
   registerSkuStockReaderPort,
   type HasTransactionsPort,
+  type OpenBillWithSkuRow,
+  type PendingStockDocRow,
   type SkuStockRow,
 } from './server/ports'
 export { openCatalogExport, type CatalogExportFilter, type CatalogExportRequest } from './server/export'

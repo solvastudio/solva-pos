@@ -100,12 +100,45 @@ describe('pos/usecases/catalog/resolve-scan', () => {
         },
         expectedKind: 'FOUND',
       },
+      {
+        name: 'non-sellable product resolves to NOT_SELLABLE (BR-CAT-046)',
+        deps: {
+          findByBarcode: async () => ({
+            ...baseMatch,
+            product: { ...baseMatch.product, is_sellable: false },
+          }),
+          getAvailabilityRows: async () => [],
+          getPrice: async () => ({ kind: 'PRICE', price: toMoney(10000), source: 'DEFAULT' }),
+        },
+        expectedKind: 'NOT_SELLABLE',
+      },
+      {
+        name: 'missing is_sellable (undefined legacy row) still resolves to FOUND',
+        deps: {
+          findByBarcode: async () => baseMatch,
+          getAvailabilityRows: async () => [],
+          getPrice: async () => ({ kind: 'PRICE', price: toMoney(10000), source: 'DEFAULT' }),
+        },
+        expectedKind: 'FOUND',
+      },
+      {
+        name: 'inactive beats not-sellable ordering (UNAVAILABLE_AT_OUTLET)',
+        deps: {
+          findByBarcode: async () => ({
+            ...baseMatch,
+            product: { ...baseMatch.product, is_active: false, is_sellable: false },
+          }),
+          getAvailabilityRows: async () => [],
+          getPrice: async () => ({ kind: 'PRICE', price: toMoney(10000), source: 'DEFAULT' }),
+        },
+        expectedKind: 'UNAVAILABLE_AT_OUTLET',
+      },
     ]
 
     for (const tc of cases) {
       const res = await resolveScan('111', OUTLET_C, tc.deps)
       expect(res.kind, tc.name).toBe(tc.expectedKind)
-      if (tc.expectedKind === 'UNAVAILABLE_AT_OUTLET') {
+      if (tc.expectedKind === 'UNAVAILABLE_AT_OUTLET' || tc.expectedKind === 'NOT_SELLABLE') {
         expect((res as { productName: string }).productName).toBe('Kopi Bubuk 200g')
       }
       if (tc.expectedKind === 'FOUND') {

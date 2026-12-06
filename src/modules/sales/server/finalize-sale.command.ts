@@ -2,12 +2,12 @@ import '@tanstack/react-start/server-only'
 import {
   parseCommandPayload,
   SaleLineModifierInputSchema,
-  type FinalizeSalePayloadV1,
+  type FinalizeSalePayloadV2,
   type FlagCode,
   type SaleLineModifierInput,
 } from '~/lib/contracts'
 import { formatInvoiceNo, invoicePeriod, parseQty } from '~/lib/kernel'
-import { filterMissingCatalogRefs, findMissingModifierId } from '~/modules/catalog/public'
+import { filterMissingCatalogRefs, findMissingModifierId, getSkuProductTypes } from '~/modules/catalog/public'
 import { findRegisterPrefixForBusinessDate, validateSaleIdentityRefs } from '~/modules/identity/public'
 import { getShiftForCommand, recomputeRecapIfClosed } from '~/modules/shift/public'
 import {
@@ -24,6 +24,7 @@ import { registerAfterCommit, type TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
 import { getBillPort } from './bill-port'
 import { registerReceivedNumber } from './invoice-series.service'
+import { resolveLineTypeSnapshots } from './line-type-snapshot'
 import { evaluateSaleBusinessFlags } from './sale-flags.service'
 import { verifyFinalizeSalePayload } from './sale-verify.adapter'
 import { findSaleByBillId, hasSiblingStockBasisConsumption, insertSaleFacts, persistSaleCosts } from './sale.repo'
@@ -35,17 +36,17 @@ const log = createLogger('sales.finalize_sale')
  * Handles `FinalizeSale` inside a single tenant transaction following the canonical
  * locking order (idempotency -> invoice_series -> facts/flags) (SCHEMA §5.4.3).
  */
-export const finalizeSaleCommandHandler: CommandHandler<FinalizeSalePayloadV1, TenantTx> = {
+export const finalizeSaleCommandHandler: CommandHandler<FinalizeSalePayloadV2, TenantTx> = {
   type: 'FinalizeSale',
 
-  parse(payload: unknown, schemaVersion: number): FinalizeSalePayloadV1 {
-    return parseCommandPayload('FinalizeSale', schemaVersion, payload) as FinalizeSalePayloadV1
+  parse(payload: unknown, schemaVersion: number): FinalizeSalePayloadV2 {
+    return parseCommandPayload('FinalizeSale', schemaVersion, payload) as FinalizeSalePayloadV2
   },
 
   async handle(
     tx: TenantTx,
     ctx: CommandContext,
-    payload: FinalizeSalePayloadV1,
+    payload: FinalizeSalePayloadV2,
   ): Promise<Record<string, unknown>> {
     const s = payload.sale
     const tenantId = ctx.device.tenantId
@@ -92,12 +93,23 @@ export const finalizeSaleCommandHandler: CommandHandler<FinalizeSalePayloadV1, T
     })
 
     // 3. Persist sale facts identically to payload (never alter client amounts)
+    // Product type / track_stock per line (BR-CAT-044): payload snapshot wins; null (v1 upcast)
+    // falls back to the product as it is now. SHARE lines carry no snapshot.
+    const currentTypes = await getSkuProductTypes(
+      tx,
+      tenantId,
+      payload.lines.flatMap((l) =>
+        l.line_kind !== 'SHARE' && l.product_type === null && l.sku_id ? [l.sku_id] : [],
+      ),
+    )
+    const lineTypes = resolveLineTypeSnapshots(payload.lines, currentTypes)
     await insertSaleFacts(tx, {
       ctx,
       payload,
       finalInvoiceNo: seriesOutcome.finalNo,
       invoiceConflictIdx: seriesOutcome.conflictIdx,
       lineModifiers,
+      lineTypes,
     })
 
     if (lockedBillId !== null) {
@@ -122,6 +134,8 @@ export const finalizeSaleCommandHandler: CommandHandler<FinalizeSalePayloadV1, T
         lineKind: l.line_kind,
         skuId: l.sku_id,
         qtyBase: parseQty(l.qty_base),
+        productType: lineTypes.get(l.id)?.productType ?? null,
+        trackStock: lineTypes.get(l.id)?.trackStock ?? null,
         modifiers: (lineModifiers.get(l.id) ?? []).map((m) => ({
           modifierId: m.modifier_id,
           qty: m.qty ?? 1,
@@ -159,7 +173,7 @@ function raisedAdd(set: Set<FlagCode>, code: FlagCode): void {
   set.add(code)
 }
 
-function assertSaleStructure(payload: FinalizeSalePayloadV1): void {
+function assertSaleStructure(payload: FinalizeSalePayloadV2): void {
   const s = payload.sale
   const totalPaid = payload.payments.reduce((acc, p) => acc + p.amount_applied, 0)
   const expectedTotalDue = s.grand_total + s.rounding
@@ -220,7 +234,7 @@ async function assertShiftBelongsToRegister(
 async function validateSaleReferences(
   tx: TenantTx,
   tenantId: string,
-  payload: FinalizeSalePayloadV1,
+  payload: FinalizeSalePayloadV2,
 ): Promise<Map<string, SaleLineModifierInput[]>> {
   const s = payload.sale
   const userIds = [s.created_by]
@@ -320,7 +334,7 @@ async function validateSaleReferences(
 async function lockBillForFinalize(
   tx: TenantTx,
   ctx: CommandContext,
-  payload: FinalizeSalePayloadV1,
+  payload: FinalizeSalePayloadV2,
 ): Promise<{ replay: Record<string, unknown> } | { lockedBillId: string | null }> {
   const s = payload.sale
   const tenantId = ctx.device.tenantId
@@ -408,7 +422,7 @@ async function lockBillForFinalize(
 async function raiseSaleFlags(
   tx: TenantTx,
   ctx: CommandContext,
-  payload: FinalizeSalePayloadV1,
+  payload: FinalizeSalePayloadV2,
   seriesOutcome: Awaited<ReturnType<typeof registerReceivedNumber>>,
   stock: Awaited<ReturnType<ReturnType<typeof getSaleStockPort>['applySale']>>,
 ): Promise<Set<FlagCode>> {

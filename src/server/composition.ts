@@ -2,11 +2,15 @@ import '@tanstack/react-start/server-only'
 import { appendAudit, appendAuditCommandHandler } from '~/modules/audit/public'
 import {
   __clearHasTransactionsPortForTests,
+  __clearOpenBillsBySkuReaderPortForTests,
+  __clearPendingStockDocsReaderPortForTests,
   __clearSkuStockReaderPortForTests,
   catalogFeedSources,
   catalogFnbFeedSources,
   createDefaultAvailabilityForOutlet,
   registerHasTransactionsPort,
+  registerOpenBillsBySkuReaderPort,
+  registerPendingStockDocsReaderPort,
   registerRecipeCostReaderPort,
   registerSkuStockReaderPort,
   reportUnknownBarcodesCommandHandler,
@@ -16,6 +20,7 @@ import {
   fnbFeedSources,
   getBillForPayment,
   getBillsSnapshot,
+  listOpenBillsWithSkus,
   markBillPaid,
 } from '~/modules/fnb/public'
 import {
@@ -48,6 +53,7 @@ import {
   readOutletStockForSnapshot,
   readTenantSkuAverageCosts,
   listNonZeroStockBySkus,
+  listPendingStockDocsWithSkus,
 } from '~/modules/inventory/public'
 import {
   __clearShiftRecapSalesPortForTests,
@@ -119,6 +125,12 @@ export function composeServer(): void {
   registerSkuStockReaderPort({
     listNonZeroStock: (tx, tenantId, skuIds) => listNonZeroStockBySkus(tx, tenantId, skuIds),
   })
+  registerOpenBillsBySkuReaderPort({
+    listOpenBillsWithSkus: (tx, tenantId, skuIds) => listOpenBillsWithSkus(tx, tenantId, skuIds),
+  })
+  registerPendingStockDocsReaderPort({
+    listPendingDocsWithSkus: (tx, tenantId, skuIds) => listPendingStockDocsWithSkus(tx, tenantId, skuIds),
+  })
   registerShiftRecapSalesPort({
     getShiftCashTotals: getShiftCashSalesAndRefundTotals,
   })
@@ -155,6 +167,8 @@ function clearRegistries(): void {
   __clearCommandHandlersForTests()
   __clearDeviceStatusPortForTests()
   __clearHasTransactionsPortForTests()
+  __clearOpenBillsBySkuReaderPortForTests()
+  __clearPendingStockDocsReaderPortForTests()
   __clearSkuStockReaderPortForTests()
   __clearOutletCreatedHooksForTests()
   __clearShiftRecapSalesPortForTests()

@@ -44,6 +44,7 @@ const listProductsInputSchema = z.object({
   search: z.string().max(100).optional(),
   categoryId: z.string().uuid().optional(),
   type: z.enum(PRODUCT_TYPES).optional(),
+  sellable: z.enum(['YES', 'NO']).optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(50),
 })

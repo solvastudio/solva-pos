@@ -13,6 +13,7 @@ import {
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
 import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { masterTx } from './helpers/master'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -207,5 +208,41 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
       ]),
     )
     expect(await bal(t, t.outletA, t.skuA)).toEqual({ qty: '1', value: 1000 })
+  })
+
+  it('rejects MENU_FNB SKUs on saveTransferDraft and sendTransfer (BR-CAT-045)', async () => {
+    const t = await setupInventoryTenant('tr-menu-blk')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
+
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product p SET product_type = 'MENU_FNB', version = $2 FROM sku s WHERE s.id = $1 AND s.product_id = p.id`,
+        [t.skuB, v],
+      )
+    })
+
+    await expect(
+      saveTransferDraft(t.actor, {
+        fromOutletId: t.outletA,
+        toOutletId: t.outletB,
+        businessDate: '2026-11-20',
+        lines: [{ skuId: t.skuB, uomId: t.pcsUomId, qtyInput: '2' }],
+      }),
+    ).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
+
+    const draft = await saveTransferDraft(t.actor, {
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '2' }],
+    })
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product p SET product_type = 'MENU_FNB', version = $2 FROM sku s WHERE s.id = $1 AND s.product_id = p.id`,
+        [t.skuA, v],
+      )
+    })
+    await expect(sendTransfer(t.actor, draft.id)).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
   })
 })

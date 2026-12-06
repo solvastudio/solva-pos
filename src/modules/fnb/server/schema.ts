@@ -20,6 +20,7 @@ import {
   BILL_STATUS,
   DISCOUNT_TYPE,
   PRICE_SOURCE,
+  PRODUCT_TYPE,
 } from '~/lib/contracts'
 import {
   isoTimestamptz,
@@ -255,6 +256,9 @@ export const billItem = pgTable(
     priceSource: text('price_source').notNull(),
     isOpenPrice: boolean('is_open_price').notNull().default(false),
     taxable: boolean('taxable').notNull().default(true),
+    // Snapshot taken when the item was added to the bill (ITEM_ADDED, BR-CAT-044).
+    productType: text('product_type').notNull(),
+    trackStock: boolean('track_stock').notNull(),
     discountType: text('discount_type'),
     discountPct: percentNumeric('discount_pct'),
     discountInput: moneyBigint('discount_input'),
@@ -302,6 +306,7 @@ export const billItem = pgTable(
     ),
     check('ck_bill_item__note_len', sql`${t.note} IS NULL OR char_length(${t.note}) <= 200`),
     check('ck_bill_item__status', sql.raw(`status IN (${sqlInList(BILL_ITEM_STATUS)})`)),
+    check('ck_bill_item__product_type', sql.raw(`product_type IN (${sqlInList(PRODUCT_TYPE)})`)),
     check(
       'ck_bill_item__void_reason',
       sql`${t.status} <> 'VOIDED' OR ${t.voidReasonText} IS NOT NULL`,

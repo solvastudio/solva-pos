@@ -91,6 +91,7 @@ export {
   type OutletCreatedHook,
   type OutletOptionView,
 } from './server/org.service'
+export { listOutletsRows } from './server/outlet.repo'
 export {
   changeInvoicePrefix,
   createRegister,

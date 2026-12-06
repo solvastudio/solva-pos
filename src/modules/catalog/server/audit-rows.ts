@@ -24,6 +24,7 @@ export interface ProductAuditRow {
   readonly trackStock: boolean
   readonly taxable: boolean
   readonly isActive: boolean
+  readonly isSellable: boolean
   readonly isOpenPrice: boolean
   /** Only set on create/delete, where the SKU count is meaningful. */
   readonly skuCount?: number
@@ -48,6 +49,7 @@ export async function toProductAuditRow(
     trackStock: row.trackStock,
     taxable: row.taxable,
     isActive: row.isActive,
+    isSellable: row.isSellable,
     isOpenPrice: row.isOpenPrice,
     ...(skuCount !== undefined ? { skuCount } : {}),
   }

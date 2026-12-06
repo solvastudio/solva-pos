@@ -62,7 +62,7 @@ describe('Catalog CSV 50,000-row load benchmark (NFR-PERF-008)', () => {
           const barcode = `899${String(skuNum).padStart(10, '0')}`
           const price = 10_000 + (v * 500)
           lines.push(
-            `Cat, ${pCode},Prod ${p},RETAIL,pcs,${pCode}-V${v},V${v},${barcode},${price},Y,Y,N,Y`.replace(
+            `Cat, ${pCode},Prod ${p},RETAIL,pcs,${pCode}-V${v},V${v},${barcode},${price},Y,Y,N,Y,Y`.replace(
               'Cat, ',
               'Cat,',
             ),

@@ -24,6 +24,9 @@ export const productListSearchSchema = z.object({
       z.enum(['ALL', 'RETAIL', 'MENU_FNB']),
     )
     .default('ALL'),
+  sellable: z
+    .preprocess((v) => (v === 'YES' || v === 'NO' ? v : 'ALL'), z.enum(['ALL', 'YES', 'NO']))
+    .default('ALL'),
   page: z.preprocess(cleanPage, z.number().int().min(1)).default(1),
 })
 

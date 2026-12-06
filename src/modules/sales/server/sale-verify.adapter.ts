@@ -1,4 +1,4 @@
-import type { FinalizeSalePayloadV1 } from '~/lib/contracts'
+import type { FinalizeSalePayloadV2 } from '~/lib/contracts'
 import { parseQty, toMoney, type CashRoundingUnit } from '~/lib/kernel'
 import { verifySale, type CartLineInput, type DiscountInput, type PaymentInput } from '~/lib/sales-calc'
 
@@ -27,7 +27,7 @@ function buildDiscount(
  * Reconstructs `SaleCalcInput` and `PaymentInput[]` from a validated `FinalizeSale` payload
  * and checks numerical consistency via `verifySale` without mutating client figures (BR-MNY-007, EC-029).
  */
-export function verifyFinalizeSalePayload(payload: FinalizeSalePayloadV1): SaleVerifySummary {
+export function verifyFinalizeSalePayload(payload: FinalizeSalePayloadV2): SaleVerifySummary {
   const hasNonItemLine = payload.lines.some((l) => l.line_kind !== 'ITEM')
   if (hasNonItemLine) {
     return verifyNonItemSplitPayload(payload)
@@ -131,7 +131,7 @@ export function verifyFinalizeSalePayload(payload: FinalizeSalePayloadV1): SaleV
   }
 }
 
-function verifyNonItemSplitPayload(payload: FinalizeSalePayloadV1): SaleVerifySummary {
+function verifyNonItemSplitPayload(payload: FinalizeSalePayloadV2): SaleVerifySummary {
   const s = payload.sale
   const paths: string[] = []
   let diffAmount = 0

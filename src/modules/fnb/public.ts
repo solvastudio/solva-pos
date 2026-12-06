@@ -18,7 +18,7 @@ export {
   type FnbServiceDeps,
 } from './server/table.service'
 export { appendBillEventsCommandHandler } from './server/append-bill-events.command'
-export { countOpenBills, getBillForPayment, markBillPaid } from './server/bill.repo'
+export { countOpenBills, getBillForPayment, listOpenBillsWithSkus, markBillPaid } from './server/bill.repo'
 export { getBillDetail, getBillsSnapshot } from './server/bills-snapshot.service'
 export { flagDoubleTableBillsIfNeeded } from './server/bill-flags.service'
 export {

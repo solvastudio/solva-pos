@@ -96,7 +96,7 @@ describe('stock snapshot to the POS through pull (BR-STK-005, FR-INV-003)', () =
         processedAt: '2026-11-20T10:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('2') }],
+        lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('2') }],
       }),
     )
 

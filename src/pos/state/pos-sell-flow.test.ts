@@ -188,6 +188,8 @@ describe('pos sell flow integration (openShift -> barcode scan -> V-04 cart -> d
         uomCode: 'pcs',
         conversionFactor: scan.conversionFactor,
         taxable: true,
+        productType: scan.productType,
+        trackStock: scan.trackStock,
         allowFraction: false,
         price: scan.price,
       })

@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
-import { withTenant } from '~/server/db'
+import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { createLogger } from '~/server/log'
 import {
@@ -17,6 +17,8 @@ import { insertDefaultAvailabilityForProductsBatch } from '../availability.repo'
 import { upsertCategoryBatch } from '../category.repo'
 import { upsertPriceEntryBatch } from '../price.repo'
 import { listProductsByCodes, upsertProductBatch } from '../product.repo'
+import { getSkuProductTypes } from '../catalog-read.repo'
+import { findTypeChangeBlock } from '../product-type-change.service'
 import {
   insertBarcodeRowsBatch,
   listActiveBarcodesByKeys,
@@ -47,6 +49,12 @@ import {
 } from './catalog-import-plan'
 
 const log = createLogger('catalog.import')
+
+/** Maps admin.catalog.typeChange.<reason>[More] to the import row message import.error.typeChange.<reason>. */
+export function importKeyForTypeChangeBlock(blockKey: string): string {
+  const reason = blockKey.replace('admin.catalog.typeChange.', '').replace(/More$/, '')
+  return `import.error.typeChange.${reason}`
+}
 
 export async function previewCatalogImport(
   actor: CatalogActor,
@@ -112,7 +120,34 @@ export async function previewCatalogImport(
     newProductIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+    typeChanges,
   } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps })
+
+  if (typeChanges.length > 0) {
+    await withTenantReadOnly(
+      actor.tenantId,
+      async (tx) => {
+        // shortcut: one block check per changed product; batch it if imports with many type changes appear.
+        for (const change of typeChanges) {
+          const block = await findTypeChangeBlock(tx, {
+            tenantId: actor.tenantId,
+            skuIds: change.skuIds,
+            from: change.from,
+            to: change.to,
+          })
+          if (block) {
+            col.push(
+              change.rowNumber,
+              'type',
+              'TYPE_CHANGE_BLOCKED',
+              importKeyForTypeChangeBlock(block.key),
+            )
+          }
+        }
+      },
+      IMPORT_TX_OPTIONS,
+    )
+  }
 
   if (mode === 'update_only') {
     rejectNewEntitiesInUpdateOnlyMode({
@@ -156,6 +191,7 @@ export async function previewCatalogImport(
     activeOutletIds: dbSnapshot.activeOutletIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+    typeChanges,
     summary,
   }
 
@@ -243,6 +279,24 @@ export async function commitCatalogImport(
         'VALIDATION_FAILED',
         'Data changed since preview (barcode conflict); please run preview again',
       )
+    }
+    // Lock the changing products first so a concurrent stock document cannot land between check and write.
+    await getSkuProductTypes(
+      tx,
+      actor.tenantId,
+      plan.typeChanges.flatMap((c) => c.skuIds),
+      { lock: 'update' },
+    )
+    for (const change of plan.typeChanges) {
+      const block = await findTypeChangeBlock(tx, {
+        tenantId: actor.tenantId,
+        skuIds: change.skuIds,
+        from: change.from,
+        to: change.to,
+      })
+      if (block) {
+        throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+      }
     }
 
     const { version: nextVersion } = await writeMaster(

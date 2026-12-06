@@ -9,6 +9,7 @@ import {
   type AvailabilityRow,
 } from './availability.repo'
 import { listCategories, type CategoryRow } from './category.repo'
+import { countModifierGroupLinksForProduct } from './modifier.repo'
 import { listActivePriceEntriesBySkuIds, type PriceEntryRow } from './price.repo'
 import { findProductById, type ProductRow } from './product.repo'
 import {
@@ -18,6 +19,7 @@ import {
   queryScopedOutlets,
   type OutletSummary,
 } from './query.repo'
+import { countRecipeItemsForSkus } from './recipe.repo'
 import { listBarcodesBySkuUomIds, type SkuUomBarcodeRow } from './sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds, type SkuUomRow } from './sku-uom.repo'
 import {
@@ -42,6 +44,7 @@ export interface AdminProductListItem {
   priceRange: { min: number; max: number } | null
   availability: { available: number; total: number }
   isActive: boolean
+  isSellable: boolean
 }
 
 export interface AdminProductListResult {
@@ -61,6 +64,8 @@ export interface AdminProductDetail {
   prices: PriceEntryRow[]
   availability: AvailabilityRow[]
   outlets: OutletSummary[]
+  recipeItemCount: number
+  modifierGroupLinkCount: number
 }
 
 export interface PriceMatrixRow {
@@ -154,6 +159,7 @@ export async function listAdminProducts(
     search?: string
     categoryId?: string
     type?: ProductType
+    sellable?: 'ALL' | 'YES' | 'NO'
     page?: number
     pageSize?: number
   },
@@ -174,6 +180,8 @@ export async function listAdminProducts(
       search: cleanSearch,
       categoryIds: subtreeIds(params?.categoryId),
       productType: params?.type,
+      sellable:
+        params?.sellable === 'YES' ? true : params?.sellable === 'NO' ? false : undefined,
       page,
       pageSize,
       scopedOutletIds: outlets.map((o) => o.id),
@@ -198,6 +206,7 @@ export async function listAdminProducts(
           total: totalOutlets,
         },
         isActive: r.isActive,
+        isSellable: r.isSellable,
       })),
       total,
       page,
@@ -240,6 +249,10 @@ export async function getAdminProductDetail(
       skuUoms.map((u) => u.id),
     )
     const rawPrices = await listActivePriceEntriesBySkuIds(tx, actor.tenantId, skuIds)
+    const [recipeItemCount, modifierGroupLinkCount] = await Promise.all([
+      countRecipeItemsForSkus(tx, actor.tenantId, skuIds),
+      countModifierGroupLinksForProduct(tx, actor.tenantId, prod.id),
+    ])
 
     const allowedSet = new Set(outlets.map((o) => o.id))
     const availability = rawAvail.filter((a) => allowedSet.has(a.outletId))
@@ -265,6 +278,8 @@ export async function getAdminProductDetail(
       prices,
       availability,
       outlets,
+      recipeItemCount,
+      modifierGroupLinkCount,
     }
   })
 }

@@ -109,6 +109,8 @@ describe('pos/printing/print-queue', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: false,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(20_000), source: 'DEFAULT' },
       },

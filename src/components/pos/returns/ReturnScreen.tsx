@@ -24,6 +24,7 @@ import {
 import { calcCreditNote, type ReturnLineInput } from '~/lib/sales-calc'
 import type { BootResult } from '~/pos/boot/boot'
 import { getLocalReturnedSumsBySaleLine } from '~/pos/data/credit-note.repo'
+import { loadProductTypesBySku } from '~/pos/data/catalog.repo'
 import { getOutlet, listActivePaymentMethods } from '~/pos/data/master.repo'
 import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
 import { findLocalSaleByInvoiceNo, getSaleWithDetails } from '~/pos/data/sale.repo'
@@ -134,7 +135,11 @@ export function ReturnScreen({
       shell.db,
       details.lines.map((l) => l.id),
     )
-    return normalizeLocalSale(details, priorMap)
+    const missingSkuIds = details.lines
+      .filter((l) => !l.product_type && l.sku_id)
+      .map((l) => l.sku_id!)
+    const fallbackTypeBySku = await loadProductTypesBySku(shell.db, missingSkuIds)
+    return normalizeLocalSale(details, priorMap, fallbackTypeBySku)
   }
 
   async function loadLocalSaleSource(id: string) {
@@ -267,7 +272,7 @@ export function ReturnScreen({
       .map((l) => ({
         saleLineId: l.saleLineId,
         qtyReturn: (qtyDrafts[l.saleLineId] ?? '0').trim(),
-        disposition: dispositions[l.saleLineId] ?? 'KEMBALI_STOK',
+        disposition: dispositions[l.saleLineId] ?? l.defaultDisposition,
       }))
       .filter((x) => {
         try {
@@ -427,7 +432,7 @@ export function ReturnScreen({
                       key={line.saleLineId}
                       line={line}
                       qtyDraft={qtyDrafts[line.saleLineId] ?? '0'}
-                      disposition={dispositions[line.saleLineId] ?? 'KEMBALI_STOK'}
+                      disposition={dispositions[line.saleLineId] ?? line.defaultDisposition}
                       eligibilityOk={Boolean(eligibility?.ok)}
                       onStep={(delta) => stepLineQty(line, delta)}
                       onQtyChange={(value) =>

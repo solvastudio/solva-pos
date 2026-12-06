@@ -1,22 +1,24 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
-import type { FinalizeSalePayloadV1, SaleLineModifierInput } from '~/lib/contracts'
+import type { FinalizeSalePayloadV2, SaleLineModifierInput } from '~/lib/contracts'
 import { runtimeIdGenerator as saleRepoIdGen } from '~/lib/runtime-id'
 import type { CommandContext } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
+import type { LineTypeSnapshot } from './line-type-snapshot'
 import { creditNote, sale, saleLine, saleLineModifier, salePayment } from './schema'
 
 export async function insertSaleFacts(
   tx: TenantTx,
   params: {
     ctx: CommandContext
-    payload: FinalizeSalePayloadV1
+    payload: FinalizeSalePayloadV2
     finalInvoiceNo: string
     invoiceConflictIdx: number
     lineModifiers?: ReadonlyMap<string, readonly SaleLineModifierInput[]>
+    lineTypes: ReadonlyMap<string, LineTypeSnapshot>
   },
 ): Promise<void> {
-  const { ctx, payload, finalInvoiceNo, invoiceConflictIdx } = params
+  const { ctx, payload, finalInvoiceNo, invoiceConflictIdx, lineTypes } = params
   const s = payload.sale
 
   await tx.insert(sale).values({
@@ -96,6 +98,8 @@ export async function insertSaleFacts(
       priceSource: l.price_source,
       isOpenPrice: l.is_open_price,
       taxable: l.taxable,
+      productType: lineTypes.get(l.id)?.productType ?? null,
+      trackStock: lineTypes.get(l.id)?.trackStock ?? null,
       discountType: l.discount_type,
       discountPct: l.discount_pct,
       discountInput: l.discount_input,

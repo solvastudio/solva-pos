@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
@@ -22,7 +23,8 @@ vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listGrFn: receiptsMock,
   listSuppliersFn: async () => [],
   listSkuOptionsFn: async () => [
-    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', productType: 'RETAIL' as const, baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+    { skuId: 'sku-menu', skuCode: 'NASI', productName: 'Nasi Goreng', productType: 'MENU_FNB' as const, baseUomId: 'u-pcs', baseUomCode: 'pcs' },
   ],
   lookupStockBarcodeFn: lookupMock,
 }))
@@ -99,5 +101,23 @@ describe('ReceiptsTab', () => {
     fireEvent.keyDown(scan, { key: 'Enter' })
 
     expect((await screen.findByRole('alert')).textContent).toContain('Unknown barcode')
+  })
+
+  it('hides MENU_FNB SKUs from picker and rejects MENU_FNB barcode scan as not in list', async () => {
+    const user = userEvent.setup()
+    lookupMock.mockResolvedValue({ skuId: 'sku-menu', uomId: 'u-pcs', uomCode: 'pcs', isBase: true })
+    renderTab()
+    await screen.findAllByText('GR-2')
+
+    await user.click(screen.getByRole('combobox', { name: 'Item' }))
+    expect(await screen.findByRole('option', { name: /Susu UHT/ })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: /Nasi Goreng/ })).toBeNull()
+    await user.keyboard('{Escape}')
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '899000111222' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect((await screen.findByRole('alert')).textContent).toContain('not in the picker')
   })
 })

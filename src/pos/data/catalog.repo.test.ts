@@ -267,4 +267,51 @@ describe('pos/data/catalog.repo', () => {
     expect(availRows).toHaveLength(1)
     expect(availRows[0]?.status).toBe('UNAVAILABLE')
   })
+
+  it('excludes is_sellable=false products from listVisibleProducts and searchProducts while keeping legacy undefined rows', async () => {
+    const db = await openTenantDb(TENANT)
+    await db.product.bulkPut([
+      {
+        id: 'p-ing',
+        category_id: 'cat1',
+        code: 'ING',
+        name: 'Gula Bahan',
+        product_type: 'RETAIL',
+        has_variants: false,
+        base_uom_id: 'u-pcs',
+        track_stock: true,
+        taxable: true,
+        is_active: true,
+        is_open_price: false,
+        is_sellable: false,
+        sort_order: 1,
+        search_tokens: ['gula', 'bahan'],
+      },
+      {
+        id: 'p-legacy',
+        category_id: 'cat1',
+        code: 'LEG',
+        name: 'Gula Pasir',
+        product_type: 'RETAIL',
+        has_variants: false,
+        base_uom_id: 'u-pcs',
+        track_stock: true,
+        taxable: true,
+        is_active: true,
+        is_open_price: false,
+        sort_order: 2,
+        search_tokens: ['gula', 'pasir'],
+      },
+    ])
+    await db.sku.bulkPut([
+      { id: 's-ing', product_id: 'p-ing', sku_code: 'ING', variant_label: null, is_default: true, is_active: true, sort_order: 0 },
+      { id: 's-legacy', product_id: 'p-legacy', sku_code: 'LEG', variant_label: null, is_default: true, is_active: true, sort_order: 0 },
+    ])
+
+    const visible = await listVisibleProducts(db, { outletId: OUTLET_A })
+    expect(visible.items.map((i) => i.product.id)).toEqual(['p-legacy'])
+
+    const searched = await searchProducts(db, 'gula', { outletId: OUTLET_A })
+    expect(searched.map((i) => i.product.id)).toEqual(['p-legacy'])
+  })
 })

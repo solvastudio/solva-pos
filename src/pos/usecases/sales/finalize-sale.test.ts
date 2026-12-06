@@ -132,6 +132,8 @@ function makeV04Cart(finalizeId: string, createdAt = '2026-11-30T10:00:00.000Z')
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: true,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(18_500), source: 'OUTLET' },
     },
@@ -148,6 +150,8 @@ function makeV04Cart(finalizeId: string, createdAt = '2026-11-30T10:00:00.000Z')
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: true,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(16_000), source: 'DEFAULT' },
     },
@@ -164,6 +168,8 @@ function makeV04Cart(finalizeId: string, createdAt = '2026-11-30T10:00:00.000Z')
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: true,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(17_900), source: 'OUTLET' },
     },
@@ -338,7 +344,7 @@ describe('pos/usecases/sales/finalize-sale (AD-14)', () => {
     expect(finalizeCmds).toHaveLength(3)
     expect(finalizeCmds[0]!.depends_on).toEqual([shiftRes.command.id])
     for (const cmd of finalizeCmds) {
-      expect(() => parseCommandPayload('FinalizeSale', 1, cmd.payload)).not.toThrow()
+      expect(() => parseCommandPayload('FinalizeSale', cmd.schema_version, cmd.payload)).not.toThrow()
     }
     expect(allOutbox.filter((c) => c.type === 'AppendAudit')).toHaveLength(1)
 

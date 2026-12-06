@@ -22,7 +22,8 @@ export interface BuildRecipeIntentsInput {
   readonly occurredAt: string
   readonly businessDate: string
   readonly lines: readonly RecipeConsumptionLineInput[]
-  readonly skuTypes: ReadonlyMap<string, { readonly productType: ProductType; readonly trackStock: boolean }>
+  /** Product type / track_stock per line snapshot (BR-CAT-044), keyed by `lineId`. */
+  readonly lineTypes: ReadonlyMap<string, { readonly productType: ProductType; readonly trackStock: boolean }>
   readonly recipesByMenuSku: ReadonlyMap<string, readonly { readonly ingredientSkuId: string; readonly qty: string }[]>
   readonly modifierIngredientsByModifier: ReadonlyMap<
     string,
@@ -37,7 +38,8 @@ export interface BuildRecipeIntentsResult {
 }
 
 /**
- * Pure builder producing deterministic `RECIPE_CONSUMPTION` intents for tracked `MENU_FNB` lines (BR-RCP-003..006, V-17).
+ * Pure builder producing deterministic `RECIPE_CONSUMPTION` intents for tracked `MENU_FNB` lines
+ * using each line's snapshot (BR-RCP-003..006, BR-CAT-044, V-17).
  */
 export function buildRecipeIntents(input: BuildRecipeIntentsInput): BuildRecipeIntentsResult {
   const intents: MovementIntent[] = []
@@ -47,7 +49,7 @@ export function buildRecipeIntents(input: BuildRecipeIntentsInput): BuildRecipeI
   const sortedLines = [...input.lines].sort((a, b) => a.lineNo - b.lineNo)
   for (const line of sortedLines) {
     if ((line.lineKind !== 'ITEM' && line.lineKind !== 'STOCK_BASIS') || !line.skuId) continue
-    const meta = input.skuTypes.get(line.skuId)
+    const meta = input.lineTypes.get(line.lineId)
     if (!meta || meta.productType !== 'MENU_FNB' || !meta.trackStock) continue
 
     const recipe = input.recipesByMenuSku.get(line.skuId)

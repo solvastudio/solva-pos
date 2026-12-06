@@ -427,6 +427,20 @@ export async function exportReportCsv(
       r.customerPhone,
     ])
   }
+  for (const r of res.sections.tanpaResep) {
+    rows.push([
+      'TANPA_RESEP',
+      r.outletCode,
+      r.businessDate,
+      r.invoiceNo,
+      r.skuCode,
+      r.itemName,
+      r.qty,
+      r.lineGross,
+      `unit=${r.unitPrice}`,
+      r.customerPhone,
+    ])
+  }
   for (const r of res.sections.openPrice) {
     rows.push([
       'OPEN_PRICE',

@@ -1,7 +1,13 @@
+import type { ReturnDisposition } from '~/lib/contracts'
 import type { InvoiceLookupResponse } from '~/lib/contracts/invoice-lookup'
 import { normalizeQty, type CashRoundingUnit } from '~/lib/kernel'
 import type { SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
 import { computeRemainingReturnQty } from './return-eligibility'
+
+/** Default return disposition from the sale line's product type snapshot (BR-RTR-008, BR-CAT-044). */
+export function defaultDispositionFor(productType: string | null | undefined): ReturnDisposition {
+  return productType === 'MENU_FNB' ? 'BUANG' : 'KEMBALI_STOK'
+}
 
 export interface NormalizedLine {
   saleLineId: string
@@ -16,6 +22,7 @@ export interface NormalizedLine {
   originalNet: number
   serviceAlloc: number
   taxAlloc: number
+  defaultDisposition: ReturnDisposition
 }
 
 export interface NormalizedSource {
@@ -44,6 +51,7 @@ export function normalizeLocalSale(
     payments: readonly SalePaymentRecord[]
   },
   priorMap: ReturnedSums,
+  fallbackTypeBySku?: ReadonlyMap<string, string>,
 ): NormalizedSource {
   const nonCash = details.payments.find((p) => p.method_kind === 'NON_CASH') ?? null
   const lines: NormalizedLine[] = details.lines.map((l) => {
@@ -61,6 +69,9 @@ export function normalizeLocalSale(
       originalNet: l.line_net - l.bill_discount_alloc,
       serviceAlloc: l.service_alloc,
       taxAlloc: l.tax_alloc,
+      defaultDisposition: defaultDispositionFor(
+        l.product_type ?? (l.sku_id ? fallbackTypeBySku?.get(l.sku_id) : undefined),
+      ),
     }
   })
   return {
@@ -94,6 +105,7 @@ export function normalizeRemoteInvoice(inv: InvoiceLookupResponse): NormalizedSo
     originalNet: l.line_net - l.bill_discount_alloc,
     serviceAlloc: l.service_alloc,
     taxAlloc: l.tax_alloc,
+    defaultDisposition: l.disposition_default,
   }))
   return {
     sourceKind: 'REMOTE',

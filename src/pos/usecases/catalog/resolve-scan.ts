@@ -16,10 +16,13 @@ export type ScanResult =
       name: string
       variantLabel: string | null
       conversionFactor: string
+      productType: 'RETAIL' | 'MENU_FNB'
+      trackStock: boolean
       price: PriceResolution
     }
   | { kind: 'UNKNOWN_BARCODE' }
   | { kind: 'UNAVAILABLE_AT_OUTLET'; productName: string }
+  | { kind: 'NOT_SELLABLE'; productName: string }
   | { kind: 'NO_PRICE'; productName: string }
   | { kind: 'INACTIVE'; productName: string }
 
@@ -64,6 +67,7 @@ export interface ResolvedSearchItem {
  * 1) Barcode missing in `sku_uom` -> `UNKNOWN_BARCODE`
  * 2) Product or SKU globally inactive (`is_active = false`) -> `UNAVAILABLE_AT_OUTLET`
  *    (BR-CAT-004/015: same user-facing message as outlet-unavailable)
+ * 2b) Product not sold at the register (`is_sellable = false`) -> `NOT_SELLABLE` (BR-CAT-046)
  * 3) Effective availability `UNAVAILABLE` at outlet -> `UNAVAILABLE_AT_OUTLET` with `product.name`
  * 4) Price `NO_PRICE` (non-open-price) -> `NO_PRICE` with `product.name`
  * 5) Open price without master price -> `FOUND` with `price.kind === 'OPEN_PRICE'`
@@ -92,6 +96,11 @@ export async function resolveScan(
     !sku.is_active
   ) {
     return { kind: 'UNAVAILABLE_AT_OUTLET', productName: product.name }
+  }
+
+  // Ingredient-only product (BR-CAT-046); undefined = record pulled before the flag existed.
+  if (product.is_sellable === false) {
+    return { kind: 'NOT_SELLABLE', productName: product.name }
   }
 
   const availRows = await deps.getAvailabilityRows(product.id)
@@ -136,6 +145,8 @@ export async function resolveScan(
     name: product.name,
     variantLabel: sku.variant_label ?? null,
     conversionFactor: skuUom.conversion_factor,
+    productType: product.product_type as 'RETAIL' | 'MENU_FNB',
+    trackStock: product.track_stock,
     price,
   }
 }

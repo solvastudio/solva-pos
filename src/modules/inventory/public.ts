@@ -48,7 +48,7 @@ export {
   type SkuOption,
   type StockBarcodeMatch,
 } from './server/sku-options.service'
-export { listNonZeroStockBySkus } from './server/sku-stock.repo'
+export { listNonZeroStockBySkus, listPendingStockDocsWithSkus } from './server/sku-stock.repo'
 export {
   listTransferDestinations,
   listTransfers,

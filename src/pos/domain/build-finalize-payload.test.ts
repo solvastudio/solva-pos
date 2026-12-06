@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FinalizeSalePayloadV2 } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
 import { addItem, createEmptyCart, setBillDiscount, setLineDiscount, type CartState } from './cart'
 import { buildFinalizeSalePayload } from './build-finalize-payload'
@@ -82,6 +83,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(18_500), source: 'OUTLET' },
       },
@@ -98,6 +101,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(16_000), source: 'DEFAULT' },
       },
@@ -114,6 +119,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(17_900), source: 'OUTLET' },
       },
@@ -171,6 +178,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(45_000), source: 'OUTLET' },
       },
@@ -187,6 +196,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(12_000), source: 'DEFAULT' },
       },
@@ -203,6 +214,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: false,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(8_000), source: 'DEFAULT' },
       },
@@ -269,6 +282,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(18_500), source: 'OUTLET' },
         scannedBarcode: '8991001000002',
@@ -286,6 +301,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(16_000), source: 'DEFAULT' },
       },
@@ -302,6 +319,8 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: true,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(17_900), source: 'OUTLET' },
       },
@@ -329,5 +348,120 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
     expect(res.payload.lines[1]!.scanned_barcode).toBeNull()
     expect(res.lineRecords[0]!.scanned_barcode).toBe('8991001000002')
     expect(res.payload.sale.grand_total).toBe(112_476)
+  })
+
+  it('builds FinalizeSale v2 lines for snapshotted ITEM, legacy null-snapshot line, and SHARE line (BR-CAT-044)', () => {
+    const cfg = {
+      priceTaxMode: 'EXCLUSIVE' as const,
+      taxProfile: 'NONE' as const,
+      taxRate: '0',
+      serviceChargeEnabled: false,
+      serviceChargeRate: '0',
+      serviceChargeTaxable: true,
+    }
+    let cart = createEmptyCart({
+      finalizeId: SALE_ID,
+      config: cfg,
+      cashRoundingUnit: 100,
+      taxRateId: null,
+      createdAt: '2026-11-20T05:00:00.000Z',
+      shiftId: SHIFT_ID,
+    })
+    cart = mustOk(
+      addItem(
+        cart,
+        {
+          skuId: uuid(1),
+          productId: uuid(2),
+          uomId: uuid(3),
+          skuCode: 'KOP',
+          itemName: 'Kopi',
+          uomCode: 'pcs',
+          conversionFactor: '1',
+          taxable: true,
+          productType: 'RETAIL',
+          trackStock: true,
+          allowFraction: false,
+          price: { kind: 'PRICE', price: toMoney(20_000), source: 'OUTLET' },
+        },
+        { newId: uuid(10), qtyInput: '1' },
+      ),
+    )
+    // Simulate a legacy restored CartLine whose snapshot fields are missing
+    const legacyCart: CartState = {
+      ...cart,
+      lines: [
+        cart.lines[0]!,
+        {
+          ...cart.lines[0]!,
+          id: uuid(11),
+          lineNo: 2,
+          skuId: uuid(4),
+          productType: undefined,
+          trackStock: undefined,
+        },
+      ],
+    }
+
+    const res = buildFinalizeSalePayload({
+      ...baseMeta(100),
+      cart: legacyCart,
+      payments: [
+        { methodId: PM_CASH, methodCode: 'CASH', methodName: 'Tunai', kind: 'CASH', amount: toMoney(40_000) },
+      ],
+      lineIds: [uuid(20), uuid(21)],
+      paymentIds: [uuid(30)],
+    })
+
+    expect(() => FinalizeSalePayloadV2.parse(res.payload)).not.toThrow()
+    expect(res.payload.lines[0]!.product_type).toBe('RETAIL')
+    expect(res.payload.lines[0]!.track_stock).toBe(true)
+    expect(res.payload.lines[1]!.product_type).toBeNull()
+    expect(res.payload.lines[1]!.track_stock).toBeNull()
+
+    // SHARE equal-split line carries null product_type & track_stock and passes v2 parse
+    const shareCart: CartState = {
+      ...cart,
+      lines: [
+        {
+          ...cart.lines[0]!,
+          id: 'share-1',
+          lineNo: 1,
+          lineKind: 'SHARE',
+          skuId: null,
+          productId: null,
+          uomId: null,
+          productType: null,
+          trackStock: null,
+        },
+      ],
+      equalShare: {
+        shareIndex: 1,
+        shareCount: 2,
+        calc: {
+          grossTotal: toMoney(20_000),
+          lineDiscountTotal: toMoney(0),
+          billDiscountTotal: toMoney(0),
+          netSubtotal: toMoney(20_000),
+          serviceCharge: toMoney(0),
+          taxBase: toMoney(0),
+          taxAmount: toMoney(0),
+          dpp: toMoney(0),
+          grandTotal: toMoney(20_000),
+        },
+      },
+    }
+    const shareRes = buildFinalizeSalePayload({
+      ...baseMeta(100),
+      cart: shareCart,
+      payments: [
+        { methodId: PM_CASH, methodCode: 'CASH', methodName: 'Tunai', kind: 'CASH', amount: toMoney(20_000) },
+      ],
+      lineIds: [uuid(22)],
+      paymentIds: [uuid(31)],
+    })
+    expect(() => FinalizeSalePayloadV2.parse(shareRes.payload)).not.toThrow()
+    expect(shareRes.payload.lines[0]!.product_type).toBeNull()
+    expect(shareRes.payload.lines[0]!.track_stock).toBeNull()
   })
 })

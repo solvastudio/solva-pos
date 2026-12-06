@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import type { FinalizeSalePayloadV1, FlagCode } from '~/lib/contracts'
+import type { FinalizeSalePayloadV2, FlagCode } from '~/lib/contracts'
 import { parseIsoUtcMs, parseQty, ratioRound, toMoney } from '~/lib/kernel'
 import { selectTaxRate } from '~/lib/sales-calc'
 import {
@@ -18,7 +18,7 @@ import type { TenantTx } from '~/server/db'
 export async function evaluateSaleBusinessFlags(
   tx: TenantTx,
   ctx: CommandContext,
-  payload: FinalizeSalePayloadV1,
+  payload: FinalizeSalePayloadV2,
 ): Promise<FlagCode[]> {
   const raisedFlags = new Set<FlagCode>()
   // Collected first and written with one INSERT at the end.

@@ -14,6 +14,7 @@ export interface OutletBillsReader {
       deviceId: string
       registerId: string
       nowIso: string
+      clientSchemaVersion: number
     },
   ): Promise<{ etag: string; block: BillsSnapshotBlock }>
 }
@@ -36,6 +37,7 @@ export async function buildBillsSnapshot(
     deviceId: string
     registerId: string
     nowIso: string
+    clientSchemaVersion: number
   },
 ): Promise<{ etag: string; block: BillsSnapshotBlock } | null> {
   if (!activeBillsReader) return null

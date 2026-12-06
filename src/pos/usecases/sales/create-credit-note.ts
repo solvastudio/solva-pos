@@ -19,6 +19,7 @@ import {
 } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
 import { calcCreditNote, type ReturnLineInput } from '~/lib/sales-calc'
+import { defaultDispositionFor } from '../../domain/return-source'
 import {
   commitCreditNoteTransaction,
   getLocalReturnedSumsBySaleLine,
@@ -202,6 +203,7 @@ export async function createCreditNote(
         returnedNet: number
         returnedSc: number
         returnedTax: number
+        defaultDisposition: ReturnDisposition
       }
       const lineById = new Map<string, NormalizedSaleLine>()
 
@@ -237,6 +239,7 @@ export async function createCreditNote(
             returnedNet: prev?.net ?? 0,
             returnedSc: prev?.sc ?? 0,
             returnedTax: prev?.tax ?? 0,
+            defaultDisposition: defaultDispositionFor(l.product_type),
           })
         }
       } else {
@@ -270,6 +273,7 @@ export async function createCreditNote(
             returnedNet: l.returned_so_far.net + (localExtra?.net ?? 0),
             returnedSc: l.returned_so_far.sc + (localExtra?.sc ?? 0),
             returnedTax: l.returned_so_far.tax + (localExtra?.tax ?? 0),
+            defaultDisposition: l.disposition_default,
           })
         }
       }
@@ -345,7 +349,7 @@ export async function createCreditNote(
           saleLineId: src.id,
           qtyReturn: normalizeQty(qtyRet),
           qtyBase: normalizeQty(parseQty(qtyBase)),
-          disposition: reqLine.disposition ?? 'KEMBALI_STOK',
+          disposition: reqLine.disposition ?? src.defaultDisposition,
         })
       }
 

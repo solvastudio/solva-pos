@@ -17,6 +17,7 @@ function line(saleLineId: string, remainingQty: string): NormalizedLine {
     originalNet: 3000,
     serviceAlloc: 150,
     taxAlloc: 330,
+    defaultDisposition: 'KEMBALI_STOK',
   }
 }
 

@@ -1,7 +1,8 @@
 import fc from 'fast-check'
 import { afterEach, describe, expect, it } from 'vitest'
 import { toMoney } from '~/lib/kernel'
-import { foldBillEvents, type BillEventEnvelopeV1 } from '~/modules/fnb/shared'
+import { AppendBillEventsPayloadV2 } from '~/lib/contracts'
+import { foldBillEvents, type BillEventEnvelopeV1, type BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import { setMeta } from './meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import {
@@ -43,6 +44,8 @@ const SAMPLE_MENU_ITEM: ResolvedCartItem = {
   uomCode: 'pcs',
   conversionFactor: '1',
   taxable: true,
+  productType: 'MENU_FNB',
+  trackStock: false,
   allowFraction: false,
   price: { kind: 'PRICE', price: toMoney(35000), source: 'DEFAULT' },
 }
@@ -254,7 +257,7 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
           const events = await listBillEventsForBill(db, opened.bill.id)
           const folded = foldBillEvents(
             opened.bill.id,
-            events as unknown as BillEventEnvelopeV1[],
+            events as unknown as (BillEventEnvelopeV1 | BillEventEnvelopeV2)[],
           )
           const local = await getLocalBillWithItems(db, opened.bill.id)
           expect(local!.bill.last_event_seq).toBe(folded.lastEventSeq)
@@ -329,6 +332,8 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
     })
     expect(cart1.lines).toHaveLength(1)
     expect(cart1.lines[0]?.lineKind).toBe('SHARE')
+    expect(cart1.lines[0]?.productType).toBeNull()
+    expect(cart1.lines[0]?.trackStock).toBeNull()
 
     // Mark siblings 1 & 2 PAID -> Share 3 gets SHARE + STOCK_BASIS
     await db.bill.update(kids[0]!.id, { status: 'PAID' })
@@ -354,5 +359,13 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
       nowIso: '2026-11-25T10:00:00.000Z',
     })
     expect(cart3.lines.map((l) => l.lineKind)).toEqual(['SHARE', 'STOCK_BASIS'])
+    expect(cart3.lines[1]?.productType).toBe('MENU_FNB')
+    expect(cart3.lines[1]?.trackStock).toBe(false)
+
+    // Verify ITEM_ADDED event built by POS satisfies AppendBillEventsPayloadV2
+    const events = await listBillEventsForBill(db, b1.bill.id)
+    const addedEvt = events.find((e) => e.event_type === 'ITEM_ADDED')!
+    expect(addedEvt.payload).toMatchObject({ product_type: 'MENU_FNB', track_stock: false })
+    expect(() => AppendBillEventsPayloadV2.parse({ bill_id: b1.bill.id, events: [addedEvt] })).not.toThrow()
   })
 })

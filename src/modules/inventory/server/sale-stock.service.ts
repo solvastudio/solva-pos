@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
+import type { ProductType } from '~/lib/contracts'
 import { addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
-import { getModifierIngredients, getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
+import { getModifierIngredients, getRecipeFor } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
 import { ZERO_QTY } from '../domain/costing'
@@ -27,6 +28,9 @@ export interface SaleStockLine {
   readonly lineKind: 'ITEM' | 'SHARE' | 'STOCK_BASIS'
   readonly skuId: string | null
   readonly qtyBase: Qty
+  /** Line snapshot (BR-CAT-044); null only for SHARE lines. */
+  readonly productType: 'RETAIL' | 'MENU_FNB' | null
+  readonly trackStock: boolean | null
   readonly modifiers?: readonly { readonly modifierId: string | null; readonly qty: number }[]
 }
 
@@ -72,19 +76,23 @@ export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promi
   const itemLines = input.lines.filter(
     (l) => (l.lineKind === 'ITEM' || l.lineKind === 'STOCK_BASIS') && l.skuId,
   )
-  const skuIds = [...new Set(itemLines.map((l) => l.skuId!))]
-  if (skuIds.length === 0) {
+  if (itemLines.length === 0) {
     return noStock(input.lines)
   }
 
-  const skuTypes = await getSkuProductTypes(tx, input.tenantId, skuIds)
   const retailIntents: MovementIntent[] = []
   const menuSkuIds: string[] = []
   const modifierIds: string[] = []
+  const lineTypes = new Map<string, { productType: ProductType; trackStock: boolean }>()
 
   for (const l of itemLines) {
-    const meta = skuTypes.get(l.skuId!)
-    if (!meta || !meta.trackStock) continue
+    // A missing snapshot would silently skip the stock deduction, so fail loudly instead.
+    if (!l.productType || l.trackStock === null) {
+      throw new Error(`Sale line ${l.lineId} has no product type snapshot`)
+    }
+    const meta = { productType: l.productType, trackStock: l.trackStock }
+    lineTypes.set(l.lineId, meta)
+    if (!meta.trackStock) continue
     if (meta.productType === 'RETAIL') {
       retailIntents.push({
         outletId: input.outletId,
@@ -116,7 +124,7 @@ export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promi
     occurredAt: input.occurredAt,
     businessDate: input.businessDate,
     lines: itemLines,
-    skuTypes,
+    lineTypes,
     recipesByMenuSku,
     modifierIngredientsByModifier,
   })
@@ -287,6 +295,8 @@ export interface ReturnStockLine {
   readonly lineNo: number
   readonly saleLineId: string
   readonly skuId: string | null
+  /** Sale line product type snapshot (BR-CAT-044). */
+  readonly productType: 'RETAIL' | 'MENU_FNB' | null
   readonly disposition: string | null
   readonly qtyReturnedBase: Qty
   /** Base qty of the original sale line. */
@@ -322,11 +332,6 @@ export async function applyReturnStock(
     input.tenantId,
     input.lines.map((l) => l.saleLineId),
   )
-  const returnSkuIds = input.lines
-    .filter((l) => l.disposition === 'KEMBALI_STOK' && l.skuId !== null)
-    .map((l) => l.skuId!)
-  const skuTypes =
-    returnSkuIds.length > 0 ? await getSkuProductTypes(tx, input.tenantId, returnSkuIds) : new Map()
 
   const intents: MovementIntent[] = []
   const out: { creditNoteLineId: string; costReturned: Money | null }[] = []
@@ -335,7 +340,7 @@ export async function applyReturnStock(
       out.push({ creditNoteLineId: l.creditNoteLineId, costReturned: null })
       continue
     }
-    if (skuTypes.get(l.skuId)?.productType === 'MENU_FNB') {
+    if (l.productType === 'MENU_FNB') {
       log.warn(
         { reason: 'menu_return_kembali_stok_ignored' },
         'KEMBALI_STOK return on MENU_FNB item does not restore recipe ingredients',

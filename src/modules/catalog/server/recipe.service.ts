@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { saveRecipeSchema, type SaveRecipeInput } from '~/lib/contracts'
 import { D, normalizeQty } from '~/lib/kernel'
 import { appendAudit } from '~/modules/audit/public'
+import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
@@ -131,6 +132,9 @@ export async function saveRecipe(
     if (!menuMeta) {
       throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
     }
+    if (parsed.items.length > 0) {
+      await assertTenantAllowsFnb(tx, actor.tenantId)
+    }
 
     const ingredientsMeta = await findIngredientSkusMeta(
       tx,
@@ -146,6 +150,13 @@ export async function saveRecipe(
 
     if (!validation.ok) {
       const firstErr = validation.errors[0]
+      const ingredientMeta = firstErr?.ingredientSkuId
+        ? ingredientsMeta.get(firstErr.ingredientSkuId)
+        : undefined
+      // A RETAIL ingredient that still stores a recipe from its F&B days (BR-RCP-001, BR-CAT-043).
+      if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
+        throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
+      }
       throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
     }
 

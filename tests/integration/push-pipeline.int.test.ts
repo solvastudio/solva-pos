@@ -3,7 +3,7 @@ import * as fc from 'fast-check'
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createIdGenerator, parseIsoUtcMs } from '~/lib/kernel'
-import { type PushCommandEnvelope } from '~/lib/contracts'
+import { SCHEMA_VERSION, type PushCommandEnvelope } from '~/lib/contracts'
 import { verifyAuditChain } from '~/modules/audit/public'
 import {
   __clearDeviceAuthCacheForTests,
@@ -196,7 +196,7 @@ describe('push pipeline integration (idempotency, attention queue, dependencies,
         },
       )
       expect(res.results).toHaveLength(1)
-      expect(res.max_schema_version).toBe(1)
+      expect(res.max_schema_version).toBe(SCHEMA_VERSION)
       results.push(res.results[0]!)
     }
 

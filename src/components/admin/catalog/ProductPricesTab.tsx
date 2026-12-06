@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Chip, MoneyInput, StickyFooter, useToast } from '~/components/ui'
+import { Button, Chip, MoneyInput, StickyFooter, TriangleAlert, useToast } from '~/components/ui'
 import { savePricesFn } from '~/functions/catalog/catalog-write.fn'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
@@ -86,6 +86,16 @@ export function ProductPricesTab({
 
   return (
     <div className="flex flex-col gap-4">
+      {detail.product.productType === 'RETAIL' && !detail.product.isSellable ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-sm border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink"
+        >
+          <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+          <span>{t('admin.catalog.notSellableBanner')}</span>
+        </div>
+      ) : null}
+
       <p className="text-body text-ink-soft">{t('admin.prices.auditNote')}</p>
 
       {errorMsg ? (

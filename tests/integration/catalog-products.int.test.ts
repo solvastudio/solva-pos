@@ -543,4 +543,78 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
       updateSkuUom(owner, { id: baseSu.id, conversionFactor: '2' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' })
   })
+
+  it('enforces isSellable rules, forces MENU_FNB to sellable, and audits isSellable changes', async () => {
+    const { tenantId, owner } = await setupCatalogTenant('catsell')
+    const cat = await createCategory(owner, { name: 'Ingredients' })
+    const gr = await createUom(owner, { code: 'gr', name: 'Gram' })
+
+    // 1. Create RETAIL product with isSellable: false -> stored cleanly
+    const ing = await createProduct(owner, {
+      categoryId: cat.id,
+      code: 'GULA',
+      name: 'Gula Merah',
+      productType: 'RETAIL',
+      baseUomId: gr.id,
+      isSellable: false,
+    })
+    expect(ing.product.isSellable).toBe(false)
+
+    // 2. Reject create/update of MENU_FNB with isSellable: false
+    await expect(
+      createProduct(owner, {
+        categoryId: cat.id,
+        code: 'LATTE',
+        name: 'Latte',
+        productType: 'MENU_FNB',
+        baseUomId: gr.id,
+        isSellable: false,
+      }),
+    ).rejects.toThrow('admin.catalog.sellableRetailOnly')
+
+    const menu = await createProduct(owner, {
+      categoryId: cat.id,
+      code: 'KOPI',
+      name: 'Kopi Hitam',
+      productType: 'MENU_FNB',
+      baseUomId: gr.id,
+    })
+    await expect(
+      updateProduct(owner, { id: menu.product.id, isSellable: false }),
+    ).rejects.toThrow('admin.catalog.sellableRetailOnly')
+
+    // 3. Flip RETAIL isSellable false -> true and verify audit diff contains isSellable
+    const toggled = await updateProduct(owner, { id: ing.product.id, isSellable: true })
+    expect(toggled.isSellable).toBe(true)
+
+    const auditRow = await withTestTenant(tenantId, async (tx) => {
+      const res = await tx.execute(sql`
+        SELECT before_data, after_data
+        FROM audit_log
+        WHERE tenant_id = ${tenantId}::uuid
+          AND entity_type = 'product'
+          AND entity_id = ${ing.product.id}::uuid
+          AND action = 'product.updated'
+        ORDER BY chain_seq DESC
+        LIMIT 1
+      `)
+      return res.rows[0] as
+        | {
+            before_data: Record<string, unknown> | null
+            after_data: Record<string, unknown> | null
+          }
+        | undefined
+    })
+    expect(auditRow?.before_data?.isSellable).toBe(false)
+    expect(auditRow?.after_data?.isSellable).toBe(true)
+
+    // 4. Flip RETAIL back to false, then convert to MENU_FNB -> forces isSellable = true
+    await updateProduct(owner, { id: ing.product.id, isSellable: false })
+    const converted = await updateProduct(owner, {
+      id: ing.product.id,
+      productType: 'MENU_FNB',
+    })
+    expect(converted.productType).toBe('MENU_FNB')
+    expect(converted.isSellable).toBe(true)
+  })
 })

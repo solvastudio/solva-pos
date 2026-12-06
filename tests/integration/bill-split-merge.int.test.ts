@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { formatInvoiceNo, parseQty, toMoney } from '~/lib/kernel'
 import { saveRecipe } from '~/modules/catalog/public'
 import { createTable } from '~/modules/fnb/public'
-import type { BillEventEnvelopeV1 } from '~/modules/fnb/shared'
+import type { BillEventEnvelopeV1, BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import { applyMovements, enableOutletTracking } from '~/modules/inventory/public'
 import { processPush } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
@@ -23,8 +23,9 @@ function billPush(
   cmdId: string,
   deviceSeq: number,
   billId: string,
-  events: BillEventEnvelopeV1[],
+  events: (BillEventEnvelopeV1 | BillEventEnvelopeV2)[],
   dependsOn: string[] = [],
+  schemaVersion: 1 | 2 = 1,
 ) {
   return {
     sent_at_device: events[0]!.created_at_device,
@@ -33,7 +34,7 @@ function billPush(
       {
         id: cmdId,
         type: 'AppendBillEvents' as const,
-        schema_version: 1,
+        schema_version: schemaVersion,
         device_seq: deviceSeq,
         depends_on: dependsOn,
         created_at_device: events[0]!.created_at_device,
@@ -652,5 +653,381 @@ describe('integration: fnb BILL_SPLIT, BILL_MERGED, STOCK_BASIS, and parent clos
     expect(verified.b1Items[0]?.status).toBe('MOVED')
     expect(verified.b1Items[1]?.id).toBe(mergedNewDiffId)
     expect(verified.cAQty).toBe(3)
+  })
+
+  it('splits by item when a v1 ITEM_ADDED without snapshot arrives in the same command (BR-CAT-044)', async () => {
+    const f = await setupFnbTenant('split-v1-item')
+    const billId = newTestId()
+    const itemId = newTestId()
+    const childA = newTestId()
+    const itemId2 = newTestId()
+    const childB = newTestId()
+    const childAItem = newTestId()
+    const childBItem = newTestId()
+    const ts = '2026-11-25T12:00:00.000Z'
+    const base = {
+      bill_id: billId,
+      device_id: f.cashierDev.deviceId,
+      register_id: f.cashierDev.registerId,
+      staff_id: f.appUserId,
+      created_at_device: ts,
+      clock_offset_ms: 0,
+      occurred_at: ts,
+      business_date: '2026-11-25',
+      schema_version: 1 as const,
+      app_version: 'v1.6.0',
+    }
+
+    const res = await processPush(
+      f.cashierDev,
+      billPush(newTestId(), 10, billId, [
+        {
+          ...base,
+          id: newTestId(),
+          bill_seq: 1,
+          device_seq: 10,
+          event_type: 'BILL_OPENED',
+          payload: { table_id: f.tableA1Id, bill_ref: 'A1-0020' },
+        },
+        {
+          ...base,
+          id: newTestId(),
+          bill_seq: 2,
+          device_seq: 11,
+          event_type: 'ITEM_ADDED',
+          payload: {
+            item_id: itemId,
+            line_no: 1,
+            sku_id: f.menu2SkuId,
+            uom_id: f.pcsUomId,
+            sku_code: 'MENU-2',
+            item_name: 'Es Teh',
+            uom_code: 'pcs',
+            qty: '2',
+            conversion_factor: '1',
+            unit_price: 8000,
+            price_source: 'TENANT_DEFAULT',
+            is_open_price: false,
+            taxable: true,
+            modifiers: [],
+          },
+        },
+        {
+          ...base,
+          id: newTestId(),
+          bill_seq: 3,
+          device_seq: 12,
+          event_type: 'ITEM_ADDED',
+          payload: {
+            item_id: itemId2,
+            line_no: 2,
+            sku_id: f.menu2SkuId,
+            uom_id: f.pcsUomId,
+            sku_code: 'MENU-2',
+            item_name: 'Es Teh',
+            uom_code: 'pcs',
+            qty: '1',
+            conversion_factor: '1',
+            unit_price: 8000,
+            price_source: 'TENANT_DEFAULT',
+            is_open_price: false,
+            taxable: true,
+            modifiers: [],
+          },
+        },
+        {
+          ...base,
+          id: newTestId(),
+          bill_seq: 4,
+          device_seq: 13,
+          event_type: 'BILL_SPLIT',
+          payload: {
+            split_mode: 'ITEM',
+            children: [
+              {
+                child_bill_id: childA,
+                child_device_seq: 14,
+                child_bill_ref: 'A1-0020-1',
+                items: [{ item_id: childAItem, source_bill_item_id: itemId, line_no: 1, qty: '2' }],
+              },
+              {
+                child_bill_id: childB,
+                child_device_seq: 15,
+                child_bill_ref: 'A1-0020-2',
+                items: [{ item_id: childBItem, source_bill_item_id: itemId2, line_no: 1, qty: '1' }],
+              },
+            ],
+          },
+        },
+      ]),
+      META('req-split-v1-item'),
+    )
+    expect(res.results[0]?.outcome).toBe('ACK')
+
+    const rows = await withTenantReadOnly(f.tenantId, async (tx) => {
+      const r = await tx.execute<{ product_type: string; track_stock: boolean }>(
+        sql`SELECT product_type, track_stock FROM bill_item WHERE tenant_id = ${f.tenantId}::uuid AND id = ${childAItem}::uuid`,
+      )
+      return r.rows
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.product_type).toBe('MENU_FNB')
+  })
+
+  it('preserves source bill_item snapshot across BILL_SPLIT and BILL_MERGED after product type changes in DB', async () => {
+    const f = await setupFnbTenant('split-merge-snap')
+    const table2 = await createTable(f.fnbActor, {
+      outletId: f.outletA,
+      area: 'Main',
+      code: 'A2',
+      capacity: 4,
+    })
+
+    const b1 = newTestId()
+    const b2 = newTestId()
+    const b1Item = newTestId()
+    const b2Item = newTestId()
+    const mergedNewItem = newTestId()
+    const childA = newTestId()
+    const childB = newTestId()
+    const childAItem = newTestId()
+    const childBItem = newTestId()
+    const ts = '2026-11-25T11:00:00.000Z'
+
+    const openRes1 = await processPush(
+      f.cashierDev,
+      billPush(
+        newTestId(),
+        10,
+        b1,
+        [
+          {
+            id: newTestId(),
+            bill_id: b1,
+            bill_seq: 1,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 10,
+            staff_id: f.appUserId,
+            event_type: 'BILL_OPENED',
+            payload: { table_id: f.tableA1Id, bill_ref: 'A1-0010' },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+          {
+            id: newTestId(),
+            bill_id: b1,
+            bill_seq: 2,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 11,
+            staff_id: f.appUserId,
+            event_type: 'ITEM_ADDED',
+            payload: {
+              item_id: b1Item,
+              line_no: 1,
+              sku_id: f.menuSkuId,
+              uom_id: f.pcsUomId,
+              sku_code: 'MENU-1',
+              item_name: 'Nasi Goreng',
+              uom_code: 'pcs',
+              qty: '2',
+              conversion_factor: '1',
+              unit_price: 35000,
+              price_source: 'TENANT_DEFAULT',
+              is_open_price: false,
+              taxable: true,
+              product_type: 'RETAIL',
+              track_stock: true,
+              modifiers: [],
+            },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+        ],
+        [],
+        2,
+      ),
+      { ...META('req-sm-1'), schemaVersion: 2 },
+    )
+    expect(openRes1.results[0]?.outcome).toBe('ACK')
+
+    const openRes2 = await processPush(
+      f.cashierDev,
+      billPush(
+        newTestId(),
+        12,
+        b2,
+        [
+          {
+            id: newTestId(),
+            bill_id: b2,
+            bill_seq: 1,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 12,
+            staff_id: f.appUserId,
+            event_type: 'BILL_OPENED',
+            payload: { table_id: table2.id, bill_ref: 'A2-0010' },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+          {
+            id: newTestId(),
+            bill_id: b2,
+            bill_seq: 2,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 13,
+            staff_id: f.appUserId,
+            event_type: 'ITEM_ADDED',
+            payload: {
+              item_id: b2Item,
+              line_no: 1,
+              sku_id: f.menu2SkuId,
+              uom_id: f.pcsUomId,
+              sku_code: 'MENU-2',
+              item_name: 'Es Teh',
+              uom_code: 'pcs',
+              qty: '1',
+              conversion_factor: '1',
+              unit_price: 8000,
+              price_source: 'TENANT_DEFAULT',
+              is_open_price: false,
+              taxable: true,
+              product_type: 'RETAIL',
+              track_stock: true,
+              modifiers: [],
+            },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+        ],
+        [],
+        2,
+      ),
+      { ...META('req-sm-2'), schemaVersion: 2 },
+    )
+    expect(openRes2.results[0]?.outcome).toBe('ACK')
+
+    // Change both products in DB to MENU_FNB (track_stock = false) before merge & split.
+    await masterTx(f.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product SET product_type = 'MENU_FNB', track_stock = false, version = $2 WHERE id = ANY($1::uuid[])`,
+        [[f.menuProductId, f.menu2ProductId], v],
+      )
+    })
+
+    const mergeRes = await processPush(
+      f.cashierDev,
+      billPush(
+        newTestId(),
+        14,
+        b1,
+        [
+          {
+            id: newTestId(),
+            bill_id: b1,
+            bill_seq: 3,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 14,
+            staff_id: f.appUserId,
+            event_type: 'BILL_MERGED',
+            payload: {
+              source_bill_ids: [b2],
+              source_device_seqs: { [b2]: 15 },
+              moved_item_targets: {
+                [b2Item]: mergedNewItem,
+              },
+            },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+        ],
+        [],
+        2,
+      ),
+      { ...META('req-sm-merge'), schemaVersion: 2 },
+    )
+    expect(mergeRes.results[0]?.outcome).toBe('ACK')
+
+    const splitRes = await processPush(
+      f.cashierDev,
+      billPush(
+        newTestId(),
+        16,
+        b1,
+        [
+          {
+            id: newTestId(),
+            bill_id: b1,
+            bill_seq: 4,
+            device_id: f.cashierDev.deviceId,
+            register_id: f.cashierDev.registerId,
+            device_seq: 16,
+            staff_id: f.appUserId,
+            event_type: 'BILL_SPLIT',
+            payload: {
+              split_mode: 'ITEM',
+              children: [
+                {
+                  child_bill_id: childA,
+                  child_device_seq: 17,
+                  child_bill_ref: 'A1-0010-1',
+                  items: [{ item_id: childAItem, source_bill_item_id: b1Item, line_no: 1, qty: '2' }],
+                },
+                {
+                  child_bill_id: childB,
+                  child_device_seq: 18,
+                  child_bill_ref: 'A1-0010-2',
+                  items: [{ item_id: childBItem, source_bill_item_id: mergedNewItem, line_no: 1, qty: '1' }],
+                },
+              ],
+            },
+            created_at_device: ts,
+            clock_offset_ms: 0,
+            occurred_at: ts,
+            business_date: '2026-11-25',
+            schema_version: 2,
+            app_version: 'v1.6.0',
+          },
+        ],
+        [],
+        2,
+      ),
+      { ...META('req-sm-split'), schemaVersion: 2 },
+    )
+    expect(splitRes.results[0]?.outcome).toBe('ACK')
+
+    const snaps = await withTenantReadOnly(f.tenantId, async (tx) => {
+      const r = await tx.execute<{ id: string; product_type: string; track_stock: boolean }>(
+        sql`SELECT id, product_type, track_stock FROM bill_item WHERE tenant_id = ${f.tenantId}::uuid AND id IN (${mergedNewItem}::uuid, ${childAItem}::uuid, ${childBItem}::uuid)`,
+      )
+      return new Map(r.rows.map((row) => [row.id, { productType: row.product_type, trackStock: row.track_stock }]))
+    })
+    expect(snaps.get(mergedNewItem)).toEqual({ productType: 'RETAIL', trackStock: true })
+    expect(snaps.get(childAItem)).toEqual({ productType: 'RETAIL', trackStock: true })
+    expect(snaps.get(childBItem)).toEqual({ productType: 'RETAIL', trackStock: true })
   })
 })

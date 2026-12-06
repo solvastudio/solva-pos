@@ -191,6 +191,7 @@ export async function handlePull(
         deviceId: device.deviceId,
         registerId: device.registerId,
         nowIso,
+        clientSchemaVersion: meta.schemaVersion,
       })
       return { updates, counts, stock, bills }
     })

@@ -9,6 +9,7 @@ import {
   BillSplitPayloadSchema,
   mergeSimilarItems,
   type BillEventEnvelopeV1,
+  type BillEventEnvelopeV2,
   type BillProjectionItem,
   type BillProjectionState,
 } from '../shared'
@@ -57,7 +58,7 @@ export async function executeBillSplit(
   params: {
     parentState: BillProjectionState
     parentRow: BillRow | null
-    evt: BillEventEnvelopeV1
+    evt: BillEventEnvelopeV1 | BillEventEnvelopeV2
     lockedBills: ReadonlyMap<string, BillRow>
   },
 ): Promise<void> {
@@ -362,7 +363,7 @@ export async function executeBillMerge(
   params: {
     targetState: BillProjectionState
     targetRow: BillRow | null
-    evt: BillEventEnvelopeV1
+    evt: BillEventEnvelopeV1 | BillEventEnvelopeV2
     lockedBills: ReadonlyMap<string, BillRow>
     sourceStates: ReadonlyMap<string, BillProjectionState>
   },

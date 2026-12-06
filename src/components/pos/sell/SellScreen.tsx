@@ -223,6 +223,10 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         setFeedbackError(t('pos.scan.unavailable', { name: scanRes.productName }))
         return
       }
+      if (scanRes.kind === 'NOT_SELLABLE') {
+        setFeedbackError(t('pos.scan.notSellable', { name: scanRes.productName }))
+        return
+      }
       if (scanRes.kind === 'INACTIVE') {
         setFeedbackError(t('pos.scan.inactive', { name: scanRes.productName }))
         return
@@ -246,6 +250,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         uomCode: matchedOpt?.uom.code ?? scanRes.uomId,
         conversionFactor: scanRes.conversionFactor,
         taxable: matchedItem?.product.taxable ?? true,
+        productType: scanRes.productType,
+        trackStock: scanRes.trackStock,
         allowFraction: matchedOpt?.uom.allow_fraction ?? false,
         price: scanRes.price,
       })
@@ -303,6 +309,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         uomCode: baseOpt.uom.code,
         conversionFactor: baseOpt.skuUom.conversion_factor,
         taxable: product.taxable,
+        productType: product.product_type as 'RETAIL' | 'MENU_FNB',
+        trackStock: product.track_stock,
         allowFraction: baseOpt.uom.allow_fraction,
         price,
       }

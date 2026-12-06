@@ -1,0 +1,67 @@
+{
+  "bill_id": "01950000-0000-7000-8000-000000000101",
+  "events": [
+    {
+      "id": "01950000-0000-7000-8000-000000001001",
+      "bill_id": "01950000-0000-7000-8000-000000000101",
+      "bill_seq": 1,
+      "device_id": "01950000-0000-7000-8000-000000000201",
+      "register_id": "01950000-0000-7000-8000-000000000301",
+      "device_seq": 10,
+      "staff_id": "01950000-0000-7000-8000-000000000401",
+      "event_type": "BILL_OPENED",
+      "payload": {
+        "table_id": "01950000-0000-7000-8000-000000000501",
+        "bill_ref": "M05-0003"
+      },
+      "created_at_device": "2026-11-24T12:40:00.000Z",
+      "clock_offset_ms": 0,
+      "occurred_at": "2026-11-24T12:40:00.000Z",
+      "business_date": "2026-11-24",
+      "schema_version": 2,
+      "app_version": "v1.6.0"
+    },
+    {
+      "id": "01950000-0000-7000-8000-000000001002",
+      "bill_id": "01950000-0000-7000-8000-000000000101",
+      "bill_seq": 2,
+      "device_id": "01950000-0000-7000-8000-000000000201",
+      "register_id": "01950000-0000-7000-8000-000000000301",
+      "device_seq": 11,
+      "staff_id": "01950000-0000-7000-8000-000000000401",
+      "event_type": "ITEM_ADDED",
+      "payload": {
+        "item_id": "01950000-0000-7000-8000-000000000601",
+        "line_no": 1,
+        "sku_id": "01950000-0000-7000-8000-000000000701",
+        "uom_id": "01950000-0000-7000-8000-000000000801",
+        "sku_code": "NASGOR-01",
+        "item_name": "Nasi Goreng",
+        "uom_code": "pcs",
+        "qty": "1",
+        "conversion_factor": "1",
+        "unit_price": 40000,
+        "base_unit_price": 35000,
+        "price_source": "TENANT_DEFAULT",
+        "is_open_price": false,
+        "taxable": true,
+        "product_type": "MENU_FNB",
+        "track_stock": true,
+        "modifiers": [
+          {
+            "modifier_id": "01950000-0000-7000-8000-000000000901",
+            "name": "Extra Telur",
+            "price_delta": 5000,
+            "qty": 1
+          }
+        ]
+      },
+      "created_at_device": "2026-11-24T12:41:00.000Z",
+      "clock_offset_ms": 0,
+      "occurred_at": "2026-11-24T12:41:00.000Z",
+      "business_date": "2026-11-24",
+      "schema_version": 2,
+      "app_version": "v1.6.0"
+    }
+  ]
+}

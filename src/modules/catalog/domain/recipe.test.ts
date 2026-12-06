@@ -144,4 +144,23 @@ describe('catalog/domain/recipe (BR-RCP-001..004, V-17)', () => {
       'MULTI_LEVEL_RECIPE',
     ])
   })
+
+  it('validateRecipe allows clearing recipe on RETAIL product but still rejects non-empty items', () => {
+    const resClear = validateRecipe(MENU_SKU, [], {
+      menuProductType: 'RETAIL',
+      ingredientsBySkuId: new Map(),
+    })
+    expect(resClear.ok).toBe(true)
+
+    const resNonEmpty = validateRecipe(
+      MENU_SKU,
+      [{ ingredientSkuId: BERAS, qty: '1' }],
+      {
+        menuProductType: 'RETAIL',
+        ingredientsBySkuId: new Map([[BERAS, { trackStock: true, hasOwnRecipe: false }]]),
+      },
+    )
+    expect(resNonEmpty.ok).toBe(false)
+    expect(resNonEmpty.errors.map((e) => e.code)).toEqual(['MENU_MUST_BE_FNB'])
+  })
 })

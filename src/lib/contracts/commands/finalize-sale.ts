@@ -4,6 +4,7 @@ import {
   PAYMENT_METHOD_KIND,
   PRICE_SOURCE,
   PRICE_TAX_MODE,
+  PRODUCT_TYPE,
   SALE_LINE_KIND,
   TAX_PROFILE,
 } from '../enums'
@@ -71,7 +72,7 @@ export const SaleHeaderV1Schema = z
   })
   .strict()
 
-export const SaleLineV1Schema = z
+const SaleLineV1BaseSchema = z
   .object({
     id: zUuid,
     line_no: zSafePosInt,
@@ -107,77 +108,110 @@ export const SaleLineV1Schema = z
     modifiers: z.array(z.record(z.string(), z.unknown())).optional().default([]),
   })
   .strict()
+
+type SaleLineBase = z.infer<typeof SaleLineV1BaseSchema>
+
+/** Line-level rules shared by every contract version. */
+function refineSaleLine(line: SaleLineBase, ctx: z.RefinementCtx): void {
+  if (line.line_kind !== 'SHARE') {
+    if (line.sku_id === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sku_id'],
+        message: 'sku_id is required unless line_kind is SHARE',
+      })
+    }
+    if (line.uom_id === null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['uom_id'],
+        message: 'uom_id is required unless line_kind is SHARE',
+      })
+    }
+  }
+
+  if (line.price_source === 'OPEN_PRICE') {
+    if (!line.is_open_price) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['is_open_price'],
+        message: 'is_open_price must be true when price_source is OPEN_PRICE',
+      })
+    }
+    if (line.unit_price <= 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['unit_price'],
+        message: 'unit_price must be positive for OPEN_PRICE',
+      })
+    }
+  }
+
+  if (line.discount_type === null) {
+    if (line.discount_pct !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['discount_pct'],
+        message: 'discount_pct must be null when discount_type is null',
+      })
+    }
+    if (line.discount_input !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['discount_input'],
+        message: 'discount_input must be null when discount_type is null',
+      })
+    }
+  }
+
+  if (line.line_kind === 'STOCK_BASIS') {
+    const zeroFields: Array<keyof SaleLineBase> = [
+      'unit_price',
+      'line_gross',
+      'line_discount',
+      'line_net',
+      'bill_discount_alloc',
+      'service_alloc',
+      'tax_alloc',
+    ]
+    for (const field of zeroFields) {
+      if (line[field] !== 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [field],
+          message: `${field} must be 0 when line_kind is STOCK_BASIS`,
+        })
+      }
+    }
+  }
+}
+
+export const SaleLineV1Schema = SaleLineV1BaseSchema.superRefine(refineSaleLine)
+
+/**
+ * v2 adds the product type / track_stock snapshot (BR-CAT-044). Keys are required; values may be null
+ * only for SHARE lines or payloads upcast from v1 (the server then resolves the current product).
+ */
+export const SaleLineV2Schema = SaleLineV1BaseSchema.extend({
+  product_type: z.enum(PRODUCT_TYPE).nullable(),
+  track_stock: z.boolean().nullable(),
+})
+  .strict()
   .superRefine((line, ctx) => {
-    if (line.line_kind !== 'SHARE') {
-      if (line.sku_id === null) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['sku_id'],
-          message: 'sku_id is required unless line_kind is SHARE',
-        })
-      }
-      if (line.uom_id === null) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['uom_id'],
-          message: 'uom_id is required unless line_kind is SHARE',
-        })
-      }
+    refineSaleLine(line, ctx)
+    if ((line.product_type === null) !== (line.track_stock === null)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['track_stock'],
+        message: 'product_type and track_stock must both be null or both be set',
+      })
     }
-
-    if (line.price_source === 'OPEN_PRICE') {
-      if (!line.is_open_price) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['is_open_price'],
-          message: 'is_open_price must be true when price_source is OPEN_PRICE',
-        })
-      }
-      if (line.unit_price <= 0) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['unit_price'],
-          message: 'unit_price must be positive for OPEN_PRICE',
-        })
-      }
-    }
-
-    if (line.discount_type === null) {
-      if (line.discount_pct !== null) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['discount_pct'],
-          message: 'discount_pct must be null when discount_type is null',
-        })
-      }
-      if (line.discount_input !== null) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['discount_input'],
-          message: 'discount_input must be null when discount_type is null',
-        })
-      }
-    }
-
-    if (line.line_kind === 'STOCK_BASIS') {
-      const zeroFields: Array<keyof typeof line> = [
-        'unit_price',
-        'line_gross',
-        'line_discount',
-        'line_net',
-        'bill_discount_alloc',
-        'service_alloc',
-        'tax_alloc',
-      ]
-      for (const field of zeroFields) {
-        if (line[field] !== 0) {
-          ctx.addIssue({
-            code: 'custom',
-            path: [field],
-            message: `${field} must be 0 when line_kind is STOCK_BASIS`,
-          })
-        }
-      }
+    if (line.line_kind === 'SHARE' && line.product_type !== null) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['product_type'],
+        message: 'SHARE lines carry no product type snapshot',
+      })
     }
   })
 
@@ -237,6 +271,35 @@ export const SalePaymentV1Schema = z
     }
   })
 
+function refineFinalizeSalePayload(
+  payload: { lines: Array<{ line_no: number }>; payments: Array<{ seq: number }> },
+  ctx: z.RefinementCtx,
+): void {
+  const lineNos = new Set<number>()
+  payload.lines.forEach((line, idx) => {
+    if (lineNos.has(line.line_no)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['lines', idx, 'line_no'],
+        message: `Duplicate line_no: ${line.line_no}`,
+      })
+    }
+    lineNos.add(line.line_no)
+  })
+
+  const paymentSeqs = new Set<number>()
+  payload.payments.forEach((pay, idx) => {
+    if (paymentSeqs.has(pay.seq)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['payments', idx, 'seq'],
+        message: `Duplicate payment seq: ${pay.seq}`,
+      })
+    }
+    paymentSeqs.add(pay.seq)
+  })
+}
+
 export const FinalizeSalePayloadV1 = z
   .object({
     sale: SaleHeaderV1Schema,
@@ -244,33 +307,20 @@ export const FinalizeSalePayloadV1 = z
     payments: z.array(SalePaymentV1Schema).min(1).max(10),
   })
   .strict()
-  .superRefine((payload, ctx) => {
-    const lineNos = new Set<number>()
-    payload.lines.forEach((line, idx) => {
-      if (lineNos.has(line.line_no)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['lines', idx, 'line_no'],
-          message: `Duplicate line_no: ${line.line_no}`,
-        })
-      }
-      lineNos.add(line.line_no)
-    })
+  .superRefine(refineFinalizeSalePayload)
 
-    const paymentSeqs = new Set<number>()
-    payload.payments.forEach((pay, idx) => {
-      if (paymentSeqs.has(pay.seq)) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['payments', idx, 'seq'],
-          message: `Duplicate payment seq: ${pay.seq}`,
-        })
-      }
-      paymentSeqs.add(pay.seq)
-    })
+export const FinalizeSalePayloadV2 = z
+  .object({
+    sale: SaleHeaderV1Schema,
+    lines: z.array(SaleLineV2Schema).min(1).max(200),
+    payments: z.array(SalePaymentV1Schema).min(1).max(10),
   })
+  .strict()
+  .superRefine(refineFinalizeSalePayload)
 
 export type FinalizeSalePayloadV1 = z.infer<typeof FinalizeSalePayloadV1>
+export type FinalizeSalePayloadV2 = z.infer<typeof FinalizeSalePayloadV2>
 export type SaleHeaderV1 = z.infer<typeof SaleHeaderV1Schema>
 export type SaleLineV1 = z.infer<typeof SaleLineV1Schema>
+export type SaleLineV2 = z.infer<typeof SaleLineV2Schema>
 export type SalePaymentV1 = z.infer<typeof SalePaymentV1Schema>

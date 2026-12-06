@@ -61,7 +61,8 @@ export function validateRecipe(
   const warnings: RecipeValidationWarning[] = []
   const normalizedItems: { ingredientSkuId: string; qty: Qty }[] = []
 
-  if (ctx.menuProductType !== 'MENU_FNB') {
+  // An empty recipe deletes it, which is allowed for a RETAIL product keeping a dormant recipe (BR-CAT-043).
+  if (ctx.menuProductType !== 'MENU_FNB' && items.length > 0) {
     errors.push({
       code: 'MENU_MUST_BE_FNB',
       message: 'Recipe can only be defined for MENU_FNB products',

@@ -89,6 +89,7 @@ export const catalogRowWriter: ExportRowWriter = {
           prod.trackStock ? 'Y' : 'N',
           prod.isOpenPrice ? 'Y' : 'N',
           prod.isActive && skuRow.isActive ? 'Y' : 'N',
+          prod.isSellable ? 'Y' : 'N',
         ])
       }
     }

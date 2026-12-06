@@ -39,6 +39,12 @@ export interface CartLine {
   readonly priceSource: CartPriceSource
   readonly isOpenPrice: boolean
   readonly taxable: boolean
+  /**
+   * Product type / track_stock snapshot taken when the line entered the cart (BR-CAT-044).
+   * Optional: lines restored from older drafts may lack it; the payload then sends null.
+   */
+  readonly productType?: 'RETAIL' | 'MENU_FNB' | null
+  readonly trackStock?: boolean | null
   readonly allowFraction: boolean
   readonly discount?: CartDiscount
   readonly note?: string
@@ -90,6 +96,8 @@ export interface ResolvedCartItem {
   readonly uomCode: string
   readonly conversionFactor: string | Qty
   readonly taxable: boolean
+  readonly productType: 'RETAIL' | 'MENU_FNB'
+  readonly trackStock: boolean
   readonly allowFraction: boolean
   readonly price: PriceResolution
 }
@@ -239,6 +247,8 @@ export function addItem(
     priceSource,
     isOpenPrice,
     taxable: item.taxable,
+    productType: item.productType,
+    trackStock: item.trackStock,
     allowFraction: item.allowFraction,
   }
 

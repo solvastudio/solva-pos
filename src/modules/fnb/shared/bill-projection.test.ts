@@ -230,6 +230,41 @@ describe('fnb/shared/bill-projection (BR-FNB-005/008/010/012)', () => {
     )
   })
 
+  it('sets productType and trackStock on ITEM_ADDED v2 and keeps them null on v1 payloads', () => {
+    const baseOpen = ev(1, 'BILL_OPENED', { table_id: TABLE_1, bill_ref: 'M05-0006' })
+    const itemBase = {
+      item_id: ITEM_1,
+      line_no: 1,
+      sku_id: SKU_NG,
+      uom_id: UOM_ID,
+      sku_code: 'NASGOR',
+      item_name: 'Nasi Goreng',
+      uom_code: 'pcs',
+      qty: '1',
+      conversion_factor: '1',
+      unit_price: 35000,
+      price_source: 'TENANT_DEFAULT',
+      is_open_price: false,
+      taxable: true,
+      modifiers: [],
+    }
+    const v1State = foldBillEvents(BILL_ID, [baseOpen, ev(2, 'ITEM_ADDED', itemBase)])
+    expect(v1State.items.get(ITEM_1)?.productType).toBeNull()
+    expect(v1State.items.get(ITEM_1)?.trackStock).toBeNull()
+
+    const v2State = foldBillEvents(BILL_ID, [
+      baseOpen,
+      ev(
+        2,
+        'ITEM_ADDED',
+        { ...itemBase, product_type: 'RETAIL', track_stock: true },
+        { schema_version: 2 },
+      ),
+    ])
+    expect(v2State.items.get(ITEM_1)?.productType).toBe('RETAIL')
+    expect(v2State.items.get(ITEM_1)?.trackStock).toBe(true)
+  })
+
   it('mergeSimilarItems folds identical SKU+price+modifiers+discount and keeps distinct lines separate', () => {
     const baseItem = (over: Partial<BillProjectionItem>): BillProjectionItem => ({
       id: 'i-base',
@@ -245,6 +280,8 @@ describe('fnb/shared/bill-projection (BR-FNB-005/008/010/012)', () => {
       priceSource: 'TENANT_DEFAULT',
       isOpenPrice: false,
       taxable: true,
+      productType: 'MENU_FNB',
+      trackStock: false,
       discountType: null,
       discountPct: null,
       discountInput: null,

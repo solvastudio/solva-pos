@@ -411,4 +411,33 @@ describe('components/ui primitives and accessibility', () => {
 
     await expectZeroAxeViolations(container)
   })
+
+  it('Segmented: ignores clicks when disabled and supports ariaLabelledBy', async () => {
+    const user = userEvent.setup()
+    const spy = vi.fn()
+    render(
+      <div>
+        <span id="lbl">Tipe</span>
+        <Segmented
+          disabled
+          ariaLabel="x"
+          ariaLabelledBy="lbl"
+          value="a"
+          onChange={spy}
+          options={[
+            { value: 'a', label: 'A' },
+            { value: 'b', label: 'B' },
+          ]}
+        />
+      </div>,
+    )
+
+    expect(screen.getByRole('radiogroup', { name: 'Tipe' })).toBeInTheDocument()
+    const radios = screen.getAllByRole('radio')
+    for (const r of radios) {
+      expect(r).toBeDisabled()
+    }
+    await user.click(screen.getByRole('radio', { name: 'B' }))
+    expect(spy).not.toHaveBeenCalled()
+  })
 })

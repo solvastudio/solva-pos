@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { APP_VERSION, compareSemver, isAppVersion } from '~/lib/app-version'
-import { SCHEMA_VERSION, type ReleaseBlock } from '~/lib/contracts'
+import { SCHEMA_VERSION, SUPPORTED_SCHEMA_VERSIONS, type ReleaseBlock } from '~/lib/contracts'
 import { withNoTenant } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { findLatestAppRelease } from './release.repo'
@@ -36,7 +36,8 @@ export function defaultReleasePolicy(): ReleasePolicy {
   return {
     latest: APP_VERSION,
     schema_version: SCHEMA_VERSION,
-    min_supported_schema_version: SCHEMA_VERSION,
+    // Oldest contract still accepted (AD-29 support window), not the current one.
+    min_supported_schema_version: Math.min(...SUPPORTED_SCHEMA_VERSIONS),
     min_supported_app_version: null,
     is_mandatory: false,
     accept_previous_until: null,

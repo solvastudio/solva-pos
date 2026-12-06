@@ -152,8 +152,8 @@ describe('sales & shift column-level grants, write-once guards, and immutability
 
         const saleLineId = randomUUID()
         await c.query(
-          `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, line_gross, line_net)
-           VALUES ($1, $2, $3, $4, '2026-11-20', 1, 'ITEM', $5, $6, $7, 'ITEM1-PCS', 'Item 1', 'PCS', '1', '1', '1', 20000, 'OUTLET', 20000, 20000)`,
+          `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, product_type, track_stock, line_gross, line_net)
+           VALUES ($1, $2, $3, $4, '2026-11-20', 1, 'ITEM', $5, $6, $7, 'ITEM1-PCS', 'Item 1', 'PCS', '1', '1', '1', 20000, 'OUTLET', 'RETAIL', true, 20000, 20000)`,
           [saleLineId, tenantId, saleId, seeded.outletId, seeded.prodId, seeded.skuId, seeded.uom1Id],
         )
 

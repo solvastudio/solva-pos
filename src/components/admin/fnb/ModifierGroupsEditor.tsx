@@ -42,14 +42,19 @@ export interface ModifierGroupsEditorProps {
   tenantSlug: string
   productId: string
   canEdit: boolean
+  mode?: 'edit' | 'readOnly' | 'dormant'
 }
 
 export function ModifierGroupsEditor({
   tenantSlug,
   productId,
   canEdit,
+  mode = 'edit',
 }: ModifierGroupsEditorProps) {
   const { t, i18n } = useTranslation()
+  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const effectiveCanEdit = mode === 'edit' && canEdit
+  const canUnlinkOnly = mode === 'dormant' && canEdit
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -82,6 +87,7 @@ export function ModifierGroupsEditor({
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: qk.productModifierGroups(tenantSlug, productId) })
     queryClient.invalidateQueries({ queryKey: qk.modifierGroups(tenantSlug) })
+    queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, productId) })
   }
 
   const linkMut = useMutation({
@@ -96,7 +102,7 @@ export function ModifierGroupsEditor({
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
@@ -113,7 +119,7 @@ export function ModifierGroupsEditor({
       unlinkModifierGroupProductFn({ data: { modifierGroupId: groupId, productId } }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
@@ -237,7 +243,7 @@ export function ModifierGroupsEditor({
           <p className="text-body text-ink-soft">{t('admin.modifier.subtitle')}</p>
         </div>
 
-        {canEdit ? (
+        {effectiveCanEdit ? (
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-64">
               <Select
@@ -270,6 +276,15 @@ export function ModifierGroupsEditor({
         ) : null}
       </div>
 
+      {mode === 'dormant' ? (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink"
+        >
+          <span>{t('admin.modifier.dormantBanner')}</span>
+        </div>
+      ) : null}
+
       {errorMsg ? (
         <p role="alert" className="text-body text-danger-ink">
           {errorMsg}
@@ -287,7 +302,13 @@ export function ModifierGroupsEditor({
           {linkedGroups.map((group) => (
             <Card key={group.modifierGroupId} className="flex flex-col gap-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className={
+                    mode === 'dormant'
+                      ? 'flex flex-wrap items-center gap-2 opacity-60'
+                      : 'flex flex-wrap items-center gap-2'
+                  }
+                >
                   <h3 className="text-h3 font-semibold text-ink">{group.name}</h3>
                   <Chip
                     status={group.isActive ? 'active' : 'inactive'}
@@ -306,30 +327,34 @@ export function ModifierGroupsEditor({
                   </span>
                 </div>
 
-                {canEdit ? (
+                {effectiveCanEdit || canUnlinkOnly ? (
                   <div className="flex flex-wrap items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setModDialogGroupId(group.modifierGroupId)
-                        setEditingMod(null)
-                        setModDialogOpen(true)
-                      }}
-                    >
-                      <Plus className="size-4" aria-hidden="true" />
-                      <span>{t('admin.modifier.addOptionButton')}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEditGroupDialog(group)}
-                    >
-                      <PencilLine className="size-4" aria-hidden="true" />
-                      <span>{t('admin.modifier.editGroupButton')}</span>
-                    </Button>
+                    {effectiveCanEdit ? (
+                      <>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setModDialogGroupId(group.modifierGroupId)
+                            setEditingMod(null)
+                            setModDialogOpen(true)
+                          }}
+                        >
+                          <Plus className="size-4" aria-hidden="true" />
+                          <span>{t('admin.modifier.addOptionButton')}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditGroupDialog(group)}
+                        >
+                          <PencilLine className="size-4" aria-hidden="true" />
+                          <span>{t('admin.modifier.editGroupButton')}</span>
+                        </Button>
+                      </>
+                    ) : null}
                     <Button
                       type="button"
                       variant="ghost"
@@ -339,64 +364,67 @@ export function ModifierGroupsEditor({
                       <Unlink className="size-4" aria-hidden="true" />
                       <span>{t('admin.modifier.unlinkButton')}</span>
                     </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`${t('admin.modifier.deleteGroupButton')} ${group.name}`}
-                      onClick={() => deleteGroupMut.mutate(group.modifierGroupId)}
-                    >
-                      <Trash2 className="size-4" aria-hidden="true" />
-                    </Button>
+                    {effectiveCanEdit ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`${t('admin.modifier.deleteGroupButton')} ${group.name}`}
+                        onClick={() => deleteGroupMut.mutate(group.modifierGroupId)}
+                      >
+                        <Trash2 className="size-4" aria-hidden="true" />
+                      </Button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
 
-              {group.negativeDeltaWarning ? (
-                <div
-                  role="status"
-                  className="flex items-center gap-2 rounded-sm border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink"
-                >
-                  <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                  <span>{t('admin.modifier.negativeDeltaWarning')}</span>
-                </div>
-              ) : null}
+              <div className={mode === 'dormant' ? 'flex flex-col gap-3 opacity-60' : 'flex flex-col gap-3'}>
+                {group.negativeDeltaWarning ? (
+                  <div
+                    role="status"
+                    className="flex items-center gap-2 rounded-sm border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink"
+                  >
+                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
+                    <span>{t('admin.modifier.negativeDeltaWarning')}</span>
+                  </div>
+                ) : null}
 
-              {group.modifiers.length === 0 ? (
-                <p className="text-body-sm text-ink-soft">{t('admin.modifier.noOptions')}</p>
-              ) : (
-                <div className="divide-y divide-line rounded-sm border border-line">
-                  {group.modifiers.map((mod) => (
-                    <div
-                      key={mod.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
-                    >
-                      <div className="flex flex-col gap-0.5">
-                        <div className="flex items-center gap-2">
-                          <span className="text-body font-medium text-ink">{mod.name}</span>
-                          {!mod.isActive ? (
-                            <Chip status="inactive" label={t('admin.tables.statusInactive')} />
+                {group.modifiers.length === 0 ? (
+                  <p className="text-body-sm text-ink-soft">{t('admin.modifier.noOptions')}</p>
+                ) : (
+                  <div className="divide-y divide-line rounded-sm border border-line">
+                    {group.modifiers.map((mod) => (
+                      <div
+                        key={mod.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+                      >
+                        <div className="flex flex-col gap-0.5">
+                          <div className="flex items-center gap-2">
+                            <span className="text-body font-medium text-ink">{mod.name}</span>
+                            {!mod.isActive ? (
+                              <Chip status="inactive" label={t('admin.tables.statusInactive')} />
+                            ) : null}
+                            <span className="font-mono text-body-sm text-ink-soft">
+                              {mod.priceDelta > 0
+                                ? `+${formatMoney(toMoney(mod.priceDelta), locale)}`
+                                : formatMoney(toMoney(mod.priceDelta), locale)}
+                            </span>
+                          </div>
+                          {mod.ingredients.length > 0 ? (
+                            <p className="text-caption text-ink-soft">
+                              {mod.ingredients
+                                .map((ing) =>
+                                  ing.adjustType === 'REMOVE'
+                                    ? `REMOVE ${ing.ingredientProductName}`
+                                    : `${ing.adjustType} ${ing.qty ?? ''} ${ing.uomCode} ${ing.ingredientProductName}`,
+                                )
+                                .join(' · ')}
+                            </p>
                           ) : null}
-                          <span className="font-mono text-body-sm text-ink-soft">
-                            {mod.priceDelta > 0
-                              ? `+${formatMoney(toMoney(mod.priceDelta), locale)}`
-                              : formatMoney(toMoney(mod.priceDelta), locale)}
-                          </span>
                         </div>
-                        {mod.ingredients.length > 0 ? (
-                          <p className="text-caption text-ink-soft">
-                            {mod.ingredients
-                              .map((ing) =>
-                                ing.adjustType === 'REMOVE'
-                                  ? `REMOVE ${ing.ingredientProductName}`
-                                  : `${ing.adjustType} ${ing.qty ?? ''} ${ing.uomCode} ${ing.ingredientProductName}`,
-                              )
-                              .join(' · ')}
-                          </p>
-                        ) : null}
-                      </div>
 
-                      {canEdit ? (
+                        {effectiveCanEdit ? (
                         <div className="flex items-center gap-1">
                           <Button
                             type="button"
@@ -424,8 +452,9 @@ export function ModifierGroupsEditor({
                       ) : null}
                     </div>
                   ))}
-                </div>
-              )}
+                  </div>
+                )}
+              </div>
             </Card>
           ))}
         </div>

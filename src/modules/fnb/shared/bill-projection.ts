@@ -6,18 +6,21 @@ import type {
   BillStatus,
   DiscountType,
   PriceSource,
+  ProductType,
 } from '~/lib/contracts'
 import {
   BillEventEnvelopeV1Schema,
+  BillEventEnvelopeV2Schema,
   BillOpenedPayloadSchema,
   CustomerSetPayloadSchema,
   DiscountSetPayloadSchema,
-  ItemAddedPayloadSchema,
+  parseItemAddedPayload,
   ItemQtyChangedPayloadSchema,
   ItemVoidedPayloadSchema,
   ModifierSetPayloadSchema,
   TableSetPayloadSchema,
   type BillEventEnvelopeV1,
+  type BillEventEnvelopeV2,
   type BillItemModifierInput,
 } from './bill-events'
 
@@ -63,6 +66,12 @@ export interface BillProjectionItem {
   readonly priceSource: PriceSource
   readonly isOpenPrice: boolean
   readonly taxable: boolean
+  /**
+   * Product type / track_stock snapshot from ITEM_ADDED (BR-CAT-044). Null only while an item
+   * from a v1 event has not been resolved by the server yet.
+   */
+  readonly productType: ProductType | null
+  readonly trackStock: boolean | null
   readonly discountType: DiscountType | null
   readonly discountPct: string | null
   readonly discountInput: number | null
@@ -152,9 +161,20 @@ function toProjectionModifiers(mods: readonly BillItemModifierInput[]): readonly
  */
 export function applyBillEvent(
   state: BillProjectionState,
-  rawEvent: BillEventEnvelopeV1,
+  rawEvent: BillEventEnvelopeV1 | BillEventEnvelopeV2,
 ): BillProjectionState {
-  const evt = BillEventEnvelopeV1Schema.parse(rawEvent)
+  const isV2ItemAdded =
+    rawEvent !== null &&
+    typeof rawEvent === 'object' &&
+    'event_type' in rawEvent &&
+    rawEvent.event_type === 'ITEM_ADDED' &&
+    'payload' in rawEvent &&
+    rawEvent.payload !== null &&
+    typeof rawEvent.payload === 'object' &&
+    'product_type' in rawEvent.payload
+  const evt = isV2ItemAdded
+    ? BillEventEnvelopeV2Schema.parse(rawEvent)
+    : BillEventEnvelopeV1Schema.parse(rawEvent)
   if (evt.bill_id !== state.billId) {
     throw new BillProjectionError('BILL_SEQ_CONFLICT', `Event bill_id ${evt.bill_id} does not match ${state.billId}`)
   }
@@ -214,7 +234,7 @@ export function applyBillEvent(
 
   switch (evt.event_type) {
     case 'ITEM_ADDED': {
-      const p = ItemAddedPayloadSchema.parse(evt.payload)
+      const p = parseItemAddedPayload(evt.payload)
       const nextItems = new Map(state.items)
       nextItems.set(p.item_id, {
         id: p.item_id,
@@ -230,6 +250,8 @@ export function applyBillEvent(
         priceSource: p.price_source,
         isOpenPrice: p.is_open_price,
         taxable: p.taxable,
+        productType: p.product_type,
+        trackStock: p.track_stock,
         discountType: p.discount?.type ?? null,
         discountPct: p.discount?.pct ?? null,
         discountInput: p.discount?.input ?? null,
@@ -596,9 +618,9 @@ export function mergeSimilarItems(
  */
 export function foldBillEvents(
   billId: string,
-  events: readonly BillEventEnvelopeV1[],
+  events: readonly (BillEventEnvelopeV1 | BillEventEnvelopeV2)[],
 ): BillProjectionState {
-  const uniqueById = new Map<string, BillEventEnvelopeV1>()
+  const uniqueById = new Map<string, BillEventEnvelopeV1 | BillEventEnvelopeV2>()
   for (const evt of events) {
     if (!uniqueById.has(evt.id)) {
       uniqueById.set(evt.id, evt)

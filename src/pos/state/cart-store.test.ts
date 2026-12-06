@@ -25,6 +25,8 @@ const ITEM_A: ResolvedCartItem = {
   conversionFactor: '1',
   allowFraction: false,
   taxable: true,
+  productType: 'RETAIL',
+  trackStock: true,
   price: { kind: 'PRICE', price: toMoney(25_000), source: 'DEFAULT' },
 }
 

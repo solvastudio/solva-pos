@@ -2,7 +2,7 @@ import { liveQuery, type Observable, type Table } from 'dexie'
 import {
   SCHEMA_VERSION,
   type AppendAuditPayloadV1,
-  type FinalizeSalePayloadV1,
+  type FinalizeSalePayloadV2,
   type VoidSalePayloadV1,
 } from '~/lib/contracts'
 import { formatInvoiceNo } from '~/lib/kernel'
@@ -84,7 +84,7 @@ export interface AtomicFinalizeTxInput {
   saleRecord: SaleRecord
   lineRecords: readonly SaleLineRecord[]
   paymentRecords: readonly SalePaymentRecord[]
-  payload: FinalizeSalePayloadV1
+  payload: FinalizeSalePayloadV2
   auditEntries: readonly { id: string; payload: AppendAuditPayloadV1 }[]
   printJob: PrintJobRecord
   cashDrawerJob?: PrintJobRecord | null
@@ -165,7 +165,7 @@ export async function commitAtomicSaleTransaction(
         invoice_no: invoiceNo,
       }
 
-      const finalPayload: FinalizeSalePayloadV1 = {
+      const finalPayload: FinalizeSalePayloadV2 = {
         ...input.payload,
         sale: {
           ...input.payload.sale,

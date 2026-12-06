@@ -1,7 +1,7 @@
 import {
-  parseCommandPayload,
+  COMMAND_PAYLOAD_SCHEMAS,
   SCHEMA_VERSION,
-  type FinalizeSalePayloadV1,
+  type FinalizeSalePayloadV2,
 } from '~/lib/contracts'
 import { toMoney, type Money } from '~/lib/kernel'
 import {
@@ -12,7 +12,15 @@ import {
   type VerifyResult,
 } from '~/lib/sales-calc'
 import type { SaleLineRecord, SalePaymentRecord, SaleRecord } from '../db/types'
-import { toCalcInput, type CartState } from './cart'
+import { toCalcInput, type CartLine, type CartState } from './cart'
+
+/** Line snapshot (BR-CAT-044): both values or both null so the server resolves a legacy line. */
+function typeSnapshotOf(line: CartLine): { product_type: 'RETAIL' | 'MENU_FNB' | null; track_stock: boolean | null } {
+  if (line.productType && typeof line.trackStock === 'boolean') {
+    return { product_type: line.productType, track_stock: line.trackStock }
+  }
+  return { product_type: null, track_stock: null }
+}
 
 export interface DetailedPaymentEntry {
   methodId: string
@@ -58,7 +66,7 @@ export interface BuildFinalizeSaleInput {
 }
 
 export interface BuiltFinalizeSale {
-  payload: FinalizeSalePayloadV1
+  payload: FinalizeSalePayloadV2
   verifyResult: VerifyResult
   saleRecord: SaleRecord
   lineRecords: SaleLineRecord[]
@@ -66,7 +74,7 @@ export interface BuiltFinalizeSale {
 }
 
 /**
- * Purely builds & verifies `FinalizeSalePayloadV1` plus local Dexie `sale`/`sale_line`/`sale_payment`
+ * Purely builds & verifies `FinalizeSalePayloadV2` plus local Dexie `sale`/`sale_line`/`sale_payment`
  * rows using one single `calcAndSettle` computation (BR-MNY-003, AD-14 Tahap A).
  */
 export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFinalizeSale {
@@ -105,7 +113,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
   const billApprovedBy =
     input.billDiscountApprovedBy ?? cart.billDiscount?.approvedBy ?? null
 
-  const saleHeader: FinalizeSalePayloadV1['sale'] = {
+  const saleHeader: FinalizeSalePayloadV2['sale'] = {
     id: input.saleId,
     shift_id: input.deviceMeta.shiftId,
     created_by: input.deviceMeta.staffId,
@@ -152,7 +160,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
     bill_ref: cart.billRef ?? null,
   }
 
-  const linesPayload: FinalizeSalePayloadV1['lines'] = cart.lines.map((line, i) => {
+  const linesPayload: FinalizeSalePayloadV2['lines'] = cart.lines.map((line, i) => {
     const kind = line.lineKind ?? 'ITEM'
     if (kind === 'SHARE') {
       const shareCalc = cart.equalShare!.calc
@@ -177,6 +185,8 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
         price_source: line.priceSource,
         is_open_price: false,
         taxable: line.taxable,
+        product_type: null,
+        track_stock: null,
         discount_type: null,
         discount_pct: null,
         discount_input: null,
@@ -211,6 +221,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
         price_source: line.priceSource,
         is_open_price: false,
         taxable: line.taxable,
+        ...typeSnapshotOf(line),
         discount_type: null,
         discount_pct: null,
         discount_input: null,
@@ -251,6 +262,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
       price_source: line.priceSource,
       is_open_price: line.isOpenPrice,
       taxable: line.taxable,
+      ...typeSnapshotOf(line),
       discount_type: dType,
       discount_pct: dType === 'PERCENT' ? (line.discount?.pct ?? null) : null,
       discount_input: dType === 'NOMINAL' ? (line.discount?.input ?? null) : null,
@@ -273,7 +285,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
     }
   })
 
-  const paymentsPayload: FinalizeSalePayloadV1['payments'] = settlement.payments.map(
+  const paymentsPayload: FinalizeSalePayloadV2['payments'] = settlement.payments.map(
     (applied, i) => {
       const src = payEntries[i]!
       const isLast = i === settlement.payments.length - 1
@@ -294,17 +306,15 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
     },
   )
 
-  const rawPayload: FinalizeSalePayloadV1 = {
+  const rawPayload: FinalizeSalePayloadV2 = {
     sale: saleHeader,
     lines: linesPayload,
     payments: paymentsPayload,
   }
 
-  const parsedPayload = parseCommandPayload(
-    'FinalizeSale',
-    SCHEMA_VERSION,
-    rawPayload,
-  ) as FinalizeSalePayloadV1
+  const schema = COMMAND_PAYLOAD_SCHEMAS.FinalizeSale[SCHEMA_VERSION]
+  if (!schema) throw new Error(`Missing FinalizeSale schema for v${SCHEMA_VERSION}`)
+  const parsedPayload = schema.parse(rawPayload) as FinalizeSalePayloadV2
 
   const verifyResult: VerifyResult = isEqualShare
     ? { ok: true, diffs: [] }

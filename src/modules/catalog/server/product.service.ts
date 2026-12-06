@@ -6,6 +6,7 @@ import {
   buildEntityChangeEntry,
   type AuditEntryInput,
 } from '~/modules/audit/public'
+import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation, uniqueViolationConstraint } from '~/server/error-classify'
@@ -23,6 +24,7 @@ import {
   VariantLimitError,
   type CreateProductInput,
   type ProductCodeChangePreview,
+  type ProductType,
   type UpdateProductInput,
   type VariantAttributeInput,
 } from '../shared'
@@ -41,8 +43,10 @@ import {
   upsertAvailabilityBatch,
   type AvailabilityRow,
 } from './availability.repo'
+import { getSkuProductTypes } from './catalog-read.repo'
 import { findCategoryById } from './category.repo'
 import { getHasTransactionsPort } from './ports'
+import { findTypeChangeBlock } from './product-type-change.service'
 import { tombstonePriceEntriesForSkus } from './price.repo'
 import {
   findProductById,
@@ -213,7 +217,13 @@ export async function createProduct(
   const excludeOutletSet = new Set(parsed.excludeOutletIds ?? [])
 
   try {
+    if (parsed.productType === 'MENU_FNB' && parsed.isSellable === false) {
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.sellableRetailOnly')
+    }
     return await withTenant(actor.tenantId, async (tx) => {
+      if (parsed.productType === 'MENU_FNB') {
+        await assertTenantAllowsFnb(tx, actor.tenantId)
+      }
       const cat = await findCategoryById(tx, actor.tenantId, parsed.categoryId)
       if (!cat) {
         throw new AppError('VALIDATION_FAILED', 'Category not found')
@@ -256,6 +266,7 @@ export async function createProduct(
           taxable: parsed.taxable,
           isActive: parsed.isActive,
           isOpenPrice: parsed.isOpenPrice,
+          isSellable: parsed.isSellable ?? true,
           sortOrder: parsed.sortOrder,
           nowIso,
         })
@@ -469,6 +480,9 @@ export async function updateProduct(
   const nowIso = nowIsoFrom(deps)
 
   try {
+    if (parsed.productType === 'MENU_FNB' && parsed.isSellable === false) {
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.sellableRetailOnly')
+    }
     return await withTenant(actor.tenantId, async (tx) => {
       const existing = await findProductById(tx, actor.tenantId, parsed.id)
       if (!existing) {
@@ -528,6 +542,31 @@ export async function updateProduct(
         ),
       )
 
+      // Product type change (BR-CAT-042, BR-CAT-047).
+      const finalType = parsed.productType ?? (existing.productType as ProductType)
+      if (finalType === 'MENU_FNB' && parsed.isSellable === false) {
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.sellableRetailOnly')
+      }
+      const typeChanged =
+        parsed.productType !== undefined && parsed.productType !== existing.productType
+      if (typeChanged && parsed.productType === 'MENU_FNB') {
+        await assertTenantAllowsFnb(tx, actor.tenantId)
+      }
+      if (typeChanged && parsed.productType !== undefined) {
+        const typeCheckSkuIds = (await listSkusByProduct(tx, actor.tenantId, existing.id)).map((s) => s.id)
+        // Lock the product so a concurrent stock document cannot land between the check and the write.
+        await getSkuProductTypes(tx, actor.tenantId, typeCheckSkuIds, { lock: 'update' })
+        const block = await findTypeChangeBlock(tx, {
+          tenantId: actor.tenantId,
+          skuIds: typeCheckSkuIds,
+          from: existing.productType as ProductType,
+          to: parsed.productType,
+        })
+        if (block) {
+          throw new AppError('VALIDATION_FAILED', block.key, { params: block.params })
+        }
+      }
+
       const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing)
 
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -536,11 +575,17 @@ export async function updateProduct(
           ...(parsed.categoryId !== undefined ? { categoryId: parsed.categoryId } : {}),
           ...(parsed.code !== undefined ? { code: parsed.code } : {}),
           ...(parsed.name !== undefined ? { name: parsed.name } : {}),
+          ...(typeChanged && parsed.productType !== undefined ? { productType: parsed.productType } : {}),
           ...(parsed.baseUomId !== undefined ? { baseUomId: parsed.baseUomId } : {}),
           ...(parsed.trackStock !== undefined ? { trackStock: parsed.trackStock } : {}),
           ...(parsed.taxable !== undefined ? { taxable: parsed.taxable } : {}),
           ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
           ...(parsed.isOpenPrice !== undefined ? { isOpenPrice: parsed.isOpenPrice } : {}),
+          ...(parsed.isSellable !== undefined && finalType === 'RETAIL'
+            ? { isSellable: parsed.isSellable }
+            : {}),
+          // A menu is always sold at the register (BR-CAT-046).
+          ...(typeChanged && parsed.productType === 'MENU_FNB' ? { isSellable: true } : {}),
           ...(parsed.sortOrder !== undefined ? { sortOrder: parsed.sortOrder } : {}),
           nowIso,
         })

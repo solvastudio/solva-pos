@@ -70,6 +70,8 @@ function mapActiveBillItemsToCartLines(
         priceSource: it.price_source,
         isOpenPrice: lineKind === 'STOCK_BASIS' ? false : it.is_open_price,
         taxable: it.taxable,
+        productType: it.product_type ?? null,
+        trackStock: it.track_stock ?? null,
         allowFraction: true,
         ...(discount ? { discount } : {}),
         ...(lineKind === 'ITEM' && it.note ? { note: it.note } : {}),
@@ -148,6 +150,8 @@ export function buildCartFromBill(input: {
       priceSource: 'TENANT_DEFAULT',
       isOpenPrice: false,
       taxable: true,
+      productType: null,
+      trackStock: null,
       allowFraction: false,
       modifiers: [],
     }

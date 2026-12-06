@@ -7,7 +7,7 @@ import {
   billItem,
   billItemModifier,
 } from '~/modules/fnb/public'
-import { foldBillEvents as foldPure, type BillEventEnvelopeV1 } from '~/modules/fnb/shared'
+import { foldBillEvents as foldPure, type BillEventEnvelopeV1, type BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import type { PushResultItem } from '~/lib/contracts'
 import { processPush, type SyncDeviceIdentity } from '~/modules/sync/public'
 import { dataFlag } from '~/modules/sync/server/schema'
@@ -49,9 +49,10 @@ function buildEvent(
 async function pushAppend(
   dev: SyncDeviceIdentity,
   billId: string,
-  events: BillEventEnvelopeV1[],
+  events: (BillEventEnvelopeV1 | BillEventEnvelopeV2)[],
   deviceSeq: number,
   cmdId = newTestId(),
+  schemaVersion: 1 | 2 = 1,
 ) {
   return processPush(
     dev,
@@ -62,7 +63,7 @@ async function pushAppend(
         {
           id: cmdId,
           type: 'AppendBillEvents',
-          schema_version: 1,
+          schema_version: schemaVersion,
           device_seq: deviceSeq,
           created_at_device: '2026-11-24T12:00:00.000Z',
           depends_on: [],
@@ -70,7 +71,7 @@ async function pushAppend(
         },
       ],
     },
-    { schemaVersion: 1, appVersion: 'v1.6.0', syncProtocol: 1, requestRef: `req-${newTestId()}` },
+    { schemaVersion, appVersion: 'v1.6.0', syncProtocol: 1, requestRef: `req-${newTestId()}` },
   )
 }
 
@@ -326,6 +327,96 @@ describe('AppendBillEvents DB integration (Phase 56)', () => {
       expect(evs).toHaveLength(2)
       const flags = await tx.select().from(dataFlag).where(eq(dataFlag.entityId, billId))
       expect(flags.map((fl) => fl.flagCode)).toContain('SELISIH_HITUNG')
+    })
+  })
+
+  it('persists ITEM_ADDED v2 product_type snapshot when DB product changed and falls back to DB on v1 (BR-CAT-044)', async () => {
+    const f = await setupFnbTenant('snap-ver')
+    const billV2Id = newTestId()
+    const itemV2Id = newTestId()
+    const billV1Id = newTestId()
+    const itemV1Id = newTestId()
+
+    const v2Push = await pushAppend(
+      f.waiterDev,
+      billV2Id,
+      [
+        buildEvent(f, f.waiterDev, billV2Id, 1, 1, 'BILL_OPENED', {
+          table_id: f.tableA1Id,
+          bill_ref: 'M01-0090',
+        }),
+        buildEvent(
+          f,
+          f.waiterDev,
+          billV2Id,
+          2,
+          2,
+          'ITEM_ADDED',
+          {
+            item_id: itemV2Id,
+            line_no: 1,
+            sku_id: f.menuSkuId,
+            uom_id: f.pcsUomId,
+            sku_code: 'NASGOR-01',
+            item_name: 'Nasi Goreng',
+            uom_code: 'pcs',
+            qty: '1',
+            conversion_factor: '1',
+            unit_price: 35000,
+            price_source: 'TENANT_DEFAULT',
+            is_open_price: false,
+            taxable: true,
+            product_type: 'RETAIL',
+            track_stock: true,
+            modifiers: [],
+          },
+          { schema_version: 2 },
+        ),
+      ],
+      10,
+      newTestId(),
+      2,
+    )
+    expect(v2Push.results[0]?.outcome).toBe('ACK')
+
+    const v1Push = await pushAppend(
+      f.waiterDev,
+      billV1Id,
+      [
+        buildEvent(f, f.waiterDev, billV1Id, 1, 3, 'BILL_OPENED', {
+          table_id: f.tableA1Id,
+          bill_ref: 'M01-0091',
+        }),
+        buildEvent(f, f.waiterDev, billV1Id, 2, 4, 'ITEM_ADDED', {
+          item_id: itemV1Id,
+          line_no: 1,
+          sku_id: f.menuSkuId,
+          uom_id: f.pcsUomId,
+          sku_code: 'NASGOR-01',
+          item_name: 'Nasi Goreng',
+          uom_code: 'pcs',
+          qty: '1',
+          conversion_factor: '1',
+          unit_price: 35000,
+          price_source: 'TENANT_DEFAULT',
+          is_open_price: false,
+          taxable: true,
+          modifiers: [],
+        }),
+      ],
+      11,
+      newTestId(),
+      1,
+    )
+    expect(v1Push.results[0]?.outcome).toBe('ACK')
+
+    await withTenant(f.tenantId, async (tx) => {
+      const [rowV2] = await tx.select().from(billItem).where(eq(billItem.id, itemV2Id))
+      const [rowV1] = await tx.select().from(billItem).where(eq(billItem.id, itemV1Id))
+      expect(rowV2?.productType).toBe('RETAIL')
+      expect(rowV2?.trackStock).toBe(true)
+      expect(rowV1?.productType).toBe('MENU_FNB')
+      expect(rowV1?.trackStock).toBe(false)
     })
   })
 })

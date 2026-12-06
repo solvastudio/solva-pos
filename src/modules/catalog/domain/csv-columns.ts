@@ -24,6 +24,7 @@ export const CATALOG_CSV_COLUMNS = [
   'track_stock',
   'open_price',
   'active',
+  'sellable',
 ] as const
 export type CatalogCsvColumn = (typeof CATALOG_CSV_COLUMNS)[number]
 

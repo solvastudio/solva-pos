@@ -141,6 +141,8 @@ async function seedReturnDb() {
       uomCode: 'pcs',
       conversionFactor: '1',
       taxable: true,
+      productType: 'RETAIL',
+      trackStock: true,
       allowFraction: false,
       price: { kind: 'PRICE', price: toMoney(17_900), source: 'OUTLET' },
     },

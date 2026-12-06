@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { BILL_EVENT_TYPE, BILL_SPLIT_MODE, DISCOUNT_TYPE, PRICE_SOURCE } from '../enums'
+import { BILL_EVENT_TYPE, BILL_SPLIT_MODE, DISCOUNT_TYPE, PRICE_SOURCE, PRODUCT_TYPE } from '../enums'
 import {
   zBusinessDate,
   zIso,
@@ -67,7 +67,7 @@ export const BillOpenedPayloadSchema = z
   })
   .strict()
 
-export const ItemAddedPayloadSchema = z
+const ItemAddedPayloadBaseSchema = z
   .object({
     item_id: zUuid,
     line_no: zSafePosInt,
@@ -88,15 +88,48 @@ export const ItemAddedPayloadSchema = z
     modifiers: z.array(BillItemModifierInputSchema).default([]),
   })
   .strict()
+
+type ItemAddedBase = z.infer<typeof ItemAddedPayloadBaseSchema>
+
+function refineItemAdded(item: ItemAddedBase, ctx: z.RefinementCtx): void {
+  if (item.price_source === 'OPEN_PRICE' && !item.is_open_price) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['is_open_price'],
+      message: 'is_open_price must be true when price_source is OPEN_PRICE',
+    })
+  }
+}
+
+export const ItemAddedPayloadSchema = ItemAddedPayloadBaseSchema.superRefine(refineItemAdded)
+
+/** ITEM_ADDED v2: product type / track_stock snapshot taken when the item is added (BR-CAT-044). */
+export const ItemAddedPayloadV2Schema = ItemAddedPayloadBaseSchema.extend({
+  product_type: z.enum(PRODUCT_TYPE).nullable(),
+  track_stock: z.boolean().nullable(),
+})
+  .strict()
   .superRefine((item, ctx) => {
-    if (item.price_source === 'OPEN_PRICE' && !item.is_open_price) {
+    refineItemAdded(item, ctx)
+    if ((item.product_type === null) !== (item.track_stock === null)) {
       ctx.addIssue({
         code: 'custom',
-        path: ['is_open_price'],
-        message: 'is_open_price must be true when price_source is OPEN_PRICE',
+        path: ['track_stock'],
+        message: 'product_type and track_stock must both be null or both be set',
       })
     }
   })
+
+/**
+ * Parses an ITEM_ADDED payload of either contract version. Historical v1 payloads (no snapshot keys)
+ * are returned with null snapshot fields (BR-CAT-044).
+ */
+export function parseItemAddedPayload(payload: unknown): ItemAddedPayloadV2 {
+  if (payload !== null && typeof payload === 'object' && 'product_type' in payload) {
+    return ItemAddedPayloadV2Schema.parse(payload)
+  }
+  return { ...ItemAddedPayloadSchema.parse(payload), product_type: null, track_stock: null }
+}
 
 export const ItemVoidedPayloadSchema = z
   .object({
@@ -344,7 +377,12 @@ export const BILL_EVENT_PAYLOAD_SCHEMAS = {
   BILL_MERGED: BillMergedPayloadSchema,
 } as const
 
-export const BillEventEnvelopeV1Schema = z
+export const BILL_EVENT_PAYLOAD_SCHEMAS_V2 = {
+  ...BILL_EVENT_PAYLOAD_SCHEMAS,
+  ITEM_ADDED: ItemAddedPayloadV2Schema,
+} as const
+
+const BillEventEnvelopeBaseSchema = z
   .object({
     id: zUuid,
     bill_id: zUuid,
@@ -369,8 +407,12 @@ export const BillEventEnvelopeV1Schema = z
     app_version: z.string().max(30).regex(APP_VERSION_PATTERN).nullable().optional(),
   })
   .strict()
-  .superRefine((evt, ctx) => {
-    const schema = BILL_EVENT_PAYLOAD_SCHEMAS[evt.event_type]
+
+function makeBillEventEnvelopeSchema(
+  payloadSchemas: Record<(typeof BILL_EVENT_TYPE)[number], z.ZodType>,
+) {
+  return BillEventEnvelopeBaseSchema.superRefine((evt, ctx) => {
+    const schema = payloadSchemas[evt.event_type]
     const parsed = schema.safeParse(evt.payload)
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -412,6 +454,33 @@ export const BillEventEnvelopeV1Schema = z
       }
     }
   })
+}
+
+export const BillEventEnvelopeV1Schema = makeBillEventEnvelopeSchema(BILL_EVENT_PAYLOAD_SCHEMAS)
+export const BillEventEnvelopeV2Schema = makeBillEventEnvelopeSchema(BILL_EVENT_PAYLOAD_SCHEMAS_V2)
+
+function refineAppendBillEvents(
+  batch: { bill_id: string; events: Array<{ bill_id: string; bill_seq: number }> },
+  ctx: z.RefinementCtx,
+): void {
+  for (let i = 0; i < batch.events.length; i += 1) {
+    const evt = batch.events[i]!
+    if (evt.bill_id !== batch.bill_id) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['events', i, 'bill_id'],
+        message: 'Event bill_id must match batch bill_id',
+      })
+    }
+    if (i > 0 && evt.bill_seq <= batch.events[i - 1]!.bill_seq) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['events', i, 'bill_seq'],
+        message: 'Batch events must be strictly sorted by bill_seq ascending',
+      })
+    }
+  }
+}
 
 export const AppendBillEventsPayloadV1 = z
   .object({
@@ -419,25 +488,15 @@ export const AppendBillEventsPayloadV1 = z
     events: z.array(BillEventEnvelopeV1Schema).min(1).max(100),
   })
   .strict()
-  .superRefine((batch, ctx) => {
-    for (let i = 0; i < batch.events.length; i += 1) {
-      const evt = batch.events[i]!
-      if (evt.bill_id !== batch.bill_id) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['events', i, 'bill_id'],
-          message: 'Event bill_id must match batch bill_id',
-        })
-      }
-      if (i > 0 && evt.bill_seq <= batch.events[i - 1]!.bill_seq) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['events', i, 'bill_seq'],
-          message: 'Batch events must be strictly sorted by bill_seq ascending',
-        })
-      }
-    }
+  .superRefine(refineAppendBillEvents)
+
+export const AppendBillEventsPayloadV2 = z
+  .object({
+    bill_id: zUuid,
+    events: z.array(BillEventEnvelopeV2Schema).min(1).max(100),
   })
+  .strict()
+  .superRefine(refineAppendBillEvents)
 
 const OnlineHandoverBase = {
   event_id: zUuid,
@@ -475,6 +534,7 @@ export type SaleLineModifierInput = z.infer<typeof SaleLineModifierInputSchema>
 export type BillItemDiscountInput = z.infer<typeof BillItemDiscountInputSchema>
 export type BillOpenedPayload = z.infer<typeof BillOpenedPayloadSchema>
 export type ItemAddedPayload = z.infer<typeof ItemAddedPayloadSchema>
+export type ItemAddedPayloadV2 = z.infer<typeof ItemAddedPayloadV2Schema>
 export type ItemVoidedPayload = z.infer<typeof ItemVoidedPayloadSchema>
 export type ItemQtyChangedPayload = z.infer<typeof ItemQtyChangedPayloadSchema>
 export type ModifierSetPayload = z.infer<typeof ModifierSetPayloadSchema>
@@ -486,7 +546,9 @@ export type BillSplitChildSpec = z.infer<typeof BillSplitChildSpecSchema>
 export type BillSplitPayload = z.infer<typeof BillSplitPayloadSchema>
 export type BillMergedPayload = z.infer<typeof BillMergedPayloadSchema>
 export type BillEventEnvelopeV1 = z.infer<typeof BillEventEnvelopeV1Schema>
+export type BillEventEnvelopeV2 = z.infer<typeof BillEventEnvelopeV2Schema>
 export type AppendBillEventsPayloadV1 = z.infer<typeof AppendBillEventsPayloadV1>
+export type AppendBillEventsPayloadV2 = z.infer<typeof AppendBillEventsPayloadV2>
 export type HandOverBillPayloadV1 = z.infer<typeof HandOverBillPayloadV1>
 export type AcceptBillPayloadV1 = z.infer<typeof AcceptBillPayloadV1>
 export type CancelBillHandoverPayloadV1 = z.infer<typeof CancelBillHandoverPayloadV1>

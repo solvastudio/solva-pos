@@ -44,6 +44,7 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
     const lineNonaktifId = newTestUuid()
     const lineUnavailableId = newTestUuid()
     const lineOpenPriceId = newTestUuid()
+    const lineNoRecipeId = newTestUuid()
 
     await withTenant(fix.tenantId, async (tx) => {
       // Insert 4 sale_line rows under sale123Id (which has customer_phone = '08123456789')
@@ -52,36 +53,43 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
           id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind,
           product_id, sku_id, uom_id,
           sku_code, item_name, uom_code, qty, conversion_factor, qty_base,
-          unit_price, price_source, is_open_price, taxable,
+          unit_price, price_source, is_open_price, taxable, product_type, track_stock,
           line_gross, line_discount, line_net, bill_discount_alloc, service_alloc, tax_alloc
         ) VALUES
           (
             ${lineStaleId}::uuid, ${fix.tenantId}::uuid, ${fix.sale123Id}::uuid, ${fix.out1.id}::uuid, '2026-11-17', 1, 'ITEM',
             ${fix.catalogRefs.prodId}::uuid, ${fix.catalogRefs.skuId}::uuid, ${fix.catalogRefs.uomId}::uuid,
             'SKU-STALE', 'Kopi Susu Stale', 'PCS', 1, 1, 1,
-            25000, 'OUTLET', false, true,
+            25000, 'OUTLET', false, true, 'RETAIL', true,
             25000, 0, 25000, 0, 0, 2750
           ),
           (
             ${lineNonaktifId}::uuid, ${fix.tenantId}::uuid, ${fix.sale123Id}::uuid, ${fix.out1.id}::uuid, '2026-11-17', 2, 'ITEM',
             ${fix.catalogRefs.prodId}::uuid, ${fix.catalogRefs.skuId}::uuid, ${fix.catalogRefs.uomId}::uuid,
             'SKU-INACT', 'Kopi Nonaktif', 'PCS', 1, 1, 1,
-            30000, 'OUTLET', false, true,
+            30000, 'OUTLET', false, true, 'RETAIL', true,
             30000, 0, 30000, 0, 0, 3300
           ),
           (
             ${lineUnavailableId}::uuid, ${fix.tenantId}::uuid, ${fix.sale123Id}::uuid, ${fix.out1.id}::uuid, '2026-11-17', 3, 'ITEM',
             ${fix.catalogRefs.prodId}::uuid, ${fix.catalogRefs.skuId}::uuid, ${fix.catalogRefs.uomId}::uuid,
             'SKU-UNAVAIL', 'Kaos Habis', 'PCS', 2, 1, 2,
-            75000, 'OUTLET', false, true,
+            75000, 'OUTLET', false, true, 'RETAIL', true,
             150000, 0, 150000, 0, 0, 16500
           ),
           (
             ${lineOpenPriceId}::uuid, ${fix.tenantId}::uuid, ${fix.sale123Id}::uuid, ${fix.out1.id}::uuid, '2026-11-17', 4, 'ITEM',
             ${fix.catalogRefs.prodId}::uuid, ${fix.catalogRefs.skuId}::uuid, ${fix.catalogRefs.uomId}::uuid,
             'SKU-OPEN', 'Jasa Bungkus Kado', 'PCS', 1, 1, 1,
-            15000, 'OPEN_PRICE', true, true,
+            15000, 'OPEN_PRICE', true, true, 'RETAIL', true,
             15000, 0, 15000, 0, 0, 1650
+          ),
+          (
+            ${lineNoRecipeId}::uuid, ${fix.tenantId}::uuid, ${fix.sale123Id}::uuid, ${fix.out1.id}::uuid, '2026-11-17', 5, 'ITEM',
+            ${fix.catalogRefs.prodId}::uuid, ${fix.catalogRefs.skuId}::uuid, ${fix.catalogRefs.uomId}::uuid,
+            'MENU-NORES', 'Nasi Goreng Polos', 'PCS', 3, 1, 3,
+            25000, 'TENANT_DEFAULT', false, true, 'MENU_FNB', true,
+            75000, 0, 75000, 0, 0, 8250
           )
       `)
 
@@ -119,6 +127,11 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
           (
             ${newTestUuid()}::uuid, ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, '2026-11-17',
             'ITEM_TIDAK_TERSEDIA', 'WARN', 'SALE_LINE', ${lineUnavailableId}::uuid, ${fix.sale123Id}::uuid, null,
+            '{}'::jsonb, 'OPEN'
+          ),
+          (
+            ${newTestUuid()}::uuid, ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, '2026-11-17',
+            'TANPA_RESEP', 'WARN', 'SALE_LINE', ${lineNoRecipeId}::uuid, ${fix.sale123Id}::uuid, null,
             '{}'::jsonb, 'OPEN'
           )
       `)
@@ -187,6 +200,11 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
     expect(rptMasked.sections.itemTidakTersedia[0]?.qty).toBe('2.0000')
     expect(rptMasked.sections.itemTidakTersedia[0]?.lineGross).toBe(150_000)
 
+    expect(rptMasked.sections.tanpaResep).toHaveLength(1)
+    expect(rptMasked.sections.tanpaResep[0]?.invoiceNo).toBe('OUT01-POS01-1126-000123')
+    expect(rptMasked.sections.tanpaResep[0]?.itemName).toBe('Nasi Goreng Polos')
+    expect(rptMasked.sections.tanpaResep[0]?.qty).toBe('3.0000')
+
     expect(rptMasked.sections.openPrice).toHaveLength(1)
     expect(rptMasked.sections.openPrice[0]?.unitPrice).toBe(15_000)
     expect(rptMasked.sections.openPrice[0]?.cashierName).toBe('Dewi Kasir')
@@ -211,7 +229,18 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
     expect(rptOther.sections.gapInvoice).toHaveLength(0)
     expect(rptOther.sections.attention).toHaveLength(0)
     expect(rptOther.sections.itemTidakTersedia).toHaveLength(0)
+    expect(rptOther.sections.tanpaResep).toHaveLength(0)
     expect(rptOther.sections.openPrice).toHaveLength(0)
+
+    const emptyOutlets = await getOpsReport(
+      { ...fix.ownerActor, outletIds: [] },
+      {
+        from: '2026-11-17',
+        to: '2026-11-17',
+        groupBy: 'DAY',
+      },
+    )
+    expect(emptyOutlets.sections.tanpaResep).toEqual([])
 
     // 4. Actor without report.view permission is rejected
     const noReportPermActor: ReportActorContext = fix.cashierActorNoReport

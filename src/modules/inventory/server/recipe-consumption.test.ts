@@ -40,9 +40,9 @@ describe('inventory/recipe-consumption.service (V-17, BR-RCP-004/006)', () => {
           ],
         },
       ],
-      skuTypes: new Map([
-        [MENU_NASGOR, { productType: 'MENU_FNB', trackStock: true }],
-        [MENU_NOREZ, { productType: 'MENU_FNB', trackStock: true }],
+      lineTypes: new Map([
+        [LINE_1, { productType: 'MENU_FNB', trackStock: true }],
+        [LINE_2, { productType: 'MENU_FNB', trackStock: true }],
       ]),
       recipesByMenuSku: new Map([
         [
@@ -101,5 +101,27 @@ describe('inventory/recipe-consumption.service (V-17, BR-RCP-004/006)', () => {
         order: 1003,
       },
     ])
+  })
+
+  it('uses per-line snapshot when two lines share a SKU with different snapshots (BR-CAT-044)', () => {
+    const res = buildRecipeIntents({
+      outletId: OUTLET_ID,
+      occurredAt: '2026-11-24T12:00:00.000Z',
+      businessDate: '2026-11-24',
+      lines: [
+        { lineId: LINE_1, lineNo: 1, lineKind: 'ITEM', skuId: MENU_NASGOR, qtyBase: parseQty('1') },
+        { lineId: LINE_2, lineNo: 2, lineKind: 'ITEM', skuId: MENU_NASGOR, qtyBase: parseQty('1') },
+      ],
+      lineTypes: new Map([
+        [LINE_1, { productType: 'MENU_FNB', trackStock: true }],
+        [LINE_2, { productType: 'RETAIL', trackStock: true }],
+      ]),
+      recipesByMenuSku: new Map([[MENU_NASGOR, [{ ingredientSkuId: BERAS, qty: '150' }]]]),
+      modifierIngredientsByModifier: new Map(),
+    })
+
+    expect(res.recipeMenuLineIds).toEqual([LINE_1])
+    expect(res.intents).toHaveLength(1)
+    expect(res.intents[0]!.sourceId).toBe(LINE_1)
   })
 })

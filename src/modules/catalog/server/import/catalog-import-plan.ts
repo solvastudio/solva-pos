@@ -1,4 +1,6 @@
 import '@tanstack/react-start/server-only'
+import { businessTypeAllowsFnb } from '~/lib/business-type'
+import { findTenantBusinessType } from '~/modules/identity/public'
 import { withTenantReadOnly } from '~/server/db'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import { barcodeKey } from '../../domain/barcode'
@@ -49,6 +51,7 @@ export interface CatalogImportPlan {
     taxable: boolean
     isActive: boolean
     isOpenPrice: boolean
+    isSellable: boolean
     sortOrder: number
   }>
   attributesToCreate: Array<{ id: string; productId: string; name: string; sortOrder: number }>
@@ -94,6 +97,14 @@ export interface CatalogImportPlan {
   activeOutletIds: string[]
   expectedNewProductCodes: string[]
   expectedNewSkuCodes: string[]
+  /** Existing products whose type changes; re-checked at commit (BR-CAT-042, BR-CAT-048). */
+  typeChanges: Array<{
+    rowNumber: number
+    productId: string
+    from: ProductType
+    to: ProductType
+    skuIds: string[]
+  }>
   summary: Record<string, EntityDiffCounts>
 }
 
@@ -151,6 +162,7 @@ export function groupRowsByProduct(
         r.productName !== first.productName ||
         r.baseUomCode !== first.baseUomCode ||
         r.productType !== first.productType ||
+        r.isSellable !== first.isSellable ||
         r.categorySegments.join('>') !== first.categorySegments.join('>')
       ) {
         col.push(r.rowNumber, 'product_code', 'INVALID_FORMAT', 'import.error.inconsistentProductRow')
@@ -175,6 +187,7 @@ export async function loadImportSnapshot(
     const existingCategories = await listCategories(tx, actor.tenantId)
     const existingUoms = await listUoms(tx, actor.tenantId)
     const existingProducts = await listProductsByCodes(tx, actor.tenantId, productCodes)
+    const businessType = await findTenantBusinessType(tx, actor.tenantId)
     const existingSkusByCode = await listSkusByCodes(tx, actor.tenantId, skuCodes)
     const barcodeHoldersByKey = await listActiveBarcodesByKeys(tx, actor.tenantId, barcodeKeys)
     const activeOutletIds = await listActiveOutletIds(tx, actor.tenantId)
@@ -240,6 +253,7 @@ export async function loadImportSnapshot(
       existingCategories,
       uomByCode,
       existingProducts,
+      businessType,
       existingSkusByCode,
       existingProductSkus,
       existingAttrs,
@@ -406,6 +420,9 @@ export function planProductWrites(input: ImportPlanningInput) {
   const newProductIds: string[] = []
   const expectedNewProductCodes: string[] = []
   const expectedNewSkuCodes: string[] = []
+  const fnbAllowed =
+    dbSnapshot.businessType === null || businessTypeAllowsFnb(dbSnapshot.businessType)
+  const typeChanges: CatalogImportPlan['typeChanges'] = []
 
   const existingAttrByProdId = new Map(dbSnapshot.existingAttrs.map((a) => [a.productId, a]))
   const existingAttrValsByAttrId = new Map<string, Map<string, string>>()
@@ -444,6 +461,27 @@ export function planProductWrites(input: ImportPlanningInput) {
         existingProd.isActive &&
         existingProdSkuList.every((s) => !s.isActive))
 
+    const becomesMenu =
+      first.productType === 'MENU_FNB' && (!existingProd || existingProd.productType !== 'MENU_FNB')
+    if (becomesMenu && !fnbAllowed) {
+      col.push(first.rowNumber, 'type', 'FNB_NOT_ALLOWED', 'import.error.fnbNotAllowed')
+      continue
+    }
+    if (existingProd && existingProd.productType !== first.productType) {
+      typeChanges.push({
+        rowNumber: first.rowNumber,
+        productId: existingProd.id,
+        from: existingProd.productType as ProductType,
+        to: first.productType,
+        skuIds: existingProdSkuList.map((s) => s.id),
+      })
+    }
+    // MENU_FNB is always sold (BR-CAT-046); an empty cell keeps the stored value.
+    const isSellable =
+      first.productType === 'MENU_FNB'
+        ? true
+        : (first.isSellable ?? existingProd?.isSellable ?? true)
+
     if (!existingProd) {
       summary.product!.create += 1
       newProductIds.push(productId)
@@ -460,6 +498,7 @@ export function planProductWrites(input: ImportPlanningInput) {
         taxable: first.taxable,
         isActive: prodIsActive,
         isOpenPrice: first.isOpenPrice,
+        isSellable,
         sortOrder: prodIdx,
       })
     } else {
@@ -471,7 +510,8 @@ export function planProductWrites(input: ImportPlanningInput) {
         existingProd.trackStock === first.trackStock &&
         existingProd.taxable === first.taxable &&
         existingProd.isActive === prodIsActive &&
-        existingProd.isOpenPrice === first.isOpenPrice
+        existingProd.isOpenPrice === first.isOpenPrice &&
+        existingProd.isSellable === isSellable
       if (sameProd) {
         summary.product!.unchanged += 1
       } else {
@@ -488,6 +528,7 @@ export function planProductWrites(input: ImportPlanningInput) {
           taxable: first.taxable,
           isActive: prodIsActive,
           isOpenPrice: first.isOpenPrice,
+          isSellable,
           sortOrder: existingProd.sortOrder,
         })
       }
@@ -704,6 +745,7 @@ export function planProductWrites(input: ImportPlanningInput) {
     newProductIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+    typeChanges,
   }
 }
 

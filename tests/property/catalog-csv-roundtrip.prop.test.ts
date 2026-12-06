@@ -192,6 +192,7 @@ function buildSeedCsvs(model: ModelProduct[]) {
         'Y',
         'N',
         sku.active ? 'Y' : 'N',
+        'Y',
       ])
 
       for (const extra of sku.extraUoms) {

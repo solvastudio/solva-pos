@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SCHEMA_VERSION } from '~/lib/contracts'
 import { getMeta, setMeta } from '../data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import { deviceFetch } from './device-http'
@@ -27,7 +28,7 @@ describe('pos/sync/device-http', () => {
     const okFetch = vi.fn().mockImplementation(async (_url, init: RequestInit) => {
       const h = init.headers as Headers
       expect(h.get('authorization')).toBe('Bearer bearer-tok-1')
-      expect(h.get('x-schema-version')).toBe('1')
+      expect(h.get('x-schema-version')).toBe(String(SCHEMA_VERSION))
       expect(h.get('x-sync-protocol')).toBe('1')
       return new Response(
         JSON.stringify({ ok: true, server_time: '2026-11-20T05:00:00.000Z', max_schema_version: 2 }),

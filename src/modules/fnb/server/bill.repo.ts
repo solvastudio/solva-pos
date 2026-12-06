@@ -7,11 +7,14 @@ import type {
   BillStatus,
   DiscountType,
   PriceSource,
+  ProductType,
 } from '~/lib/contracts'
 import { runtimeIdGenerator as billRepoIdGen } from '~/lib/runtime-id'
+import { getSkuProductTypes } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import type {
   BillEventEnvelopeV1,
+  BillEventEnvelopeV2,
   BillProjectionItem,
   BillProjectionItemModifier,
   BillProjectionState,
@@ -91,6 +94,39 @@ export function newBillRepoId(): string {
 export type BillItemInsertRow = typeof billItem.$inferInsert
 export type BillItemModifierInsertRow = typeof billItemModifier.$inferInsert
 
+/** Every persisted bill item carries a resolved snapshot (BR-CAT-044); unresolved items are a bug. */
+function requireSnapshot(item: BillProjectionItem): { productType: ProductType; trackStock: boolean } {
+  if (item.productType === null || item.trackStock === null) {
+    throw new Error(`Bill item ${item.id} has no product type snapshot`)
+  }
+  return { productType: item.productType, trackStock: item.trackStock }
+}
+
+/**
+ * Fills null snapshots (items from v1 ITEM_ADDED events) with the product as it is now (BR-CAT-044).
+ * Items that already carry a snapshot are returned unchanged.
+ */
+export async function resolveItemTypeSnapshots(
+  tx: TenantTx,
+  tenantId: string,
+  items: ReadonlyMap<string, BillProjectionItem>,
+): Promise<Map<string, BillProjectionItem>> {
+  const missing = [...items.values()].filter((it) => it.productType === null || it.trackStock === null)
+  if (missing.length === 0) return new Map(items)
+  const current = await getSkuProductTypes(
+    tx,
+    tenantId,
+    missing.map((it) => it.skuId),
+  )
+  const out = new Map(items)
+  for (const it of missing) {
+    const snap = current.get(it.skuId)
+    if (!snap) throw new Error(`Cannot resolve product type for bill item ${it.id}`)
+    out.set(it.id, { ...it, productType: snap.productType, trackStock: snap.trackStock })
+  }
+  return out
+}
+
 /** Maps a projection item to a `bill_item` insert row. `overrides` replaces any column of the default mapping. */
 export function buildBillItemInsertRow(args: {
   tenantId: string
@@ -100,6 +136,7 @@ export function buildBillItemInsertRow(args: {
   overrides?: Partial<BillItemInsertRow>
 }): BillItemInsertRow {
   const { item } = args
+  const typeSnap = requireSnapshot(item)
   return {
     id: item.id,
     tenantId: args.tenantId,
@@ -117,6 +154,8 @@ export function buildBillItemInsertRow(args: {
     priceSource: item.priceSource,
     isOpenPrice: item.isOpenPrice,
     taxable: item.taxable,
+    productType: typeSnap.productType,
+    trackStock: typeSnap.trackStock,
     discountType: item.discountType,
     discountPct: item.discountPct,
     discountInput: item.discountInput,
@@ -241,6 +280,8 @@ function buildBillProjectionState(
       priceSource: it.priceSource as PriceSource,
       isOpenPrice: it.isOpenPrice,
       taxable: it.taxable,
+      productType: it.productType as ProductType,
+      trackStock: it.trackStock,
       discountType: (it.discountType as DiscountType | null) ?? null,
       discountPct: it.discountPct,
       discountInput: it.discountInput,
@@ -538,7 +579,7 @@ export async function persistBillProjectionDiff(
     receivedAtIso: string
     hasPrebillPrinted: boolean
   },
-): Promise<void> {
+): Promise<BillProjectionState> {
   const { tenantId, outletId, prevState, nextState, receivedAtIso, hasPrebillPrinted } = params
 
   await tx
@@ -566,13 +607,20 @@ export async function persistBillProjectionDiff(
     })
     .where(and(eq(bill.tenantId, tenantId), eq(bill.id, nextState.billId)))
 
+  const resolvedItems = await resolveItemTypeSnapshots(tx, tenantId, nextState.items)
+
   const newItemRows: BillItemInsertRow[] = []
   const newItemModifierRows: BillItemModifierInsertRow[] = []
-  for (const [itemId, nextItem] of nextState.items.entries()) {
+  for (const [itemId, nextItem] of resolvedItems.entries()) {
     const prevItem = prevState.items.get(itemId)
     if (!prevItem) {
       newItemRows.push(
-        buildBillItemInsertRow({ tenantId, outletId, billId: nextState.billId, item: nextItem }),
+        buildBillItemInsertRow({
+          tenantId,
+          outletId,
+          billId: nextState.billId,
+          item: nextItem,
+        }),
       )
       newItemModifierRows.push(
         ...buildBillItemModifierInsertRows({
@@ -623,6 +671,8 @@ export async function persistBillProjectionDiff(
 
   await insertBillItemRows(tx, newItemRows)
   await insertBillItemModifierRows(tx, newItemModifierRows)
+  // Callers continue from this state so the in-memory items match what was persisted (BR-CAT-044).
+  return { ...nextState, items: resolvedItems }
 }
 
 export async function countOpenBillsOnTable(
@@ -826,7 +876,7 @@ export async function closeSplitParentIfAllChildrenSettled(
 }
 
 export function envelopeToInsertRow(
-  evt: BillEventEnvelopeV1,
+  evt: BillEventEnvelopeV1 | BillEventEnvelopeV2,
   ctx: { tenantId: string; outletId: string; commandId: string; receivedAtIso: string; appVersion: string | null },
 ): BillEventInsertRow {
   return {
@@ -856,4 +906,28 @@ export function envelopeToInsertRow(
     schemaVersion: evt.schema_version,
     appVersion: evt.app_version ?? ctx.appVersion,
   }
+}
+
+/** OPEN bills holding an ACTIVE item for one of the SKUs, ordered by bill_ref (BR-CAT-042). */
+export async function listOpenBillsWithSkus(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<Array<{ billId: string; billRef: string; tableCode: string }>> {
+  if (skuIds.length === 0) return []
+  const rows = await tx
+    .selectDistinct({ billId: bill.id, billRef: bill.billRef, tableCode: fnbTable.code })
+    .from(billItem)
+    .innerJoin(bill, and(eq(bill.tenantId, billItem.tenantId), eq(bill.id, billItem.billId)))
+    .innerJoin(fnbTable, and(eq(fnbTable.tenantId, bill.tenantId), eq(fnbTable.id, bill.tableId)))
+    .where(
+      and(
+        eq(billItem.tenantId, tenantId),
+        inArray(billItem.skuId, [...skuIds]),
+        eq(billItem.status, 'ACTIVE'),
+        eq(bill.status, 'OPEN'),
+      ),
+    )
+    .orderBy(asc(bill.billRef))
+  return rows.map((r) => ({ billId: r.billId, billRef: r.billRef ?? '', tableCode: r.tableCode }))
 }

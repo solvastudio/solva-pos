@@ -14,6 +14,9 @@ export interface SaleStockLinePort {
   readonly lineKind: 'ITEM' | 'SHARE' | 'STOCK_BASIS'
   readonly skuId: string | null
   readonly qtyBase: Qty
+  /** Line snapshot (BR-CAT-044); null only for SHARE lines. */
+  readonly productType: 'RETAIL' | 'MENU_FNB' | null
+  readonly trackStock: boolean | null
   readonly modifiers?: readonly { readonly modifierId: string | null; readonly qty: number }[]
 }
 
@@ -62,6 +65,8 @@ export interface ReturnStockLinePort {
   readonly lineNo: number
   readonly saleLineId: string
   readonly skuId: string | null
+  /** Sale line product type snapshot (BR-CAT-044). */
+  readonly productType: 'RETAIL' | 'MENU_FNB' | null
   readonly disposition: string | null
   readonly qtyReturnedBase: Qty
   readonly saleQtyBase: Qty

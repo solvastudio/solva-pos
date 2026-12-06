@@ -41,6 +41,7 @@ function NewProductPage() {
         tenantSlug={slug}
         categories={categories}
         uoms={uoms}
+        businessType={session?.businessType ?? 'BOTH'}
         canEditMaster
         canManageTenantWide={session?.outletIds === null}
         scopedOutletIds={session?.outletIds ?? null}

@@ -184,6 +184,7 @@
         "tabGapInvoice": "Gap Invoice ({{count}})",
         "tabAttention": "Perlu Perhatian ({{count}})",
         "tabItemUnavailable": "Item Tidak Tersedia ({{count}})",
+        "tabNoRecipe": "Penjualan Menu Tanpa Resep ({{count}})",
         "tabOpenPrice": "Open Price ({{count}})",
         "tabOrphanBills": "Bill Orphan ({{count}})",
         "tabDuplicateBills": "Bill Ganda Meja ({{count}})",
@@ -201,6 +202,7 @@
         "reasonRevokedDevice": "Perangkat dicabut",
         "reasonStaleHours": "Terbuka {{hours}} jam",
         "colItem": "SKU / Item",
+        "colMenu": "Menu",
         "colQty": "Qty",
         "colUnitPrice": "Harga Satuan",
         "colDiff": "Selisih",
@@ -209,7 +211,8 @@
         "colPhone": "Telepon Pelanggan",
         "colFlag": "Flag",
         "colDetail": "Rincian",
-        "emptyTitle": "Tidak ada temuan operasional pada bagian ini"
+        "emptyTitle": "Tidak ada temuan operasional pada bagian ini",
+        "noRecipeEmpty": "Tidak ada penjualan menu tanpa resep."
       }
     },
     "attention": {
@@ -388,6 +391,7 @@
           "trackStock": "Lacak stok",
           "taxable": "Kena pajak",
           "isActive": "Aktif",
+          "isSellable": "Dijual di kasir",
           "isOpenPrice": "Harga terbuka",
           "skuCount": "Jumlah SKU"
         },
@@ -1141,12 +1145,40 @@
       "categoryLabel": "Kategori",
       "selectCategory": "Pilih kategori",
       "typeLabel": "Tipe produk",
+      "typeHint": "Retail: dibeli/dijual apa adanya, punya stok. Menu F&B: dibuat dari resep, stok bahan yang dipotong.",
+      "typeChange": {
+        "openBills": "{{count}} bill masih terbuka: {{items}}. Selesaikan atau batalkan bill itu dulu.",
+        "openBillsMore": "{{count}} bill masih terbuka: {{items}}, dan {{more}} lainnya. Selesaikan atau batalkan bill itu dulu.",
+        "stockNotZero": "Stok belum nol: {{items}}. Nolkan stok lewat opname dulu.",
+        "stockNotZeroMore": "Stok belum nol: {{items}}, dan {{more}} lainnya. Nolkan stok lewat opname dulu.",
+        "pendingDocs": "Dokumen stok tertunda: {{items}}. Terima transfer atau posting/hapus draft penerimaan dulu.",
+        "pendingDocsMore": "Dokumen stok tertunda: {{items}}, dan {{more}} lainnya. Terima transfer atau posting/hapus draft penerimaan dulu.",
+        "usedAsIngredient": "Dipakai sebagai bahan di: {{items}}. Keluarkan dari resep itu dulu.",
+        "usedAsIngredientMore": "Dipakai sebagai bahan di: {{items}}, dan {{more}} lainnya. Keluarkan dari resep itu dulu."
+      },
+      "typeChangeDialog": {
+        "title": "Ubah tipe ke {{to}}?",
+        "toRetailStockNote": "Tipe akan berubah dari {{from}} ke {{to}}. Produk akan dikelola dengan stok SKU sendiri.",
+        "toMenuFnbNote": "Tipe akan berubah dari {{from}} ke {{to}}. Stok produk tidak lagi dipotong per SKU, melainkan mengikuti resep bahan.",
+        "dormantWarning": "Produk ini masih memiliki {{recipes}} baris resep dan {{modifiers}} tautan modifier. Data tersebut akan disimpan dalam status tidur (tidak aktif) dan tidak dihapus.",
+        "reactivateNote": "Data tersimpan yang akan kembali aktif: {{recipes}} baris resep dan {{modifiers}} tautan modifier.",
+        "confirm": "Ubah tipe & simpan"
+      },
       "baseUomLabel": "Satuan dasar",
       "selectUom": "Pilih satuan dasar",
       "barcodeLabel": "Barcode (satuan dasar)",
       "trackStockLabel": "Lacak stok",
       "taxableLabel": "Kena pajak",
       "isOpenPriceLabel": "Harga bebas di kasir",
+      "isSellableLabel": "Dijual di kasir",
+      "isSellableHint": "Matikan untuk bahan atau barang yang tidak dijual langsung. Produk tetap bisa diterima, ditransfer, diopname, dan dipakai sebagai bahan resep.",
+      "notSellableChip": "Tidak dijual",
+      "notSellableBanner": "Produk ini tidak dijual di kasir; harga tidak dipakai.",
+      "sellableFilterLabel": "Dijual di kasir",
+      "sellableALL": "Semua",
+      "sellableYES": "Ya",
+      "sellableNO": "Tidak",
+      "sellableRetailOnly": "Hanya produk Retail yang bisa diatur tidak dijual di kasir.",
       "isActiveLabel": "Produk aktif",
       "hasVariantsLabel": "Produk memiliki varian",
       "posPreviewTitle": "Pratinjau Kartu Kasir",
@@ -1368,6 +1400,14 @@
         "variantLimit": "Terlalu banyak varian untuk satu produk.",
         "variantLabelRequired": "Label varian wajib untuk produk bervarian.",
         "variantModeMismatch": "Mode varian tidak dapat diubah lewat impor.",
+        "sellableRetailOnly": "Nilai N pada kolom sellable hanya boleh untuk produk Retail.",
+        "fnbNotAllowed": "Tipe usaha toko ini Retail; produk Menu F&B tidak dapat dibuat.",
+        "typeChange": {
+          "openBills": "Tipe tidak dapat diubah: produk ada di bill yang masih terbuka. Buka layar produk untuk rinciannya.",
+          "stockNotZero": "Tipe tidak dapat diubah: stok produk belum nol. Buka layar produk untuk rinciannya.",
+          "pendingDocs": "Tipe tidak dapat diubah: produk ada di transfer atau penerimaan yang belum selesai. Buka layar produk untuk rinciannya.",
+          "usedAsIngredient": "Tipe tidak dapat diubah: produk dipakai sebagai bahan resep menu lain. Buka layar produk untuk rinciannya."
+        },
         "baseUomLocked": "Satuan dasar tidak dapat diubah.",
         "inconsistentProductRow": "Kolom produk berbeda antar baris produk yang sama.",
         "skuCodeMustMatchProduct": "Untuk produk tanpa varian, sku_code harus sama dengan product_code atau kosong.",
@@ -1505,7 +1545,8 @@
       "deleted": "Modifier berhasil dihapus.",
       "linked": "Grup modifier ditautkan.",
       "unlinked": "Tautan grup modifier dilepas.",
-      "nameTaken": "Nama opsi modifier sudah dipakai dalam grup ini."
+      "nameTaken": "Nama opsi modifier sudah dipakai dalam grup ini.",
+      "dormantBanner": "Produk Retail — modifier tidak dipakai kasir. Tautan tersimpan dan aktif lagi bila produk dikembalikan ke Menu F&B."
     },
     "recipe": {
       "title": "Resep / Bill of Materials (BOM)",
@@ -1524,7 +1565,12 @@
       "emptyDesc": "Tambahkan bahan baku agar pemakaian stok dihitung saat item terjual.",
       "saveButton": "Simpan Resep",
       "saved": "Resep berhasil disimpan.",
-      "removeRow": "Hapus baris bahan"
+      "removeRow": "Hapus baris bahan",
+      "dormantBanner": "Produk Retail — resep ini tidak dipakai kasir. Resep tersimpan dan aktif lagi bila produk dikembalikan ke Menu F&B.",
+      "deleteDormant": "Hapus resep",
+      "deleteDormantConfirm": "Hapus resep produk ini? Tindakan ini tidak dapat dibatalkan dari layar ini.",
+      "dormantRecipeBadge": "Masih menyimpan resep",
+      "ingredientHasDormantRecipe": "Produk ini masih menyimpan resep dari saat menjadi Menu F&B. Hapus resepnya dulu untuk memakainya sebagai bahan."
     },
     "features": {
       "title": "Fitur Tenant",
@@ -1651,6 +1697,7 @@
         "docNotFound": "Dokumen tidak ditemukan",
         "onlyReceiptPostable": "Hanya penerimaan yang dapat diposting",
         "emptyDocNotPostable": "Dokumen kosong tidak dapat diposting",
+        "menuSkuNotStockable": "Produk Menu F&B tidak punya stok; tidak dapat dipakai di penerimaan barang atau transfer.",
         "reversalReasonRequired": "Alasan koreksi wajib diisi (maks 500 karakter)",
         "onlyPostedReversible": "Hanya penerimaan yang sudah diposting dapat dikoreksi",
         "alreadyReversed": "Penerimaan ini sudah dikoreksi",

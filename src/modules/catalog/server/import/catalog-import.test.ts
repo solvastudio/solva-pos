@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { importKeyForTypeChangeBlock } from './catalog-import'
 import { parseAndValidateCatalogCsvRows } from './catalog-csv'
 
 describe('catalog-import row validation', () => {
@@ -63,5 +64,32 @@ describe('catalog-import row validation', () => {
         ['kategori,kode_produk,nama_produk,uom_dasar', 'Minuman,KP-1,Kopi,pcs'].join('\n'),
       ),
     ).toThrow(/MISSING_HEADER.*category/)
+  })
+
+  it('validates sellable values, rejects sellable=N for MENU_FNB, and maps type change keys', () => {
+    const header =
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active,sellable'
+    const res = parseAndValidateCatalogCsvRows(
+      [
+        header,
+        'Minuman,RET-1,Gula,RETAIL,pcs,RET-1,,,5000,Y,Y,N,Y,N',
+        'Minuman,RET-BAD,Teh,RETAIL,pcs,RET-BAD,,,5000,Y,Y,N,Y,X',
+        'Minuman,MENU-BAD,Latte,MENU_FNB,pcs,MENU-BAD,,,15000,Y,N,N,Y,N',
+      ].join('\n'),
+    )
+    expect(res.rows.map((r) => r.productCode)).toEqual(['RET-1'])
+    expect(res.rows[0]!.isSellable).toBe(false)
+    expect(res.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ row: 3, column: 'sellable', code: 'INVALID_FORMAT' }),
+        expect.objectContaining({ row: 4, column: 'sellable', code: 'SELLABLE_RETAIL_ONLY' }),
+      ]),
+    )
+    expect(importKeyForTypeChangeBlock('admin.catalog.typeChange.openBillsMore')).toBe(
+      'import.error.typeChange.openBills',
+    )
+    expect(importKeyForTypeChangeBlock('admin.catalog.typeChange.stockNotZero')).toBe(
+      'import.error.typeChange.stockNotZero',
+    )
   })
 })

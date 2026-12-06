@@ -37,6 +37,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
           search: deps.q,
           categoryId: deps.categoryId,
           type: deps.type === 'ALL' ? undefined : deps.type,
+          sellable: deps.sellable === 'ALL' ? undefined : deps.sellable,
           page: deps.page,
           pageSize: 50,
         }),
@@ -65,6 +66,7 @@ function CatalogListPage() {
     search: search.q,
     categoryId: search.categoryId,
     type: search.type === 'ALL' ? undefined : search.type,
+    sellable: search.sellable === 'ALL' ? undefined : search.sellable,
     page: search.page,
     pageSize: 50,
   }
@@ -135,7 +137,7 @@ function CatalogListPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-5">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -170,13 +172,27 @@ function CatalogListPage() {
             { value: 'MENU_FNB', label: t('admin.catalog.typeMENU_FNB') },
           ]}
         />
+        <Select
+          value={search.sellable}
+          onValueChange={(v) => updateFilters({ sellable: v as 'ALL' | 'YES' | 'NO' })}
+          aria-label={t('admin.catalog.sellableFilterLabel')}
+          options={[
+            { value: 'ALL', label: t('admin.catalog.sellableALL') },
+            { value: 'YES', label: t('admin.catalog.sellableYES') },
+            { value: 'NO', label: t('admin.catalog.sellableNO') },
+          ]}
+        />
       </div>
 
       <ProductTable
         tenantSlug={slug}
         rows={listData?.items ?? []}
         loading={isLoading}
-        filtered={Boolean(search.q || search.categoryId) || search.type !== 'ALL'}
+        filtered={
+          Boolean(search.q || search.categoryId) ||
+          search.type !== 'ALL' ||
+          search.sellable !== 'ALL'
+        }
         onCreateAction={
           canEditMaster
             ? () => navigate({ to: tenantHref(slug, '/admin/catalog/new') })

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
@@ -19,8 +20,16 @@ vi.mock('~/hooks/use-current-tenant', () => ({
 vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
 vi.mock('~/functions/inventory/stock-read.fn', () => ({
   listStocktakesFn: stocktakesMock,
-  getStocktakeFn: async () => null,
-  listSkuOptionsFn: async () => [],
+  getStocktakeFn: async () => ({
+    id: 's-draft',
+    docNo: 'STO-DRAFT',
+    outletId: 'o-a',
+    lines: [{ lineId: 'l-menu', skuId: 'sku-menu', snapshotQty: '3', countedQty: null }],
+  }),
+  listSkuOptionsFn: async () => [
+    { skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', productType: 'RETAIL' as const, baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+    { skuId: 'sku-menu', skuCode: 'NASI', productName: 'Nasi Goreng', productType: 'MENU_FNB' as const, baseUomId: 'u-pcs', baseUomCode: 'pcs' },
+  ],
   lookupStockBarcodeFn: vi.fn(),
 }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
@@ -48,6 +57,7 @@ beforeEach(async () => {
   stocktakesMock.mockResolvedValue([
     { id: 's1', docNo: 'STO-1', status: 'POSTED', outletId: 'o-a', scope: 'ALL', businessDate: '2026-11-20', postedAt: null },
     { id: 's2', docNo: 'STO-2', status: 'POSTED', outletId: 'o-gone', scope: 'ALL', businessDate: '2026-11-20', postedAt: null },
+    { id: 's-draft', docNo: 'STO-DRAFT', status: 'DRAFT', outletId: 'o-a', scope: 'SELECTED', businessDate: '2026-11-20', postedAt: null },
   ])
   await changeLocale('en-US')
 })
@@ -65,5 +75,14 @@ describe('StocktakesTab', () => {
     expect(screen.getAllByText('Outlet A').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Other outlet').length).toBeGreaterThan(0)
     expect(screen.queryByText(/o-gone/)).toBeNull()
+  })
+
+  it('keeps MENU_FNB SKUs available in Stocktake count dialog so zeroing legacy stock works', async () => {
+    const user = userEvent.setup()
+    renderTab()
+    await screen.findAllByText('STO-DRAFT')
+
+    await user.click(screen.getAllByRole('button', { name: 'Count' })[0]!)
+    expect(await screen.findByLabelText(/NASI —/)).toBeTruthy()
   })
 })

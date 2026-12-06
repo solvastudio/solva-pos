@@ -98,12 +98,27 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         priceRange: { min: 15000, max: 20000 },
         availability: { available: 2, total: 3 },
         isActive: true,
+        isSellable: true,
+      },
+      {
+        id: 'p-not-sellable',
+        code: 'ING-1',
+        name: 'Biji Kopi',
+        categoryId: 'c1',
+        categoryPath: 'Beverages',
+        productType: 'RETAIL',
+        skuCount: 1,
+        priceRange: null,
+        availability: { available: 3, total: 3 },
+        isActive: true,
+        isSellable: false,
       },
     ]
 
     const { container } = wrap(<ProductTable tenantSlug="acme" rows={rows} />)
     expect(screen.getAllByText('Kopi Aren').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('2/3 outlets').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Not sold').length).toBeGreaterThanOrEqual(1)
 
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
@@ -146,6 +161,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       attributes: [
@@ -174,6 +190,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const { container } = wrap(
@@ -282,6 +300,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       attributes: [],
@@ -302,6 +321,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
     const alwaysVisible = ['Info', 'Variants & SKUs', 'UOMs & Barcodes']
     const editOnly = ['Prices', 'Outlet Availability', 'Modifiers', 'Recipe']
@@ -424,6 +445,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
@@ -437,6 +459,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const { container } = wrap(
@@ -489,6 +513,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
@@ -499,6 +524,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const { container } = wrap(
@@ -530,6 +557,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       skus: [{ id: 's1', productId: 'p1', skuCode: 'KOPI', variantLabel: null, isDefault: true, isActive: true, sortOrder: 0 }],
@@ -540,6 +568,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const single = wrap(<VariantsTab tenantSlug="acme" detail={baseDetail} canEditMaster={true} />)
@@ -585,6 +615,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       skus: [{ id: 's1', productId: 'p1', skuCode: 'KAOS-S', variantLabel: 'S', isDefault: false, isActive: true, sortOrder: 0 }],
@@ -595,6 +626,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const withVariants = wrap(
@@ -634,6 +667,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         taxable: true,
         isActive: true,
         isOpenPrice: false,
+        isSellable: true,
         sortOrder: 0,
       },
       attributes: [
@@ -651,6 +685,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       prices: [],
       availability: [],
       outlets: [],
+      recipeItemCount: 0,
+      modifierGroupLinkCount: 0,
     }
 
     const { container } = wrap(

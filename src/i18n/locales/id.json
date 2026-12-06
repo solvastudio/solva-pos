@@ -494,7 +494,8 @@
       "unknownBarcode": "Barcode tidak dikenal.",
       "unavailable": "{{name}} tidak tersedia di outlet ini.",
       "noPrice": "Harga belum diatur untuk {{name}}.",
-      "inactive": "{{name}} sedang nonaktif."
+      "inactive": "{{name}} sedang nonaktif.",
+      "notSellable": "{{name}} adalah bahan, tidak dijual di kasir."
     },
     "shellNav": {
       "navLabel": "Navigasi Kasir",

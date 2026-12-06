@@ -36,7 +36,7 @@ async function receive(t: InventoryTenant, skuId: string, qty: string, value: nu
 }
 
 function line(skuId: string, lineNo: number, qty: string): SaleStockLine {
-  return { lineId: idGen.newId(), lineNo, lineKind: 'ITEM', skuId, qtyBase: parseQty(qty) }
+  return { lineId: idGen.newId(), lineNo, lineKind: 'ITEM', skuId, productType: 'RETAIL', trackStock: true, qtyBase: parseQty(qty) }
 }
 
 async function sellLines(t: InventoryTenant, lines: SaleStockLine[]) {

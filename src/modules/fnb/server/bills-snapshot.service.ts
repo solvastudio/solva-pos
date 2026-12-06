@@ -11,6 +11,7 @@ import type {
   BillStatus,
   DiscountType,
   PriceSource,
+  ProductType,
   BillHandoverStatus,
   BillItemStatus,
 } from '~/lib/contracts'
@@ -27,9 +28,11 @@ export function billsEtag(parts: {
   maxLastEventAt: string | null
   count: number
   sumLastEventSeq: number
+  clientSchemaVersion?: number
 }): string {
+  const schemaTier = (parts.clientSchemaVersion ?? 1) >= 2 ? 2 : 1
   return createHash('sha256')
-    .update(`${parts.outletId}|${parts.maxLastEventAt ?? ''}|${parts.count}|${parts.sumLastEventSeq}`)
+    .update(`${parts.outletId}|${parts.maxLastEventAt ?? ''}|${parts.count}|${parts.sumLastEventSeq}|v${schemaTier}`)
     .digest('hex')
     .slice(0, 16)
 }
@@ -39,6 +42,7 @@ async function loadItemsWithModifiers(
   tenantId: string,
   billIds: readonly string[],
   statuses: readonly BillItemStatus[],
+  includeTypeSnapshot: boolean,
 ): Promise<Map<string, BillSnapshotItem[]>> {
   const byBill = new Map<string, BillSnapshotItem[]>()
   if (billIds.length === 0) return byBill
@@ -60,6 +64,8 @@ async function loadItemsWithModifiers(
       priceSource: billItem.priceSource,
       isOpenPrice: billItem.isOpenPrice,
       taxable: billItem.taxable,
+      productType: billItem.productType,
+      trackStock: billItem.trackStock,
       discountType: billItem.discountType,
       discountPct: billItem.discountPct,
       discountInput: billItem.discountInput,
@@ -117,6 +123,9 @@ async function loadItemsWithModifiers(
       price_source: it.priceSource as PriceSource,
       is_open_price: it.isOpenPrice,
       taxable: it.taxable,
+      ...(includeTypeSnapshot
+        ? { product_type: it.productType as ProductType, track_stock: it.trackStock }
+        : {}),
       discount_type: (it.discountType as DiscountType | null) ?? null,
       discount_pct: it.discountPct ?? null,
       discount_input: it.discountInput ?? null,
@@ -145,6 +154,7 @@ export async function getBillsSnapshot(
     deviceId: string
     registerId: string
     nowIso: string
+    clientSchemaVersion: number
   },
 ): Promise<{ etag: string; block: BillsSnapshotBlock }> {
   const fetched = await tx
@@ -212,6 +222,7 @@ export async function getBillsSnapshot(
     maxLastEventAt,
     count: billRows.length,
     sumLastEventSeq,
+    clientSchemaVersion: input.clientSchemaVersion,
   })
 
   const itemsByBill = await loadItemsWithModifiers(
@@ -219,6 +230,7 @@ export async function getBillsSnapshot(
     input.tenantId,
     billRows.map((b) => b.id),
     ['ACTIVE', 'VOIDED'],
+    input.clientSchemaVersion >= 2,
   )
 
   const rows: BillSnapshotRow[] = billRows.map((r) => {
@@ -277,7 +289,7 @@ export async function getBillDetail(
   const row = rows[0]
   if (!row) return null
 
-  const itemsByBill = await loadItemsWithModifiers(tx, input.tenantId, [row.id], ['ACTIVE', 'VOIDED'])
+  const itemsByBill = await loadItemsWithModifiers(tx, input.tenantId, [row.id], ['ACTIVE', 'VOIDED'], true)
   const isAwaitingPayment = row.prebillSeq !== null && row.prebillSeq > row.lastContentSeq
 
   return {

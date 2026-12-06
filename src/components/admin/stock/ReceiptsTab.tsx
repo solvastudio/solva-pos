@@ -28,7 +28,7 @@ export function ReceiptsTab() {
   const toast = useToast()
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
-  const skus = useSkuOptions()
+  const skus = useSkuOptions({ stockableOnly: true })
   const suppliersQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'suppliers', false],
     queryFn: () => listSuppliersFn({ data: {} }),

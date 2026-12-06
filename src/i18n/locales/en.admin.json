@@ -184,6 +184,7 @@
         "tabGapInvoice": "Invoice Gaps ({{count}})",
         "tabAttention": "Needs Attention ({{count}})",
         "tabItemUnavailable": "Unavailable Items ({{count}})",
+        "tabNoRecipe": "Menu Sales Without Recipe ({{count}})",
         "tabOpenPrice": "Open Price ({{count}})",
         "tabOrphanBills": "Orphan Bills ({{count}})",
         "tabDuplicateBills": "Duplicate Table Bills ({{count}})",
@@ -201,6 +202,7 @@
         "reasonRevokedDevice": "Revoked device",
         "reasonStaleHours": "Open {{hours}}h",
         "colItem": "SKU / Item",
+        "colMenu": "Menu",
         "colQty": "Qty",
         "colUnitPrice": "Unit Price",
         "colDiff": "Diff",
@@ -209,7 +211,8 @@
         "colPhone": "Customer Phone",
         "colFlag": "Flag",
         "colDetail": "Details",
-        "emptyTitle": "No operational items in this section"
+        "emptyTitle": "No operational items in this section",
+        "noRecipeEmpty": "No menu sales without a recipe."
       }
     },
     "attention": {
@@ -388,6 +391,7 @@
           "trackStock": "Track stock",
           "taxable": "Taxable",
           "isActive": "Active",
+          "isSellable": "Sold at the register",
           "isOpenPrice": "Open price",
           "skuCount": "SKU count"
         },
@@ -1141,12 +1145,40 @@
       "categoryLabel": "Category",
       "selectCategory": "Choose category",
       "typeLabel": "Product type",
+      "typeHint": "Retail: bought and sold as is, has its own stock. F&B menu: made from a recipe; ingredient stock is deducted.",
+      "typeChange": {
+        "openBills": "{{count}} open bills still hold this product: {{items}}. Settle or cancel them first.",
+        "openBillsMore": "{{count}} open bills still hold this product: {{items}}, and {{more}} more. Settle or cancel them first.",
+        "stockNotZero": "Stock is not zero: {{items}}. Bring it to zero with a stocktake first.",
+        "stockNotZeroMore": "Stock is not zero: {{items}}, and {{more}} more. Bring it to zero with a stocktake first.",
+        "pendingDocs": "Pending stock documents: {{items}}. Receive the transfers or post/delete the draft receipts first.",
+        "pendingDocsMore": "Pending stock documents: {{items}}, and {{more}} more. Receive the transfers or post/delete the draft receipts first.",
+        "usedAsIngredient": "Used as an ingredient in: {{items}}. Remove it from those recipes first.",
+        "usedAsIngredientMore": "Used as an ingredient in: {{items}}, and {{more}} more. Remove it from those recipes first."
+      },
+      "typeChangeDialog": {
+        "title": "Change type to {{to}}?",
+        "toRetailStockNote": "Product type will change from {{from}} to {{to}}. Stock will be tracked directly per SKU.",
+        "toMenuFnbNote": "Product type will change from {{from}} to {{to}}. Stock will follow ingredient recipes instead of SKU stock.",
+        "dormantWarning": "This product still has {{recipes}} recipe items and {{modifiers}} modifier links. That data will stay dormant (inactive) and will not be deleted.",
+        "reactivateNote": "Stored data that will reactivate: {{recipes}} recipe items and {{modifiers}} modifier links.",
+        "confirm": "Change type & save"
+      },
       "baseUomLabel": "Base UOM",
       "selectUom": "Choose base UOM",
       "barcodeLabel": "Barcode (base UOM)",
       "trackStockLabel": "Track stock",
       "taxableLabel": "Taxable",
       "isOpenPriceLabel": "Open price at POS",
+      "isSellableLabel": "Sold at the register",
+      "isSellableHint": "Turn off for ingredients or items that are not sold directly. The product can still be received, transferred, counted, and used as a recipe ingredient.",
+      "notSellableChip": "Not sold",
+      "notSellableBanner": "This product is not sold at the register; prices are not used.",
+      "sellableFilterLabel": "Sold at the register",
+      "sellableALL": "All",
+      "sellableYES": "Yes",
+      "sellableNO": "No",
+      "sellableRetailOnly": "Only retail products can be set as not sold at the register.",
       "isActiveLabel": "Active product",
       "hasVariantsLabel": "Product has variants",
       "posPreviewTitle": "Cashier Card Preview",
@@ -1368,6 +1400,14 @@
         "variantLimit": "Too many variants for one product.",
         "variantLabelRequired": "Variant label is required for variant products.",
         "variantModeMismatch": "Variant mode cannot be changed by import.",
+        "sellableRetailOnly": "N in the sellable column is allowed for retail products only.",
+        "fnbNotAllowed": "This store's business type is retail; F&B menu products can't be created.",
+        "typeChange": {
+          "openBills": "Type can't be changed: the product is on a bill that is still open. Open the product screen for details.",
+          "stockNotZero": "Type can't be changed: the product's stock is not zero. Open the product screen for details.",
+          "pendingDocs": "Type can't be changed: the product is on an unfinished transfer or goods receipt. Open the product screen for details.",
+          "usedAsIngredient": "Type can't be changed: the product is an ingredient in another menu's recipe. Open the product screen for details."
+        },
         "baseUomLocked": "The base unit cannot be changed.",
         "inconsistentProductRow": "Product columns differ between rows of the same product.",
         "skuCodeMustMatchProduct": "For a product without variants, sku_code must equal product_code or be empty.",
@@ -1505,7 +1545,8 @@
       "deleted": "Modifier deleted.",
       "linked": "Modifier group linked.",
       "unlinked": "Modifier group unlinked.",
-      "nameTaken": "Modifier option name is already used in this group."
+      "nameTaken": "Modifier option name is already used in this group.",
+      "dormantBanner": "Retail product — modifiers are not used at the register. The links are kept and come back if the product becomes an F&B menu again."
     },
     "recipe": {
       "title": "Recipe / Bill of Materials (BOM)",
@@ -1524,7 +1565,12 @@
       "emptyDesc": "Add ingredients so consumption is recorded when this menu item sells.",
       "saveButton": "Save Recipe",
       "saved": "Recipe saved.",
-      "removeRow": "Remove ingredient row"
+      "removeRow": "Remove ingredient row",
+      "dormantBanner": "Retail product — this recipe is not used at the register. It is kept and comes back if the product becomes an F&B menu again.",
+      "deleteDormant": "Delete recipe",
+      "deleteDormantConfirm": "Delete this product's recipe? This can't be undone from this screen.",
+      "dormantRecipeBadge": "Still stores a recipe",
+      "ingredientHasDormantRecipe": "This product still stores a recipe from when it was an F&B menu. Delete that recipe first to use it as an ingredient."
     },
     "features": {
       "title": "Feature Flags",
@@ -1651,6 +1697,7 @@
         "docNotFound": "Document not found.",
         "onlyReceiptPostable": "Only goods receipts can be posted.",
         "emptyDocNotPostable": "An empty document cannot be posted.",
+        "menuSkuNotStockable": "F&B menu products have no stock; they can't be used in goods receipts or transfers.",
         "reversalReasonRequired": "A correction reason is required (max 500 characters).",
         "onlyPostedReversible": "Only posted receipts can be corrected.",
         "alreadyReversed": "This receipt has already been corrected.",

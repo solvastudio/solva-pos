@@ -1,5 +1,5 @@
-export const SCHEMA_VERSION = 1
-export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1]
+export const SCHEMA_VERSION = 2
+export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [2, 1]
 export const SYNC_PROTOCOL_VERSION = 1
 
 export const HEADER_APP_VERSION = 'X-App-Version'

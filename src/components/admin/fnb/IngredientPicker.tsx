@@ -32,9 +32,9 @@ export function IngredientPicker({
       disabled={disabled}
       options={options.map((o) => ({
         value: o.skuId,
-        label: o.trackStock
-          ? `${o.productName} (${o.skuCode}) — ${o.uomCode}`
-          : `${o.productName} (${o.skuCode}) — ${o.uomCode} [${t('admin.recipe.notTrackedBadge')}]`,
+        label: `${o.productName} (${o.skuCode}) — ${o.uomCode}${
+          o.trackStock ? '' : ` [${t('admin.recipe.notTrackedBadge')}]`
+        }${o.hasDormantRecipe ? ` [${t('admin.recipe.dormantRecipeBadge')}]` : ''}`,
       }))}
     />
   )

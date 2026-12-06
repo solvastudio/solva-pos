@@ -4,6 +4,7 @@ import { normalizeQty, type Qty } from '~/lib/kernel'
 import { applySaleStock, postGr, reverseGr, saveGrDraft } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
 import { addSkuUom, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { masterTx } from './helpers/master'
 import { createIdGenerator, parseQty } from '~/lib/kernel'
 import { webcrypto } from 'node:crypto'
 
@@ -109,7 +110,7 @@ describe('goods receipt (FR-INV-001/008, BR-STK-020/021/022, FLOW-11)', () => {
         processedAt: '2026-11-20T12:00:00.000Z',
         commandId: null,
         actorId: t.actorUserId,
-        lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, qtyBase: parseQty('6') }],
+        lines: [{ lineId: idGen.newId(), lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('6') }],
       }),
     )
     await reverseGr(t.actor, g.id, 'Koreksi')
@@ -120,5 +121,38 @@ describe('goods receipt (FR-INV-001/008, BR-STK-020/021/022, FLOW-11)', () => {
       )
       expect(aud.rows[0]?.entity_label).toBeTruthy()
     })
+  })
+
+  it('rejects MENU_FNB SKUs on saveGrDraft and postGr (BR-CAT-045)', async () => {
+    const t = await setupInventoryTenant('gr-menu-blk')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product p SET product_type = 'MENU_FNB', version = $2 FROM sku s WHERE s.id = $1 AND s.product_id = p.id`,
+        [t.skuB, v],
+      )
+    })
+
+    await expect(
+      saveGrDraft(t.actor, {
+        outletId: t.outletA,
+        businessDate: '2026-11-20',
+        lines: [{ skuId: t.skuB, uomId: t.pcsUomId, qty: '5', lineValue: 50000 }],
+      }),
+    ).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
+
+    const draft = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '5', lineValue: 50000 }],
+    })
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `UPDATE product p SET product_type = 'MENU_FNB', version = $2 FROM sku s WHERE s.id = $1 AND s.product_id = p.id`,
+        [t.skuA, v],
+      )
+    })
+    await expect(postGr(t.actor, draft.id)).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
   })
 })

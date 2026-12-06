@@ -18,6 +18,7 @@ export interface ProductRow {
   taxable: boolean
   isActive: boolean
   isOpenPrice: boolean
+  isSellable: boolean
   sortOrder: number
   version: number
   deletedAt: string | null
@@ -37,6 +38,7 @@ const productSelect = {
   taxable: product.taxable,
   isActive: product.isActive,
   isOpenPrice: product.isOpenPrice,
+  isSellable: product.isSellable,
   sortOrder: product.sortOrder,
   version: product.version,
   deletedAt: product.deletedAt,
@@ -88,6 +90,7 @@ export async function insertProductRow(
     taxable: boolean
     isActive: boolean
     isOpenPrice: boolean
+    isSellable?: boolean
     sortOrder: number
     nowIso: string
   },
@@ -113,6 +116,7 @@ export async function insertProductRow(
       taxable: params.taxable,
       isActive: params.isActive,
       isOpenPrice: params.isOpenPrice,
+      isSellable: params.isSellable ?? true,
       sortOrder: params.sortOrder,
     })
     .returning(productSelect)
@@ -127,12 +131,14 @@ export async function updateProductRow(
     categoryId?: string
     code?: string
     name?: string
+    productType?: ProductType
     hasVariants?: boolean
     baseUomId?: string
     trackStock?: boolean
     taxable?: boolean
     isActive?: boolean
     isOpenPrice?: boolean
+    isSellable?: boolean
     sortOrder?: number
     nowIso: string
   },
@@ -143,12 +149,14 @@ export async function updateProductRow(
       ...(params.categoryId !== undefined ? { categoryId: params.categoryId } : {}),
       ...(params.code !== undefined ? { code: params.code } : {}),
       ...(params.name !== undefined ? { name: params.name } : {}),
+      ...(params.productType !== undefined ? { productType: params.productType } : {}),
       ...(params.hasVariants !== undefined ? { hasVariants: params.hasVariants } : {}),
       ...(params.baseUomId !== undefined ? { baseUomId: params.baseUomId } : {}),
       ...(params.trackStock !== undefined ? { trackStock: params.trackStock } : {}),
       ...(params.taxable !== undefined ? { taxable: params.taxable } : {}),
       ...(params.isActive !== undefined ? { isActive: params.isActive } : {}),
       ...(params.isOpenPrice !== undefined ? { isOpenPrice: params.isOpenPrice } : {}),
+      ...(params.isSellable !== undefined ? { isSellable: params.isSellable } : {}),
       ...(params.sortOrder !== undefined ? { sortOrder: params.sortOrder } : {}),
       version: w.version,
       updatedAt: params.nowIso,
@@ -235,6 +243,7 @@ export async function upsertProductBatch(
     taxable: boolean
     isActive: boolean
     isOpenPrice: boolean
+    isSellable: boolean
     sortOrder: number
     nowIso: string
   }>,
@@ -262,6 +271,7 @@ export async function upsertProductBatch(
           taxable: p.taxable,
           isActive: p.isActive,
           isOpenPrice: p.isOpenPrice,
+          isSellable: p.isSellable,
           sortOrder: p.sortOrder,
         })),
       )
@@ -278,6 +288,7 @@ export async function upsertProductBatch(
           taxable: sql`excluded.taxable`,
           isActive: sql`excluded.is_active`,
           isOpenPrice: sql`excluded.is_open_price`,
+          isSellable: sql`excluded.is_sellable`,
           sortOrder: sql`excluded.sort_order`,
           deletedAt: null,
           version: w.version,

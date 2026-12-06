@@ -309,6 +309,18 @@ function AdminOperationsReportPage() {
     },
   ]
 
+  const noRecipeColumns: readonly DataTableColumn<OpsItemUnavailableRow>[] = [
+    { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
+    { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
+    {
+      id: 'invoice',
+      header: t('admin.report.ops.colInvoice'),
+      cell: (r) => <span className="font-mono">{r.invoiceNo}</span>,
+    },
+    { id: 'menu', header: t('admin.report.ops.colMenu'), cell: (r) => `${r.skuCode} — ${r.itemName}` },
+    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => r.qty },
+  ]
+
   const fnbOnRetailColumns: readonly DataTableColumn<OpsFnbOnRetailRow>[] = [
     { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
     { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
@@ -479,6 +491,21 @@ function AdminOperationsReportPage() {
                 rows={sec.itemTidakTersedia}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
+              />
+            </div>
+          ),
+        },
+        {
+          value: 'tanpaResep',
+          label: t('admin.report.ops.tabNoRecipe', { count: sec.tanpaResep.length }),
+          content: (
+            <div className="mt-4">
+              <DataTableCmp10
+                caption={t('admin.report.ops.tabNoRecipe', { count: sec.tanpaResep.length })}
+                columns={noRecipeColumns}
+                rows={sec.tanpaResep}
+                getRowKey={(r) => r.flagId}
+                emptyTitle={t('admin.report.ops.noRecipeEmpty')}
               />
             </div>
           ),

@@ -132,7 +132,7 @@ export function useBillDetailData(params: {
         }
 
         const items: SellCatalogItem[] = entries
-          .filter((entry) => entry.product.product_type !== 'INGREDIENT' && Boolean(entry.product.name))
+          .filter((entry) => Boolean(entry.product.name))
           .map((entry) => {
             const defSku = entry.skus.find((s) => s.is_default) ?? entry.skus[0]!
             const baseUom = uomMap.get(entry.product.base_uom_id) ?? {

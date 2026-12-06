@@ -1,6 +1,6 @@
 import type { Table } from 'dexie'
-import { SCHEMA_VERSION, type AppendBillEventsPayloadV1 } from '~/lib/contracts'
-import { mergeSimilarItems, type BillEventEnvelopeV1, type BillProjectionItem } from '~/modules/fnb/shared'
+import { SCHEMA_VERSION, type AppendBillEventsPayloadV2 } from '~/lib/contracts'
+import { mergeSimilarItems, type BillEventEnvelopeV2, type BillProjectionItem } from '~/modules/fnb/shared'
 import type { SolvaDb } from '../db/solva-db'
 import type {
   BillEventRecord,
@@ -27,7 +27,7 @@ export async function mergeBillsLocal(
     staffId: string
   },
   deps: BillMutationDeps = {},
-): Promise<{ target: BillRecord; event: BillEventEnvelopeV1 }> {
+): Promise<{ target: BillRecord; event: BillEventEnvelopeV2 }> {
   const uniqueSources = [...new Set(input.sourceBillIds)].filter((id) => id !== input.targetBillId)
   if (uniqueSources.length === 0) {
     throw new BillRepoError('CANNOT_EDIT', 'Merge requires at least one source bill')
@@ -79,6 +79,8 @@ export async function mergeBillsLocal(
         priceSource: it.price_source,
         isOpenPrice: it.is_open_price,
         taxable: it.taxable,
+        productType: it.product_type ?? null,
+        trackStock: it.track_stock ?? null,
         discountType: it.discount_type,
         discountPct: it.discount_pct,
         discountInput: it.discount_input,
@@ -176,7 +178,7 @@ export async function mergeBillsLocal(
         registerId: env.device.register_id,
         updatedAt: env.createdAtDevice,
       })
-      const mergeEvt: BillEventEnvelopeV1 = {
+      const mergeEvt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: target.id,
         bill_seq: targetSeq,
@@ -244,6 +246,8 @@ export async function mergeBillsLocal(
           price_source: added.priceSource,
           is_open_price: added.isOpenPrice,
           taxable: added.taxable,
+          product_type: added.productType,
+          track_stock: added.trackStock,
           discount_type: added.discountType,
           discount_pct: added.discountPct,
           discount_input: added.discountInput,
@@ -295,7 +299,7 @@ export async function mergeBillsLocal(
       await billTable.put(updatedTarget)
 
       const cmdId = env.newId()
-      const payload: AppendBillEventsPayloadV1 = {
+      const payload: AppendBillEventsPayloadV2 = {
         bill_id: target.id,
         events: [mergeEvt],
       }

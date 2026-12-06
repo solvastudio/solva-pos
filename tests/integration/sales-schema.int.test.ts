@@ -366,16 +366,33 @@ describe('sales & shift schema constraints, generated columns, and gap exclusion
       )
       await expectSavepointError(
         c,
-        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, line_gross, line_net)
-         VALUES ($1, $2, $3, $4, '2026-11-20', 2, 'ITEM', 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OUTLET', 5000, 5000)`,
+        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, product_type, track_stock, line_gross, line_net)
+         VALUES ($1, $2, $3, $4, '2026-11-20', 2, 'ITEM', 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OUTLET', 'RETAIL', true, 5000, 5000)`,
         [randomUUID(), fx.tenantId, saleId, fx.outletId],
       )
       await expectSavepointError(
         c,
-        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, is_open_price, line_gross, line_net)
-         VALUES ($1, $2, $3, $4, '2026-11-20', 2, 'ITEM', $5, $6, 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OPEN_PRICE', false, 5000, 5000)`,
+        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, is_open_price, product_type, track_stock, line_gross, line_net)
+         VALUES ($1, $2, $3, $4, '2026-11-20', 2, 'ITEM', $5, $6, 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OPEN_PRICE', false, 'RETAIL', true, 5000, 5000)`,
         [randomUUID(), fx.tenantId, saleId, fx.outletId, fx.skuId, fx.uomId],
       )
+
+      // Product type snapshot CHECKs (BR-CAT-044): ITEM without snapshot fails; invalid product_type fails
+      const missingSnapErr = await expectSavepointError(
+        c,
+        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, line_gross, line_net)
+         VALUES ($1, $2, $3, $4, '2026-11-20', 3, 'ITEM', $5, $6, 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OUTLET', 5000, 5000)`,
+        [randomUUID(), fx.tenantId, saleId, fx.outletId, fx.skuId, fx.uomId],
+      )
+      expect((missingSnapErr as { constraint?: string }).constraint).toBe('ck_sale_line__type_snapshot')
+
+      const badTypeErr = await expectSavepointError(
+        c,
+        `INSERT INTO sale_line (id, tenant_id, sale_id, outlet_id, business_date, line_no, line_kind, sku_id, uom_id, sku_code, item_name, uom_code, qty, conversion_factor, qty_base, unit_price, price_source, product_type, track_stock, line_gross, line_net)
+         VALUES ($1, $2, $3, $4, '2026-11-20', 4, 'ITEM', $5, $6, 'KOP', 'Kopi', 'PCS', '1', '1', '1', 5000, 'OUTLET', 'INGREDIENT', true, 5000, 5000)`,
+        [randomUUID(), fx.tenantId, saleId, fx.outletId, fx.skuId, fx.uomId],
+      )
+      expect((badTypeErr as { constraint?: string }).constraint).toBe('ck_sale_line__product_type')
 
       // Payment CHECKs: CASH without cash_tendered fails; NON_CASH with cash_tendered fails
       await expectSavepointError(

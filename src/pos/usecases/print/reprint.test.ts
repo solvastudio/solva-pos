@@ -115,6 +115,8 @@ describe('pos/usecases/print/reprint & open-drawer', () => {
         uomCode: 'pcs',
         conversionFactor: '1',
         taxable: false,
+        productType: 'RETAIL',
+        trackStock: true,
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(10_000), source: 'DEFAULT' },
       },

@@ -213,5 +213,21 @@ describe('catalog-query integration (5,000-product list speed, matrix filters, M
     const detailMgr = await getAdminProductDetail(managerA, kaos.product.id)
     expect(detailMgr?.outlets.map((o) => o.id)).toEqual([fx.outA.id])
     expect(detailMgr?.prices.some((p) => p.outletId === fx.outB.id)).toBe(false)
+
+    // sellable filter returns only matching products
+    const biji = await createProduct(fx.owner, {
+      categoryId: catParent.id,
+      code: 'BIJI',
+      name: 'Biji Kopi Bahan',
+      baseUomId: pcs.id,
+      isSellable: false,
+    })
+    const nonSellableOnly = await listAdminProducts(fx.owner, { sellable: 'NO' })
+    expect(nonSellableOnly.items.map((i) => i.id)).toEqual([biji.product.id])
+    expect(nonSellableOnly.items[0]?.isSellable).toBe(false)
+
+    const sellableOnly = await listAdminProducts(fx.owner, { sellable: 'YES' })
+    expect(sellableOnly.items.some((i) => i.id === biji.product.id)).toBe(false)
+    expect(sellableOnly.items.every((i) => i.isSellable)).toBe(true)
   })
 })

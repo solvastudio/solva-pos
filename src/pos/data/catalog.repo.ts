@@ -147,6 +147,8 @@ function hydrateAvailableProducts(
 
   const out: CatalogProductEntry[] = []
   for (const p of products) {
+    // Not sold at the register (BR-CAT-046); undefined = record pulled before the flag existed.
+    if (p.is_sellable === false) continue
     const visibleSkus = skusByProduct.get(p.id)
     if (!visibleSkus || visibleSkus.length === 0) continue
     visibleSkus.sort((a, b) => a.sort_order - b.sort_order || a.sku_code.localeCompare(b.sku_code))
@@ -400,4 +402,24 @@ export async function listOutletPricesForProducts(
     resolved.set(key, res)
   }
   return resolved
+}
+
+/** Looks up current local `product_type` values keyed by `sku_id` for legacy return fallback. */
+export async function loadProductTypesBySku(
+  db: SolvaDb,
+  skuIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  const uniqueSkuIds = [...new Set(skuIds)]
+  if (uniqueSkuIds.length === 0) return out
+  const skus = (await db.sku.bulkGet(uniqueSkuIds)).filter((s): s is SkuRecord => Boolean(s))
+  const productIds = [...new Set(skus.map((s) => s.product_id))]
+  if (productIds.length === 0) return out
+  const products = (await db.product.bulkGet(productIds)).filter((p): p is ProductRecord => Boolean(p))
+  const typeByProduct = new Map(products.map((p) => [p.id, p.product_type] as const))
+  for (const s of skus) {
+    const pt = typeByProduct.get(s.product_id)
+    if (pt) out.set(s.id, pt)
+  }
+  return out
 }

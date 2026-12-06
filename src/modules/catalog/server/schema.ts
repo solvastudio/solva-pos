@@ -61,6 +61,8 @@ export const product = pgTable(
     taxable: boolean('taxable').notNull().default(true),
     isActive: boolean('is_active').notNull().default(true),
     isOpenPrice: boolean('is_open_price').notNull().default(false),
+    // "Sold at the register" flag; meaningful for RETAIL only (BR-CAT-046).
+    isSellable: boolean('is_sellable').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
   },
   (t) => [
@@ -83,6 +85,7 @@ export const product = pgTable(
     check('ck_product__code', sql`${t.code} ~ '^[A-Za-z0-9\\-_.]{1,30}$'`),
     check('ck_product__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 160`),
     check('ck_product__type', sql`${t.productType} IN ('RETAIL', 'MENU_FNB')`),
+    check('ck_product__sellable_retail_only', sql`${t.productType} = 'RETAIL' OR ${t.isSellable}`),
   ],
 )
 

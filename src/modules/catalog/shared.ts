@@ -120,6 +120,7 @@ export const createProductSchema = z.object({
   taxable: z.boolean().default(true),
   isActive: z.boolean().default(true),
   isOpenPrice: z.boolean().default(false),
+  isSellable: z.boolean().optional(),
   sortOrder: z.number().int().default(0),
   barcode: barcodeTextSchema.nullable().optional(),
   attributes: z.array(attributeInputSchema).max(3).optional(),
@@ -166,11 +167,13 @@ export const updateProductSchema = z.object({
     .regex(/^[A-Za-z0-9\-_.]{1,30}$/)
     .optional(),
   name: z.string().trim().min(1).max(160).optional(),
+  productType: z.enum(PRODUCT_TYPES).optional(),
   baseUomId: z.string().uuid().optional(),
   trackStock: z.boolean().optional(),
   taxable: z.boolean().optional(),
   isActive: z.boolean().optional(),
   isOpenPrice: z.boolean().optional(),
+  isSellable: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
   /** Variant products only: also rename SKU codes that carry the old prefix (BR-CAT-024). */
   renameSkuPrefix: z.boolean().optional(),
@@ -209,6 +212,7 @@ export interface ProductView {
   taxable: boolean
   isActive: boolean
   isOpenPrice: boolean
+  isSellable: boolean
   sortOrder: number
 }
 
@@ -273,6 +277,7 @@ export interface AdminProductListItem {
   priceRange: { min: number; max: number } | null
   availability: { available: number; total: number }
   isActive: boolean
+  isSellable: boolean
 }
 
 export interface AdminProductListResult {
@@ -295,6 +300,8 @@ export interface AdminProductDetail {
   prices: PriceEntryView[]
   availability: AvailabilityEntryView[]
   outlets: OutletSummaryView[]
+  recipeItemCount: number
+  modifierGroupLinkCount: number
 }
 
 export interface PriceMatrixRow {
@@ -374,6 +381,9 @@ export type ImportRowErrorCode =
   | 'SKU_OVERRIDE_NEEDS_VARIANTS'
   | 'FACTOR_CHANGE_NOT_ALLOWED'
   | 'ITEM_INACTIVE'
+  | 'TYPE_CHANGE_BLOCKED'
+  | 'FNB_NOT_ALLOWED'
+  | 'SELLABLE_RETAIL_ONLY'
 
 export interface RowError {
   /** 1-based CSV line; 1 = header row (file-level problems such as an unknown outlet column). */
@@ -530,6 +540,7 @@ export interface IngredientOptionView {
   productType: ProductType
   trackStock: boolean
   uomCode: string
+  hasDormantRecipe: boolean
 }
 
 export interface MenuRecipeResult {

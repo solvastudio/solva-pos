@@ -375,6 +375,8 @@ export interface OpsReportSections {
   readonly gapInvoice: readonly OpsGapInvoiceRow[]
   readonly attention: readonly OpsAttentionRow[]
   readonly itemTidakTersedia: readonly OpsItemUnavailableRow[]
+  /** Sale lines flagged TANPA_RESEP: an F&B menu sold without a recipe (BR-RCP-006). */
+  readonly tanpaResep: readonly OpsItemUnavailableRow[]
   readonly openPrice: readonly OpsOpenPriceRow[]
   readonly orphanBills: readonly OpsOrphanBillRow[]
   readonly duplicateBills: readonly OpsDuplicateBillRow[]

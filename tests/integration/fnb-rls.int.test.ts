@@ -70,8 +70,8 @@ async function seedFnbRows(prefix: string) {
     await c.query(
       `INSERT INTO bill_item
         (id, tenant_id, outlet_id, bill_id, line_no, sku_id, uom_id, sku_code, item_name, uom_code,
-         qty, conversion_factor, unit_price, price_source, created_event_id)
-       VALUES ($1, $2, $3, $4, 1, $5, $6, 'NASGOR-01', 'Nasi Goreng', 'pcs', 1, 1, 35000, 'TENANT_DEFAULT', $7)`,
+         qty, conversion_factor, unit_price, price_source, product_type, track_stock, created_event_id)
+       VALUES ($1, $2, $3, $4, 1, $5, $6, 'NASGOR-01', 'Nasi Goreng', 'pcs', 1, 1, 35000, 'TENANT_DEFAULT', 'MENU_FNB', true, $7)`,
       [billItemId, f.tenantId, f.outletA, billId, f.menuSkuId, f.pcsUomId, eventId],
     )
     await c.query(

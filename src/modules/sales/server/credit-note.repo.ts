@@ -202,11 +202,12 @@ export interface SaleLineStockInfo {
   readonly saleLineId: string
   readonly lineNo: number
   readonly skuId: string | null
+  readonly productType: 'RETAIL' | 'MENU_FNB' | null
   readonly qtyBase: string
   readonly costSnapshot: number | null
 }
 
-/** Stock info of the original sale line for a return (SKU, base qty, cost_snapshot). */
+/** Stock info of the original sale line for a return (SKU, product_type snapshot, base qty, cost_snapshot). */
 export async function loadSaleLineStockInfo(
   tx: TenantTx,
   tenantId: string,
@@ -218,10 +219,11 @@ export async function loadSaleLineStockInfo(
     id: string
     line_no: number
     sku_id: string | null
+    product_type: string | null
     qty_base: string
     cost_snapshot: string | number | null
   }>(sql`
-    SELECT id, line_no, sku_id, qty_base::text AS qty_base, cost_snapshot
+    SELECT id, line_no, sku_id, product_type, qty_base::text AS qty_base, cost_snapshot
     FROM sale_line
     WHERE tenant_id = ${tenantId}::uuid
       AND id IN (${sql.join(saleLineIds.map((id) => sql`${id}::uuid`), sql`, `)})
@@ -231,6 +233,7 @@ export async function loadSaleLineStockInfo(
       saleLineId: r.id,
       lineNo: r.line_no,
       skuId: r.sku_id,
+      productType: r.product_type as 'RETAIL' | 'MENU_FNB' | null,
       qtyBase: r.qty_base,
       costSnapshot: r.cost_snapshot === null ? null : Number(r.cost_snapshot),
     })

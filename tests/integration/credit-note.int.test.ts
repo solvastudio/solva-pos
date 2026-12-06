@@ -23,6 +23,7 @@ import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
+import { enableOutletInventory } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 import { uniqueSlug } from './helpers/tenants'
 
@@ -1223,5 +1224,174 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
     if (rejected.outcome === 'ATTENTION') {
       expect(rejected.reason_code).toBe('RETURN_EXCEEDS_QTY')
     }
+  })
+
+  it('V-52: KEMBALI_STOK return on MENU_FNB sale_line skips stock movement even after product changes to RETAIL', async () => {
+    const env = await setupCnEnv(uniqueSlug('cn-v52'))
+    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
+
+    const shiftId = idGen.newId()
+    const saleId = idGen.newId()
+    const saleLineId = idGen.newId()
+
+    // Sell as MENU_FNB (track_stock = false) via v2 FinalizeSale.
+    const saleEnvV1 = makeSaleEnvelope(env, {
+      saleId,
+      saleLineId,
+      shiftId,
+      deviceSeq: 2,
+      businessDate: '2026-11-20',
+      occurredAt: '2026-11-20T09:00:00.000Z',
+      invoiceSeq: 1,
+      qty: '2',
+      unitPrice: 10_000,
+    })
+    const v2Payload = saleEnvV1.payload as { lines: Array<Record<string, unknown>> }
+    v2Payload.lines[0]!.product_type = 'MENU_FNB'
+    v2Payload.lines[0]!.track_stock = false
+
+    const setupRes = await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T09:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: shiftId,
+            type: 'OpenShift',
+            schema_version: 1,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: '2026-11-20T08:00:00.000Z',
+            payload: {
+              shift: {
+                id: shiftId,
+                created_by: env.actor.appUserId,
+                created_at_device: '2026-11-20T08:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T08:00:00.000Z',
+                business_date: '2026-11-20',
+                opening_cash: 100_000,
+              },
+            },
+          },
+          { ...saleEnvV1, schema_version: 2 },
+        ],
+      },
+      { schemaVersion: 2, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-v52-sale' },
+    )
+    expect(setupRes.results.map((r) => r.outcome)).toEqual(['ACK', 'ACK'])
+
+    // Change product in DB to RETAIL (track_stock = true) before returning.
+    await masterTx(env.tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET product_type = 'RETAIL', track_stock = true, version = $2 WHERE id = $1`, [
+        env.prodId,
+        v,
+      ])
+    })
+
+    const cnCalc = calcCreditNote({
+      lines: [
+        {
+          qtySold: parseQty('2'),
+          qtyAlreadyReturned: parseQty('0'),
+          qtyReturn: parseQty('1'),
+          originalNet: toMoney(20_000),
+          originalScAlloc: toMoney(0),
+          originalTaxAlloc: toMoney(2_200),
+          returnedSoFar: { net: toMoney(0), sc: toMoney(0), tax: toMoney(0) },
+        },
+      ],
+      priceTaxMode: 'EXCLUSIVE',
+      refund: { method: 'CASH', cashRoundingUnit: 100 },
+    })
+
+    const cnId = idGen.newId()
+    const lineCalc = cnCalc.lines[0]!
+    const cnRes = await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T10:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: cnId,
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 3,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T10:00:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnId,
+                shift_id: shiftId,
+                created_by: env.actor.appUserId,
+                approved_by: env.supId,
+                created_at_device: '2026-11-20T10:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T10:00:00.000Z',
+                business_date: '2026-11-20',
+                cn_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'CREDIT_NOTE', period: '1126', seq: 1 }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: '1126',
+                cn_seq: 1,
+                original_sale_id: saleId,
+                original_invoice_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period: '1126', seq: 1 }),
+                reason_code: 'DEFECTIVE',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: cnCalc.netTotal,
+                service_total: cnCalc.scTotal,
+                tax_total: cnCalc.taxTotal,
+                refund_gross: cnCalc.refundGross,
+                rounding: cnCalc.rounding,
+              },
+              lines: [
+                {
+                  id: idGen.newId(),
+                  line_no: 1,
+                  sale_line_id: saleLineId,
+                  qty_returned: '1.0000',
+                  qty_returned_base: '1.0000',
+                  refund_net: lineCalc.net,
+                  refund_service: lineCalc.sc,
+                  refund_tax: lineCalc.tax,
+                  is_final_return: lineCalc.isLast,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: env.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: cnCalc.refundCashApplied!,
+                  reference: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-v52' },
+    )
+    expect(cnRes.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const returnMoves = await tx.execute(
+        `SELECT movement_type FROM stock_movement WHERE tenant_id = '${env.tenantId}' AND movement_type = 'RETURN_IN'`,
+      )
+      expect(returnMoves.rows).toEqual([])
+
+      const cnLines = await tx.execute(
+        `SELECT cost_returned FROM credit_note_line WHERE credit_note_id = '${cnId}'`,
+      )
+      expect(cnLines.rows).toEqual([{ cost_returned: null }])
+    })
   })
 })

@@ -236,6 +236,7 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
           lineNo: l.line_no,
           saleLineId: l.sale_line_id,
           skuId: info?.skuId ?? null,
+          productType: info?.productType ?? null,
           disposition: l.disposition,
           qtyReturnedBase: parseQty(l.qty_returned_base),
           saleQtyBase: parseQty(info?.qtyBase ?? '0'),

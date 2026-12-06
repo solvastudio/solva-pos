@@ -1,12 +1,12 @@
 import type { Table } from 'dexie'
 import {
   SCHEMA_VERSION,
-  type AppendBillEventsPayloadV1,
+  type AppendBillEventsPayloadV2,
   type BillSplitChildSpec,
 } from '~/lib/contracts'
 import { allocateLR, parseQty, toMoney, ZERO } from '~/lib/kernel'
 import { calcLineDiscount, calcLineGross } from '~/lib/sales-calc'
-import type { BillEventEnvelopeV1 } from '~/modules/fnb/shared'
+import type { BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import type { SolvaDb } from '../db/solva-db'
 import type {
   BillEventRecord,
@@ -47,7 +47,7 @@ export async function splitBillLocal(
     staffId: string
   },
   deps: BillMutationDeps = {},
-): Promise<{ parent: BillRecord; children: BillRecord[]; event: BillEventEnvelopeV1 }> {
+): Promise<{ parent: BillRecord; children: BillRecord[]; event: BillEventEnvelopeV2 }> {
   if (input.children.length < 2) {
     throw new BillRepoError('CANNOT_EDIT', 'Split requires at least 2 child bills')
   }
@@ -189,7 +189,7 @@ export async function splitBillLocal(
         registerId: env.device.register_id,
         updatedAt: env.createdAtDevice,
       })
-      const splitEvt: BillEventEnvelopeV1 = {
+      const splitEvt: BillEventEnvelopeV2 = {
         id: env.newId(),
         bill_id: parent.id,
         bill_seq: parentSeq,
@@ -344,6 +344,8 @@ export async function splitBillLocal(
             price_source: src.price_source,
             is_open_price: src.is_open_price,
             taxable: src.taxable,
+            product_type: src.product_type ?? null,
+            track_stock: src.track_stock ?? null,
             discount_type: src.discount_type,
             discount_pct: src.discount_pct,
             discount_input: src.discount_type === 'NOMINAL' ? (specLineDisc.get(sp.item_id) ?? 0) : null,
@@ -373,7 +375,7 @@ export async function splitBillLocal(
       }
 
       const cmdId = env.newId()
-      const payload: AppendBillEventsPayloadV1 = {
+      const payload: AppendBillEventsPayloadV2 = {
         bill_id: parent.id,
         events: [splitEvt],
       }

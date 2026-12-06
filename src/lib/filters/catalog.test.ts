@@ -8,21 +8,35 @@ import {
 describe('lib/filters/catalog', () => {
   it('normalizes empty query strings, invalid pages, and booleans safely', () => {
     expect(
-      productListSearchSchema.parse({ q: '   ', categoryId: '', type: 'UNKNOWN', page: '0' }),
+      productListSearchSchema.parse({
+        q: '   ',
+        categoryId: '',
+        type: 'UNKNOWN',
+        sellable: 'MAYBE',
+        page: '0',
+      }),
     ).toEqual({
       q: undefined,
       categoryId: undefined,
       type: 'ALL',
+      sellable: 'ALL',
       page: 1,
     })
 
     const catId = '01950000-0000-7000-8000-000000000001'
     expect(
-      productListSearchSchema.parse({ q: 'kopi', categoryId: catId, type: 'MENU_FNB', page: '3' }),
+      productListSearchSchema.parse({
+        q: 'kopi',
+        categoryId: catId,
+        type: 'MENU_FNB',
+        sellable: 'NO',
+        page: '3',
+      }),
     ).toEqual({
       q: 'kopi',
       categoryId: catId,
       type: 'MENU_FNB',
+      sellable: 'NO',
       page: 3,
     })
 

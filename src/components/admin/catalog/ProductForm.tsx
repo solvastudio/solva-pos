@@ -34,6 +34,7 @@ import {
   type ProductType,
   type UomView,
 } from '~/modules/catalog/shared'
+import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
 import { qk } from '~/queries/keys'
 import { AuditHistoryList } from '../audit/AuditHistoryList'
 import { ModifierGroupsEditor } from '../fnb/ModifierGroupsEditor'
@@ -56,6 +57,7 @@ export interface ProductFormProps {
   scopedOutletIds: readonly string[] | null
   historyEnabled?: boolean
   canViewAuditSensitive?: boolean
+  businessType?: BusinessType
 }
 
 // DraftAttribute is exported by ./use-product-form-fields.
@@ -70,8 +72,10 @@ export function ProductForm({
   scopedOutletIds,
   historyEnabled = false,
   canViewAuditSensitive = false,
+  businessType = 'BOTH',
 }: ProductFormProps) {
   const { t } = useTranslation()
+  const translate = t as (k: string, p?: Record<string, string | number>) => string
   const idPrefix = useId()
   const toast = useToast()
   const navigate = useNavigate()
@@ -99,6 +103,8 @@ export function ProductForm({
     setTaxable,
     isOpenPrice,
     setIsOpenPrice,
+    isSellable,
+    setIsSellable,
     isActive,
     setIsActive,
     hasVariants,
@@ -109,6 +115,9 @@ export function ProductForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
+  // Save request parked until the user confirms deactivation or type change from the Info form.
+  const [pendingSave, setPendingSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
+  const [pendingTypeSave, setPendingTypeSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
   const [codePreview, setCodePreview] = useState<ProductCodeChangePreview | null>(null)
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
@@ -153,11 +162,13 @@ export function ProductForm({
             categoryId,
             code: code.trim(),
             name: name.trim(),
+            productType,
             baseUomId,
             trackStock,
             taxable,
             isActive,
             isOpenPrice,
+            isSellable: productType === 'RETAIL' ? isSellable : true,
             ...(vars.renameSkuPrefix !== undefined ? { renameSkuPrefix: vars.renameSkuPrefix } : {}),
           },
         })
@@ -176,6 +187,7 @@ export function ProductForm({
           trackStock,
           taxable,
           isOpenPrice,
+          isSellable: productType === 'RETAIL' ? isSellable : true,
           isActive,
           barcode: !hasVariants && barcode.trim() ? barcode.trim() : null,
           attributes: attrsPayload,
@@ -184,7 +196,7 @@ export function ProductForm({
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setFormError(t(res.errorKey as never))
+        setFormError(translate(res.errorKey, res.errorParams))
         return
       }
       setFormError(null)
@@ -207,7 +219,7 @@ export function ProductForm({
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setFormError(t(res.errorKey as never))
+        setFormError(translate(res.errorKey, res.errorParams))
         setConfirmDeactivate(false)
         return
       }
@@ -232,6 +244,22 @@ export function ProductForm({
       delete copy[field]
       return copy
     })
+  }
+
+  /** Single entry point for saving the Info form; inserts confirmation dialogs when needed. */
+  function requestSave(
+    vars: { renameSkuPrefix?: boolean },
+    opts: { typeConfirmed?: boolean } = {},
+  ) {
+    if (prod && productType !== prod.productType && !opts.typeConfirmed) {
+      setPendingTypeSave(vars)
+      return
+    }
+    if (prod && prod.isActive && !isActive) {
+      setPendingSave(vars)
+      return
+    }
+    saveMut.mutate(vars)
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -273,7 +301,7 @@ export function ProductForm({
         return
       }
     }
-    saveMut.mutate({})
+    requestSave({})
   }
 
   const infoContent = (
@@ -362,19 +390,29 @@ export function ProductForm({
           </Field>
         </div>
 
-        <Field label={t('admin.catalog.typeLabel')} htmlFor={`${idPrefix}-type`}>
-          <div id={`${idPrefix}-type`}>
-            <Segmented
-              value={productType}
-              onChange={(v) => setProductType(v as ProductType)}
-              ariaLabel={t('admin.catalog.typeLabel')}
-              options={[
-                { value: 'RETAIL', label: t('admin.catalog.typeRETAIL') },
-                { value: 'MENU_FNB', label: t('admin.catalog.typeMENU_FNB') },
-              ]}
-            />
-          </div>
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          {/* A <label htmlFor> cannot target a radiogroup div; use aria-labelledby instead. */}
+          <span id={`${idPrefix}-type-label`} className="text-label font-medium text-ink">
+            {t('admin.catalog.typeLabel')}
+          </span>
+          <Segmented
+            value={productType}
+            onChange={(v) => setProductType(v as ProductType)}
+            ariaLabel={t('admin.catalog.typeLabel')}
+            ariaLabelledBy={`${idPrefix}-type-label`}
+            ariaDescribedBy={`${idPrefix}-type-hint`}
+            disabled={!canEditMaster || saveMut.isPending}
+            options={[
+              { value: 'RETAIL', label: t('admin.catalog.typeRETAIL') },
+              ...(businessTypeAllowsFnb(businessType) || prod?.productType === 'MENU_FNB'
+                ? [{ value: 'MENU_FNB', label: t('admin.catalog.typeMENU_FNB') }]
+                : []),
+            ]}
+          />
+          <p id={`${idPrefix}-type-hint`} className="text-caption text-ink-muted">
+            {t('admin.catalog.typeHint')}
+          </p>
+        </div>
 
         {!isEditing && !hasVariants ? (
           <Field label={t('admin.catalog.barcodeLabel')} htmlFor={`${idPrefix}-barcode`}>
@@ -406,6 +444,17 @@ export function ProductForm({
             disabled={!canEditMaster || saveMut.isPending}
             onCheckedChange={setIsOpenPrice}
           />
+          {productType === 'RETAIL' ? (
+            <div className="flex flex-col gap-1">
+              <Switch
+                label={t('admin.catalog.isSellableLabel')}
+                checked={isSellable}
+                disabled={!canEditMaster || saveMut.isPending}
+                onCheckedChange={setIsSellable}
+              />
+              <p className="text-caption text-ink-muted">{t('admin.catalog.isSellableHint')}</p>
+            </div>
+          ) : null}
           <Switch
             label={t('admin.catalog.isActiveLabel')}
             checked={isActive}
@@ -522,7 +571,7 @@ export function ProductForm({
             <Button type="submit" loading={saveMut.isPending} disabled={Boolean(variantPreview.error)}>
               {t('admin.catalog.saveProduct')}
             </Button>
-            {prod && isActive ? (
+            {prod && prod.isActive ? (
               <Button
                 type="button"
                 variant="danger"
@@ -559,20 +608,40 @@ export function ProductForm({
       </div>
 
       <Dialog
-        open={confirmDeactivate}
-        onOpenChange={setConfirmDeactivate}
+        open={confirmDeactivate || pendingSave !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmDeactivate(false)
+            setPendingSave(null)
+          }
+        }}
         title={t('admin.catalog.deactivateTitle', { name: prod?.name ?? '' })}
       >
         <p className="text-body text-ink-soft">{t('admin.catalog.deactivateDesc')}</p>
         <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={() => setConfirmDeactivate(false)}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setConfirmDeactivate(false)
+              setPendingSave(null)
+            }}
+          >
             {t('common.cancel')}
           </Button>
           <Button
             type="button"
             variant="danger"
-            loading={deactivateMut.isPending}
-            onClick={() => deactivateMut.mutate()}
+            loading={deactivateMut.isPending || saveMut.isPending}
+            onClick={() => {
+              if (pendingSave) {
+                const vars = pendingSave
+                setPendingSave(null)
+                saveMut.mutate(vars)
+                return
+              }
+              deactivateMut.mutate()
+            }}
           >
             {t('admin.catalog.deactivateConfirm')}
           </Button>
@@ -634,7 +703,7 @@ export function ProductForm({
                 loading={saveMut.isPending}
                 onClick={() => {
                   setCodePreview(null)
-                  saveMut.mutate({ renameSkuPrefix: false })
+                  requestSave({ renameSkuPrefix: false })
                 }}
               >
                 {t('admin.catalog.skuPrefixKeep')}
@@ -645,7 +714,7 @@ export function ProductForm({
                 disabled={codePreview.plan.rename.length === 0}
                 onClick={() => {
                   setCodePreview(null)
-                  saveMut.mutate({ renameSkuPrefix: true })
+                  requestSave({ renameSkuPrefix: true })
                 }}
               >
                 {t('admin.catalog.skuPrefixApply')}
@@ -654,12 +723,76 @@ export function ProductForm({
           </div>
         ) : null}
       </Dialog>
+
+      <Dialog
+        open={pendingTypeSave !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingTypeSave(null)
+        }}
+        title={t('admin.catalog.typeChangeDialog.title', {
+          from: prod ? t(`admin.catalog.type${prod.productType}`) : '',
+          to: t(`admin.catalog.type${productType}`),
+        })}
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-body text-ink-soft">
+            {t(
+              productType === 'RETAIL'
+                ? 'admin.catalog.typeChangeDialog.toRetailStockNote'
+                : 'admin.catalog.typeChangeDialog.toMenuFnbNote',
+              {
+                from: prod ? t(`admin.catalog.type${prod.productType}`) : '',
+                to: t(`admin.catalog.type${productType}`),
+              },
+            )}
+          </p>
+          {(detail?.recipeItemCount ?? 0) > 0 || (detail?.modifierGroupLinkCount ?? 0) > 0 ? (
+            <p className="text-body font-medium text-warning-ink">
+              {t(
+                productType === 'RETAIL'
+                  ? 'admin.catalog.typeChangeDialog.dormantWarning'
+                  : 'admin.catalog.typeChangeDialog.reactivateNote',
+                {
+                  recipes: detail?.recipeItemCount ?? 0,
+                  modifiers: detail?.modifierGroupLinkCount ?? 0,
+                },
+              )}
+            </p>
+          ) : null}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => setPendingTypeSave(null)}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="button"
+            loading={saveMut.isPending}
+            onClick={() => {
+              const vars = pendingTypeSave ?? {}
+              setPendingTypeSave(null)
+              requestSave(vars, { typeConfirmed: true })
+            }}
+          >
+            {t('admin.catalog.typeChangeDialog.confirm')}
+          </Button>
+        </div>
+      </Dialog>
     </form>
   )
 
   if (!detail) {
     return infoContent
   }
+
+  const isMenu = detail.product.productType === 'MENU_FNB'
+  const fnbAllowed = businessTypeAllowsFnb(businessType)
+  const editorMode: 'edit' | 'readOnly' | 'dormant' = isMenu
+    ? fnbAllowed
+      ? 'edit'
+      : 'readOnly'
+    : 'dormant'
+  const showModifiersTab = canEditMaster && (isMenu || detail.modifierGroupLinkCount > 0)
+  const showRecipeTab = canEditMaster && (isMenu || detail.recipeItemCount > 0)
 
   const tabs: readonly TabItem[] = [
     { value: 'info', label: t('admin.catalog.tabInfo'), content: infoContent },
@@ -723,7 +856,7 @@ export function ProductForm({
           },
         ]
       : []),
-    ...(canEditMaster && detail.product.productType === 'MENU_FNB'
+    ...(showModifiersTab
       ? [
           {
             value: 'modifiers',
@@ -734,10 +867,15 @@ export function ProductForm({
                   tenantSlug={tenantSlug}
                   productId={detail.product.id}
                   canEdit={canEditMaster}
+                  mode={editorMode}
                 />
               </div>
             ),
           },
+        ]
+      : []),
+    ...(showRecipeTab
+      ? [
           {
             value: 'recipe',
             label: t('admin.catalog.tabRecipe'),
@@ -747,6 +885,7 @@ export function ProductForm({
                   tenantSlug={tenantSlug}
                   detail={detail}
                   canEdit={canEditMaster}
+                  mode={editorMode}
                 />
               </div>
             ),

@@ -15,6 +15,7 @@ import {
   type UpdateModifierInput,
 } from '~/lib/contracts'
 import { appendAudit } from '~/modules/audit/public'
+import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
@@ -577,6 +578,7 @@ export async function linkModifierGroupProduct(
     if (prod.productType !== 'MENU_FNB') {
       throw new AppError('VALIDATION_FAILED', 'Modifiers can only be linked to MENU_FNB products')
     }
+    await assertTenantAllowsFnb(tx, actor.tenantId)
 
     const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       const linked = await upsertModifierGroupProductRow(tx, w, {
