@@ -421,6 +421,20 @@
       "when": 1796515755466,
       "tag": "0059_product_type_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1796546392052,
+      "tag": "0060_sale_line_open_price_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796546662140,
+      "tag": "0061_bill_item_modifier_delete_grant",
+      "breakpoints": true
     }
   ]
 }

@@ -235,6 +235,125 @@ describe('AppendBillEvents DB integration (Phase 56)', () => {
     })
   })
 
+  it('replaces the modifiers of several existing items in one batch (MODIFIER_SET)', async () => {
+    const f = await setupFnbTenant('be-modset')
+    const grp = await createModifierGroup(f.catalogActor, {
+      name: 'Extras',
+      selectionType: 'MULTI',
+      minSelect: 0,
+      maxSelect: 3,
+      isActive: true,
+    })
+    const modA = await createModifier(f.catalogActor, {
+      modifierGroupId: grp.id,
+      name: 'Extra Telur',
+      priceDelta: 5000,
+      isActive: true,
+      sortOrder: 1,
+    })
+    const modB = await createModifier(f.catalogActor, {
+      modifierGroupId: grp.id,
+      name: 'Extra Keju',
+      priceDelta: 3000,
+      isActive: true,
+      sortOrder: 2,
+    })
+
+    const billId = newTestId()
+    const [item1, item2, item3, item4] = [newTestId(), newTestId(), newTestId(), newTestId()]
+    const addItem = (
+      billSeq: number,
+      itemId: string,
+      lineNo: number,
+      modifiers: Array<{ modifier_id: string; name: string; price_delta: number; qty: number }>,
+    ) =>
+      buildEvent(f, f.waiterDev, billId, billSeq, billSeq, 'ITEM_ADDED', {
+        item_id: itemId,
+        line_no: lineNo,
+        sku_id: f.menuSkuId,
+        uom_id: f.pcsUomId,
+        sku_code: 'NASGOR-01',
+        item_name: 'Nasi Goreng',
+        uom_code: 'pcs',
+        qty: '1',
+        conversion_factor: '1',
+        unit_price: 40000,
+        price_source: 'TENANT_DEFAULT',
+        is_open_price: false,
+        taxable: true,
+        modifiers,
+      })
+    const telurA = { modifier_id: modA.id, name: 'Extra Telur', price_delta: 5000, qty: 1 }
+    const keju = { modifier_id: modB.id, name: 'Extra Keju', price_delta: 3000, qty: 1 }
+
+    const first = await pushAppend(
+      f.waiterDev,
+      billId,
+      [
+        buildEvent(f, f.waiterDev, billId, 1, 1, 'BILL_OPENED', {
+          table_id: f.tableA1Id,
+          bill_ref: 'M05-0002',
+        }),
+        addItem(2, item1, 1, [telurA]),
+        addItem(3, item2, 2, []),
+        addItem(4, item3, 3, [telurA, keju]),
+        addItem(5, item4, 4, [telurA]),
+      ],
+      200,
+    )
+    expect(first.results[0]!.outcome).toBe('ACK')
+
+    // item1: A -> B, item2: none -> A+B, item3: A+B -> none, item4 untouched.
+    const second = await pushAppend(
+      f.waiterDev,
+      billId,
+      [
+        buildEvent(f, f.waiterDev, billId, 6, 6, 'MODIFIER_SET', {
+          item_id: item1,
+          unit_price: 43000,
+          modifiers: [keju],
+        }),
+        buildEvent(f, f.waiterDev, billId, 7, 7, 'MODIFIER_SET', {
+          item_id: item2,
+          unit_price: 48000,
+          modifiers: [telurA, keju],
+        }),
+        buildEvent(f, f.waiterDev, billId, 8, 8, 'MODIFIER_SET', {
+          item_id: item3,
+          unit_price: 40000,
+          modifiers: [],
+        }),
+      ],
+      201,
+    )
+    expect(second.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(f.tenantId, async (tx) => {
+      const mods = await tx
+        .select()
+        .from(billItemModifier)
+        .where(eq(billItemModifier.tenantId, f.tenantId))
+      const modIdsOf = (itemId: string) =>
+        mods
+          .filter((m) => m.billItemId === itemId)
+          .map((m) => m.modifierId)
+          .sort()
+      expect(modIdsOf(item1)).toEqual([modB.id])
+      expect(modIdsOf(item2)).toEqual([modA.id, modB.id].sort())
+      expect(modIdsOf(item3)).toEqual([])
+      expect(modIdsOf(item4)).toEqual([modA.id])
+
+      const items = await tx
+        .select()
+        .from(billItem)
+        .where(and(eq(billItem.tenantId, f.tenantId), eq(billItem.billId, billId)))
+      expect(items.find((x) => x.id === item1)?.unitPrice).toBe(43000)
+      expect(items.find((x) => x.id === item2)?.unitPrice).toBe(48000)
+      expect(items.find((x) => x.id === item3)?.unitPrice).toBe(40000)
+      expect(items.find((x) => x.id === item4)?.unitPrice).toBe(40000)
+    })
+  })
+
   it('rejects non-lease-holder, PAID bill, seq gap, and flags SELISIH_HITUNG on modifier price discrepancy', async () => {
     const f = await setupFnbTenant('be-guards')
     const fOther = await setupFnbTenant('be-other')

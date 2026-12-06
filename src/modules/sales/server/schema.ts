@@ -209,6 +209,10 @@ export const saleLine = pgTable(
     unique('uq_sale_line__tenant_id_id').on(t.tenantId, t.id),
     unique('uq_sale_line__sale_line_no').on(t.saleId, t.lineNo),
     index('ix_sale_line__tenant_outlet_bd_sku').on(t.tenantId, t.outletId, t.businessDate, t.skuId),
+    // Partial index: the R-04 open-price section reads only the few open-price lines, not every sale line.
+    index('ix_sale_line__open_price')
+      .on(t.tenantId, t.outletId, t.businessDate)
+      .where(sql`${t.isOpenPrice}`),
     index('ix_sale_line__sku_tenant').on(t.skuId, t.tenantId),
     index('ix_sale_line__product_tenant').on(t.productId, t.tenantId),
     foreignKey({

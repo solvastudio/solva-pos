@@ -452,4 +452,16 @@ describe('sales & shift schema constraints, generated columns, and gap exclusion
       )
     })
   })
+
+  it('has the partial open-price index on sale_line', async () => {
+    const rows = await withClient(ownerClient, async (c) => {
+      const res = await c.query<{ indexdef: string }>(
+        `SELECT indexdef FROM pg_indexes WHERE tablename = 'sale_line' AND indexname = 'ix_sale_line__open_price'`,
+      )
+      return res.rows
+    })
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.indexdef).toContain('WHERE')
+    expect(rows[0]!.indexdef).toContain('is_open_price')
+  })
 })

@@ -206,6 +206,24 @@ export async function insertBillItemModifierRows(
   }
 }
 
+/** Deletes every modifier row of the given bill items, in chunks (modifiers are replaced as a whole set). */
+export async function deleteBillItemModifiersByItemIds(
+  tx: TenantTx,
+  tenantId: string,
+  billItemIds: readonly string[],
+): Promise<void> {
+  for (let i = 0; i < billItemIds.length; i += INSERT_CHUNK_SIZE) {
+    await tx
+      .delete(billItemModifier)
+      .where(
+        and(
+          eq(billItemModifier.tenantId, tenantId),
+          inArray(billItemModifier.billItemId, billItemIds.slice(i, i + INSERT_CHUNK_SIZE) as string[]),
+        ),
+      )
+  }
+}
+
 export async function lockBillForUpdate(
   tx: TenantTx,
   tenantId: string,
@@ -611,6 +629,7 @@ export async function persistBillProjectionDiff(
 
   const newItemRows: BillItemInsertRow[] = []
   const newItemModifierRows: BillItemModifierInsertRow[] = []
+  const modifierReplacedItemIds: string[] = []
   for (const [itemId, nextItem] of resolvedItems.entries()) {
     const prevItem = prevState.items.get(itemId)
     if (!prevItem) {
@@ -649,26 +668,20 @@ export async function persistBillProjectionDiff(
         .where(and(eq(billItem.tenantId, tenantId), eq(billItem.id, nextItem.id)))
 
       if (prevItem.modifiers !== nextItem.modifiers) {
-        await tx
-          .delete(billItemModifier)
-          .where(and(eq(billItemModifier.tenantId, tenantId), eq(billItemModifier.billItemId, nextItem.id)))
-        if (nextItem.modifiers.length > 0) {
-          await tx.insert(billItemModifier).values(
-            nextItem.modifiers.map((m) => ({
-              id: billRepoIdGen.newId(),
-              tenantId,
-              billItemId: nextItem.id,
-              modifierId: m.modifierId,
-              name: m.name,
-              priceDelta: m.priceDelta,
-              qty: m.qty,
-            })),
-          )
-        }
+        modifierReplacedItemIds.push(nextItem.id)
+        newItemModifierRows.push(
+          ...buildBillItemModifierInsertRows({
+            tenantId,
+            billItemId: nextItem.id,
+            modifiers: nextItem.modifiers,
+          }),
+        )
       }
     }
   }
 
+  // Old modifier sets go first: the (bill_item_id, modifier_id) unique constraint forbids overlap with the new rows.
+  await deleteBillItemModifiersByItemIds(tx, tenantId, modifierReplacedItemIds)
   await insertBillItemRows(tx, newItemRows)
   await insertBillItemModifierRows(tx, newItemModifierRows)
   // Callers continue from this state so the in-memory items match what was persisted (BR-CAT-044).

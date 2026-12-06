@@ -2474,7 +2474,7 @@ GRANT UPDATE (status, voided_at, voided_by, void_approved_by, void_reason_code,
 GRANT UPDATE (cost_snapshot) ON sale_line TO solva_app;
 ```
 
-Hak `DELETE` hanya diberikan pada tabel yang sah dihapus fisik (mis. `pairing_code` dan `member_code` kedaluwarsa, `item_outlet_availability` tak terreferensi setelah `tombstone_floor`).
+Hak `DELETE` hanya diberikan pada tabel yang sah dihapus fisik (mis. `pairing_code` dan `member_code` kedaluwarsa, `item_outlet_availability` tak terreferensi setelah `tombstone_floor`, dan `bill_item_modifier` yang diganti seluruhnya oleh event `MODIFIER_SET`; proyeksi ini dapat dibangun ulang dari `bill_event`).
 
 ### 5.6 Row Level Security (konseptual)
 

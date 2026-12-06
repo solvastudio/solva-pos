@@ -316,40 +316,74 @@ async function queryItemNonaktifTarifBeda(
   outletIdSqlList: SQL,
 ): Promise<OpsFlagLineRow[]> {
   // 2. itemNonaktifTarifBeda (ITEM_NONAKTIF, TARIF_BERBEDA)
+  // Two index-friendly branches instead of LEFT JOINs with entity_type in the join condition, which made
+  // PostgreSQL scan every sale_line and sale. A flag whose target row is missing yields no row, as before.
   const nonaktifRes = await tx.execute<ItemNonaktifTarifBedaDbRow>(sql`
     SELECT
-      df.id AS flag_id,
-      df.flag_code,
-      df.outlet_id,
-      o.code AS outlet_code,
-      to_char(df.business_date, 'YYYY-MM-DD') AS business_date,
-      COALESCE(s_direct.id, s_line.id) AS sale_id,
-      COALESCE(s_direct.invoice_no, s_line.invoice_no) AS invoice_no,
-      sl.sku_code,
-      sl.item_name,
-      sl.qty::text AS qty,
-      sl.unit_price,
-      df.diff_amount,
-      COALESCE(s_direct.customer_phone, s_line.customer_phone) AS customer_phone
-    FROM data_flag df
-    JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
-    LEFT JOIN sale_line sl
-      ON sl.tenant_id = df.tenant_id
-      AND df.entity_type = 'SALE_LINE'
-      AND sl.id = df.entity_id
-    LEFT JOIN sale s_line
-      ON s_line.tenant_id = sl.tenant_id
-      AND s_line.id = sl.sale_id
-    LEFT JOIN sale s_direct
-      ON s_direct.tenant_id = df.tenant_id
-      AND df.entity_type = 'SALE'
-      AND s_direct.id = df.entity_id
-    WHERE df.tenant_id = ${input.tenantId}::uuid
-      AND df.flag_code IN ('ITEM_NONAKTIF', 'TARIF_BERBEDA')
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
-      AND df.outlet_id IN (${outletIdSqlList})
-      AND COALESCE(s_direct.id, s_line.id) IS NOT NULL
-    ORDER BY df.business_date DESC, df.created_at DESC
+      u.flag_id,
+      u.flag_code,
+      u.outlet_id,
+      u.outlet_code,
+      to_char(u.business_date, 'YYYY-MM-DD') AS business_date,
+      u.sale_id,
+      u.invoice_no,
+      u.sku_code,
+      u.item_name,
+      u.qty,
+      u.unit_price,
+      u.diff_amount,
+      u.customer_phone
+    FROM (
+      SELECT
+        df.id AS flag_id,
+        df.flag_code,
+        df.outlet_id,
+        o.code AS outlet_code,
+        df.business_date,
+        df.created_at,
+        s.id AS sale_id,
+        s.invoice_no,
+        sl.sku_code,
+        sl.item_name,
+        sl.qty::text AS qty,
+        sl.unit_price,
+        df.diff_amount,
+        s.customer_phone
+      FROM data_flag df
+      JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
+      JOIN sale_line sl ON sl.tenant_id = df.tenant_id AND sl.id = df.entity_id
+      JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
+      WHERE df.tenant_id = ${input.tenantId}::uuid
+        AND df.flag_code IN ('ITEM_NONAKTIF', 'TARIF_BERBEDA')
+        AND df.entity_type = 'SALE_LINE'
+        AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND df.outlet_id IN (${outletIdSqlList})
+      UNION ALL
+      SELECT
+        df.id AS flag_id,
+        df.flag_code,
+        df.outlet_id,
+        o.code AS outlet_code,
+        df.business_date,
+        df.created_at,
+        s.id AS sale_id,
+        s.invoice_no,
+        NULL::text AS sku_code,
+        NULL::text AS item_name,
+        NULL::text AS qty,
+        NULL::bigint AS unit_price,
+        df.diff_amount,
+        s.customer_phone
+      FROM data_flag df
+      JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
+      JOIN sale s ON s.tenant_id = df.tenant_id AND s.id = df.entity_id
+      WHERE df.tenant_id = ${input.tenantId}::uuid
+        AND df.flag_code IN ('ITEM_NONAKTIF', 'TARIF_BERBEDA')
+        AND df.entity_type = 'SALE'
+        AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND df.outlet_id IN (${outletIdSqlList})
+    ) u
+    ORDER BY u.business_date DESC, u.created_at DESC
     LIMIT 1000
   `)
 
