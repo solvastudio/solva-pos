@@ -378,53 +378,87 @@ interface ImportPlanningInput {
   deps?: CatalogServiceDeps
 }
 
-export function planProductWrites(input: ImportPlanningInput) {
-  const { col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps } = input
-  // Index existing DB state
-  const existingProdByCode = new Map(dbSnapshot.existingProducts.map((p) => [p.code.toLowerCase(), p]))
-  const existingSkuByCode = new Map(dbSnapshot.existingSkusByCode.map((s) => [s.skuCode.toLowerCase(), s]))
-  const existingSkusByProdId = new Map<string, typeof dbSnapshot.existingProductSkus>()
+type SnapshotProduct = CatalogImportSnapshot['existingProducts'][number]
+type SnapshotSkuByCode = CatalogImportSnapshot['existingSkusByCode'][number]
+type SnapshotSku = CatalogImportSnapshot['existingProductSkus'][number]
+type SnapshotSkuUom = CatalogImportSnapshot['existingSkuUoms'][number]
+type SnapshotPrice = CatalogImportSnapshot['existingPrices'][number]
+type SnapshotBarcodeHolder = CatalogImportSnapshot['barcodeHoldersByKey'][number]
+type SnapshotAttribute = CatalogImportSnapshot['existingAttrs'][number]
+
+/** Read-only indexes over the existing database state, built once per import. */
+interface PlanLookups {
+  existingProdByCode: Map<string, SnapshotProduct>
+  existingSkuByCode: Map<string, SnapshotSkuByCode>
+  existingSkusByProdId: Map<string, SnapshotSku[]>
+  existingBaseSkuUomBySkuId: Map<string, SnapshotSkuUom>
+  existingDefaultPriceBySkuUom: Map<string, SnapshotPrice>
+  barcodeHolderByKey: Map<string, SnapshotBarcodeHolder>
+  existingBaseBarcodesBySkuUomId: Map<string, ExistingBarcodeForPlan[]>
+  existingAttrByProdId: Map<string, SnapshotAttribute>
+  existingAttrValsByAttrId: Map<string, Map<string, string>>
+  fnbAllowed: boolean
+}
+
+/** Everything the planner decides to write; returned to the caller as-is. */
+interface PlanAccumulator {
+  productsToWrite: CatalogImportPlan['productsToWrite']
+  attributesToCreate: CatalogImportPlan['attributesToCreate']
+  attributeValuesToCreate: CatalogImportPlan['attributeValuesToCreate']
+  skusToWrite: CatalogImportPlan['skusToWrite']
+  skuAttributeLinksToCreate: CatalogImportPlan['skuAttributeLinksToCreate']
+  skuUomsToWrite: CatalogImportPlan['skuUomsToWrite']
+  barcodesToAdd: CatalogImportPlan['barcodesToAdd']
+  barcodesToRemove: CatalogImportPlan['barcodesToRemove']
+  barcodePrimaryOn: string[]
+  barcodePrimaryOff: string[]
+  barcodeRemovals: ImportBarcodeRemoval[]
+  pricesToWrite: CatalogImportPlan['pricesToWrite']
+  newProductIds: string[]
+  expectedNewProductCodes: string[]
+  expectedNewSkuCodes: string[]
+  typeChanges: CatalogImportPlan['typeChanges']
+}
+
+interface PlanContext {
+  col: ErrorCollector
+  summary: Record<string, EntityDiffCounts>
+  deps?: CatalogServiceDeps
+  lookups: PlanLookups
+  acc: PlanAccumulator
+}
+
+/** Product-level decisions shared by every SKU row of one product. */
+interface ProductPlan {
+  first: ValidatedCatalogCsvRow
+  productId: string
+  hasVariants: boolean
+  prodIsActive: boolean
+  existingProd: SnapshotProduct | undefined
+  existingProdSkus: SnapshotSku[]
+  uomId: string
+}
+
+/** The single "Varian" attribute of a variant product and its known values. */
+interface VariantAttrState {
+  attrId: string | null
+  valMap: Map<string, string>
+  nextSort: number
+}
+
+function buildPlanLookups(dbSnapshot: CatalogImportSnapshot): PlanLookups {
+  const existingSkusByProdId = new Map<string, SnapshotSku[]>()
   for (const s of dbSnapshot.existingProductSkus) {
     const arr = existingSkusByProdId.get(s.productId) ?? []
     arr.push(s)
     existingSkusByProdId.set(s.productId, arr)
   }
-  const existingBaseSkuUomBySkuId = new Map(
-    dbSnapshot.existingSkuUoms.filter((u) => u.isBase).map((u) => [u.skuId, u]),
-  )
-  const existingDefaultPriceBySkuUom = new Map(
-    dbSnapshot.existingPrices
-      .filter((p) => p.outletId === null)
-      .map((p) => [`${p.skuId}:${p.uomId}`, p]),
-  )
-  const barcodeHolderByKey = new Map(dbSnapshot.barcodeHoldersByKey.map((b) => [b.barcodeKey, b]))
   const existingBaseBarcodesBySkuUomId = new Map<string, ExistingBarcodeForPlan[]>()
   for (const b of dbSnapshot.existingBaseBarcodes) {
     const arr = existingBaseBarcodesBySkuUomId.get(b.skuUomId) ?? []
     arr.push(b)
     existingBaseBarcodesBySkuUomId.set(b.skuUomId, arr)
   }
-
-  const productsToWrite: CatalogImportPlan['productsToWrite'] = []
-  const attributesToCreate: CatalogImportPlan['attributesToCreate'] = []
-  const attributeValuesToCreate: CatalogImportPlan['attributeValuesToCreate'] = []
-  const skusToWrite: CatalogImportPlan['skusToWrite'] = []
-  const skuAttributeLinksToCreate: CatalogImportPlan['skuAttributeLinksToCreate'] = []
-  const skuUomsToWrite: CatalogImportPlan['skuUomsToWrite'] = []
-  const barcodesToAdd: CatalogImportPlan['barcodesToAdd'] = []
-  const barcodesToRemove: CatalogImportPlan['barcodesToRemove'] = []
-  const barcodePrimaryOn: string[] = []
-  const barcodePrimaryOff: string[] = []
-  const barcodeRemovals: ImportBarcodeRemoval[] = []
-  const pricesToWrite: CatalogImportPlan['pricesToWrite'] = []
-  const newProductIds: string[] = []
-  const expectedNewProductCodes: string[] = []
-  const expectedNewSkuCodes: string[] = []
-  const fnbAllowed =
-    dbSnapshot.businessType === null || businessTypeAllowsFnb(dbSnapshot.businessType)
-  const typeChanges: CatalogImportPlan['typeChanges'] = []
-
-  const existingAttrByProdId = new Map(dbSnapshot.existingAttrs.map((a) => [a.productId, a]))
   const existingAttrValsByAttrId = new Map<string, Map<string, string>>()
   for (const av of dbSnapshot.existingAttrValues) {
     let m = existingAttrValsByAttrId.get(av.attributeId)
@@ -434,62 +468,146 @@ export function planProductWrites(input: ImportPlanningInput) {
     }
     m.set(av.value.toLowerCase(), av.id)
   }
+  return {
+    existingProdByCode: new Map(dbSnapshot.existingProducts.map((p) => [p.code.toLowerCase(), p])),
+    existingSkuByCode: new Map(dbSnapshot.existingSkusByCode.map((s) => [s.skuCode.toLowerCase(), s])),
+    existingSkusByProdId,
+    existingBaseSkuUomBySkuId: new Map(
+      dbSnapshot.existingSkuUoms.filter((u) => u.isBase).map((u) => [u.skuId, u]),
+    ),
+    existingDefaultPriceBySkuUom: new Map(
+      dbSnapshot.existingPrices
+        .filter((p) => p.outletId === null)
+        .map((p) => [`${p.skuId}:${p.uomId}`, p]),
+    ),
+    barcodeHolderByKey: new Map(dbSnapshot.barcodeHoldersByKey.map((b) => [b.barcodeKey, b])),
+    existingBaseBarcodesBySkuUomId,
+    existingAttrByProdId: new Map(dbSnapshot.existingAttrs.map((a) => [a.productId, a])),
+    existingAttrValsByAttrId,
+    fnbAllowed: dbSnapshot.businessType === null || businessTypeAllowsFnb(dbSnapshot.businessType),
+  }
+}
 
-  let prodIdx = 0
-  for (const [productKey, pRows] of rowsByProduct) {
-    const first = pRows[0]!
-    const productCode = first.productCode
-    const uom = dbSnapshot.uomByCode.get(first.baseUomCode)
-    const catId = resolvedCatIdByRow.get(first.rowNumber)
-    if (!uom || !catId) continue
+function createPlanAccumulator(): PlanAccumulator {
+  return {
+    productsToWrite: [],
+    attributesToCreate: [],
+    attributeValuesToCreate: [],
+    skusToWrite: [],
+    skuAttributeLinksToCreate: [],
+    skuUomsToWrite: [],
+    barcodesToAdd: [],
+    barcodesToRemove: [],
+    barcodePrimaryOn: [],
+    barcodePrimaryOff: [],
+    barcodeRemovals: [],
+    pricesToWrite: [],
+    newProductIds: [],
+    expectedNewProductCodes: [],
+    expectedNewSkuCodes: [],
+    typeChanges: [],
+  }
+}
 
-    const existingProd = existingProdByCode.get(productKey)
-    const hasVariants = pRows.length > 1 || pRows.some((r) => r.variantLabel !== null)
-    const productId = existingProd?.id ?? newIdFrom(deps)
+/**
+ * Plans the product row itself (create / update / unchanged) and records type changes.
+ * Returns null when the product is rejected (the error is already collected); the caller skips it.
+ */
+function planProductRecord(
+  ctx: PlanContext,
+  args: {
+    productKey: string
+    pRows: ValidatedCatalogCsvRow[]
+    prodIdx: number
+    uomByCode: CatalogImportSnapshot['uomByCode']
+    resolvedCatIdByRow: Map<number, string>
+  },
+): ProductPlan | null {
+  const { col, summary, deps, lookups, acc } = ctx
+  const { productKey, pRows, prodIdx } = args
+  const first = pRows[0]!
+  const productCode = first.productCode
+  const uom = args.uomByCode.get(first.baseUomCode)
+  const catId = args.resolvedCatIdByRow.get(first.rowNumber)
+  if (!uom || !catId) return null
 
-    if (existingProd && existingProd.hasVariants !== hasVariants) {
-      col.push(first.rowNumber, 'variant_label', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
-      continue
-    }
+  const existingProd = lookups.existingProdByCode.get(productKey)
+  const hasVariants = pRows.length > 1 || pRows.some((r) => r.variantLabel !== null)
+  const productId = existingProd?.id ?? newIdFrom(deps)
 
-    // `active` exports "product active AND SKU active", so all-N rows are ambiguous (BR-CAT-036).
-    // Keep an active product whose SKUs are all inactive already, so an unedited export re-imports as no change.
-    const existingProdSkuList = existingProd ? (existingSkusByProdId.get(existingProd.id) ?? []) : []
-    const prodIsActive =
-      pRows.some((r) => r.isActive) ||
-      (existingProd !== undefined &&
-        existingProd.isActive &&
-        existingProdSkuList.every((s) => !s.isActive))
+  if (existingProd && existingProd.hasVariants !== hasVariants) {
+    col.push(first.rowNumber, 'variant_label', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
+    return null
+  }
 
-    const becomesMenu =
-      first.productType === 'MENU_FNB' && (!existingProd || existingProd.productType !== 'MENU_FNB')
-    if (becomesMenu && !fnbAllowed) {
-      col.push(first.rowNumber, 'type', 'FNB_NOT_ALLOWED', 'import.error.fnbNotAllowed')
-      continue
-    }
-    if (existingProd && existingProd.productType !== first.productType) {
-      typeChanges.push({
-        rowNumber: first.rowNumber,
-        productId: existingProd.id,
-        from: existingProd.productType as ProductType,
-        to: first.productType,
-        skuIds: existingProdSkuList.map((s) => s.id),
-      })
-    }
-    // MENU_FNB is always sold (BR-CAT-046); an empty cell keeps the stored value.
-    const isSellable =
-      first.productType === 'MENU_FNB'
-        ? true
-        : (first.isSellable ?? existingProd?.isSellable ?? true)
+  // `active` exports "product active AND SKU active", so all-N rows are ambiguous (BR-CAT-036).
+  // Keep an active product whose SKUs are all inactive already, so an unedited export re-imports as no change.
+  const existingProdSkuList = existingProd ? (lookups.existingSkusByProdId.get(existingProd.id) ?? []) : []
+  const prodIsActive =
+    pRows.some((r) => r.isActive) ||
+    (existingProd !== undefined &&
+      existingProd.isActive &&
+      existingProdSkuList.every((s) => !s.isActive))
 
-    if (!existingProd) {
-      summary.product!.create += 1
-      newProductIds.push(productId)
-      expectedNewProductCodes.push(productCode)
-      productsToWrite.push({
+  const becomesMenu =
+    first.productType === 'MENU_FNB' && (!existingProd || existingProd.productType !== 'MENU_FNB')
+  if (becomesMenu && !lookups.fnbAllowed) {
+    col.push(first.rowNumber, 'type', 'FNB_NOT_ALLOWED', 'import.error.fnbNotAllowed')
+    return null
+  }
+  if (existingProd && existingProd.productType !== first.productType) {
+    acc.typeChanges.push({
+      rowNumber: first.rowNumber,
+      productId: existingProd.id,
+      from: existingProd.productType as ProductType,
+      to: first.productType,
+      skuIds: existingProdSkuList.map((s) => s.id),
+    })
+  }
+  // MENU_FNB is always sold (BR-CAT-046); an empty cell keeps the stored value.
+  const isSellable =
+    first.productType === 'MENU_FNB'
+      ? true
+      : (first.isSellable ?? existingProd?.isSellable ?? true)
+
+  if (!existingProd) {
+    summary.product!.create += 1
+    acc.newProductIds.push(productId)
+    acc.expectedNewProductCodes.push(productCode)
+    acc.productsToWrite.push({
+      id: productId,
+      categoryId: catId,
+      code: productCode,
+      name: first.productName,
+      productType: first.productType,
+      hasVariants,
+      baseUomId: uom.id,
+      trackStock: first.trackStock,
+      taxable: first.taxable,
+      isActive: prodIsActive,
+      isOpenPrice: first.isOpenPrice,
+      isSellable,
+      sortOrder: prodIdx,
+    })
+  } else {
+    const sameProd =
+      existingProd.categoryId === catId &&
+      existingProd.name === first.productName &&
+      existingProd.productType === first.productType &&
+      existingProd.baseUomId === uom.id &&
+      existingProd.trackStock === first.trackStock &&
+      existingProd.taxable === first.taxable &&
+      existingProd.isActive === prodIsActive &&
+      existingProd.isOpenPrice === first.isOpenPrice &&
+      existingProd.isSellable === isSellable
+    if (sameProd) {
+      summary.product!.unchanged += 1
+    } else {
+      summary.product!.update += 1
+      acc.productsToWrite.push({
         id: productId,
         categoryId: catId,
-        code: productCode,
+        code: existingProd.code,
         name: first.productName,
         productType: first.productType,
         hasVariants,
@@ -499,256 +617,289 @@ export function planProductWrites(input: ImportPlanningInput) {
         isActive: prodIsActive,
         isOpenPrice: first.isOpenPrice,
         isSellable,
-        sortOrder: prodIdx,
+        sortOrder: existingProd.sortOrder,
+      })
+    }
+  }
+
+  return {
+    first,
+    productId,
+    hasVariants,
+    prodIsActive,
+    existingProd,
+    existingProdSkus: existingProdSkuList,
+    uomId: uom.id,
+  }
+}
+
+/** Variant attribute ("Varian") setup for a variant product; a plain product gets an empty state. */
+function planVariantAttribute(ctx: PlanContext, plan: ProductPlan): VariantAttrState {
+  const { deps, lookups, acc } = ctx
+  const state: VariantAttrState = { attrId: null, valMap: new Map(), nextSort: 0 }
+  if (!plan.hasVariants) return state
+  const existingAttr = lookups.existingAttrByProdId.get(plan.productId)
+  if (existingAttr) {
+    state.attrId = existingAttr.id
+    state.valMap = lookups.existingAttrValsByAttrId.get(existingAttr.id) ?? new Map()
+    state.nextSort = state.valMap.size
+  } else {
+    state.attrId = newIdFrom(deps)
+    acc.attributesToCreate.push({
+      id: state.attrId,
+      productId: plan.productId,
+      name: 'Varian',
+      sortOrder: 0,
+    })
+  }
+  return state
+}
+
+/**
+ * Plans one SKU row (create / update / unchanged). Returns null when the SKU code belongs to another
+ * product (error already collected); otherwise the SKU id and whether it is new.
+ */
+function planSkuRow(
+  ctx: PlanContext,
+  plan: ProductPlan,
+  variant: VariantAttrState,
+  row: ValidatedCatalogCsvRow,
+  sIdx: number,
+): { skuId: string; isNew: boolean } | null {
+  const { col, summary, deps, lookups, acc } = ctx
+  const { productId, hasVariants, prodIsActive, existingProd, existingProdSkus } = plan
+
+  const matchedSkuByCode = lookups.existingSkuByCode.get(row.skuCode.toLowerCase())
+  if (matchedSkuByCode && matchedSkuByCode.productId !== productId) {
+    col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+    return null
+  }
+
+  const existingSku =
+    matchedSkuByCode ??
+    (!hasVariants && existingProd ? existingProdSkus.find((s) => s.isDefault) : undefined)
+
+  const skuId = existingSku?.id ?? newIdFrom(deps)
+  if (!existingSku) {
+    summary.sku!.create += 1
+    acc.expectedNewSkuCodes.push(row.skuCode)
+    acc.skusToWrite.push({
+      id: skuId,
+      productId,
+      skuCode: row.skuCode,
+      variantLabel: hasVariants ? row.variantLabel : null,
+      isDefault: !hasVariants,
+      isActive: row.isActive,
+      sortOrder: existingProdSkus.length + sIdx,
+    })
+    if (hasVariants && variant.attrId && row.variantLabel !== null) {
+      const valKey = row.variantLabel.toLowerCase()
+      let valId = variant.valMap.get(valKey)
+      if (!valId) {
+        valId = newIdFrom(deps)
+        variant.valMap.set(valKey, valId)
+        acc.attributeValuesToCreate.push({
+          id: valId,
+          attributeId: variant.attrId,
+          value: row.variantLabel,
+          sortOrder: variant.nextSort++,
+        })
+      }
+      acc.skuAttributeLinksToCreate.push({
+        id: newIdFrom(deps),
+        skuId,
+        attributeValueId: valId,
+      })
+    }
+    return { skuId, isNew: true }
+  }
+
+  // On an inactive product the N says nothing about the SKU itself, so its stored flag stays.
+  const nextSkuActive = prodIsActive ? row.isActive : existingSku.isActive
+  const sameSku =
+    existingSku.variantLabel === (hasVariants ? row.variantLabel : null) &&
+    existingSku.isActive === nextSkuActive
+  if (sameSku) {
+    summary.sku!.unchanged += 1
+  } else {
+    summary.sku!.update += 1
+    acc.skusToWrite.push({
+      id: skuId,
+      productId,
+      skuCode: existingSku.skuCode,
+      variantLabel: hasVariants ? row.variantLabel : null,
+      isDefault: existingSku.isDefault,
+      isActive: nextSkuActive,
+      sortOrder: existingSku.sortOrder,
+    })
+  }
+  return { skuId, isNew: false }
+}
+
+/** Plans the base SKU-UOM of a SKU (create / update / unchanged) and returns its id. */
+function planBaseSkuUom(
+  ctx: PlanContext,
+  uomId: string,
+  skuId: string,
+): { baseSkuUomId: string; existingBaseUom: SnapshotSkuUom | undefined } {
+  const { summary, deps, lookups, acc } = ctx
+  const existingBaseUom = lookups.existingBaseSkuUomBySkuId.get(skuId)
+  let baseSkuUomId: string
+  if (!existingBaseUom) {
+    baseSkuUomId = newIdFrom(deps)
+    summary.sku_uom!.create += 1
+    acc.skuUomsToWrite.push({
+      id: baseSkuUomId,
+      skuId,
+      uomId,
+      conversionFactor: '1',
+      isBase: true,
+    })
+  } else {
+    baseSkuUomId = existingBaseUom.id
+    if (existingBaseUom.uomId !== uomId) {
+      summary.sku_uom!.update += 1
+      acc.skuUomsToWrite.push({
+        id: existingBaseUom.id,
+        skuId,
+        uomId,
+        conversionFactor: '1',
+        isBase: true,
       })
     } else {
-      const sameProd =
-        existingProd.categoryId === catId &&
-        existingProd.name === first.productName &&
-        existingProd.productType === first.productType &&
-        existingProd.baseUomId === uom.id &&
-        existingProd.trackStock === first.trackStock &&
-        existingProd.taxable === first.taxable &&
-        existingProd.isActive === prodIsActive &&
-        existingProd.isOpenPrice === first.isOpenPrice &&
-        existingProd.isSellable === isSellable
-      if (sameProd) {
-        summary.product!.unchanged += 1
-      } else {
-        summary.product!.update += 1
-        productsToWrite.push({
-          id: productId,
-          categoryId: catId,
-          code: existingProd.code,
-          name: first.productName,
-          productType: first.productType,
-          hasVariants,
-          baseUomId: uom.id,
-          trackStock: first.trackStock,
-          taxable: first.taxable,
-          isActive: prodIsActive,
-          isOpenPrice: first.isOpenPrice,
-          isSellable,
-          sortOrder: existingProd.sortOrder,
-        })
-      }
+      summary.sku_uom!.unchanged += 1
     }
+  }
+  return { baseSkuUomId, existingBaseUom }
+}
+
+/** Barcode list of the base UOM (BR-CAT-035): a null list keeps the stored barcodes as they are. */
+function planBaseBarcodes(
+  ctx: PlanContext,
+  row: ValidatedCatalogCsvRow,
+  base: { baseSkuUomId: string; existingBaseUom: SnapshotSkuUom | undefined },
+): void {
+  if (row.barcodes === null) return
+  const { col, summary, deps, lookups, acc } = ctx
+  const { baseSkuUomId, existingBaseUom } = base
+
+  let conflict = false
+  for (const b of row.barcodes) {
+    const holder = lookups.barcodeHolderByKey.get(barcodeKey(b))
+    if (holder && holder.skuUomId !== baseSkuUomId) {
+      col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+      conflict = true
+    }
+  }
+  if (conflict) return
+
+  const existingList = existingBaseUom
+    ? (lookups.existingBaseBarcodesBySkuUomId.get(existingBaseUom.id) ?? [])
+    : []
+  const bp = planBarcodeReplace(existingList, row.barcodes)
+  for (const add of bp.toAdd) {
+    acc.barcodesToAdd.push({ id: newIdFrom(deps), skuUomId: baseSkuUomId, ...add })
+  }
+  for (const rem of bp.toRemove) {
+    acc.barcodesToRemove.push({
+      id: rem.id,
+      skuUomId: baseSkuUomId,
+      barcode: rem.barcode,
+      barcodeKey: rem.barcodeKey,
+    })
+    acc.barcodeRemovals.push({ row: row.rowNumber, skuCode: row.skuCode, barcode: rem.barcode })
+  }
+  if (bp.primaryOn !== null) acc.barcodePrimaryOn.push(bp.primaryOn)
+  acc.barcodePrimaryOff.push(...bp.primaryOff)
+  const s = summary.sku_uom_barcode!
+  s.create += bp.toAdd.length
+  s.update += (bp.primaryOn === null ? 0 : 1) + bp.primaryOff.length
+  s.unchanged += bp.unchanged
+  s.deactivate = (s.deactivate ?? 0) + bp.toRemove.length
+}
+
+/** Default (all-outlet) price of the base UOM; a null price keeps the stored one. */
+function planDefaultPrice(
+  ctx: PlanContext,
+  row: ValidatedCatalogCsvRow,
+  skuId: string,
+  uomId: string,
+): void {
+  if (row.defaultPrice === null) return
+  const { summary, deps, lookups, acc } = ctx
+  const existingPrice = lookups.existingDefaultPriceBySkuUom.get(`${skuId}:${uomId}`)
+  if (!existingPrice) {
+    summary.price_entry!.create += 1
+    acc.pricesToWrite.push({
+      id: newIdFrom(deps),
+      skuId,
+      uomId,
+      outletId: null,
+      price: row.defaultPrice,
+      currency: 'IDR',
+    })
+  } else if (existingPrice.price !== row.defaultPrice) {
+    summary.price_entry!.update += 1
+    acc.pricesToWrite.push({
+      id: existingPrice.id,
+      skuId,
+      uomId,
+      outletId: null,
+      price: row.defaultPrice,
+      currency: 'IDR',
+    })
+  } else {
+    summary.price_entry!.unchanged += 1
+  }
+}
+
+export function planProductWrites(input: ImportPlanningInput): PlanAccumulator {
+  const { rowsByProduct, summary, dbSnapshot } = input
+  const ctx: PlanContext = {
+    col: input.col,
+    summary,
+    deps: input.deps,
+    lookups: buildPlanLookups(dbSnapshot),
+    acc: createPlanAccumulator(),
+  }
+
+  let prodIdx = 0
+  for (const [productKey, pRows] of rowsByProduct) {
+    const plan = planProductRecord(ctx, {
+      productKey,
+      pRows,
+      prodIdx,
+      uomByCode: dbSnapshot.uomByCode,
+      resolvedCatIdByRow: input.resolvedCatIdByRow,
+    })
+    if (!plan) continue
     prodIdx += 1
 
-    // Variant attribute ("Varian") setup if hasVariants
-    let variantAttrId: string | null = null
-    let variantValMap = new Map<string, string>()
-    let nextValSort = 0
-    if (hasVariants) {
-      const existingAttr = existingAttrByProdId.get(productId)
-      if (existingAttr) {
-        variantAttrId = existingAttr.id
-        variantValMap = existingAttrValsByAttrId.get(existingAttr.id) ?? new Map()
-        nextValSort = variantValMap.size
-      } else {
-        variantAttrId = newIdFrom(deps)
-        attributesToCreate.push({
-          id: variantAttrId,
-          productId,
-          name: 'Varian',
-          sortOrder: 0,
-        })
-      }
-    }
-
-    const existingProdSkus = existingProdSkuList
+    const variant = planVariantAttribute(ctx, plan)
     let newSkuCountForProd = 0
 
     for (let sIdx = 0; sIdx < pRows.length; sIdx += 1) {
       const row = pRows[sIdx]!
-      const matchedSkuByCode = existingSkuByCode.get(row.skuCode.toLowerCase())
-      if (matchedSkuByCode && matchedSkuByCode.productId !== productId) {
-        col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
-        continue
-      }
-
-      const existingSku =
-        matchedSkuByCode ??
-        (!hasVariants && existingProd ? existingProdSkus.find((s) => s.isDefault) : undefined)
-
-      const skuId = existingSku?.id ?? newIdFrom(deps)
-      if (!existingSku) {
-        newSkuCountForProd += 1
-        summary.sku!.create += 1
-        expectedNewSkuCodes.push(row.skuCode)
-        skusToWrite.push({
-          id: skuId,
-          productId,
-          skuCode: row.skuCode,
-          variantLabel: hasVariants ? row.variantLabel : null,
-          isDefault: !hasVariants,
-          isActive: row.isActive,
-          sortOrder: existingProdSkus.length + sIdx,
-        })
-        if (hasVariants && variantAttrId && row.variantLabel !== null) {
-          const valKey = row.variantLabel.toLowerCase()
-          let valId = variantValMap.get(valKey)
-          if (!valId) {
-            valId = newIdFrom(deps)
-            variantValMap.set(valKey, valId)
-            attributeValuesToCreate.push({
-              id: valId,
-              attributeId: variantAttrId,
-              value: row.variantLabel,
-              sortOrder: nextValSort++,
-            })
-          }
-          skuAttributeLinksToCreate.push({
-            id: newIdFrom(deps),
-            skuId,
-            attributeValueId: valId,
-          })
-        }
-      } else {
-        // On an inactive product the N says nothing about the SKU itself, so its stored flag stays.
-        const nextSkuActive = prodIsActive ? row.isActive : existingSku.isActive
-        const sameSku =
-          existingSku.variantLabel === (hasVariants ? row.variantLabel : null) &&
-          existingSku.isActive === nextSkuActive
-        if (sameSku) {
-          summary.sku!.unchanged += 1
-        } else {
-          summary.sku!.update += 1
-          skusToWrite.push({
-            id: skuId,
-            productId,
-            skuCode: existingSku.skuCode,
-            variantLabel: hasVariants ? row.variantLabel : null,
-            isDefault: existingSku.isDefault,
-            isActive: nextSkuActive,
-            sortOrder: existingSku.sortOrder,
-          })
-        }
-      }
-
-      const existingBaseUom = existingBaseSkuUomBySkuId.get(skuId)
-      let baseSkuUomId: string
-      if (!existingBaseUom) {
-        baseSkuUomId = newIdFrom(deps)
-        summary.sku_uom!.create += 1
-        skuUomsToWrite.push({
-          id: baseSkuUomId,
-          skuId,
-          uomId: uom.id,
-          conversionFactor: '1',
-          isBase: true,
-        })
-      } else {
-        baseSkuUomId = existingBaseUom.id
-        if (existingBaseUom.uomId !== uom.id) {
-          summary.sku_uom!.update += 1
-          skuUomsToWrite.push({
-            id: existingBaseUom.id,
-            skuId,
-            uomId: uom.id,
-            conversionFactor: '1',
-            isBase: true,
-          })
-        } else {
-          summary.sku_uom!.unchanged += 1
-        }
-      }
-
-      // Barcode list of the base UOM (BR-CAT-035): null = keep as is.
-      if (row.barcodes !== null) {
-        let conflict = false
-        for (const b of row.barcodes) {
-          const holder = barcodeHolderByKey.get(barcodeKey(b))
-          if (holder && holder.skuUomId !== baseSkuUomId) {
-            col.push(row.rowNumber, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
-            conflict = true
-          }
-        }
-        if (!conflict) {
-          const existingList = existingBaseUom
-            ? (existingBaseBarcodesBySkuUomId.get(existingBaseUom.id) ?? [])
-            : []
-          const bp = planBarcodeReplace(existingList, row.barcodes)
-          for (const add of bp.toAdd) {
-            barcodesToAdd.push({ id: newIdFrom(deps), skuUomId: baseSkuUomId, ...add })
-          }
-          for (const rem of bp.toRemove) {
-            barcodesToRemove.push({
-              id: rem.id,
-              skuUomId: baseSkuUomId,
-              barcode: rem.barcode,
-              barcodeKey: rem.barcodeKey,
-            })
-            barcodeRemovals.push({ row: row.rowNumber, skuCode: row.skuCode, barcode: rem.barcode })
-          }
-          if (bp.primaryOn !== null) barcodePrimaryOn.push(bp.primaryOn)
-          barcodePrimaryOff.push(...bp.primaryOff)
-          const s = summary.sku_uom_barcode!
-          s.create += bp.toAdd.length
-          s.update += (bp.primaryOn === null ? 0 : 1) + bp.primaryOff.length
-          s.unchanged += bp.unchanged
-          s.deactivate = (s.deactivate ?? 0) + bp.toRemove.length
-        }
-      }
-
-      if (row.defaultPrice !== null) {
-        const existingPrice = existingDefaultPriceBySkuUom.get(`${skuId}:${uom.id}`)
-        if (!existingPrice) {
-          summary.price_entry!.create += 1
-          pricesToWrite.push({
-            id: newIdFrom(deps),
-            skuId,
-            uomId: uom.id,
-            outletId: null,
-            price: row.defaultPrice,
-            currency: 'IDR',
-          })
-        } else if (existingPrice.price !== row.defaultPrice) {
-          summary.price_entry!.update += 1
-          pricesToWrite.push({
-            id: existingPrice.id,
-            skuId,
-            uomId: uom.id,
-            outletId: null,
-            price: row.defaultPrice,
-            currency: 'IDR',
-          })
-        } else {
-          summary.price_entry!.unchanged += 1
-        }
-      }
+      const sku = planSkuRow(ctx, plan, variant, row, sIdx)
+      if (!sku) continue
+      if (sku.isNew) newSkuCountForProd += 1
+      const base = planBaseSkuUom(ctx, plan.uomId, sku.skuId)
+      planBaseBarcodes(ctx, row, base)
+      planDefaultPrice(ctx, row, sku.skuId, plan.uomId)
     }
 
-    if (hasVariants && existingProdSkus.length + newSkuCountForProd > 100) {
-      col.push(first.rowNumber, 'sku_code', 'VARIANT_LIMIT', 'import.error.variantLimit')
+    if (plan.hasVariants && plan.existingProdSkus.length + newSkuCountForProd > 100) {
+      ctx.col.push(plan.first.rowNumber, 'sku_code', 'VARIANT_LIMIT', 'import.error.variantLimit')
     }
   }
 
   summary.item_outlet_availability = {
-    create: newProductIds.length * dbSnapshot.activeOutletIds.length,
+    create: ctx.acc.newProductIds.length * dbSnapshot.activeOutletIds.length,
     update: 0,
     unchanged: 0,
   }
-  return {
-    productsToWrite,
-    attributesToCreate,
-    attributeValuesToCreate,
-    skusToWrite,
-    skuAttributeLinksToCreate,
-    skuUomsToWrite,
-    barcodesToAdd,
-    barcodesToRemove,
-    barcodePrimaryOn,
-    barcodePrimaryOff,
-    barcodeRemovals,
-    pricesToWrite,
-    newProductIds,
-    expectedNewProductCodes,
-    expectedNewSkuCodes,
-    typeChanges,
-  }
+  return ctx.acc
 }
-
 /**
  * "Ubah saja" mode (BR-CAT-037 item 2): anything the plan would create becomes a row error.
  * Reports at most one error per row, preferring the outermost missing entity.

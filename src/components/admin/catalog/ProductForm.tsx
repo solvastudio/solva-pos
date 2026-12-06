@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Chip,
-  Dialog,
   Field,
   Input,
   Plus,
@@ -40,6 +39,11 @@ import { AuditHistoryList } from '../audit/AuditHistoryList'
 import { ModifierGroupsEditor } from '../fnb/ModifierGroupsEditor'
 import { RecipeEditor } from '../fnb/RecipeEditor'
 import { ProductAvailabilityTab } from './ProductAvailabilityTab'
+import {
+  DeactivateProductDialog,
+  ProductTypeChangeDialog,
+  SkuPrefixChangeDialog,
+} from './ProductFormDialogs'
 import { ProductPricesTab } from './ProductPricesTab'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
@@ -607,176 +611,51 @@ export function ProductForm({
         </Card>
       </div>
 
-      <Dialog
+      <DeactivateProductDialog
         open={confirmDeactivate || pendingSave !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setConfirmDeactivate(false)
+        productName={prod?.name ?? ''}
+        loading={deactivateMut.isPending || saveMut.isPending}
+        onCancel={() => {
+          setConfirmDeactivate(false)
+          setPendingSave(null)
+        }}
+        onConfirm={() => {
+          if (pendingSave) {
+            const vars = pendingSave
             setPendingSave(null)
+            saveMut.mutate(vars)
+            return
           }
+          deactivateMut.mutate()
         }}
-        title={t('admin.catalog.deactivateTitle', { name: prod?.name ?? '' })}
-      >
-        <p className="text-body text-ink-soft">{t('admin.catalog.deactivateDesc')}</p>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setConfirmDeactivate(false)
-              setPendingSave(null)
-            }}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            loading={deactivateMut.isPending || saveMut.isPending}
-            onClick={() => {
-              if (pendingSave) {
-                const vars = pendingSave
-                setPendingSave(null)
-                saveMut.mutate(vars)
-                return
-              }
-              deactivateMut.mutate()
-            }}
-          >
-            {t('admin.catalog.deactivateConfirm')}
-          </Button>
-        </div>
-      </Dialog>
+      />
 
-      <Dialog
-        open={codePreview !== null}
-        onOpenChange={(open) => {
-          if (!open) setCodePreview(null)
+      <SkuPrefixChangeDialog
+        preview={codePreview}
+        fromCode={prod?.code ?? ''}
+        toCode={code.trim()}
+        saving={saveMut.isPending}
+        onCancel={() => setCodePreview(null)}
+        onChoose={(renameSkuPrefix) => {
+          setCodePreview(null)
+          requestSave({ renameSkuPrefix })
         }}
-        title={t('admin.catalog.skuPrefixDialogTitle')}
-      >
-        {codePreview ? (
-          <div className="flex flex-col gap-4">
-            <p className="text-body text-ink">
-              {t('admin.catalog.skuPrefixDialogBody', {
-                from: prod?.code ?? '',
-                to: code.trim(),
-              })}
-            </p>
-            {codePreview.plan.rename.length > 0 ? (
-              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
-                {codePreview.plan.rename.map((r) => (
-                  <li key={r.id} className="px-3 py-2 font-mono text-caption text-ink">
-                    {t('admin.catalog.skuPrefixRenameItem', { from: r.from, to: r.to })}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {codePreview.plan.skipped.length > 0 ? (
-              <div className="flex flex-col gap-1">
-                <p className="text-caption font-semibold text-ink-soft">
-                  {t('admin.catalog.skuPrefixSkippedTitle', {
-                    count: codePreview.plan.skipped.length,
-                  })}
-                </p>
-                <ul className="flex flex-col gap-1">
-                  {codePreview.plan.skipped.map((s) => (
-                    <li key={s.id} className="font-mono text-caption text-ink-soft">
-                      {t(
-                        s.reason === 'TOO_LONG'
-                          ? 'admin.catalog.skuPrefixSkippedTooLong'
-                          : 'admin.catalog.skuPrefixSkippedManual',
-                        { code: s.skuCode },
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap justify-end gap-3">
-              <Button type="button" variant="secondary" onClick={() => setCodePreview(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                loading={saveMut.isPending}
-                onClick={() => {
-                  setCodePreview(null)
-                  requestSave({ renameSkuPrefix: false })
-                }}
-              >
-                {t('admin.catalog.skuPrefixKeep')}
-              </Button>
-              <Button
-                type="button"
-                loading={saveMut.isPending}
-                disabled={codePreview.plan.rename.length === 0}
-                onClick={() => {
-                  setCodePreview(null)
-                  requestSave({ renameSkuPrefix: true })
-                }}
-              >
-                {t('admin.catalog.skuPrefixApply')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
-      </Dialog>
+      />
 
-      <Dialog
+      <ProductTypeChangeDialog
         open={pendingTypeSave !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingTypeSave(null)
+        fromType={prod?.productType ?? null}
+        toType={productType}
+        recipeItemCount={detail?.recipeItemCount ?? 0}
+        modifierGroupLinkCount={detail?.modifierGroupLinkCount ?? 0}
+        saving={saveMut.isPending}
+        onCancel={() => setPendingTypeSave(null)}
+        onConfirm={() => {
+          const vars = pendingTypeSave ?? {}
+          setPendingTypeSave(null)
+          requestSave(vars, { typeConfirmed: true })
         }}
-        title={t('admin.catalog.typeChangeDialog.title', {
-          from: prod ? t(`admin.catalog.type${prod.productType}`) : '',
-          to: t(`admin.catalog.type${productType}`),
-        })}
-      >
-        <div className="flex flex-col gap-3">
-          <p className="text-body text-ink-soft">
-            {t(
-              productType === 'RETAIL'
-                ? 'admin.catalog.typeChangeDialog.toRetailStockNote'
-                : 'admin.catalog.typeChangeDialog.toMenuFnbNote',
-              {
-                from: prod ? t(`admin.catalog.type${prod.productType}`) : '',
-                to: t(`admin.catalog.type${productType}`),
-              },
-            )}
-          </p>
-          {(detail?.recipeItemCount ?? 0) > 0 || (detail?.modifierGroupLinkCount ?? 0) > 0 ? (
-            <p className="text-body font-medium text-warning-ink">
-              {t(
-                productType === 'RETAIL'
-                  ? 'admin.catalog.typeChangeDialog.dormantWarning'
-                  : 'admin.catalog.typeChangeDialog.reactivateNote',
-                {
-                  recipes: detail?.recipeItemCount ?? 0,
-                  modifiers: detail?.modifierGroupLinkCount ?? 0,
-                },
-              )}
-            </p>
-          ) : null}
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={() => setPendingTypeSave(null)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            type="button"
-            loading={saveMut.isPending}
-            onClick={() => {
-              const vars = pendingTypeSave ?? {}
-              setPendingTypeSave(null)
-              requestSave(vars, { typeConfirmed: true })
-            }}
-          >
-            {t('admin.catalog.typeChangeDialog.confirm')}
-          </Button>
-        </div>
-      </Dialog>
+      />
     </form>
   )
 

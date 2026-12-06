@@ -73,38 +73,30 @@ export interface BuiltFinalizeSale {
   paymentRecords: SalePaymentRecord[]
 }
 
-/**
- * Purely builds & verifies `FinalizeSalePayloadV2` plus local Dexie `sale`/`sale_line`/`sale_payment`
- * rows using one single `calcAndSettle` computation (BR-MNY-003, AD-14 Tahap A).
- */
-export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFinalizeSale {
-  const { cart, payments: payEntries } = input
-  if (input.lineIds.length !== cart.lines.length) {
-    throw new Error('lineIds length mismatch')
-  }
-  if (input.paymentIds.length !== payEntries.length) {
-    throw new Error('paymentIds length mismatch')
-  }
+type FinalizeLine = FinalizeSalePayloadV2['lines'][number]
 
-  const rawPayments: PaymentInput[] = payEntries.map((p) => ({
-    methodCode: p.methodCode,
-    kind: p.kind,
-    amount: p.amount,
-    reference: p.reference ?? null,
-  }))
-
-  const isEqualShare = Boolean(cart.equalShare)
-  const calc = cart.equalShare
-    ? { ...cart.equalShare.calc, lines: [] as const }
-    : calcAndSettle(toCalcInput(cart), rawPayments, cart.cashRoundingUnit).calc
-  const settlement = cart.equalShare
-    ? settlePayments({
+/** Calc + settlement computed once; an equal-share cart reuses its stored calc (no per-line calc). */
+function computeCalcAndSettlement(cart: CartState, rawPayments: readonly PaymentInput[]) {
+  if (cart.equalShare) {
+    return {
+      calc: { ...cart.equalShare.calc, lines: [] as const },
+      settlement: settlePayments({
         grandTotal: cart.equalShare.calc.grandTotal,
         cashRoundingUnit: cart.cashRoundingUnit,
         payments: rawPayments,
-      })
-    : calcAndSettle(toCalcInput(cart), rawPayments, cart.cashRoundingUnit).settlement
+      }),
+    }
+  }
+  return calcAndSettle(toCalcInput(cart), rawPayments, cart.cashRoundingUnit)
+}
 
+type CalcAndSettlement = ReturnType<typeof computeCalcAndSettlement>
+
+function buildSaleHeader(
+  input: BuildFinalizeSaleInput,
+  { calc, settlement }: CalcAndSettlement,
+): FinalizeSalePayloadV2['sale'] {
+  const { cart } = input
   const billDiscType = cart.billDiscount?.type ?? null
   const billDiscPct =
     billDiscType === 'PERCENT' ? (cart.billDiscount?.pct ?? null) : null
@@ -113,7 +105,7 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
   const billApprovedBy =
     input.billDiscountApprovedBy ?? cart.billDiscount?.approvedBy ?? null
 
-  const saleHeader: FinalizeSalePayloadV2['sale'] = {
+  return {
     id: input.saleId,
     shift_id: input.deviceMeta.shiftId,
     created_by: input.deviceMeta.staffId,
@@ -159,184 +151,239 @@ export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFi
     bill_id: cart.billId ?? null,
     bill_ref: cart.billRef ?? null,
   }
+}
 
-  const linesPayload: FinalizeSalePayloadV2['lines'] = cart.lines.map((line, i) => {
+function buildShareLine(
+  cart: CartState,
+  line: CartLine,
+  lineId: string,
+): FinalizeLine {
+  const shareCalc = cart.equalShare!.calc
+  const lineGross = toMoney(
+    shareCalc.netSubtotal + shareCalc.lineDiscountTotal + shareCalc.billDiscountTotal,
+  )
+  const lineNet = toMoney(shareCalc.netSubtotal + shareCalc.billDiscountTotal)
+  return {
+    id: lineId,
+    line_no: line.lineNo,
+    line_kind: 'SHARE',
+    product_id: null,
+    sku_id: null,
+    uom_id: null,
+    sku_code: line.skuCode,
+    item_name: line.itemName,
+    uom_code: line.uomCode,
+    qty: line.qty,
+    conversion_factor: line.conversionFactor,
+    qty_base: line.qtyBase,
+    unit_price: lineNet,
+    price_source: line.priceSource,
+    is_open_price: false,
+    taxable: line.taxable,
+    product_type: null,
+    track_stock: null,
+    discount_type: null,
+    discount_pct: null,
+    discount_input: null,
+    discount_approved_by: null,
+    line_gross: lineGross,
+    line_discount: shareCalc.lineDiscountTotal,
+    line_net: lineNet,
+    bill_discount_alloc: shareCalc.billDiscountTotal,
+    service_alloc: shareCalc.serviceCharge,
+    tax_alloc: shareCalc.taxAmount,
+    note: null,
+    source_bill_item_id: null,
+    modifiers: [],
+  }
+}
+
+function buildStockBasisLine(line: CartLine, lineId: string): FinalizeLine {
+  return {
+    id: lineId,
+    line_no: line.lineNo,
+    line_kind: 'STOCK_BASIS',
+    product_id: line.productId,
+    sku_id: line.skuId,
+    uom_id: line.uomId,
+    sku_code: line.skuCode,
+    item_name: line.variantLabel ? `${line.itemName} — ${line.variantLabel}` : line.itemName,
+    uom_code: line.uomCode,
+    qty: line.qty,
+    conversion_factor: line.conversionFactor,
+    qty_base: line.qtyBase,
+    unit_price: 0,
+    price_source: line.priceSource,
+    is_open_price: false,
+    taxable: line.taxable,
+    ...typeSnapshotOf(line),
+    discount_type: null,
+    discount_pct: null,
+    discount_input: null,
+    discount_approved_by: null,
+    line_gross: 0,
+    line_discount: 0,
+    line_net: 0,
+    bill_discount_alloc: 0,
+    service_alloc: 0,
+    tax_alloc: 0,
+    note: null,
+    source_bill_item_id: line.sourceBillItemId ?? null,
+    modifiers: (line.modifiers ?? []).map((m) => ({
+      modifier_id: m.modifier_id,
+      name: m.name,
+      price_delta: m.price_delta,
+      qty: m.qty,
+    })),
+  }
+}
+
+function buildItemLine(
+  line: CartLine,
+  lineId: string,
+  lineCalc: CalcAndSettlement['calc']['lines'][number],
+): FinalizeLine {
+  const dType = line.discount?.type ?? null
+  return {
+    id: lineId,
+    line_no: line.lineNo,
+    line_kind: 'ITEM',
+    product_id: line.productId,
+    sku_id: line.skuId,
+    uom_id: line.uomId,
+    sku_code: line.skuCode,
+    item_name: line.variantLabel ? `${line.itemName} — ${line.variantLabel}` : line.itemName,
+    uom_code: line.uomCode,
+    qty: line.qty,
+    conversion_factor: line.conversionFactor,
+    qty_base: line.qtyBase,
+    unit_price: line.unitPrice,
+    price_source: line.priceSource,
+    is_open_price: line.isOpenPrice,
+    taxable: line.taxable,
+    ...typeSnapshotOf(line),
+    discount_type: dType,
+    discount_pct: dType === 'PERCENT' ? (line.discount?.pct ?? null) : null,
+    discount_input: dType === 'NOMINAL' ? (line.discount?.input ?? null) : null,
+    discount_approved_by: line.discount?.approvedBy ?? null,
+    line_gross: lineCalc.lineGross,
+    line_discount: lineCalc.lineDiscount,
+    line_net: lineCalc.lineNet,
+    bill_discount_alloc: lineCalc.billDiscountAlloc,
+    service_alloc: lineCalc.serviceAlloc,
+    tax_alloc: lineCalc.taxAlloc,
+    note: line.note ? line.note.slice(0, 200) : null,
+    source_bill_item_id: line.sourceBillItemId ?? null,
+    scanned_barcode: line.scannedBarcode ?? null,
+    modifiers: (line.modifiers ?? []).map((m) => ({
+      modifier_id: m.modifier_id,
+      name: m.name,
+      price_delta: m.price_delta,
+      qty: m.qty,
+    })),
+  }
+}
+
+function buildLinesPayload(
+  input: BuildFinalizeSaleInput,
+  calc: CalcAndSettlement['calc'],
+): FinalizeSalePayloadV2['lines'] {
+  const { cart } = input
+  return cart.lines.map((line, i) => {
     const kind = line.lineKind ?? 'ITEM'
-    if (kind === 'SHARE') {
-      const shareCalc = cart.equalShare!.calc
-      const lineGross = toMoney(
-        shareCalc.netSubtotal + shareCalc.lineDiscountTotal + shareCalc.billDiscountTotal,
-      )
-      const lineNet = toMoney(shareCalc.netSubtotal + shareCalc.billDiscountTotal)
-      return {
-        id: input.lineIds[i]!,
-        line_no: line.lineNo,
-        line_kind: 'SHARE',
-        product_id: null,
-        sku_id: null,
-        uom_id: null,
-        sku_code: line.skuCode,
-        item_name: line.itemName,
-        uom_code: line.uomCode,
-        qty: line.qty,
-        conversion_factor: line.conversionFactor,
-        qty_base: line.qtyBase,
-        unit_price: lineNet,
-        price_source: line.priceSource,
-        is_open_price: false,
-        taxable: line.taxable,
-        product_type: null,
-        track_stock: null,
-        discount_type: null,
-        discount_pct: null,
-        discount_input: null,
-        discount_approved_by: null,
-        line_gross: lineGross,
-        line_discount: shareCalc.lineDiscountTotal,
-        line_net: lineNet,
-        bill_discount_alloc: shareCalc.billDiscountTotal,
-        service_alloc: shareCalc.serviceCharge,
-        tax_alloc: shareCalc.taxAmount,
-        note: null,
-        source_bill_item_id: null,
-        modifiers: [],
-      }
-    }
+    if (kind === 'SHARE') return buildShareLine(cart, line, input.lineIds[i]!)
+    if (kind === 'STOCK_BASIS') return buildStockBasisLine(line, input.lineIds[i]!)
+    return buildItemLine(line, input.lineIds[i]!, calc.lines[i]!)
+  })
+}
 
-    if (kind === 'STOCK_BASIS') {
-      return {
-        id: input.lineIds[i]!,
-        line_no: line.lineNo,
-        line_kind: 'STOCK_BASIS',
-        product_id: line.productId,
-        sku_id: line.skuId,
-        uom_id: line.uomId,
-        sku_code: line.skuCode,
-        item_name: line.variantLabel ? `${line.itemName} — ${line.variantLabel}` : line.itemName,
-        uom_code: line.uomCode,
-        qty: line.qty,
-        conversion_factor: line.conversionFactor,
-        qty_base: line.qtyBase,
-        unit_price: 0,
-        price_source: line.priceSource,
-        is_open_price: false,
-        taxable: line.taxable,
-        ...typeSnapshotOf(line),
-        discount_type: null,
-        discount_pct: null,
-        discount_input: null,
-        discount_approved_by: null,
-        line_gross: 0,
-        line_discount: 0,
-        line_net: 0,
-        bill_discount_alloc: 0,
-        service_alloc: 0,
-        tax_alloc: 0,
-        note: null,
-        source_bill_item_id: line.sourceBillItemId ?? null,
-        modifiers: (line.modifiers ?? []).map((m) => ({
-          modifier_id: m.modifier_id,
-          name: m.name,
-          price_delta: m.price_delta,
-          qty: m.qty,
-        })),
-      }
-    }
-
-    const lineCalc = calc.lines[i]!
-    const dType = line.discount?.type ?? null
+function buildPaymentsPayload(
+  input: BuildFinalizeSaleInput,
+  settlement: CalcAndSettlement['settlement'],
+): FinalizeSalePayloadV2['payments'] {
+  return settlement.payments.map((applied, i) => {
+    const src = input.payments[i]!
+    const isLast = i === settlement.payments.length - 1
+    const isSettler = applied.kind === 'CASH' && isLast
     return {
-      id: input.lineIds[i]!,
-      line_no: line.lineNo,
-      line_kind: 'ITEM',
-      product_id: line.productId,
-      sku_id: line.skuId,
-      uom_id: line.uomId,
-      sku_code: line.skuCode,
-      item_name: line.variantLabel ? `${line.itemName} — ${line.variantLabel}` : line.itemName,
-      uom_code: line.uomCode,
-      qty: line.qty,
-      conversion_factor: line.conversionFactor,
-      qty_base: line.qtyBase,
-      unit_price: line.unitPrice,
-      price_source: line.priceSource,
-      is_open_price: line.isOpenPrice,
-      taxable: line.taxable,
-      ...typeSnapshotOf(line),
-      discount_type: dType,
-      discount_pct: dType === 'PERCENT' ? (line.discount?.pct ?? null) : null,
-      discount_input: dType === 'NOMINAL' ? (line.discount?.input ?? null) : null,
-      discount_approved_by: line.discount?.approvedBy ?? null,
-      line_gross: lineCalc.lineGross,
-      line_discount: lineCalc.lineDiscount,
-      line_net: lineCalc.lineNet,
-      bill_discount_alloc: lineCalc.billDiscountAlloc,
-      service_alloc: lineCalc.serviceAlloc,
-      tax_alloc: lineCalc.taxAlloc,
-      note: line.note ? line.note.slice(0, 200) : null,
-      source_bill_item_id: line.sourceBillItemId ?? null,
-      scanned_barcode: line.scannedBarcode ?? null,
-      modifiers: (line.modifiers ?? []).map((m) => ({
-        modifier_id: m.modifier_id,
-        name: m.name,
-        price_delta: m.price_delta,
-        qty: m.qty,
-      })),
+      id: input.paymentIds[i]!,
+      seq: i + 1,
+      method_id: src.methodId,
+      method_code: applied.methodCode,
+      method_name: src.methodName,
+      method_kind: applied.kind,
+      amount_applied: applied.applied,
+      cash_tendered: applied.kind === 'CASH' ? applied.tendered : null,
+      change_given: applied.kind === 'CASH' ? applied.change : null,
+      reference: applied.reference,
+      is_rounding_settler: isSettler,
     }
   })
+}
 
-  const paymentsPayload: FinalizeSalePayloadV2['payments'] = settlement.payments.map(
-    (applied, i) => {
-      const src = payEntries[i]!
-      const isLast = i === settlement.payments.length - 1
-      const isSettler = applied.kind === 'CASH' && isLast
-      return {
-        id: input.paymentIds[i]!,
-        seq: i + 1,
-        method_id: src.methodId,
-        method_code: applied.methodCode,
-        method_name: src.methodName,
-        method_kind: applied.kind,
-        amount_applied: applied.applied,
-        cash_tendered: applied.kind === 'CASH' ? applied.tendered : null,
-        change_given: applied.kind === 'CASH' ? applied.change : null,
-        reference: applied.reference,
-        is_rounding_settler: isSettler,
-      }
+/** Re-computes the sale from the cart and compares it with the stored (parsed) header; equal-share skips it. */
+function verifyBuiltSale(
+  cart: CartState,
+  rawPayments: readonly PaymentInput[],
+  parsedPayload: FinalizeSalePayloadV2,
+  { calc, settlement }: CalcAndSettlement,
+): VerifyResult {
+  if (cart.equalShare) return { ok: true, diffs: [] }
+  return verifySale({
+    input: toCalcInput(cart),
+    payments: rawPayments,
+    cashRoundingUnit: cart.cashRoundingUnit,
+    stored: {
+      grossTotal: toMoney(parsedPayload.sale.gross_total),
+      lineDiscountTotal: toMoney(parsedPayload.sale.line_discount_total),
+      billDiscountTotal: toMoney(parsedPayload.sale.bill_discount_total),
+      netSubtotal: toMoney(parsedPayload.sale.net_subtotal),
+      serviceCharge: toMoney(parsedPayload.sale.service_charge),
+      taxBase: toMoney(parsedPayload.sale.tax_base),
+      taxAmount: toMoney(parsedPayload.sale.tax_amount),
+      dpp: toMoney(parsedPayload.sale.dpp),
+      grandTotal: toMoney(parsedPayload.sale.grand_total),
+      rounding: toMoney(parsedPayload.sale.rounding),
+      totalDue: settlement.totalDue,
+      lines: calc.lines,
     },
-  )
+  })
+}
+
+/**
+ * Purely builds & verifies `FinalizeSalePayloadV2` plus local Dexie `sale`/`sale_line`/`sale_payment`
+ * rows using one single `calcAndSettle` computation (BR-MNY-003, AD-14 Tahap A).
+ */
+export function buildFinalizeSalePayload(input: BuildFinalizeSaleInput): BuiltFinalizeSale {
+  const { cart, payments: payEntries } = input
+  if (input.lineIds.length !== cart.lines.length) {
+    throw new Error('lineIds length mismatch')
+  }
+  if (input.paymentIds.length !== payEntries.length) {
+    throw new Error('paymentIds length mismatch')
+  }
+
+  const rawPayments: PaymentInput[] = payEntries.map((p) => ({
+    methodCode: p.methodCode,
+    kind: p.kind,
+    amount: p.amount,
+    reference: p.reference ?? null,
+  }))
+
+  const computed = computeCalcAndSettlement(cart, rawPayments)
+  const { calc, settlement } = computed
 
   const rawPayload: FinalizeSalePayloadV2 = {
-    sale: saleHeader,
-    lines: linesPayload,
-    payments: paymentsPayload,
+    sale: buildSaleHeader(input, computed),
+    lines: buildLinesPayload(input, calc),
+    payments: buildPaymentsPayload(input, settlement),
   }
 
   const schema = COMMAND_PAYLOAD_SCHEMAS.FinalizeSale[SCHEMA_VERSION]
   if (!schema) throw new Error(`Missing FinalizeSale schema for v${SCHEMA_VERSION}`)
   const parsedPayload = schema.parse(rawPayload) as FinalizeSalePayloadV2
 
-  const verifyResult: VerifyResult = isEqualShare
-    ? { ok: true, diffs: [] }
-    : verifySale({
-        input: toCalcInput(cart),
-        payments: rawPayments,
-        cashRoundingUnit: cart.cashRoundingUnit,
-        stored: {
-          grossTotal: toMoney(parsedPayload.sale.gross_total),
-          lineDiscountTotal: toMoney(parsedPayload.sale.line_discount_total),
-          billDiscountTotal: toMoney(parsedPayload.sale.bill_discount_total),
-          netSubtotal: toMoney(parsedPayload.sale.net_subtotal),
-          serviceCharge: toMoney(parsedPayload.sale.service_charge),
-          taxBase: toMoney(parsedPayload.sale.tax_base),
-          taxAmount: toMoney(parsedPayload.sale.tax_amount),
-          dpp: toMoney(parsedPayload.sale.dpp),
-          grandTotal: toMoney(parsedPayload.sale.grand_total),
-          rounding: toMoney(parsedPayload.sale.rounding),
-          totalDue: settlement.totalDue,
-          lines: calc.lines,
-        },
-      })
+  const verifyResult = verifyBuiltSale(cart, rawPayments, parsedPayload, computed)
 
   const saleRecord: SaleRecord = {
     ...parsedPayload.sale,

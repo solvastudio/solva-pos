@@ -4,6 +4,7 @@ import type { BillItemModifierInput } from '~/lib/contracts'
 import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
+import { ChangeTableDialog } from '~/components/pos/fnb/ChangeTableDialog'
 import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
 import { HandoverDialog } from '~/components/pos/fnb/HandoverDialog'
 import { ModifierSheet } from '~/components/pos/fnb/ModifierSheet'
@@ -15,7 +16,6 @@ import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
-import { Dialog } from '~/components/ui/Dialog'
 import { useToast } from '~/components/ui/Toast'
 import { CircleAlert } from '~/components/ui/icons'
 import type { BootResult } from '~/pos/boot/boot'
@@ -32,14 +32,13 @@ import {
   voidBillItem,
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
-import { canAddItem, canEditBill, canHandOver, canPay } from '~/pos/domain/bill-guards'
-import { computeBillTotals, computeEqualShareTotals } from '~/pos/domain/bill-totals'
+import { canAddItem } from '~/pos/domain/bill-guards'
 import type { CartDiscount, CartState, ResolvedCartItem } from '~/pos/domain/cart'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { cancelBillHandoverClient, handOverBillClient } from '~/pos/sync/handover-client'
-import { toBillPanelItemView } from './bill-panel-items'
 import { useBillDetailData } from './useBillDetailData'
+import { useBillDetailDerived } from './useBillDetailDerived'
 
 const LazyCustomerDialog = lazy(() =>
   import('~/components/pos/sell/CustomerDialog').then((m) => ({ default: m.CustomerDialog })),
@@ -122,150 +121,28 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     setHandoverError,
   } = useBillDetailModals()
 
-  const activeSource = useMemo(() => {
-    if (localBill && (!snapshotBill || localBill.bill.last_event_seq >= snapshotBill.last_event_seq)) {
-      return { kind: 'local' as const, data: localBill }
-    }
-    if (snapshotBill) {
-      return { kind: 'snapshot' as const, data: snapshotBill }
-    }
-    if (localBill) return { kind: 'local' as const, data: localBill }
-    return null
-  }, [localBill, snapshotBill])
-
-  const viewBill = activeSource?.kind === 'local' ? activeSource.data.bill : activeSource?.data
-  const editCheck = useMemo(() => {
-    if (!viewBill || !device) return { ok: false as const, reason: 'CLOSED' as const }
-    return canEditBill(
-      {
-        status: viewBill.status,
-        lease_device_id: viewBill.lease_device_id,
-        handover_status: viewBill.handover_status,
-      },
-      device.device_id,
-    )
-  }, [device, viewBill])
-
-  const isEqualShare =
-    viewBill?.split_mode === 'EQUAL' &&
-    Boolean(localBill?.bill.share_index) &&
-    Boolean(localBill?.bill.share_count)
-
-  const panelItems: BillPanelItemView[] = useMemo(() => {
-    if (isEqualShare && parentLocalBill) {
-      return parentLocalBill.items.map(toBillPanelItemView)
-    }
-    if (!activeSource) return []
-    if (activeSource.kind === 'local') {
-      return activeSource.data.items.map(toBillPanelItemView)
-    }
-    return activeSource.data.items.map(toBillPanelItemView)
-  }, [activeSource, isEqualShare, parentLocalBill])
-
-  const effectiveConfig = useMemo(() => {
-    if (configState?.ok) {
-      return { config: configState.config, cashRoundingUnit: configState.cashRoundingUnit }
-    }
-    return {
-      config: {
-        priceTaxMode: 'EXCLUSIVE' as const,
-        taxProfile: 'NONE' as const,
-        taxRate: '0',
-        serviceChargeEnabled: false,
-        serviceChargeRate: '0',
-        serviceChargeTaxable: true,
-      },
-      cashRoundingUnit: 100 as const,
-    }
-  }, [configState])
-
-  const totals = useMemo(() => {
-    if (
-      isEqualShare &&
-      parentLocalBill &&
-      localBill?.bill.share_index &&
-      localBill?.bill.share_count
-    ) {
-      const shareTotals = computeEqualShareTotals({
-        parentBill: parentLocalBill.bill,
-        parentItems: parentLocalBill.items,
-        shareIndex: localBill.bill.share_index,
-        shareCount: localBill.bill.share_count,
-        config: effectiveConfig.config,
-        cashRoundingUnit: effectiveConfig.cashRoundingUnit,
-      })
-      if (shareTotals) return shareTotals
-    }
-    if (!viewBill) {
-      return computeBillTotals({
-        bill: { bill_discount_type: null, bill_discount_pct: null, bill_discount_input: null },
-        items: [],
-        config: effectiveConfig.config,
-        cashRoundingUnit: effectiveConfig.cashRoundingUnit,
-      })
-    }
-    return computeBillTotals({
-      bill: viewBill,
-      items: activeSource?.kind === 'local' ? activeSource.data.items : activeSource!.data.items,
-      config: effectiveConfig.config,
-      cashRoundingUnit: effectiveConfig.cashRoundingUnit,
-    })
-  }, [
+  const {
     activeSource,
-    effectiveConfig,
-    isEqualShare,
-    localBill?.bill.share_count,
-    localBill?.bill.share_index,
-    parentLocalBill,
     viewBill,
-  ])
-
-  const cashierRegisters = useMemo(
-    () =>
-      registers.filter(
-        (r) => r.register_type === 'CASHIER' && r.id !== device?.register_id && !r.deleted_at,
-      ),
-    [device?.register_id, registers],
-  )
-
-  const handoverCheck = useMemo(() => {
-    if (!viewBill || !device) {
-      return { ok: false as const, reason: 'CLOSED' as const }
-    }
-    return canHandOver(
-      {
-        status: viewBill.status,
-        lease_device_id: viewBill.lease_device_id,
-        handover_status: viewBill.handover_status,
-      },
-      {
-        deviceId: device.device_id,
-        isOnline,
-        pendingOutboxCount,
-        hasOtherActiveCashier: cashierRegisters.length > 0,
-      },
-    )
-  }, [cashierRegisters.length, device, isOnline, pendingOutboxCount, viewBill])
-
-  const canPayBill = useMemo(() => {
-    if (!viewBill || !device) return false
-    return canPay(
-      {
-        status: viewBill.status,
-        lease_device_id: viewBill.lease_device_id,
-        lease_register_id: viewBill.lease_register_id,
-        handover_status: viewBill.handover_status,
-        split_mode: viewBill.split_mode ?? null,
-      },
-      {
-        deviceId: device.device_id,
-        registerId: device.register_id,
-        registerType: device.register_type,
-        hasOpenShift: Boolean(shell.openShift),
-        activeItemCount: totals.activeItemCount,
-      },
-    )
-  }, [device, shell.openShift, totals.activeItemCount, viewBill])
+    editCheck,
+    isEqualShare,
+    panelItems,
+    effectiveConfig,
+    totals,
+    cashierRegisters,
+    handoverCheck,
+    canPayBill,
+  } = useBillDetailDerived({
+    localBill,
+    snapshotBill,
+    parentLocalBill,
+    registers,
+    configState,
+    pendingOutboxCount,
+    device,
+    isOnline,
+    hasOpenShift: Boolean(shell.openShift),
+  })
 
   const visibleGridItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
@@ -804,30 +681,16 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         />
       ) : null}
 
-      <Dialog
+      <ChangeTableDialog
         open={tableModalOpen}
         onOpenChange={setTableModalOpen}
-        title={t('pos.bill.changeTableTitle')}
-        size="sm"
-      >
-        <div className="grid max-h-80 grid-cols-2 gap-2 overflow-y-auto">
-          {tables.map((tbl) => (
-            <Button
-              key={tbl.id}
-              type="button"
-              variant={tbl.id === viewBill?.table_id ? 'primary' : 'secondary'}
-              size="md"
-              onClick={() => {
-                setTableModalOpen(false)
-                if (!db || !sessionStaff || tbl.id === viewBill?.table_id) return
-                void setBillTable(db, { billId, tableId: tbl.id, staffId: sessionStaff.staffId })
-              }}
-            >
-              {tbl.code}{tbl.area ? ` — ${tbl.area}` : ''}
-            </Button>
-          ))}
-        </div>
-      </Dialog>
+        tables={tables}
+        currentTableId={viewBill?.table_id}
+        onSelect={(tableId) => {
+          if (!db || !sessionStaff) return
+          void setBillTable(db, { billId, tableId, staffId: sessionStaff.staffId })
+        }}
+      />
 
       <HandoverDialog
         open={handoverOpen}

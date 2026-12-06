@@ -312,17 +312,8 @@ async function resolveCommandFailure(
   err: unknown,
   failure: CommandFailureContext,
 ): Promise<PushResultItem> {
-  const {
-    cmd,
-    device,
-    receivedAtIso,
-    startedAt,
-    maxFailureAttempts,
-    maxTransientAttempts,
-    recordAttention,
-  } = failure
-  const meta = { requestRef: failure.requestRef }
-  const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
+  const { cmd, recordAttention } = failure
+  const durationMs = Math.max(0, Math.round(performance.now() - failure.startedAt))
 
   if (err instanceof HashMismatchReplayError) {
     log.error(
@@ -341,7 +332,7 @@ async function resolveCommandFailure(
       outcome: 'ATTENTION',
       reason_class: 'STRUCTURAL',
       reason_code: 'VALIDATION_FAILED',
-      ref: meta.requestRef,
+      ref: failure.requestRef,
     }
   }
 
@@ -362,6 +353,21 @@ async function resolveCommandFailure(
   if (err instanceof CommandRejected) {
     return recordAttention(err.reasonClass, err.reasonCode, err.detail ?? null)
   }
+
+  return resolveUnexpectedFailure(err, failure, durationMs)
+}
+
+/**
+ * Counts a failed attempt for an unexpected error and decides between RETRY and escalating the command
+ * to the attention queue once the attempt limit is reached.
+ */
+async function resolveUnexpectedFailure(
+  err: unknown,
+  failure: CommandFailureContext,
+  durationMs: number,
+): Promise<PushResultItem> {
+  const { cmd, device, receivedAtIso, maxFailureAttempts, maxTransientAttempts, recordAttention } =
+    failure
 
   const transientPg = isTransientPgError(err)
   const pgCode = transientPg ? extractPgErrorCode(err) : null
@@ -403,7 +409,7 @@ async function resolveCommandFailure(
     )
     getNotifier().notify('error_spike', {
       code: 'INTERNAL_ERROR',
-      ref: meta.requestRef,
+      ref: failure.requestRef,
       count: attemptCount,
     })
     return attentionRes
@@ -569,6 +575,75 @@ async function runHandlerAndAck(
   return ackResult
 }
 
+interface OutboxCommandRunArgs {
+  handler: ServerCommandHandler<unknown>
+  cmd: PushCommandEnvelope
+  device: SyncDeviceIdentity
+  parsedPayload: unknown
+  payloadHash: string
+  payloadSize: number
+  meta: { appVersion: string | null; requestRef: string }
+  receivedAtIso: string
+  reqClockOffsetMs: number
+  startedAt: number
+}
+
+/** Inside the tenant transaction: claims the command and runs it, or replays the stored result. */
+async function claimAndRunOutboxCommand(
+  tx: TenantTx,
+  args: OutboxCommandRunArgs,
+): Promise<PushResultItem> {
+  const { handler, cmd, device, parsedPayload, payloadHash, payloadSize, meta, receivedAtIso } = args
+  const claim = await claimOrLoadExisting(
+    tx,
+    outboxClaimParams({
+      cmd,
+      device,
+      payloadHash,
+      payloadSize,
+      requestRef: meta.requestRef,
+      appVersion: meta.appVersion,
+      receivedAtIso,
+    }),
+  )
+
+  if (!claim.claimed) {
+    if (claim.existing.payloadHash !== payloadHash) {
+      throw new HashMismatchReplayError()
+    }
+
+    await incrementAttemptCount(tx, device.tenantId, cmd.id)
+
+    if (claim.existing.status === 'ACKED' || claim.existing.status === 'ACCEPTED_MANUAL') {
+      return {
+        id: cmd.id,
+        outcome: 'ACK',
+        result: claim.existing.result,
+      }
+    }
+
+    return attentionReplayItem(tx, device.tenantId, cmd.id, meta.requestRef)
+  }
+
+  const ackResult = await runHandlerAndAck(tx, {
+    handler,
+    cmd,
+    parsedPayload,
+    device,
+    appVersion: meta.appVersion,
+    clockOffsetMs: args.reqClockOffsetMs,
+    receivedAtIso,
+    requestRef: meta.requestRef,
+    startedAt: args.startedAt,
+  })
+
+  return {
+    id: cmd.id,
+    outcome: 'ACK',
+    result: ackResult,
+  }
+}
+
 async function processSingleCommand(params: ProcessSingleCommandParams): Promise<PushResultItem> {
   const {
     device,
@@ -661,56 +736,19 @@ async function processSingleCommand(params: ProcessSingleCommandParams): Promise
       try {
         const txResult = await withTenant(
           device.tenantId,
-          async (tx): Promise<PushResultItem> => {
-            const claim = await claimOrLoadExisting(
-              tx,
-              outboxClaimParams({
-                cmd,
-                device,
-                payloadHash,
-                payloadSize,
-                requestRef: meta.requestRef,
-                appVersion: meta.appVersion,
-                receivedAtIso,
-              }),
-            )
-
-            if (!claim.claimed) {
-              if (claim.existing.payloadHash !== payloadHash) {
-                throw new HashMismatchReplayError()
-              }
-
-              await incrementAttemptCount(tx, device.tenantId, cmd.id)
-
-              if (claim.existing.status === 'ACKED' || claim.existing.status === 'ACCEPTED_MANUAL') {
-                return {
-                  id: cmd.id,
-                  outcome: 'ACK',
-                  result: claim.existing.result,
-                }
-              }
-
-              return attentionReplayItem(tx, device.tenantId, cmd.id, meta.requestRef)
-            }
-
-            const ackResult = await runHandlerAndAck(tx, {
+          (tx) =>
+            claimAndRunOutboxCommand(tx, {
               handler,
               cmd,
-              parsedPayload,
               device,
-              appVersion: meta.appVersion,
-              clockOffsetMs: reqClockOffsetMs,
+              parsedPayload,
+              payloadHash,
+              payloadSize,
+              meta,
               receivedAtIso,
-              requestRef: meta.requestRef,
+              reqClockOffsetMs,
               startedAt,
-            })
-
-            return {
-              id: cmd.id,
-              outcome: 'ACK',
-              result: ackResult,
-            }
-          },
+            }),
           { statementTimeoutMs: 10_000, lockTimeoutMs },
         )
 
@@ -851,6 +889,137 @@ export interface ProcessCommandAsResult {
   readonly replay: boolean
 }
 
+interface CommandAsRunArgs {
+  handler: ServerCommandHandler<unknown>
+  identity: SyncDeviceIdentity
+  cmd: PushCommandEnvelope
+  parsedPayload: unknown
+  payloadHash: string
+  payloadSize: number
+  opts: ProcessCommandAsOptions
+  appVersion: string | null
+  receivedAtIso: string
+  startedAt: number
+}
+
+/** Inside the tenant transaction: claims the command (or replays it) and runs the handler. */
+async function claimAndRunCommandAs(
+  tx: TenantTx,
+  args: CommandAsRunArgs,
+): Promise<ProcessCommandAsResult> {
+  const { handler, identity, cmd, parsedPayload, payloadHash, payloadSize, opts, receivedAtIso } = args
+  const claim = await claimOrLoadExisting(
+    tx,
+    outboxClaimParams({
+      cmd,
+      device: identity,
+      payloadHash,
+      payloadSize,
+      requestRef: opts.requestRef,
+      appVersion: args.appVersion,
+      receivedAtIso,
+    }),
+  )
+
+  if (!claim.claimed) {
+    const { existing } = claim
+    if (existing.payloadHash !== payloadHash && !(opts.allowReplaceAttention && existing.status === 'ATTENTION')) {
+      throw new HashMismatchReplayError()
+    }
+
+    if (existing.status === 'ACKED' || existing.status === 'ACCEPTED_MANUAL') {
+      return {
+        replay: true,
+        item: { id: cmd.id, outcome: 'ACK', result: existing.result },
+      }
+    }
+
+    if (!opts.allowReplaceAttention) {
+      return {
+        replay: true,
+        item: await attentionReplayItem(tx, identity.tenantId, cmd.id, opts.requestRef),
+      }
+    }
+  }
+
+  const ackResult = await runHandlerAndAck(tx, {
+    handler,
+    cmd,
+    parsedPayload,
+    device: identity,
+    appVersion: args.appVersion,
+    clockOffsetMs: opts.reqClockOffsetMs ?? 0,
+    receivedAtIso,
+    requestRef: opts.requestRef,
+    startedAt: args.startedAt,
+    status: opts.markStatus ?? 'ACKED',
+  })
+
+  return {
+    replay: false,
+    item: {
+      id: cmd.id,
+      outcome: 'ACK',
+      result: ackResult,
+    },
+  }
+}
+
+/** Turns a `processCommandAs` failure into a HELD/ATTENTION item (parking rejected commands); rethrows others. */
+async function commandAsFailureResult(
+  err: unknown,
+  args: CommandAsRunArgs,
+): Promise<ProcessCommandAsResult> {
+  const { identity, cmd, payloadHash, payloadSize, opts, appVersion, receivedAtIso } = args
+  if (err instanceof HoldDependencyError) {
+    return { replay: false, item: { id: cmd.id, outcome: 'HELD' } }
+  }
+  if (err instanceof HashMismatchReplayError) {
+    return {
+      replay: false,
+      item: {
+        id: cmd.id,
+        outcome: 'ATTENTION',
+        reason_class: 'STRUCTURAL',
+        reason_code: 'VALIDATION_FAILED',
+        ref: opts.requestRef,
+      },
+    }
+  }
+  if (err instanceof CommandRejected) {
+    const durationMs = Math.max(0, Math.round(performance.now() - args.startedAt))
+    await withTenant(identity.tenantId, async (tx) => {
+      await insertAttentionRecord(
+        tx,
+        attentionRecordParams({
+          cmd,
+          device: identity,
+          payloadHash,
+          payloadSize,
+          reasonClass: err.reasonClass,
+          reasonCode: err.reasonCode,
+          detail: err.detail,
+          requestRef: opts.requestRef,
+          appVersion,
+          receivedAtIso,
+          durationMs,
+        }),
+      )
+    })
+    return {
+      replay: false,
+      item: {
+        id: cmd.id,
+        outcome: 'ATTENTION',
+        reason_class: err.reasonClass,
+        reason_code: err.reasonCode,
+        ref: opts.requestRef,
+      },
+    }
+  }
+  throw err
+}
+
 /**
  * Executes a single command directly under a pre-resolved `SyncDeviceIdentity`
  * without verifying a live device Bearer token (used by `acceptManual` for revoked/
@@ -882,121 +1051,30 @@ export async function processCommandAs(
     }),
   )
 
-  const runInsideTx = async (tx: TenantTx): Promise<ProcessCommandAsResult> => {
-    const claim = await claimOrLoadExisting(
-      tx,
-      outboxClaimParams({
-        cmd,
-        device: identity,
-        payloadHash,
-        payloadSize,
-        requestRef: opts.requestRef,
-        appVersion: safeAppVersion,
-        receivedAtIso,
-      }),
-    )
-
-    if (!claim.claimed) {
-      const { existing } = claim
-      if (existing.payloadHash !== payloadHash && !(opts.allowReplaceAttention && existing.status === 'ATTENTION')) {
-        throw new HashMismatchReplayError()
-      }
-
-      if (existing.status === 'ACKED' || existing.status === 'ACCEPTED_MANUAL') {
-        return {
-          replay: true,
-          item: { id: cmd.id, outcome: 'ACK', result: existing.result },
-        }
-      }
-
-      if (!opts.allowReplaceAttention) {
-        return {
-          replay: true,
-          item: await attentionReplayItem(tx, identity.tenantId, cmd.id, opts.requestRef),
-        }
-      }
-    }
-
-    const ackResult = await runHandlerAndAck(tx, {
-      handler,
-      cmd,
-      parsedPayload,
-      device: identity,
-      appVersion: safeAppVersion,
-      clockOffsetMs: opts.reqClockOffsetMs ?? 0,
-      receivedAtIso,
-      requestRef: opts.requestRef,
-      startedAt,
-      status: opts.markStatus ?? 'ACKED',
-    })
-
-    return {
-      replay: false,
-      item: {
-        id: cmd.id,
-        outcome: 'ACK',
-        result: ackResult,
-      },
-    }
+  const runArgs: CommandAsRunArgs = {
+    handler,
+    identity,
+    cmd,
+    parsedPayload,
+    payloadHash,
+    payloadSize,
+    opts,
+    appVersion: safeAppVersion,
+    receivedAtIso,
+    startedAt,
   }
 
   if (opts.tx) {
-    return runInsideTx(opts.tx)
+    return claimAndRunCommandAs(opts.tx, runArgs)
   }
 
   try {
-    return await withTenant(identity.tenantId, runInsideTx, {
+    return await withTenant(identity.tenantId, (tx) => claimAndRunCommandAs(tx, runArgs), {
       statementTimeoutMs: 10_000,
       lockTimeoutMs: opts.lockTimeoutMs,
     })
   } catch (err: unknown) {
-    if (err instanceof HoldDependencyError) {
-      return { replay: false, item: { id: cmd.id, outcome: 'HELD' } }
-    }
-    if (err instanceof HashMismatchReplayError) {
-      return {
-        replay: false,
-        item: {
-          id: cmd.id,
-          outcome: 'ATTENTION',
-          reason_class: 'STRUCTURAL',
-          reason_code: 'VALIDATION_FAILED',
-          ref: opts.requestRef,
-        },
-      }
-    }
-    if (err instanceof CommandRejected) {
-      const durationMs = Math.max(0, Math.round(performance.now() - startedAt))
-      await withTenant(identity.tenantId, async (tx) => {
-        await insertAttentionRecord(
-          tx,
-          attentionRecordParams({
-            cmd,
-            device: identity,
-            payloadHash,
-            payloadSize,
-            reasonClass: err.reasonClass,
-            reasonCode: err.reasonCode,
-            detail: err.detail,
-            requestRef: opts.requestRef,
-            appVersion: safeAppVersion,
-            receivedAtIso,
-            durationMs,
-          }),
-        )
-      })
-      return {
-        replay: false,
-        item: {
-          id: cmd.id,
-          outcome: 'ATTENTION',
-          reason_class: err.reasonClass,
-          reason_code: err.reasonCode,
-          ref: opts.requestRef,
-        },
-      }
-    }
-    throw err
+    return commandAsFailureResult(err, runArgs)
   }
 }
 
