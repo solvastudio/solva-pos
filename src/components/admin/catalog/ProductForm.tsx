@@ -115,7 +115,7 @@ export function ProductForm({
     setHasVariants,
     draftAttrs,
     setDraftAttrs,
-  } = useProductFormFields(prod, categories, uoms)
+  } = useProductFormFields(prod)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)

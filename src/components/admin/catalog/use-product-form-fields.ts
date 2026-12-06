@@ -1,10 +1,5 @@
 import { useState } from 'react'
-import type {
-  AdminProductDetail,
-  CategoryView,
-  ProductType,
-  UomView,
-} from '~/modules/catalog/shared'
+import type { AdminProductDetail, ProductType } from '~/modules/catalog/shared'
 
 export interface DraftAttribute {
   id: string
@@ -28,17 +23,13 @@ export function parseDraftAttributes(
     .filter((a) => a.name.length > 0 && a.values.length > 0)
 }
 
-/** Editable product fields of the form, initialised from the loaded product (or sensible defaults). */
-export function useProductFormFields(
-  prod: AdminProductDetail['product'] | null,
-  categories: readonly CategoryView[],
-  uoms: readonly UomView[],
-) {
+/** Editable product fields of the form, initialised from the loaded product (or empty for required selects). */
+export function useProductFormFields(prod: AdminProductDetail['product'] | null) {
   const [name, setName] = useState(prod?.name ?? '')
   const [code, setCode] = useState(prod?.code ?? '')
-  const [categoryId, setCategoryId] = useState(prod?.categoryId ?? categories[0]?.id ?? '')
+  const [categoryId, setCategoryId] = useState(prod?.categoryId ?? '')
   const [productType, setProductType] = useState<ProductType>(prod?.productType ?? 'RETAIL')
-  const [baseUomId, setBaseUomId] = useState(prod?.baseUomId ?? uoms[0]?.id ?? '')
+  const [baseUomId, setBaseUomId] = useState(prod?.baseUomId ?? '')
   const [barcode, setBarcode] = useState('')
   const [trackStock, setTrackStock] = useState(prod?.trackStock ?? true)
   const [taxable, setTaxable] = useState(prod?.taxable ?? true)

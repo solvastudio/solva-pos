@@ -431,4 +431,28 @@ describe('ProductForm type change & businessType UI', () => {
     )
     avail.unmount()
   })
+
+  it('leaves Category and Base UOM unselected on a new product even when options exist', async () => {
+    const user = userEvent.setup()
+    wrap(
+      <ProductForm
+        tenantSlug="acme"
+        categories={CATEGORIES}
+        uoms={UOMS}
+        canEditMaster={true}
+        canManageTenantWide={true}
+        scopedOutletIds={null}
+      />,
+    )
+
+    expect(screen.getByRole('combobox', { name: 'Category' })).toHaveTextContent('Choose category')
+    expect(screen.getByRole('combobox', { name: 'Base UOM' })).toHaveTextContent('Choose base UOM')
+
+    await user.type(screen.getByLabelText(/Product name/i), 'Teh Botol')
+    await user.type(screen.getByLabelText(/^Code$/i), 'TEH-01')
+    await user.click(screen.getByRole('button', { name: 'Save product' }))
+
+    expect(screen.getByText(/Select Category first/i)).toBeTruthy()
+    expect(screen.getByText(/Select Base UOM first/i)).toBeTruthy()
+  })
 })
