@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import type { BootResult } from '~/pos/boot/boot'
+import type { OutletRecord } from '~/pos/db/types'
 import { getOutlet, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
 import { useShift } from '~/pos/hooks/use-shift'
@@ -34,6 +35,7 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
   const [staffName, setStaffName] = useState('')
   const [staffMap, setStaffMap] = useState<ReadonlyMap<string, string>>(new Map())
   const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
+  const [outlet, setOutlet] = useState<OutletRecord | null>(null)
   const [clockBounds, setClockBounds] = useState<ClockBounds>(() => ({
     trustedNowMs: Date.now(),
     maxSeenMs: Date.now(),
@@ -47,7 +49,7 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
       listRegisters(db, device.outlet_id),
       listActiveStaff(db),
       getMeta(db, 'clock'),
-    ]).then(([outlet, regs, staff, clockMeta]) => {
+    ]).then(([loadedOutlet, regs, staff, clockMeta]) => {
       if (cancelled) return
       const map = new Map<string, string>()
       for (const s of staff) {
@@ -55,9 +57,10 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
       }
       setStaffMap(map)
       setStaffName(map.get(sessionStaff.staffId) ?? '')
+      setOutlet(loadedOutlet ?? null)
       const reg = regs.find((r) => r.id === device.register_id)
-      if (outlet && reg) {
-        setOutletLabel(formatPosOutletLabel(outlet, reg))
+      if (loadedOutlet && reg) {
+        setOutletLabel(formatPosOutletLabel(loadedOutlet, reg))
       }
       const now = Date.now()
       const trustedNowMs = now + (clockMeta?.offset_ms ?? 0)
@@ -105,6 +108,7 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
     sessionStaff,
     staffName: staffName || sessionStaff?.staffId || '',
     staffMap,
+    outlet,
     outletLabel,
     openShift,
     clockBounds,

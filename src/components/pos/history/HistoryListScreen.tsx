@@ -9,7 +9,7 @@ import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
 import { Segmented } from '~/components/ui/Segmented'
 import { ReceiptText, Search, WifiOff } from '~/components/ui/icons'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { businessDate, formatMoney, toMoney, type OutletTimezone } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
 import { observeLocalSales } from '~/pos/data/sale.repo'
@@ -53,12 +53,19 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
     return () => sub.unsubscribe()
   }, [shell.db])
 
-  const activeBusinessDate = shell.openShift?.business_date ?? new Date().toISOString().slice(0, 10)
+  // Filter "Today" by actual outlet business date, not openShift.business_date (a shift left open from yesterday stays on yesterday's business_date).
+  const todayBusinessDate = shell.outlet
+    ? businessDate(
+        new Date(shell.clockBounds.trustedNowMs).toISOString(),
+        shell.outlet.timezone as OutletTimezone,
+        shell.outlet.day_cutoff_time.slice(0, 5),
+      )
+    : new Date(shell.clockBounds.trustedNowMs).toISOString().slice(0, 10)
 
   const filteredSales = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     return sales.filter((s) => {
-      if (dateFilter === 'TODAY' && s.business_date !== activeBusinessDate) return false
+      if (dateFilter === 'TODAY' && s.business_date !== todayBusinessDate) return false
       if (statusFilter !== 'ALL' && s.status !== statusFilter) return false
       if (q.length > 0) {
         const cashier = (shell.staffMap.get(s.created_by) ?? '').toLowerCase()
@@ -66,7 +73,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
       }
       return true
     })
-  }, [sales, dateFilter, activeBusinessDate, statusFilter, searchQuery, shell.staffMap])
+  }, [sales, dateFilter, todayBusinessDate, statusFilter, searchQuery, shell.staffMap])
 
   const trimmedQuery = searchQuery.trim()
   const showRemoteCta = trimmedQuery.length >= 4 && filteredSales.length === 0

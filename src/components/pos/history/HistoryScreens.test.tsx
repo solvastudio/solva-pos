@@ -170,11 +170,14 @@ async function seedHistoryDb(): Promise<{ db: SolvaDb; bootResult: BootResult; s
 }
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.parse('2026-11-20T09:00:00.000Z'))
   await changeLocale('en-US')
   mockNavigate.mockReset()
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   cleanup()
   clearSession()
   await deleteTenantDbForTests(T1)
@@ -267,5 +270,76 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     expect(await inDialog.findByLabelText('Void reason')).toBeTruthy()
     expect(inDialog.getByLabelText('Reason')).toBeTruthy()
     expect(inDialog.getByLabelText('Choose supervisor')).toBeTruthy()
+  })
+
+  it('filters Today by actual outlet business date even when an older shift is still open', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult } = await seedHistoryDb()
+
+    // Simulate next business day (2026-11-21 14:34 Asia/Jakarta = 07:34Z) without closing the 2026-11-20 shift.
+    const nextDayIso = '2026-11-21T07:34:00.000Z'
+    const nextDayMs = Date.parse(nextDayIso)
+    vi.setSystemTime(nextDayMs)
+
+    let cart = createEmptyCart({
+      finalizeId: '0192a000-0000-7000-8000-00000000e202',
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'NONE',
+        taxRate: '0',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      },
+      cashRoundingUnit: 100,
+      taxRateId: null,
+      createdAt: nextDayIso,
+      shiftId: null,
+    })
+    const added = addItem(
+      cart,
+      {
+        skuId: '0192a000-0000-7000-8000-00000000e301',
+        productId: '0192a000-0000-7000-8000-00000000e302',
+        uomId: '0192a000-0000-7000-8000-00000000e303',
+        skuCode: 'KOP',
+        itemName: 'Kopi Tubruk',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: false,
+        productType: 'RETAIL',
+        trackStock: true,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(20_000), source: 'DEFAULT' },
+      },
+      { newId: '0192a000-0000-7000-8000-00000000e305' },
+    )
+    if (!added.ok) throw new Error('expected ok')
+    cart = added.cart
+
+    await finalizeSale(
+      db,
+      {
+        cart,
+        payments: [{ methodId: PM_CASH, methodCode: 'CASH', methodName: 'Tunai', kind: 'CASH', amount: toMoney(20_000) }],
+        staffId: STAFF,
+      },
+      { nowMs: () => nextDayMs },
+    )
+
+    render(
+      <ToastProvider>
+        <HistoryListScreen tenant="demo" bootResult={bootResult} />
+      </ToastProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('OUT01-POS01-1126-000002')).toBeTruthy()
+    })
+    expect(screen.queryByText('OUT01-POS01-1126-000001')).toBeNull()
+
+    await user.click(screen.getByRole('radio', { name: 'All' }))
+    expect(screen.getByText('OUT01-POS01-1126-000002')).toBeTruthy()
+    expect(screen.getByText('OUT01-POS01-1126-000001')).toBeTruthy()
   })
 })
