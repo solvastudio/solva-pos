@@ -6,7 +6,7 @@ import { IconButton } from './IconButton'
 import { Eye, EyeOff } from './icons'
 
 const inputWrapperVariants = cva(
-  'flex items-center gap-2 rounded-control border bg-surface px-3 transition-colors focus-within:ring-2 focus-within:ring-focus-ring focus-within:ring-offset-0',
+  'flex min-w-0 items-center gap-2 rounded-control border bg-surface px-3 transition-colors focus-within:ring-2 focus-within:ring-focus-ring focus-within:ring-offset-0',
   {
     variants: {
       controlSize: {

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
 import { getTransferFn, listTransfersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { receiveTransferFn, saveTransferDraftFn, sendTransferFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -12,6 +12,7 @@ import {
   addOneScanQty,
   scanMatchesUnit,
   formatOutletName,
+  stockDocStatusChip,
   todayIso,
   unwrapAction,
   useOutletOptions,
@@ -107,7 +108,11 @@ export function TransfersTab() {
     { id: 'docNo', header: t('admin.stock.colDocNo'), cell: (r) => <span className="font-mono">{r.docNo}</span> },
     { id: 'route', header: t('admin.stock.colRoute'), cell: (r) => `${outletLabel(r.fromOutletId)} → ${outletLabel(r.toOutletId)}` },
     { id: 'date', header: t('admin.stock.colDate'), cell: (r) => r.businessDate },
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
     {
       id: 'actions',
       header: '',
@@ -127,23 +132,23 @@ export function TransfersTab() {
         <h2 id="tr-form-title" className="text-h3 font-semibold text-ink">{t('admin.stock.transferFormTitle')}</h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Field label={t('admin.stock.colFrom')} htmlFor="tr-from">
-            <Select id="tr-from" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={fromId} onValueChange={handleFromChange} />
+            <Select id="tr-from" size="md" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={fromId} onValueChange={handleFromChange} />
           </Field>
           <Field label={t('admin.stock.colTo')} htmlFor="tr-to">
-            <Select id="tr-to" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...validDestinations.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={toId} onValueChange={setToId} />
+            <Select id="tr-to" size="md" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...validDestinations.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={toId} onValueChange={setToId} />
           </Field>
           <Field label={t('admin.stock.colDate')} htmlFor="tr-date">
-            <Input id="tr-date" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <Input id="tr-date" controlSize="md" className="w-full" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </Field>
           <Field label={t('admin.stock.colItem')} htmlFor="tr-sku">
-            <Select id="tr-sku" options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]} value={skuId} onValueChange={(v) => { setSkuId(v); setUom(null) }} />
+            <Select id="tr-sku" size="md" options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]} value={skuId} onValueChange={(v) => { setSkuId(v); setUom(null) }} />
           </Field>
         </div>
         <BarcodeScanInput id="tr-scan" onScan={handleScan} />
         {uom ? <p className="text-caption text-ink-muted">{t('admin.stock.lineUnit', { uom: uom.code })}</p> : null}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <Field label={t('admin.stock.colQty')} htmlFor="tr-qty" className="max-w-xs">
-            <Input id="tr-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <Input id="tr-qty" controlSize="md" className="w-full" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} />
           </Field>
           <Button
             variant="primary"

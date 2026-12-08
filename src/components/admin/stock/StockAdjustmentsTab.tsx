@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Plus, type DataTableColumn } from '~/components/ui'
 import { getAdjFn, listAdjFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import type { BusinessType } from '~/modules/identity/shared'
@@ -10,7 +10,7 @@ import { fromAdjDetail, type AdjFormState } from './adj-form-state'
 import { AdjDetailPanel } from './AdjDetailPanel'
 import { AdjForm } from './AdjForm'
 import type { AdjListRowView } from './stock-doc-types'
-import { formatOutletName, useOutletOptions, useStockInvalidate } from './stock-shared'
+import { formatOutletName, stockDocStatusChip, useOutletOptions, useStockInvalidate } from './stock-shared'
 
 export interface StockAdjustmentsTabProps {
   canViewCost: boolean
@@ -72,7 +72,11 @@ export function StockAdjustmentsTab({ canViewCost, businessType }: StockAdjustme
       numeric: true,
       cell: (r) => <span className="font-mono tabular-nums">{r.lineCount}</span>,
     },
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
   ]
 
   if (editing !== null) {
@@ -92,7 +96,12 @@ export function StockAdjustmentsTab({ canViewCost, businessType }: StockAdjustme
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
-        <Button variant="primary" size="md" onClick={() => setEditing('new')}>
+        <Button
+          variant="primary"
+          size="md"
+          leadingIcon={<Plus className="size-4" aria-hidden="true" />}
+          onClick={() => setEditing('new')}
+        >
           {t('admin.stock.adj.newAction')}
         </Button>
       </div>

@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Dialog, Field, Input, Select, useToast, type DataTableColumn } from '~/components/ui'
 import { getStocktakeFn, listStocktakesFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import {
   cancelStocktakeFn,
@@ -15,6 +15,7 @@ import { BarcodeScanInput } from './BarcodeScanInput'
 import type { StocktakeRow } from './stock-doc-types'
 import {
   formatOutletName,
+  stockDocStatusChip,
   todayIso,
   unwrapAction,
   useOutletOptions,
@@ -74,7 +75,11 @@ export function StocktakesTab() {
     { id: 'docNo', header: t('admin.stock.colDocNo'), cell: (r) => <span className="font-mono">{r.docNo}</span> },
     { id: 'outlet', header: t('admin.stock.colOutlet'), cell: (r) => outletLabel(r.outletId) },
     { id: 'date', header: t('admin.stock.colDate'), cell: (r) => r.businessDate },
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
     {
       id: 'actions',
       header: '',
@@ -100,12 +105,12 @@ export function StocktakesTab() {
       <section aria-labelledby="sto-form-title" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4">
         <h2 id="sto-form-title" className="text-h3 font-semibold text-ink">{t('admin.stock.stocktakeFormTitle')}</h2>
         <p className="text-body-sm text-ink-muted">{t('admin.stock.stocktakeHelp')}</p>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-end">
           <Field label={t('admin.stock.colOutlet')} htmlFor="sto-outlet">
-            <Select id="sto-outlet" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={outletId} onValueChange={setOutletId} />
+            <Select id="sto-outlet" size="md" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={outletId} onValueChange={setOutletId} />
           </Field>
           <Field label={t('admin.stock.colDate')} htmlFor="sto-date">
-            <Input id="sto-date" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
+            <Input id="sto-date" controlSize="md" className="w-full" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
           </Field>
           <div className="flex items-end">
             <Button variant="primary" size="md" disabled={!outletId} loading={createMut.isPending} onClick={() => createMut.mutate()}>

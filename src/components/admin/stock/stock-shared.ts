@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useToast } from '~/components/ui'
+import { useToast, type ChipStatus } from '~/components/ui'
 import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
@@ -119,5 +119,20 @@ export function addOneScanQty(current: string): string | null {
     return addQty(base, parseQty('1'))
   } catch {
     return null
+  }
+}
+
+/** Maps a stock document lifecycle status to a standard UI `Chip` status. */
+export function stockDocStatusChip(status: string): ChipStatus {
+  switch (status) {
+    case 'POSTED':
+    case 'RECEIVED':
+      return 'active'
+    case 'SENT':
+      return 'in_transit'
+    case 'CANCELED':
+      return 'void'
+    default:
+      return 'open_price'
   }
 }

@@ -169,20 +169,21 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
   }, [previewResult])
 
   return (
-    <section aria-labelledby="grr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby="grr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <h2 id="grr-form-title" className="text-h3 font-semibold text-ink">
           {t('admin.stock.grr.formTitle')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="secondary" size="sm" onClick={onDone}>
           {t('common.back')}
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label={t('admin.stock.gra.grRef')} htmlFor="grr-gr-ref">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
+        <Field label={t('admin.stock.gra.grRef')} htmlFor="grr-gr-ref" className="min-w-0 md:col-span-6">
           <Select
             id="grr-gr-ref"
+            size="md"
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseItem') },
@@ -196,7 +197,7 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
           />
         </Field>
         {state.goodsReceiptId ? (
-          <div className="flex items-end pb-2 text-body-sm text-ink-soft">
+          <div className="flex h-control-md items-center rounded-control border border-line bg-surface-sunken/50 px-3 text-body-sm text-ink-soft md:col-span-6">
             <span>{t('admin.stock.grr.supplierLabel', { name: supplierName })}</span>
           </div>
         ) : null}
@@ -206,18 +207,24 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
         {state.lines.map((line) => (
           <div
             key={line.grLineId}
-            className="grid grid-cols-1 items-end gap-3 rounded-control border border-line bg-surface-sunken/40 p-3 md:grid-cols-[2fr_1fr_1fr_1fr]"
+            className="grid grid-cols-1 items-center gap-3 rounded-control border border-line bg-surface-sunken/35 p-3.5 md:grid-cols-12"
           >
-            <div className="font-medium text-ink">{skuLabel(line.skuId)}</div>
-            <div className="text-body-sm text-ink-soft">
-              {t('admin.stock.lineUnit', { uom: line.uomCode || t('common.dash') })}
+            <div className="flex min-w-0 flex-col gap-1.5 md:col-span-8">
+              <div className="font-medium text-ink">{skuLabel(line.skuId)}</div>
+              <div className="flex flex-wrap items-center gap-2 text-caption text-ink-soft">
+                <span className="rounded-xs border border-line bg-surface px-2 py-0.5">
+                  {t('admin.stock.lineUnit', { uom: line.uomCode || t('common.dash') })}
+                </span>
+                <span className="rounded-xs border border-line bg-surface px-2 py-0.5 font-mono tabular-nums">
+                  {`${t('admin.stock.grr.colRemaining')}: ${line.baseUomCode ? `${line.netQtyBase} ${line.baseUomCode}` : line.netQtyBase}`}
+                </span>
+              </div>
             </div>
-            <div className="text-body-sm text-ink-soft">
-              {`${t('admin.stock.grr.colRemaining')}: ${line.baseUomCode ? `${line.netQtyBase} ${line.baseUomCode}` : line.netQtyBase}`}
-            </div>
-            <Field label={t('admin.stock.grr.colQty')} htmlFor={`grr-qty-${line.grLineId}`}>
+            <Field label={t('admin.stock.grr.colQty')} htmlFor={`grr-qty-${line.grLineId}`} className="min-w-0 md:col-span-4">
               <Input
                 id={`grr-qty-${line.grLineId}`}
+                controlSize="md"
+                className="w-full"
                 inputMode="decimal"
                 value={line.qty}
                 onChange={(e) => updateLine(line.grLineId, { qty: e.target.value })}
@@ -228,7 +235,7 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
       </div>
 
       {isPkp ? (
-        <div className="flex flex-wrap items-end gap-3 rounded-control border border-line bg-surface-sunken/40 p-3">
+        <div className="flex flex-wrap items-end gap-3 rounded-control border border-line bg-surface-sunken/40 p-3.5">
           <Field label={t('admin.stock.grr.ppnAmount')} htmlFor="grr-ppn" className="min-w-44 flex-1">
             <MoneyInput
               id="grr-ppn"
@@ -251,13 +258,15 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
       <Field label={t('admin.stock.gr.note')} htmlFor="grr-note">
         <Input
           id="grr-note"
+          controlSize="md"
+          className="w-full"
           maxLength={500}
           value={state.note}
           onChange={(e) => setState((cur) => ({ ...cur, note: e.target.value }))}
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>

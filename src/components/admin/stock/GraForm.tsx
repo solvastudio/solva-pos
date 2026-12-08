@@ -227,20 +227,21 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
   const dash = t('common.dash')
 
   return (
-    <section aria-labelledby="gra-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby="gra-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <h2 id="gra-form-title" className="text-h3 font-semibold text-ink">
           {t('admin.stock.gra.formTitle')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="secondary" size="sm" onClick={onDone}>
           {t('common.back')}
         </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label={t('admin.stock.gra.grRef')} htmlFor="gra-gr-ref">
+        <Field label={t('admin.stock.gra.grRef')} htmlFor="gra-gr-ref" className="min-w-0">
           <Select
             id="gra-gr-ref"
+            size="md"
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseItem') },
@@ -253,9 +254,10 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
             onValueChange={handleGrChange}
           />
         </Field>
-        <Field label={t('admin.stock.gra.reasonLabel')} htmlFor="gra-reason">
+        <Field label={t('admin.stock.gra.reasonLabel')} htmlFor="gra-reason" className="min-w-0">
           <Select
             id="gra-reason"
+            size="md"
             options={GR_ADJUSTMENT_REASONS.map((r) => ({
               value: r,
               label: t(`admin.stock.gra.reason.${r}`),
@@ -324,11 +326,12 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
               </div>
 
               {state.reason === 'KOREKSI_PPN' ? (
-                <div className="flex flex-col gap-1.5">
+                <div className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-label font-medium text-ink">{t('admin.stock.gra.colPpnDelta')}</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     <Segmented
                       size="sm"
+                      className="shrink-0"
                       disabled={!line.taxable}
                       ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${line.lineNo}`}
                       options={signOptions}
@@ -337,6 +340,7 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                     />
                     <MoneyInput
                       id={`gra-ppn-${line.grLineId}`}
+                      className="min-w-0 flex-1"
                       disabled={!line.taxable}
                       ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${info.label}`}
                       value={line.ppnAbs}
@@ -346,10 +350,12 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                 </div>
               ) : state.reason === 'KOREKSI_QTY' ? (
                 <div className="flex flex-col gap-3">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <Field label={t('admin.stock.gra.colQtyDelta')} htmlFor={`gra-qd-${line.grLineId}`}>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+                    <Field label={t('admin.stock.gra.colQtyDelta')} htmlFor={`gra-qd-${line.grLineId}`} className="min-w-0 md:col-span-3">
                       <Input
                         id={`gra-qd-${line.grLineId}`}
+                        controlSize="md"
+                        className="w-full"
                         inputMode="decimal"
                         value={line.qtyDelta}
                         onChange={(e) => {
@@ -361,19 +367,22 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                         }}
                       />
                     </Field>
-                    <Field label={t('admin.stock.gra.colBonusDelta')} htmlFor={`gra-qb-${line.grLineId}`}>
+                    <Field label={t('admin.stock.gra.colBonusDelta')} htmlFor={`gra-qb-${line.grLineId}`} className="min-w-0 md:col-span-3">
                       <Input
                         id={`gra-qb-${line.grLineId}`}
+                        controlSize="md"
+                        className="w-full"
                         inputMode="decimal"
                         value={line.qtyBonusDelta}
                         onChange={(e) => updateLine(line.grLineId, { qtyBonusDelta: e.target.value })}
                       />
                     </Field>
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex min-w-0 flex-col gap-1.5 md:col-span-6">
                       <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         <Segmented
                           size="sm"
+                          className="shrink-0"
                           ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
                           options={signOptions}
                           value={line.valueNegative ? 'MINUS' : 'PLUS'}
@@ -381,6 +390,7 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                         />
                         <MoneyInput
                           id={`gra-val-${line.grLineId}`}
+                          className="min-w-0 flex-1"
                           ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
                           value={line.valueAbs}
                           onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
@@ -416,12 +426,13 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                   ) : null}
                 </div>
               ) : (
-                <div className="flex flex-col gap-1.5">
+                <div className="flex min-w-0 flex-col gap-1.5">
                   <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex min-w-0 items-center gap-2">
                     {showSign ? (
                       <Segmented
                         size="sm"
+                        className="shrink-0"
                         ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
                         options={signOptions}
                         value={line.valueNegative ? 'MINUS' : 'PLUS'}
@@ -430,6 +441,7 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                     ) : null}
                     <MoneyInput
                       id={`gra-val-${line.grLineId}`}
+                      className="min-w-0 flex-1"
                       ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
                       value={line.valueAbs}
                       onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
@@ -445,13 +457,15 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
       <Field label={t('admin.stock.gr.note')} htmlFor="gra-note">
         <Input
           id="gra-note"
+          controlSize="md"
+          className="w-full"
           maxLength={500}
           value={state.note}
           onChange={(e) => setState((cur) => ({ ...cur, note: e.target.value }))}
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>

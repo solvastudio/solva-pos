@@ -44,7 +44,7 @@ export function MoneyInput({
   }, [value, focused])
 
   return (
-    <div className={cn('relative inline-flex w-full items-center', className)}>
+    <div className={cn('relative flex min-w-0 w-full items-center', className)}>
       <span
         aria-hidden="true"
         className="pointer-events-none absolute left-3 text-caption font-medium text-ink-soft"
@@ -92,7 +92,7 @@ export function MoneyInput({
           }
         }}
         className={cn(
-          'min-h-control-md w-full rounded-sm border bg-surface pl-9 pr-3 text-right font-mono tabular-nums text-body text-ink placeholder:text-ink-disabled focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled',
+          'min-h-control-md w-full rounded-control border bg-surface pl-9 pr-3 text-right font-mono tabular-nums text-body text-ink placeholder:text-ink-disabled focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled',
           error
             ? 'border-danger-line focus-visible:ring-danger-solid'
             : dirty

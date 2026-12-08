@@ -4,7 +4,7 @@ import { cn } from '~/lib/cn'
 import { Button } from './Button'
 import { EmptyState } from './EmptyState'
 import { Skeleton } from './Skeleton'
-import { ChevronDown, ChevronUp } from './icons'
+import { ChevronDown, ChevronUp, Inbox } from './icons'
 
 export interface DataTableColumn<T> {
   readonly id: string
@@ -108,7 +108,7 @@ export function DataTable<T>({
     return (
       <div className={cn('rounded-card border border-line bg-surface', className)}>
         <EmptyState
-          icon={emptyIcon}
+          icon={emptyIcon ?? <Inbox className="size-10" aria-hidden="true" />}
           title={emptyTitle}
           description={emptyDescription}
           action={emptyAction}

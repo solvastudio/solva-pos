@@ -2,14 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Plus, type DataTableColumn } from '~/components/ui'
 import { getGrrFn, listGrLineNetStatesFn, listGrrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { fromGrrDetail, type GrrFormState } from './grr-form-state'
 import { GrrDetailPanel } from './GrrDetailPanel'
 import { GrrForm } from './GrrForm'
 import type { GrrListRowView } from './stock-doc-types'
-import { formatOutletName, useOutletOptions, useStockInvalidate } from './stock-shared'
+import { formatOutletName, stockDocStatusChip, useOutletOptions, useStockInvalidate } from './stock-shared'
 
 export interface PurchaseReturnsTabProps {
   canViewCost: boolean
@@ -88,7 +88,11 @@ export function PurchaseReturnsTab({
       header: t('admin.stock.gr.supplier'),
       cell: (r) => suppliers.find((s) => s.id === r.supplierId)?.name ?? dash,
     },
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
   ]
 
   if (editing !== null) {
@@ -112,6 +116,7 @@ export function PurchaseReturnsTab({
         <Button
           variant="primary"
           size="md"
+          leadingIcon={<Plus className="size-4" aria-hidden="true" />}
           onClick={() => {
             setPrefillGrId(undefined)
             setEditing('new')

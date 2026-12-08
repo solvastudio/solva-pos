@@ -79,12 +79,12 @@ export function SuppliersTab({ canManage }: SuppliersTabProps) {
       {canManage ? (
       <section aria-labelledby="sup-form-title" className="flex flex-col gap-4 rounded-card border border-line bg-surface p-4">
         <h2 id="sup-form-title" className="text-h3 font-semibold text-ink">{t('admin.stock.supplierFormTitle')}</h2>
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 md:items-end">
           <Field label={t('admin.stock.colSupplierName')} htmlFor="sup-name">
-            <Input id="sup-name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+            <Input id="sup-name" controlSize="md" className="w-full" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field label={t('admin.stock.colContact')} htmlFor="sup-contact">
-            <Input id="sup-contact" maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />
+            <Input id="sup-contact" controlSize="md" className="w-full" maxLength={200} value={contact} onChange={(e) => setContact(e.target.value)} />
           </Field>
           <div className="flex items-end">
             <Button variant="primary" size="md" disabled={name.trim().length === 0} loading={saveMut.isPending} onClick={() => saveMut.mutate()}>

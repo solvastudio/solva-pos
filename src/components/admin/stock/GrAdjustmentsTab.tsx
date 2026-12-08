@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Plus, type DataTableColumn } from '~/components/ui'
 import { getGraFn, listGraFn, listGrLineNetStatesFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
@@ -10,7 +10,7 @@ import { fromGraDetail, type GraFormState } from './gra-form-state'
 import { GraDetailPanel } from './GraDetailPanel'
 import { GraForm } from './GraForm'
 import type { GraListRowView } from './stock-doc-types'
-import { formatOutletName, useOutletOptions, useStockInvalidate } from './stock-shared'
+import { formatOutletName, stockDocStatusChip, useOutletOptions, useStockInvalidate } from './stock-shared'
 
 export interface GrAdjustmentsTabProps {
   canViewCost: boolean
@@ -105,7 +105,11 @@ export function GrAdjustmentsTab({
           },
         ]
       : []),
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
   ]
 
   if (editing !== null) {
@@ -129,6 +133,7 @@ export function GrAdjustmentsTab({
         <Button
           variant="primary"
           size="md"
+          leadingIcon={<Plus className="size-4" aria-hidden="true" />}
           onClick={() => {
             setPrefillGrId(undefined)
             setEditing('new')

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Plus, type DataTableColumn } from '~/components/ui'
 import { getGrFn, listGrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
@@ -10,7 +10,7 @@ import { fromGrDetail, type GrFormState } from './gr-form-state'
 import { GrDetailPanel } from './GrDetailPanel'
 import { GrForm } from './GrForm'
 import type { GrRow } from './stock-doc-types'
-import { formatOutletName, useOutletOptions, useStockInvalidate } from './stock-shared'
+import { formatOutletName, stockDocStatusChip, useOutletOptions, useStockInvalidate } from './stock-shared'
 
 export interface ReceiptsTabProps {
   canViewCost?: boolean
@@ -77,7 +77,11 @@ export function ReceiptsTab({ canViewCost = false, canCostAdjust = false }: Rece
       numeric: true,
       cell: (r) => <span className="font-mono tabular-nums">{formatMoney(toMoney(r.invoiceTotal), locale)}</span>,
     },
-    { id: 'status', header: t('admin.stock.colStatus'), cell: (r) => r.status },
+    {
+      id: 'status',
+      header: t('admin.stock.colStatus'),
+      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={r.status} size="sm" />,
+    },
   ]
 
   if (editing !== undefined) {
@@ -94,9 +98,15 @@ export function ReceiptsTab({ canViewCost = false, canCostAdjust = false }: Rece
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex justify-end">
-        <Button variant="primary" size="md" onClick={() => setEditing(null)}>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-body-sm text-ink-soft">{t('admin.stock.grListCaption')}</p>
+        <Button
+          variant="primary"
+          size="md"
+          leadingIcon={<Plus className="size-4" aria-hidden="true" />}
+          onClick={() => setEditing(null)}
+        >
           {t('admin.stock.gr.newAction')}
         </Button>
       </div>
@@ -106,6 +116,7 @@ export function ReceiptsTab({ canViewCost = false, canCostAdjust = false }: Rece
         columns={columns}
         rows={listQuery.data ?? []}
         getRowKey={(r) => r.id}
+        loading={listQuery.isLoading}
         emptyTitle={t('admin.stock.emptyTitle')}
       />
 

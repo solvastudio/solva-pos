@@ -9,6 +9,7 @@ import {
   IconButton,
   Input,
   MoneyInput,
+  Plus,
   Segmented,
   Select,
   Trash2,
@@ -210,20 +211,21 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
   const fmt = (n: number) => formatMoney(toMoney(n), locale)
 
   return (
-    <section aria-labelledby="gr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby="gr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <h2 id="gr-form-title" className="text-h3 font-semibold text-ink">
           {t('admin.stock.grFormTitle')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="secondary" size="sm" onClick={onDone}>
           {t('common.back')}
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Field label={t('admin.stock.colOutlet')} htmlFor="gr-outlet">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+        <Field label={t('admin.stock.colOutlet')} htmlFor="gr-outlet" className="min-w-0 md:col-span-4">
           <Select
             id="gr-outlet"
+            size="md"
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
@@ -233,17 +235,20 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
             onValueChange={(v) => updateState((s) => ({ ...s, outletId: v }))}
           />
         </Field>
-        <Field label={t('admin.stock.gr.supplier')} htmlFor="gr-supplier">
+        <Field label={t('admin.stock.gr.supplier')} htmlFor="gr-supplier" className="min-w-0 md:col-span-4">
           <Select
             id="gr-supplier"
+            size="md"
             options={suppliers.map((s) => ({ value: s.id, label: s.name }))}
             value={effectiveSupplierId}
             onValueChange={(v) => updateState((s) => ({ ...s, supplierId: v }))}
           />
         </Field>
-        <Field label={t('admin.stock.gr.invoiceDate')} htmlFor="gr-inv-date">
+        <Field label={t('admin.stock.gr.invoiceDate')} htmlFor="gr-inv-date" className="min-w-0 md:col-span-4">
           <Input
             id="gr-inv-date"
+            controlSize="md"
+            className="w-full"
             type="date"
             value={state.supplierInvoiceDate}
             onChange={(e) => updateState((s) => ({ ...s, supplierInvoiceDate: e.target.value }))}
@@ -251,37 +256,44 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
         </Field>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="flex flex-col justify-end">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start">
+        <div className="flex min-w-0 flex-col gap-2 md:col-span-5">
+          {state.noInvoice ? (
+            <Field label={t('admin.stock.gr.noInvoiceReason')} htmlFor="gr-no-inv-reason">
+              <Input
+                id="gr-no-inv-reason"
+                controlSize="md"
+                className="w-full"
+                maxLength={200}
+                value={state.noInvoiceReason}
+                onChange={(e) => updateState((s) => ({ ...s, noInvoiceReason: e.target.value }))}
+              />
+            </Field>
+          ) : (
+            <Field label={t('admin.stock.gr.invoiceNo')} htmlFor="gr-inv-no">
+              <Input
+                id="gr-inv-no"
+                controlSize="md"
+                className="w-full"
+                maxLength={60}
+                value={state.supplierRef}
+                onChange={(e) => updateState((s) => ({ ...s, supplierRef: e.target.value }))}
+              />
+            </Field>
+          )}
           <Checkbox
             id="gr-no-invoice"
             label={t('admin.stock.gr.noInvoice')}
             checked={state.noInvoice}
             onCheckedChange={(checked) => updateState((s) => ({ ...s, noInvoice: checked }))}
+            className="min-h-0"
           />
         </div>
-        {state.noInvoice ? (
-          <Field label={t('admin.stock.gr.noInvoiceReason')} htmlFor="gr-no-inv-reason">
-            <Input
-              id="gr-no-inv-reason"
-              maxLength={200}
-              value={state.noInvoiceReason}
-              onChange={(e) => updateState((s) => ({ ...s, noInvoiceReason: e.target.value }))}
-            />
-          </Field>
-        ) : (
-          <Field label={t('admin.stock.gr.invoiceNo')} htmlFor="gr-inv-no">
-            <Input
-              id="gr-inv-no"
-              maxLength={60}
-              value={state.supplierRef}
-              onChange={(e) => updateState((s) => ({ ...s, supplierRef: e.target.value }))}
-            />
-          </Field>
-        )}
-        <Field label={t('admin.stock.gr.note')} htmlFor="gr-note">
+        <Field label={t('admin.stock.gr.note')} htmlFor="gr-note" className="min-w-0 md:col-span-7">
           <Input
             id="gr-note"
+            controlSize="md"
+            className="w-full"
             maxLength={500}
             value={state.note}
             onChange={(e) => updateState((s) => ({ ...s, note: e.target.value }))}
@@ -311,6 +323,7 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
           <Button
             variant="secondary"
             size="sm"
+            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
             onClick={() => updateState((s) => ({ ...s, lines: [...s.lines, emptyGrLine()] }))}
           >
             {t('admin.stock.addLine')}
@@ -318,18 +331,20 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 border-t border-line pt-4 md:grid-cols-3">
-        <DiscountField
-          label={t('admin.stock.gr.docDiscount')}
-          kind={state.docDiscountKind}
-          pct={state.docDiscountPct}
-          nominal={state.docDiscountInput}
-          onKindChange={(v) => updateState((s) => ({ ...s, docDiscountKind: v }))}
-          onPctChange={(v) => updateState((s) => ({ ...s, docDiscountPct: v }))}
-          onNominalChange={(v) => updateState((s) => ({ ...s, docDiscountInput: v }))}
-        />
+      <div className="grid grid-cols-1 gap-4 border-t border-line pt-4 md:grid-cols-12 md:items-end">
+        <div className="min-w-0 md:col-span-5">
+          <DiscountField
+            label={t('admin.stock.gr.docDiscount')}
+            kind={state.docDiscountKind}
+            pct={state.docDiscountPct}
+            nominal={state.docDiscountInput}
+            onKindChange={(v) => updateState((s) => ({ ...s, docDiscountKind: v }))}
+            onPctChange={(v) => updateState((s) => ({ ...s, docDiscountPct: v }))}
+            onNominalChange={(v) => updateState((s) => ({ ...s, docDiscountInput: v }))}
+          />
+        </div>
 
-        <Field label={t('admin.stock.gr.ppnAmount')} htmlFor="gr-ppn">
+        <Field label={t('admin.stock.gr.ppnAmount')} htmlFor="gr-ppn" className="min-w-0 md:col-span-4">
           <MoneyInput
             id="gr-ppn"
             value={state.ppnAmount}
@@ -337,9 +352,11 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
           />
         </Field>
 
-        <div className="flex flex-col gap-1.5">
+        <div className="flex min-w-0 flex-col gap-1.5 md:col-span-3">
           <span className="text-label font-medium text-ink">{t('admin.stock.gr.allocMode')}</span>
           <Segmented
+            size="sm"
+            className="w-full"
             ariaLabel={t('admin.stock.gr.allocMode')}
             options={[
               { value: 'AUTO', label: t('admin.stock.gr.allocAuto') },
@@ -351,12 +368,13 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
         </div>
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2.5 rounded-control border border-line/80 bg-surface-subtle/50 p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-label font-medium text-ink">{t('admin.stock.gr.charges')}</span>
           <Button
             variant="secondary"
             size="sm"
+            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
             disabled={state.charges.length >= 20}
             onClick={() => updateState((s) => ({ ...s, charges: [...s.charges, emptyGrCharge()] }))}
           >
@@ -364,8 +382,10 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
           </Button>
         </div>
         {state.charges.map((ch) => (
-          <div key={ch.key} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_auto]">
+          <div key={ch.key} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_auto] md:items-center">
             <Input
+              controlSize="md"
+              className="w-full"
               aria-label={t('admin.stock.gr.chargeLabel')}
               placeholder={t('admin.stock.gr.chargeLabel')}
               maxLength={60}
@@ -381,6 +401,7 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
               label={t('admin.stock.removeLine')}
               icon={<Trash2 className="size-4" aria-hidden="true" />}
               variant="danger-ghost"
+              size="md"
               onClick={() =>
                 updateState((s) => ({ ...s, charges: s.charges.filter((c) => c.key !== ch.key) }))
               }
@@ -395,36 +416,42 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
         </p>
       ) : null}
 
-      <div className="rounded-control border border-line bg-surface-sunken/50 p-3 text-body-sm">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 md:grid-cols-5">
+      <div className="rounded-control border border-line bg-surface-sunken/50 p-4 text-body-sm">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-5">
           <div>
             <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumGross')}</dt>
-            <dd className="font-mono tabular-nums">{preview.ok ? fmt(preview.result.grossTotal) : dash}</dd>
+            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
+              {preview.ok ? fmt(preview.result.grossTotal) : dash}
+            </dd>
           </div>
           <div>
             <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumDiscount')}</dt>
-            <dd className="font-mono tabular-nums">
+            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
               {preview.ok ? fmt(preview.result.lineDiscountTotal + preview.result.docDiscountAmount) : dash}
             </dd>
           </div>
           <div>
             <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumCharges')}</dt>
-            <dd className="font-mono tabular-nums">{preview.ok ? fmt(preview.result.chargesTotal) : dash}</dd>
+            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
+              {preview.ok ? fmt(preview.result.chargesTotal) : dash}
+            </dd>
           </div>
           <div>
             <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumPpn')}</dt>
-            <dd className="font-mono tabular-nums">{preview.ok ? fmt(preview.result.ppnAmount) : dash}</dd>
+            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
+              {preview.ok ? fmt(preview.result.ppnAmount) : dash}
+            </dd>
           </div>
           <div>
-            <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumInvoice')}</dt>
-            <dd className="font-mono font-semibold tabular-nums">
+            <dt className="text-caption font-medium text-ink-soft">{t('admin.stock.gr.sumInvoice')}</dt>
+            <dd className="mt-0.5 font-mono text-title font-bold tabular-nums text-ink">
               {preview.ok ? fmt(preview.result.invoiceTotal) : dash}
             </dd>
           </div>
         </dl>
 
         {state.allocMode === 'MANUAL' && preview.ok ? (
-          <div className="mt-2 flex flex-wrap gap-4 border-t border-line pt-2 text-caption">
+          <div className="mt-3 flex flex-wrap gap-4 border-t border-line pt-2.5 text-caption">
             <span className={manualDocRemain !== 0 ? 'text-danger-ink' : 'text-ink-soft'}>
               {`${t('admin.stock.gr.colAllocDiscount')} — ${t('admin.stock.gr.allocRemaining', { amount: fmt(manualDocRemain) })}`}
             </span>
@@ -451,7 +478,7 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
         </div>
       ))}
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>

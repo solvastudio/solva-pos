@@ -7,6 +7,7 @@ import {
   Field,
   IconButton,
   Input,
+  Plus,
   Segmented,
   Select,
   Trash2,
@@ -180,20 +181,21 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
   const dash = t('common.dash')
 
   return (
-    <section aria-labelledby="adj-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section aria-labelledby="adj-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
         <h2 id="adj-form-title" className="text-h3 font-semibold text-ink">
           {t('admin.stock.adj.formTitle')}
         </h2>
-        <Button variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="secondary" size="sm" onClick={onDone}>
           {t('common.back')}
         </Button>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label={t('admin.stock.colOutlet')} htmlFor="adj-outlet">
+        <Field label={t('admin.stock.colOutlet')} htmlFor="adj-outlet" className="min-w-0">
           <Select
             id="adj-outlet"
+            size="md"
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
@@ -203,9 +205,10 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
             onValueChange={(v) => setState((cur) => ({ ...cur, outletId: v }))}
           />
         </Field>
-        <Field label={t('admin.stock.adj.reasonLabel')} htmlFor="adj-reason">
+        <Field label={t('admin.stock.adj.reasonLabel')} htmlFor="adj-reason" className="min-w-0">
           <Select
             id="adj-reason"
+            size="md"
             options={STOCK_ADJUSTMENT_REASONS.map((r) => ({
               value: r,
               label: t(`admin.stock.adj.reason.${r}`),
@@ -221,7 +224,7 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
       <div className="flex flex-col gap-3">
         {state.lines.map((line) => {
           const sku = allSkus.find((s) => s.skuId === line.skuId)
-          const unitLabel = line.uomCode || sku?.baseUomCode || dash
+          const unitLabel = line.uomCode || sku?.baseUomCode || ''
           const menuSku = line.fromMenuSkuId ? allSkus.find((s) => s.skuId === line.fromMenuSkuId) : undefined
           const dir = line.fromMenuSkuId ? 'OUT' : (fixedDir ?? line.direction)
           const dirLabel =
@@ -230,12 +233,23 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
           return (
             <div
               key={line.key}
-              className="flex flex-col gap-2 rounded-control border border-line bg-surface-sunken/40 p-3"
+              className="flex flex-col gap-2.5 rounded-control border border-line bg-surface-sunken/35 p-3.5"
             >
-              <div className="grid grid-cols-1 items-end gap-3 md:grid-cols-[2fr_1fr_1fr_auto]">
-                <Field label={t('admin.stock.colItem')} htmlFor={`adj-sku-${line.key}`}>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
+                <div className="flex min-w-0 flex-col gap-1.5 md:col-span-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor={`adj-sku-${line.key}`} className="text-label font-medium text-ink">
+                      {t('admin.stock.colItem')}
+                    </label>
+                    {unitLabel ? (
+                      <span className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-caption font-medium text-ink-soft">
+                        {t('admin.stock.lineUnit', { uom: unitLabel })}
+                      </span>
+                    ) : null}
+                  </div>
                   <Select
                     id={`adj-sku-${line.key}`}
+                    size="md"
                     disabled={line.fromMenuSkuId !== null}
                     options={[
                       { value: '', label: t('admin.stock.chooseItem') },
@@ -247,14 +261,13 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                     value={line.skuId}
                     onValueChange={(v) => updateLine(line.key, { skuId: v, uomId: '', uomCode: '' })}
                   />
-                  <span className="mt-1 text-caption text-ink-soft">
-                    {t('admin.stock.lineUnit', { uom: unitLabel })}
-                  </span>
-                </Field>
+                </div>
 
-                <Field label={t('admin.stock.gr.colQty')} htmlFor={`adj-qty-${line.key}`}>
+                <Field label={t('admin.stock.gr.colQty')} htmlFor={`adj-qty-${line.key}`} className="min-w-0 md:col-span-2">
                   <Input
                     id={`adj-qty-${line.key}`}
+                    controlSize="md"
+                    className="w-full"
                     inputMode="decimal"
                     readOnly={line.fromMenuSkuId !== null}
                     value={line.qty}
@@ -262,11 +275,12 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                   />
                 </Field>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="flex min-w-0 flex-col gap-1.5 md:col-span-3">
                   <span className="text-label font-medium text-ink">{t('admin.stock.adj.colDirection')}</span>
                   {state.reason === 'LAINNYA' && !line.fromMenuSkuId ? (
                     <Segmented
                       size="sm"
+                      className="w-full"
                       ariaLabel={`${t('admin.stock.adj.colDirection')} ${line.key}`}
                       options={[
                         { value: 'IN', label: t('admin.stock.adj.dirIn') },
@@ -276,15 +290,18 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                       onChange={(v) => updateLine(line.key, { direction: v as StockAdjustmentDirection })}
                     />
                   ) : (
-                    <span className="flex h-control-md items-center text-body-sm text-ink">{dirLabel}</span>
+                    <span className="flex h-control-md items-center rounded-control border border-line bg-surface px-3 text-body-sm font-medium text-ink">
+                      {dirLabel}
+                    </span>
                   )}
                 </div>
 
-                <div className="flex items-end">
+                <div className="flex justify-end md:col-span-1">
                   <IconButton
                     label={t('admin.stock.removeLine')}
                     icon={<Trash2 className="size-4" aria-hidden="true" />}
                     variant="danger-ghost"
+                    size="md"
                     disabled={state.lines.length <= 1}
                     onClick={() =>
                       setState((cur) => ({ ...cur, lines: cur.lines.filter((l) => l.key !== line.key) }))
@@ -309,6 +326,7 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
           <Button
             variant="secondary"
             size="sm"
+            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
             onClick={() => setState((cur) => ({ ...cur, lines: [...cur.lines, emptyAdjLine()] }))}
           >
             {t('admin.stock.adj.addLine')}
@@ -333,13 +351,15 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
       <Field label={t('admin.stock.gr.note')} htmlFor="adj-note">
         <Input
           id="adj-note"
+          controlSize="md"
+          className="w-full"
           maxLength={500}
           value={state.note}
           onChange={(e) => setState((cur) => ({ ...cur, note: e.target.value }))}
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>
