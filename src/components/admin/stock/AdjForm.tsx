@@ -222,27 +222,34 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
       <BarcodeScanInput id="adj-scan" onScan={handleScan} />
 
       <div className="flex flex-col gap-3">
-        {state.lines.map((line) => {
-          const sku = allSkus.find((s) => s.skuId === line.skuId)
-          const unitLabel = line.uomCode || sku?.baseUomCode || ''
-          const menuSku = line.fromMenuSkuId ? allSkus.find((s) => s.skuId === line.fromMenuSkuId) : undefined
-          const dir = line.fromMenuSkuId ? 'OUT' : (fixedDir ?? line.direction)
-          const dirLabel =
-            dir === 'IN' ? t('admin.stock.adj.dirIn') : dir === 'OUT' ? t('admin.stock.adj.dirOut') : dash
+        <div className="overflow-hidden rounded-control border border-line bg-surface">
+          <div className="hidden grid-cols-[minmax(13rem,2.4fr)_minmax(6rem,0.9fr)_minmax(10rem,1.2fr)_2.5rem] items-center gap-3 border-b border-line bg-surface-subtle px-3 py-2 text-label-sm font-semibold text-ink-soft md:grid">
+            <span>{t('admin.stock.colItem')}</span>
+            <span>{t('admin.stock.gr.colQty')}</span>
+            <span>{t('admin.stock.adj.colDirection')}</span>
+            <span aria-hidden="true" />
+          </div>
 
-          return (
-            <div
-              key={line.key}
-              className="flex flex-col gap-2.5 rounded-control border border-line bg-surface-sunken/35 p-3.5"
-            >
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-                <div className="flex min-w-0 flex-col gap-1.5 md:col-span-6">
-                  <div className="flex items-center justify-between gap-2">
-                    <label htmlFor={`adj-sku-${line.key}`} className="text-label font-medium text-ink">
+          {state.lines.map((line) => {
+            const sku = allSkus.find((s) => s.skuId === line.skuId)
+            const unitLabel = line.uomCode || sku?.baseUomCode || ''
+            const menuSku = line.fromMenuSkuId ? allSkus.find((s) => s.skuId === line.fromMenuSkuId) : undefined
+            const dir = line.fromMenuSkuId ? 'OUT' : (fixedDir ?? line.direction)
+            const dirLabel =
+              dir === 'IN' ? t('admin.stock.adj.dirIn') : dir === 'OUT' ? t('admin.stock.adj.dirOut') : dash
+
+            return (
+              <div
+                key={line.key}
+                className="grid grid-cols-1 gap-3 border-b border-line p-3.5 last:border-b-0 hover:bg-surface-hover/40 md:grid-cols-[minmax(13rem,2.4fr)_minmax(6rem,0.9fr)_minmax(10rem,1.2fr)_2.5rem] md:items-center md:px-3 md:py-2.5"
+              >
+                <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 md:hidden">
+                    <label htmlFor={`adj-sku-${line.key}`} className="text-label-sm font-medium text-ink-soft">
                       {t('admin.stock.colItem')}
                     </label>
                     {unitLabel ? (
-                      <span className="rounded-xs border border-line bg-surface px-1.5 py-0.5 text-caption font-medium text-ink-soft">
+                      <span className="rounded-xs border border-line bg-surface-sunken px-1.5 py-0.5 text-caption font-medium text-ink-soft">
                         {t('admin.stock.lineUnit', { uom: unitLabel })}
                       </span>
                     ) : null}
@@ -250,6 +257,7 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                   <Select
                     id={`adj-sku-${line.key}`}
                     size="md"
+                    ariaLabel={t('admin.stock.colItem')}
                     disabled={line.fromMenuSkuId !== null}
                     options={[
                       { value: '', label: t('admin.stock.chooseItem') },
@@ -261,22 +269,41 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                     value={line.skuId}
                     onValueChange={(v) => updateLine(line.key, { skuId: v, uomId: '', uomCode: '' })}
                   />
+                  {unitLabel ? (
+                    <span className="hidden text-caption text-ink-muted md:inline">
+                      {t('admin.stock.lineUnit', { uom: unitLabel })}
+                    </span>
+                  ) : null}
+                  {line.fromMenuSkuId ? (
+                    <span className="text-caption text-ink-soft">
+                      {t('admin.stock.adj.fromMenu', {
+                        menu: menuSku ? menuSku.productName : line.fromMenuSkuId,
+                        portions: line.fromMenuPortions ?? '',
+                      })}
+                    </span>
+                  ) : null}
                 </div>
 
-                <Field label={t('admin.stock.gr.colQty')} htmlFor={`adj-qty-${line.key}`} className="min-w-0 md:col-span-2">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <label htmlFor={`adj-qty-${line.key}`} className="text-label-sm font-medium text-ink-soft md:hidden">
+                    {t('admin.stock.gr.colQty')}
+                  </label>
                   <Input
                     id={`adj-qty-${line.key}`}
                     controlSize="md"
                     className="w-full"
+                    aria-label={t('admin.stock.gr.colQty')}
                     inputMode="decimal"
                     readOnly={line.fromMenuSkuId !== null}
                     value={line.qty}
                     onChange={(e) => updateLine(line.key, { qty: e.target.value })}
                   />
-                </Field>
+                </div>
 
-                <div className="flex min-w-0 flex-col gap-1.5 md:col-span-3">
-                  <span className="text-label font-medium text-ink">{t('admin.stock.adj.colDirection')}</span>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <span className="text-label-sm font-medium text-ink-soft md:hidden">
+                    {t('admin.stock.adj.colDirection')}
+                  </span>
                   {state.reason === 'LAINNYA' && !line.fromMenuSkuId ? (
                     <Segmented
                       size="sm"
@@ -290,13 +317,13 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                       onChange={(v) => updateLine(line.key, { direction: v as StockAdjustmentDirection })}
                     />
                   ) : (
-                    <span className="flex h-control-md items-center rounded-control border border-line bg-surface px-3 text-body-sm font-medium text-ink">
+                    <span className="flex h-control-md items-center rounded-control border border-line bg-surface-sunken/40 px-3 text-body-sm font-medium text-ink">
                       {dirLabel}
                     </span>
                   )}
                 </div>
 
-                <div className="flex justify-end md:col-span-1">
+                <div className="flex justify-end md:justify-center">
                   <IconButton
                     label={t('admin.stock.removeLine')}
                     icon={<Trash2 className="size-4" aria-hidden="true" />}
@@ -309,18 +336,9 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                   />
                 </div>
               </div>
-
-              {line.fromMenuSkuId ? (
-                <span className="text-caption text-ink-soft">
-                  {t('admin.stock.adj.fromMenu', {
-                    menu: menuSku ? menuSku.productName : line.fromMenuSkuId,
-                    portions: line.fromMenuPortions ?? '',
-                  })}
-                </span>
-              ) : null}
-            </div>
-          )
-        })}
+            )
+          })}
+        </div>
 
         <div className="flex flex-wrap gap-2">
           <Button

@@ -203,36 +203,51 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
         ) : null}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {state.lines.map((line) => (
-          <div
-            key={line.grLineId}
-            className="grid grid-cols-1 items-center gap-3 rounded-control border border-line bg-surface-sunken/35 p-3.5 md:grid-cols-12"
-          >
-            <div className="flex min-w-0 flex-col gap-1.5 md:col-span-8">
-              <div className="font-medium text-ink">{skuLabel(line.skuId)}</div>
-              <div className="flex flex-wrap items-center gap-2 text-caption text-ink-soft">
-                <span className="rounded-xs border border-line bg-surface px-2 py-0.5">
+      {state.lines.length > 0 ? (
+        <div className="overflow-hidden rounded-control border border-line bg-surface">
+          <div className="hidden grid-cols-[minmax(13rem,2.2fr)_minmax(7rem,1fr)_minmax(8rem,1fr)] items-center gap-3 border-b border-line bg-surface-subtle px-3 py-2 text-label-sm font-semibold text-ink-soft md:grid">
+            <span>{t('admin.stock.colItem')}</span>
+            <span className="text-right">{t('admin.stock.grr.colRemaining')}</span>
+            <span>{t('admin.stock.grr.colQty')}</span>
+          </div>
+          {state.lines.map((line) => (
+            <div
+              key={line.grLineId}
+              className="grid grid-cols-1 gap-2.5 border-b border-line p-3.5 last:border-b-0 hover:bg-surface-hover/40 md:grid-cols-[minmax(13rem,2.2fr)_minmax(7rem,1fr)_minmax(8rem,1fr)] md:items-center md:gap-3 md:px-3 md:py-2.5"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="font-medium text-ink">{skuLabel(line.skuId)}</span>
+                <span className="text-caption text-ink-soft">
                   {t('admin.stock.lineUnit', { uom: line.uomCode || t('common.dash') })}
                 </span>
-                <span className="rounded-xs border border-line bg-surface px-2 py-0.5 font-mono tabular-nums">
-                  {`${t('admin.stock.grr.colRemaining')}: ${line.baseUomCode ? `${line.netQtyBase} ${line.baseUomCode}` : line.netQtyBase}`}
+              </div>
+              <div className="flex items-center justify-between text-body-sm text-ink-soft md:justify-end">
+                <span className="md:hidden">{`${t('admin.stock.grr.colRemaining')}:`}</span>
+                <span className="font-mono tabular-nums text-ink">
+                  {line.baseUomCode ? `${line.netQtyBase} ${line.baseUomCode}` : line.netQtyBase}
                 </span>
               </div>
+              <div className="flex min-w-0 flex-col gap-1">
+                <label
+                  htmlFor={`grr-qty-${line.grLineId}`}
+                  className="text-label-sm font-medium text-ink-soft md:hidden"
+                >
+                  {t('admin.stock.grr.colQty')}
+                </label>
+                <Input
+                  id={`grr-qty-${line.grLineId}`}
+                  controlSize="md"
+                  className="w-full"
+                  aria-label={t('admin.stock.grr.colQty')}
+                  inputMode="decimal"
+                  value={line.qty}
+                  onChange={(e) => updateLine(line.grLineId, { qty: e.target.value })}
+                />
+              </div>
             </div>
-            <Field label={t('admin.stock.grr.colQty')} htmlFor={`grr-qty-${line.grLineId}`} className="min-w-0 md:col-span-4">
-              <Input
-                id={`grr-qty-${line.grLineId}`}
-                controlSize="md"
-                className="w-full"
-                inputMode="decimal"
-                value={line.qty}
-                onChange={(e) => updateLine(line.grLineId, { qty: e.target.value })}
-              />
-            </Field>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : null}
 
       {isPkp ? (
         <div className="flex flex-wrap items-end gap-3 rounded-control border border-line bg-surface-sunken/40 p-3.5">

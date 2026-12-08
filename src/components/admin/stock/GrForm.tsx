@@ -21,7 +21,12 @@ import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
-import { DiscountField, GrLineEditor } from './GrLineEditor'
+import {
+  DiscountField,
+  GR_TABLE_COLS_NO_COST,
+  GR_TABLE_COLS_WITH_COST,
+  GrLineEditor,
+} from './GrLineEditor'
 import {
   emptyGrCharge,
   emptyGrForm,
@@ -304,20 +309,38 @@ export function GrForm({ initial, canViewCost = false, onDone }: GrFormProps) {
       <BarcodeScanInput id="gr-scan" onScan={handleScan} />
 
       <div className="flex flex-col gap-3">
-        {state.lines.map((line) => (
-          <GrLineEditor
-            key={line.key}
-            line={line}
-            skus={skus}
-            preview={previewLinesByKey.get(line.key)}
-            manualAlloc={state.allocMode === 'MANUAL'}
-            canRemove={state.lines.length > 1}
-            canViewCost={canViewCost}
-            formatMoney={fmt}
-            onChange={(patch) => updateLine(line.key, patch)}
-            onRemove={() => updateState((s) => ({ ...s, lines: s.lines.filter((l) => l.key !== line.key) }))}
-          />
-        ))}
+        <div className="rounded-control border border-line bg-surface lg:overflow-x-auto">
+          <div className="min-w-0 lg:min-w-[920px]">
+            <div
+              className={`hidden items-center gap-2.5 border-b border-line bg-surface-subtle px-3 py-2 text-label-sm font-semibold text-ink-soft lg:grid ${canViewCost ? GR_TABLE_COLS_WITH_COST : GR_TABLE_COLS_NO_COST}`}
+            >
+              <span>{t('admin.stock.colItem')}</span>
+              <span>{t('admin.stock.gr.colQty')}</span>
+              <span>{t('admin.stock.gr.colBonus')}</span>
+              <span>{t('admin.stock.gr.colGross')}</span>
+              <span>{t('admin.stock.gr.colDiscount')}</span>
+              <span className="text-center">{t('admin.stock.gr.colTaxable')}</span>
+              <span className="text-right">{t('admin.stock.gr.colNet')}</span>
+              {canViewCost ? <span className="text-right">{t('admin.stock.gr.colCost')}</span> : null}
+              <span aria-hidden="true" />
+            </div>
+
+            {state.lines.map((line) => (
+              <GrLineEditor
+                key={line.key}
+                line={line}
+                skus={skus}
+                preview={previewLinesByKey.get(line.key)}
+                manualAlloc={state.allocMode === 'MANUAL'}
+                canRemove={state.lines.length > 1}
+                canViewCost={canViewCost}
+                formatMoney={fmt}
+                onChange={(patch) => updateLine(line.key, patch)}
+                onRemove={() => updateState((s) => ({ ...s, lines: s.lines.filter((l) => l.key !== line.key) }))}
+              />
+            ))}
+          </div>
+        </div>
 
         <div>
           <Button

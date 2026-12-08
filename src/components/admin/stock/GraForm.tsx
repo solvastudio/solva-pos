@@ -304,102 +304,109 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-3">
-        {state.lines.map((line) => {
-          const info = skuInfo(line.skuId)
-          const qtyFilled = isNonZeroQtyText(line.qtyDelta)
-          const paidBaseZero = Number(line.qtyBase) <= 0
-          const showSign = state.reason === 'KOREKSI_HARGA' || state.reason === 'KOREKSI_QTY'
-          const unitCode = line.baseUomCode || info.uomCode
-          const netQtyText = unitCode ? `${line.netQtyBase} ${unitCode}` : line.netQtyBase
+      {state.lines.length > 0 ? (
+        <div className="overflow-hidden rounded-control border border-line bg-surface">
+          {state.reason === 'KOREKSI_QTY' ? (
+            <div className="hidden grid-cols-[minmax(12rem,2fr)_minmax(6rem,0.9fr)_minmax(5.5rem,0.8fr)_minmax(5.5rem,0.8fr)_minmax(11rem,1.6fr)] items-center gap-3 border-b border-line bg-surface-subtle px-3 py-2 text-label-sm font-semibold text-ink-soft lg:grid">
+              <span>{t('admin.stock.colItem')}</span>
+              <span className="text-right">{t('admin.stock.gra.colNetQty')}</span>
+              <span>{t('admin.stock.gra.colQtyDelta')}</span>
+              <span>{t('admin.stock.gra.colBonusDelta')}</span>
+              <span>{t('admin.stock.gra.colValueDelta')}</span>
+            </div>
+          ) : (
+            <div className="hidden grid-cols-[minmax(13rem,2.2fr)_minmax(6.5rem,0.9fr)_minmax(12rem,1.6fr)] items-center gap-3 border-b border-line bg-surface-subtle px-3 py-2 text-label-sm font-semibold text-ink-soft md:grid">
+              <span>{t('admin.stock.colItem')}</span>
+              <span className="text-right">{t('admin.stock.gra.colNetQty')}</span>
+              <span>
+                {state.reason === 'KOREKSI_PPN' ? t('admin.stock.gra.colPpnDelta') : t('admin.stock.gra.colValueDelta')}
+              </span>
+            </div>
+          )}
 
-          return (
-            <div
-              key={line.grLineId}
-              className="flex flex-col gap-3 rounded-control border border-line bg-surface-sunken/40 p-3"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="font-medium text-ink">{info.label}</span>
-                <span className="text-caption text-ink-soft">
-                  {`${t('admin.stock.gra.colNetQty')}: ${netQtyText}`}
-                </span>
-              </div>
+          {state.lines.map((line) => {
+            const info = skuInfo(line.skuId)
+            const qtyFilled = isNonZeroQtyText(line.qtyDelta)
+            const paidBaseZero = Number(line.qtyBase) <= 0
+            const showSign = state.reason === 'KOREKSI_HARGA' || state.reason === 'KOREKSI_QTY'
+            const unitCode = line.baseUomCode || info.uomCode
+            const netQtyText = unitCode ? `${line.netQtyBase} ${unitCode}` : line.netQtyBase
 
-              {state.reason === 'KOREKSI_PPN' ? (
-                <div className="flex min-w-0 flex-col gap-1.5">
-                  <span className="text-label font-medium text-ink">{t('admin.stock.gra.colPpnDelta')}</span>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Segmented
-                      size="sm"
-                      className="shrink-0"
-                      disabled={!line.taxable}
-                      ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${line.lineNo}`}
-                      options={signOptions}
-                      value={line.ppnNegative ? 'MINUS' : 'PLUS'}
-                      onChange={(v) => updateLine(line.grLineId, { ppnNegative: v === 'MINUS' })}
-                    />
-                    <MoneyInput
-                      id={`gra-ppn-${line.grLineId}`}
-                      className="min-w-0 flex-1"
-                      disabled={!line.taxable}
-                      ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${info.label}`}
-                      value={line.ppnAbs}
-                      onChange={(val) => updateLine(line.grLineId, { ppnAbs: val })}
+            if (state.reason === 'KOREKSI_QTY') {
+              return (
+                <div
+                  key={line.grLineId}
+                  className="grid grid-cols-1 gap-3 border-b border-line p-3.5 last:border-b-0 hover:bg-surface-hover/40 lg:grid-cols-[minmax(12rem,2fr)_minmax(6rem,0.9fr)_minmax(5.5rem,0.8fr)_minmax(5.5rem,0.8fr)_minmax(11rem,1.6fr)] lg:items-center lg:px-3 lg:py-2.5"
+                >
+                  <span className="font-medium text-ink">{info.label}</span>
+                  <div className="flex items-center justify-between text-body-sm text-ink-soft lg:justify-end">
+                    <span className="lg:hidden">{`${t('admin.stock.gra.colNetQty')}:`}</span>
+                    <span className="font-mono tabular-nums text-ink">{netQtyText}</span>
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <label
+                      htmlFor={`gra-qd-${line.grLineId}`}
+                      className="text-label-sm font-medium text-ink-soft lg:hidden"
+                    >
+                      {t('admin.stock.gra.colQtyDelta')}
+                    </label>
+                    <Input
+                      id={`gra-qd-${line.grLineId}`}
+                      controlSize="md"
+                      className="w-full"
+                      aria-label={t('admin.stock.gra.colQtyDelta')}
+                      inputMode="decimal"
+                      value={line.qtyDelta}
+                      onChange={(e) => {
+                        const next = e.target.value
+                        updateLine(line.grLineId, {
+                          qtyDelta: next,
+                          qtyMode: isNonZeroQtyText(next) ? line.qtyMode : null,
+                        })
+                      }}
                     />
                   </div>
-                </div>
-              ) : state.reason === 'KOREKSI_QTY' ? (
-                <div className="flex flex-col gap-3">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-12 md:items-end">
-                    <Field label={t('admin.stock.gra.colQtyDelta')} htmlFor={`gra-qd-${line.grLineId}`} className="min-w-0 md:col-span-3">
-                      <Input
-                        id={`gra-qd-${line.grLineId}`}
-                        controlSize="md"
-                        className="w-full"
-                        inputMode="decimal"
-                        value={line.qtyDelta}
-                        onChange={(e) => {
-                          const next = e.target.value
-                          updateLine(line.grLineId, {
-                            qtyDelta: next,
-                            qtyMode: isNonZeroQtyText(next) ? line.qtyMode : null,
-                          })
-                        }}
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <label
+                      htmlFor={`gra-qb-${line.grLineId}`}
+                      className="text-label-sm font-medium text-ink-soft lg:hidden"
+                    >
+                      {t('admin.stock.gra.colBonusDelta')}
+                    </label>
+                    <Input
+                      id={`gra-qb-${line.grLineId}`}
+                      controlSize="md"
+                      className="w-full"
+                      aria-label={t('admin.stock.gra.colBonusDelta')}
+                      inputMode="decimal"
+                      value={line.qtyBonusDelta}
+                      onChange={(e) => updateLine(line.grLineId, { qtyBonusDelta: e.target.value })}
+                    />
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-label-sm font-medium text-ink-soft lg:hidden">
+                      {t('admin.stock.gra.colValueDelta')}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <Segmented
+                        size="sm"
+                        className="shrink-0"
+                        ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
+                        options={signOptions}
+                        value={line.valueNegative ? 'MINUS' : 'PLUS'}
+                        onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
                       />
-                    </Field>
-                    <Field label={t('admin.stock.gra.colBonusDelta')} htmlFor={`gra-qb-${line.grLineId}`} className="min-w-0 md:col-span-3">
-                      <Input
-                        id={`gra-qb-${line.grLineId}`}
-                        controlSize="md"
-                        className="w-full"
-                        inputMode="decimal"
-                        value={line.qtyBonusDelta}
-                        onChange={(e) => updateLine(line.grLineId, { qtyBonusDelta: e.target.value })}
+                      <MoneyInput
+                        id={`gra-val-${line.grLineId}`}
+                        className="min-w-0 flex-1"
+                        ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
+                        value={line.valueAbs}
+                        onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
                       />
-                    </Field>
-                    <div className="flex min-w-0 flex-col gap-1.5 md:col-span-6">
-                      <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Segmented
-                          size="sm"
-                          className="shrink-0"
-                          ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
-                          options={signOptions}
-                          value={line.valueNegative ? 'MINUS' : 'PLUS'}
-                          onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
-                        />
-                        <MoneyInput
-                          id={`gra-val-${line.grLineId}`}
-                          className="min-w-0 flex-1"
-                          ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
-                          value={line.valueAbs}
-                          onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
-                        />
-                      </div>
                     </div>
                   </div>
                   {qtyFilled ? (
-                    <div className="flex flex-col gap-1">
+                    <div className="flex flex-col gap-1 border-t border-dashed border-line/80 pt-2 lg:col-span-full">
                       <span className="text-label font-medium text-ink">{t('admin.stock.gra.colQtyMode')}</span>
                       <Segmented
                         size="sm"
@@ -425,34 +432,76 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                     </div>
                   ) : null}
                 </div>
-              ) : (
-                <div className="flex min-w-0 flex-col gap-1.5">
-                  <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
-                  <div className="flex min-w-0 items-center gap-2">
-                    {showSign ? (
+              )
+            }
+
+            return (
+              <div
+                key={line.grLineId}
+                className="grid grid-cols-1 gap-3 border-b border-line p-3.5 last:border-b-0 hover:bg-surface-hover/40 md:grid-cols-[minmax(13rem,2.2fr)_minmax(6.5rem,0.9fr)_minmax(12rem,1.6fr)] md:items-center md:px-3 md:py-2.5"
+              >
+                <span className="font-medium text-ink">{info.label}</span>
+                <div className="flex items-center justify-between text-body-sm text-ink-soft md:justify-end">
+                  <span className="md:hidden">{`${t('admin.stock.gra.colNetQty')}:`}</span>
+                  <span className="font-mono tabular-nums text-ink">{netQtyText}</span>
+                </div>
+
+                {state.reason === 'KOREKSI_PPN' ? (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-label-sm font-medium text-ink-soft md:hidden">
+                      {t('admin.stock.gra.colPpnDelta')}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
                       <Segmented
                         size="sm"
                         className="shrink-0"
-                        ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
+                        disabled={!line.taxable}
+                        ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${line.lineNo}`}
                         options={signOptions}
-                        value={line.valueNegative ? 'MINUS' : 'PLUS'}
-                        onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
+                        value={line.ppnNegative ? 'MINUS' : 'PLUS'}
+                        onChange={(v) => updateLine(line.grLineId, { ppnNegative: v === 'MINUS' })}
                       />
-                    ) : null}
-                    <MoneyInput
-                      id={`gra-val-${line.grLineId}`}
-                      className="min-w-0 flex-1"
-                      ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
-                      value={line.valueAbs}
-                      onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
-                    />
+                      <MoneyInput
+                        id={`gra-ppn-${line.grLineId}`}
+                        className="min-w-0 flex-1"
+                        disabled={!line.taxable}
+                        ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${info.label}`}
+                        value={line.ppnAbs}
+                        onChange={(val) => updateLine(line.grLineId, { ppnAbs: val })}
+                      />
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                ) : (
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span className="text-label-sm font-medium text-ink-soft md:hidden">
+                      {t('admin.stock.gra.colValueDelta')}
+                    </span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      {showSign ? (
+                        <Segmented
+                          size="sm"
+                          className="shrink-0"
+                          ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
+                          options={signOptions}
+                          value={line.valueNegative ? 'MINUS' : 'PLUS'}
+                          onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
+                        />
+                      ) : null}
+                      <MoneyInput
+                        id={`gra-val-${line.grLineId}`}
+                        className="min-w-0 flex-1"
+                        ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
+                        value={line.valueAbs}
+                        onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
 
       <Field label={t('admin.stock.gr.note')} htmlFor="gra-note">
         <Input
