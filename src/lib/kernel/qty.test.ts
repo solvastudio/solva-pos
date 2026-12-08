@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
+  absQty,
   addQty,
   cmpQty,
   isIntegerQty,
   isPositiveQty,
   mulQty,
+  negQty,
   normalizeQty,
   parseQty,
   QTY_PATTERN,
@@ -105,5 +107,13 @@ describe('kernel/qty', () => {
         allowFraction: true,
       }),
     ).toThrowError(expect.objectContaining({ code: 'SCALE_EXCEEDED' }))
+  })
+
+  it('negQty and absQty keep the canonical form (no "-0")', () => {
+    expect(negQty(parseQty('1.5'))).toBe('-1.5')
+    expect(negQty(parseQty('-2'))).toBe('2')
+    expect(negQty(parseQty('0'))).toBe('0')
+    expect(absQty(parseQty('-0.25'))).toBe('0.25')
+    expect(absQty(parseQty('3'))).toBe('3')
   })
 })

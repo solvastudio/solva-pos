@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import {
+  absQty,
   addMoney,
   addQty,
   cmpQty,
@@ -8,7 +9,6 @@ import {
   negMoney,
   normalizeQty,
   parseQty,
-  proRate,
   subMoney,
   toMoney,
   type Money,
@@ -19,7 +19,8 @@ import { requireActorPermission, type IdentityAuthActor } from '~/modules/identi
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { ZERO_QTY } from '../domain/costing'
-import { effectiveCostOf, remainingOfGrLine, splitFifoSemu, type GrLineNetState } from '../domain/fifo-semu'
+import { remainingOfGrLine, splitFifoSemu } from '../domain/fifo-semu'
+import { isNegativeState, planGraLine, type GraLinePlan } from '../domain/gra-plan'
 import type { GrAdjustmentQtyMode, GrAdjustmentReason } from '../domain/movement-types'
 import { auditInventoryEvent } from './audit'
 import { insertCogsAdjustments, type CogsAdjustmentInsert } from './cogs-adjustment.repo'
@@ -27,10 +28,10 @@ import { draftDocNo, nextDocNo } from './doc-no'
 import { findGrInBalSeq, sumLaterInQty } from './fifo-semu.repo'
 import { outletBusinessDateNow } from './gr-context.repo'
 import { listGraLineIdsForGrLine, loadGrLineStates, lockPostedGr, type GrLineWithState } from './gr-line-state.repo'
-import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
+import { applyMovements, balanceKeyOf, lockStockBalances, type ApplyContext, type MovementIntent } from './ledger.service'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { grAdjustment as graTable, grAdjustmentLine as graLineTable, goodsReceipt as grTable } from './schema'
-import { DryRunRollback, loadSkuLabels } from './stock-doc-common'
+import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { assertNoOpenStocktake } from './stocktake-guard'
 import { resolveStockMinus } from './stock-flags.service'
 
@@ -140,14 +141,6 @@ interface NormalizedGraLine {
   readonly qtyMode: GrAdjustmentQtyMode | null
   readonly valueDelta: Money
   readonly ppnDelta: Money
-}
-
-function fail(key: string): never {
-  throw new AppError('VALIDATION_FAILED', key)
-}
-
-function absQty(q: Qty): Qty {
-  return q.startsWith('-') ? parseQty(q.slice(1)) : q
 }
 
 /** Applies the per-reason rules of BR-STK-039/040. Returns null for a line without any change. */
@@ -305,6 +298,103 @@ export async function saveGraDraft(
   })
 }
 
+interface GraLineOutcome {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly qtyValue: Money
+  readonly costDelta: Money
+  readonly stockValueDelta: Money
+  readonly cogsDelta: Money
+}
+
+/**
+ * Ledger part of one GRA line: the quantity movement (IN or OUT_VALUE) with its value, then the remaining value change
+ * split by pseudo-FIFO into a REVALUE of goods still in stock and a COGS part for goods already gone (BR-HPP-009).
+ */
+async function applyGraLineLedger(
+  tx: TenantTx,
+  args: {
+    readonly tenantId: string
+    readonly ctx: ApplyContext
+    readonly base: { outletId: string; sourceType: 'GRA_LINE'; occurredAt: string; businessDate: string; order: number }
+    readonly line: NormalizedGraLine
+    readonly lineId: string
+    readonly plan: GraLinePlan
+    readonly label: string
+  },
+): Promise<{ stockPart: Money; cogsPart: Money }> {
+  const { tenantId, ctx, base, line: l, lineId, plan } = args
+  const skuId = l.grLine.skuId
+  const outletId = base.outletId
+  const currentBalance = async () =>
+    (await lockStockBalances(tx, tenantId, [{ outletId, skuId }])).get(balanceKeyOf(outletId, skuId))!
+  let stockPart = toMoney(0)
+  let cogsPart = toMoney(0)
+
+  const deltaSign = cmpQty(l.qtyDeltaBase, ZERO_QTY)
+  if (deltaSign !== 0) {
+    let intent: MovementIntent
+    if (deltaSign > 0) {
+      intent = {
+        ...base,
+        skuId,
+        kind: 'IN',
+        qty: l.qtyDeltaBase,
+        valueIn: plan.movementValue,
+        costBasisHint: 'DECLARED',
+        movementType: 'GR_ADJUSTMENT',
+        sourceId: lineId,
+      }
+    } else {
+      const out = absQty(l.qtyDeltaBase)
+      const bal = await currentBalance()
+      if (cmpQty(bal.qty, out) < 0) {
+        throw new AppError('VALIDATION_FAILED', 'admin.stock.err.insufficientStock', {
+          params: { item: args.label, available: bal.qty },
+        })
+      }
+      intent = {
+        ...base,
+        skuId,
+        kind: 'OUT_VALUE',
+        qty: out,
+        valueIn: negMoney(plan.movementValue),
+        movementType: 'GR_ADJUSTMENT',
+        sourceId: lineId,
+      }
+    }
+    const r = await applyMovements(tx, ctx, [intent])
+    stockPart = addMoney(stockPart, r.applied[0]!.valueDelta)
+    cogsPart = addMoney(cogsPart, r.applied[0]!.residual)
+  }
+
+  const v = subMoney(plan.costDelta, plan.movementValue)
+  if (v === 0) return { stockPart, cogsPart }
+
+  const anchor = await findGrInBalSeq(tx, tenantId, l.grLine.id, skuId)
+  if (anchor === null) throw new Error(`GR_IN movement missing for goods receipt line ${l.grLine.id}`)
+  const excludeSourceIds = await listGraLineIdsForGrLine(tx, tenantId, l.grLine.id)
+  const laterIn = await sumLaterInQty(tx, tenantId, { outletId, skuId, afterBalSeq: anchor, excludeSourceIds })
+  const remaining = remainingOfGrLine((await currentBalance()).qty, laterIn, plan.next.netQtyBase)
+  const { inStock, gone } = splitFifoSemu(v, remaining, plan.next.netQtyBase)
+  if (inStock !== 0) {
+    const r = await applyMovements(tx, ctx, [
+      {
+        ...base,
+        skuId,
+        kind: 'REVALUE',
+        qty: ZERO_QTY,
+        valueIn: inStock,
+        movementType: 'VALUE_ADJUSTMENT',
+        sourceId: lineId,
+      },
+    ])
+    stockPart = addMoney(stockPart, r.applied[0]!.valueDelta)
+    cogsPart = addMoney(cogsPart, r.applied[0]!.residual)
+  }
+  return { stockPart, cogsPart: addMoney(cogsPart, gone) }
+}
+
 async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): Promise<GraPostResult> {
   const canViewCost = actor.permissions.has('inventory.view_cost')
   const headRes = await tx.execute<{
@@ -390,128 +480,48 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     businessDate: bd,
   })
 
-  const currentBalance = async (skuId: string) =>
-    (await lockStockBalances(tx, actor.tenantId, [{ outletId: gr.outletId, skuId }])).get(
-      balanceKeyOf(gr.outletId, skuId),
-    )!
   // GRA sums the inbound residual into the line's own COGS row, so the ledger must not write a second one (BR-HPP-013).
   const ctx = { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso, inboundResidualByCaller: true }
   const base = { outletId: gr.outletId, sourceType: 'GRA_LINE' as const, occurredAt: nowIso, businessDate: bd, order: 1 }
 
-  const outcomes: Array<{
-    readonly lineId: string
-    readonly lineNo: number
-    readonly qtyValue: Money
-    readonly costDelta: Money
-    readonly stockValueDelta: Money
-    readonly cogsDelta: Money
-  }> = []
+  const outcomes: GraLineOutcome[] = []
   const cogsRows: CogsAdjustmentInsert[] = []
-  let totalCostDelta: Money = toMoney(0)
-  let totalPpnDelta: Money = toMoney(0)
-
+  // Lines stay sequential: the pseudo-FIFO split of one line depends on the ledger after the previous line.
   for (const { stored, l } of paired) {
-    const lineId = stored.id
-    const s0: GrLineNetState = l.grLine.state
-    const paidBase = mulQty(l.qtyDelta, l.grLine.conversionFactor)
-    const bonusBase = mulQty(l.qtyBonusDelta, l.grLine.conversionFactor)
-    const qtyValue: Money =
-      l.qtyMode === 'UNIT_PRICE' && cmpQty(paidBase, ZERO_QTY) !== 0
-        ? proRate(subMoney(l.grLine.lineNet, l.grLine.docDiscountAlloc), paidBase, l.grLine.qtyBase)
-        : toMoney(0)
-    const costDelta = addMoney(addMoney(l.valueDelta, qtyValue), gr.isPkp ? toMoney(0) : l.ppnDelta)
-    const s1: GrLineNetState = {
-      netQtyBase: addQty(s0.netQtyBase, l.qtyDeltaBase),
-      netCostValue: addMoney(s0.netCostValue, costDelta),
-      netPpn: addMoney(s0.netPpn, l.ppnDelta),
-    }
-    if (cmpQty(s1.netQtyBase, ZERO_QTY) < 0 || s1.netCostValue < 0 || s1.netPpn < 0) {
-      fail('admin.stock.err.grLineNetNegative')
-    }
+    const plan = planGraLine(
+      {
+        state: l.grLine.state,
+        conversionFactor: l.grLine.conversionFactor,
+        grQtyBase: l.grLine.qtyBase,
+        lineNet: l.grLine.lineNet,
+        docDiscountAlloc: l.grLine.docDiscountAlloc,
+        qtyDelta: l.qtyDelta,
+        qtyBonusDelta: l.qtyBonusDelta,
+        qtyDeltaBase: l.qtyDeltaBase,
+        qtyMode: l.qtyMode,
+        valueDelta: l.valueDelta,
+        ppnDelta: l.ppnDelta,
+      },
+      gr.isPkp,
+    )
+    if (isNegativeState(plan.next)) fail('admin.stock.err.grLineNetNegative')
 
-    let stockPart: Money = toMoney(0)
-    let cogsPart: Money = toMoney(0)
-    let movementValue: Money = toMoney(0)
-    const deltaSign = cmpQty(l.qtyDeltaBase, ZERO_QTY)
-    if (deltaSign !== 0) {
-      const totalPartBase = addQty(l.qtyMode === 'TOTAL' ? paidBase : ZERO_QTY, bonusBase)
-      const tSign = cmpQty(totalPartBase, ZERO_QTY)
-      const tqAbs = tSign === 0 ? toMoney(0) : effectiveCostOf(s0, absQty(totalPartBase))
-      const tqValue = tSign < 0 ? negMoney(tqAbs) : tqAbs
-      movementValue = addMoney(qtyValue, tqValue)
-      let intent: MovementIntent
-      if (deltaSign > 0) {
-        intent = {
-          ...base,
-          skuId: l.grLine.skuId,
-          kind: 'IN',
-          qty: l.qtyDeltaBase,
-          valueIn: movementValue,
-          costBasisHint: 'DECLARED',
-          movementType: 'GR_ADJUSTMENT',
-          sourceId: lineId,
-        }
-      } else {
-        const out = absQty(l.qtyDeltaBase)
-        const bal = await currentBalance(l.grLine.skuId)
-        if (cmpQty(bal.qty, out) < 0) {
-          throw new AppError('VALIDATION_FAILED', 'admin.stock.err.insufficientStock', {
-            params: { item: labels.get(l.grLine.skuId) ?? l.grLine.skuId, available: bal.qty },
-          })
-        }
-        intent = {
-          ...base,
-          skuId: l.grLine.skuId,
-          kind: 'OUT_VALUE',
-          qty: out,
-          valueIn: negMoney(movementValue),
-          movementType: 'GR_ADJUSTMENT',
-          sourceId: lineId,
-        }
-      }
-      const r = await applyMovements(tx, ctx, [intent])
-      stockPart = addMoney(stockPart, r.applied[0]!.valueDelta)
-      cogsPart = addMoney(cogsPart, r.applied[0]!.residual)
-    }
-
-    const v = subMoney(costDelta, movementValue)
-    if (v !== 0) {
-      const anchor = await findGrInBalSeq(tx, actor.tenantId, l.grLine.id, l.grLine.skuId)
-      if (anchor === null) throw new Error(`GR_IN movement missing for goods receipt line ${l.grLine.id}`)
-      const excludeSourceIds = await listGraLineIdsForGrLine(tx, actor.tenantId, l.grLine.id)
-      const laterIn = await sumLaterInQty(tx, actor.tenantId, {
-        outletId: gr.outletId,
-        skuId: l.grLine.skuId,
-        afterBalSeq: anchor,
-        excludeSourceIds,
-      })
-      const bal = await currentBalance(l.grLine.skuId)
-      const remaining = remainingOfGrLine(bal.qty, laterIn, s1.netQtyBase)
-      const { inStock, gone } = splitFifoSemu(v, remaining, s1.netQtyBase)
-      if (inStock !== 0) {
-        const r = await applyMovements(tx, ctx, [
-          {
-            ...base,
-            skuId: l.grLine.skuId,
-            kind: 'REVALUE',
-            qty: parseQty('0'),
-            valueIn: inStock,
-            movementType: 'VALUE_ADJUSTMENT',
-            sourceId: lineId,
-          },
-        ])
-        stockPart = addMoney(stockPart, r.applied[0]!.valueDelta)
-        cogsPart = addMoney(cogsPart, r.applied[0]!.residual)
-      }
-      cogsPart = addMoney(cogsPart, gone)
-    }
-    if (addMoney(stockPart, cogsPart) !== costDelta) throw new Error('GRA invariant violated')
+    const { stockPart, cogsPart } = await applyGraLineLedger(tx, {
+      tenantId: actor.tenantId,
+      ctx,
+      base,
+      line: l,
+      lineId: stored.id,
+      plan,
+      label: labels.get(l.grLine.skuId) ?? l.grLine.skuId,
+    })
+    if (addMoney(stockPart, cogsPart) !== plan.costDelta) throw new Error('GRA invariant violated')
 
     outcomes.push({
-      lineId,
+      lineId: stored.id,
       lineNo: stored.lineNo,
-      qtyValue,
-      costDelta,
+      qtyValue: plan.qtyValue,
+      costDelta: plan.costDelta,
       stockValueDelta: stockPart,
       cogsDelta: cogsPart,
     })
@@ -526,25 +536,21 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
         businessDate: bd,
         amount: cogsPart,
         sourceType: 'GRA_LINE',
-        sourceId: lineId,
+        sourceId: stored.id,
         createdBy: actor.appUserId,
       })
     }
-    totalCostDelta = addMoney(totalCostDelta, costDelta)
-    totalPpnDelta = addMoney(totalPpnDelta, l.ppnDelta)
   }
+  const totalCostDelta = outcomes.reduce((acc, o) => addMoney(acc, o.costDelta), toMoney(0))
+  const totalPpnDelta = paired.reduce((acc, p) => addMoney(acc, p.l.ppnDelta), toMoney(0))
 
-  for (const o of outcomes) {
-    await tx
-      .update(graLineTable)
-      .set({
-        qtyValue: o.qtyValue,
-        costDelta: o.costDelta,
-        stockValueDelta: o.stockValueDelta,
-        cogsDelta: o.cogsDelta,
-      })
-      .where(and(eq(graLineTable.tenantId, actor.tenantId), eq(graLineTable.id, o.lineId)))
-  }
+  await updateLineMoney(
+    tx,
+    actor.tenantId,
+    'gr_adjustment_line',
+    ['qty_value', 'cost_delta', 'stock_value_delta', 'cogs_delta'],
+    outcomes.map((o) => ({ id: o.lineId, values: [o.qtyValue, o.costDelta, o.stockValueDelta, o.cogsDelta] })),
+  )
 
   await insertCogsAdjustments(tx, cogsRows)
 
@@ -609,15 +615,7 @@ export async function postGrAdjustment(actor: IdentityAuthActor, id: string): Pr
  * (DESIGN SCR-A15 posting dialog). Nothing is written.
  */
 export async function previewGrAdjustment(actor: IdentityAuthActor, id: string): Promise<GraPostResult> {
-  try {
-    await withTenant(actor.tenantId, async (tx) => {
-      throw new DryRunRollback(await postGraCore(tx, actor, id))
-    })
-  } catch (e) {
-    if (e instanceof DryRunRollback) return e.result as GraPostResult
-    throw e
-  }
-  throw new Error('previewGrAdjustment: unreachable')
+  return previewInRollback(actor.tenantId, (tx) => postGraCore(tx, actor, id))
 }
 
 export async function listGrAdjustments(

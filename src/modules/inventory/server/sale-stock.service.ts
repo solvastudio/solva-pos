@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import type { ProductType } from '~/lib/contracts'
-import { addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
+import { absQty, addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { getModifierIngredients, getRecipeFor } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
@@ -233,8 +233,7 @@ export async function applyVoidStock(
       const sortedRecipe = [...recipeMovements].sort((a, b) => (a.skuId < b.skuId ? -1 : a.skuId > b.skuId ? 1 : 0))
       for (let idx = 0; idx < sortedRecipe.length; idx += 1) {
         const rm = sortedRecipe[idx]!
-        const qtyStr = rm.qtyDelta.startsWith('-') ? rm.qtyDelta.slice(1) : rm.qtyDelta
-        const revQty = parseQty(qtyStr)
+        const revQty = absQty(parseQty(rm.qtyDelta))
         const revVal = toMoney(-rm.valueDelta)
         totalReversedValue += revVal
         intents.push({

@@ -81,6 +81,21 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
     expect(posted.lines[0]?.valueDelta).toBe(-3300)
     expect(await balance(t.tenantId, t.outletA, t.skuA)).toEqual({ qty: 57, value: 62700 })
 
+    // Two OUT lines of one SKU are checked against a running balance: 30 fits 57, the next 30 does not fit 27.
+    const twoLines = await saveAdjDraft(t.actor, {
+      outletId: t.outletA,
+      reason: 'RUSAK',
+      lines: [
+        { skuId: t.skuA, uomId: t.pcsUomId, qty: '30' },
+        { skuId: t.skuA, uomId: t.pcsUomId, qty: '30' },
+      ],
+    })
+    await expect(postStockAdjustment(t.actor, twoLines.id)).rejects.toMatchObject({
+      message: expect.stringMatching(/insufficientStock/),
+      meta: { params: { available: '27' } },
+    })
+    expect(await balance(t.tenantId, t.outletA, t.skuA)).toEqual({ qty: 57, value: 62700 })
+
     // DITEMUKAN on existing balance -> average cost; on zero balance without ref -> 0 value
     await seedStockViaGr(t.actor, t.outletA, t.skuB, t.pcsUomId, '10', 10000)
     const catRow = await withTenant(t.tenantId, (tx) =>

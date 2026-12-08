@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import { addMoney, cmpQty, isUuid, mulQty, normalizeQty, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
+import { addMoney, addQty, cmpQty, isUuid, mulQty, negQty, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
 import { effectiveIngredients } from '~/modules/catalog/shared'
@@ -16,12 +16,12 @@ import {
 import { auditInventoryEvent } from './audit'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { outletBusinessDateNow } from './gr-context.repo'
-import { applyMovements, balanceKeyOf, lockStockBalances } from './ledger.service'
+import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { stockAdjustment as adjTable, stockAdjustmentLine as adjLineTable } from './schema'
-import { DryRunRollback, loadSkuLabels } from './stock-doc-common'
+import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { resolveStockMinus } from './stock-flags.service'
 import { assertNoOpenStocktake } from './stocktake-guard'
 
@@ -117,15 +117,6 @@ interface NormalizedAdjLine {
   readonly qtyBase: Qty
   readonly fromMenuSkuId: string | null
   readonly fromMenuPortions: Qty | null
-}
-
-function fail(key: string): never {
-  throw new AppError('VALIDATION_FAILED', key)
-}
-
-function negateQty(q: Qty): Qty {
-  if (cmpQty(q, ZERO_QTY) === 0) return ZERO_QTY
-  return (q.startsWith('-') ? q.slice(1) : `-${q}`) as Qty
 }
 
 /** Expands `portions` of one menu SKU into ingredient base quantities from the current recipe, no modifiers (BR-STK-042). */
@@ -419,7 +410,7 @@ async function postAdjCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
   const uniqueSkuIds = [...new Set(storedLines.map((l) => l.skuId))]
   await assertNoMenuSkus(tx, actor.tenantId, uniqueSkuIds)
   await assertNoOpenStocktake(tx, actor.tenantId, header.outlet_id, uniqueSkuIds)
-  await lockStockBalances(
+  const balances = await lockStockBalances(
     tx,
     actor.tenantId,
     uniqueSkuIds.map((skuId) => ({ outletId: header.outlet_id, skuId })),
@@ -435,50 +426,42 @@ async function postAdjCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     businessDate: bd,
   })
 
-  const ctx = { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso }
-  const outcomes: Array<{ lineId: string; lineNo: number; valueDelta: Money }> = []
-  let totalValueDelta: Money = toMoney(0)
-
-  for (const line of storedLines) {
+  // Lines are checked in order against a running per-SKU balance, then written in one ledger call.
+  const available = new Map(uniqueSkuIds.map((skuId) => [skuId, balances.get(balanceKeyOf(header.outlet_id, skuId))!.qty]))
+  const intents: MovementIntent[] = storedLines.map((line) => {
     const qtyBase = parseQty(line.qtyBase)
-    if (line.direction === 'OUT') {
-      const bal = (await lockStockBalances(tx, actor.tenantId, [{ outletId: header.outlet_id, skuId: line.skuId }])).get(
-        balanceKeyOf(header.outlet_id, line.skuId),
-      )!
-      if (cmpQty(bal.qty, qtyBase) < 0) {
-        throw new AppError('VALIDATION_FAILED', 'admin.stock.err.insufficientStock', {
-          params: { item: labels.get(line.skuId) ?? line.skuId, available: normalizeQty(bal.qty) },
-        })
-      }
+    const avail = available.get(line.skuId)!
+    if (line.direction === 'OUT' && cmpQty(avail, qtyBase) < 0) {
+      throw new AppError('VALIDATION_FAILED', 'admin.stock.err.insufficientStock', {
+        params: { item: labels.get(line.skuId) ?? line.skuId, available: normalizeQty(avail) },
+      })
     }
-    const signed = line.direction === 'OUT' ? negateQty(qtyBase) : qtyBase
-    const r = await applyMovements(tx, ctx, [
-      {
-        outletId: header.outlet_id,
-        skuId: line.skuId,
-        kind: 'ADJUST',
-        qty: signed,
-        movementType: 'STOCK_ADJUSTMENT',
-        sourceType: 'ADJ_LINE',
-        sourceId: line.id,
-        occurredAt: nowIso,
-        businessDate: bd,
-        order: line.lineNo,
-      },
-    ])
-    const valueDelta = r.applied[0]!.valueDelta
-    totalValueDelta = addMoney(totalValueDelta, valueDelta)
-    outcomes.push({ lineId: line.id, lineNo: line.lineNo, valueDelta })
-  }
+    const signed = line.direction === 'OUT' ? negQty(qtyBase) : qtyBase
+    available.set(line.skuId, addQty(avail, signed))
+    return {
+      outletId: header.outlet_id,
+      skuId: line.skuId,
+      kind: 'ADJUST',
+      qty: signed,
+      movementType: 'STOCK_ADJUSTMENT',
+      sourceType: 'ADJ_LINE',
+      sourceId: line.id,
+      occurredAt: nowIso,
+      businessDate: bd,
+      order: line.lineNo,
+    }
+  })
+  const applied = await applyMovements(tx, { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso }, intents)
+  const outcomes = storedLines.map((line, i) => ({ lineId: line.id, lineNo: line.lineNo, valueDelta: applied.applied[i]!.valueDelta }))
+  const totalValueDelta = outcomes.reduce((acc, o) => addMoney(acc, o.valueDelta), toMoney(0))
 
-  const valueRows = outcomes.map((o) => sql`(${o.lineId}::uuid, ${o.valueDelta}::bigint)`)
-  for (let i = 0; i < valueRows.length; i += 200) {
-    await tx.execute(sql`
-      UPDATE stock_adjustment_line AS l SET value_delta = v.value_delta
-      FROM (VALUES ${sql.join(valueRows.slice(i, i + 200), sql`, `)}) AS v(id, value_delta)
-      WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.id = v.id
-    `)
-  }
+  await updateLineMoney(
+    tx,
+    actor.tenantId,
+    'stock_adjustment_line',
+    ['value_delta'],
+    outcomes.map((o) => ({ id: o.lineId, values: [o.valueDelta] })),
+  )
 
   await tx
     .update(adjTable)
@@ -532,15 +515,7 @@ export async function postStockAdjustment(actor: IdentityAuthActor, id: string):
 }
 
 export async function previewStockAdjustment(actor: IdentityAuthActor, id: string): Promise<AdjPostResult> {
-  try {
-    return await withTenant(actor.tenantId, async (tx) => {
-      const res = await postAdjCore(tx, actor, id)
-      throw new DryRunRollback({ ...res, applied: false })
-    })
-  } catch (err) {
-    if (err instanceof DryRunRollback) return err.result as AdjPostResult
-    throw err
-  }
+  return previewInRollback(actor.tenantId, (tx) => postAdjCore(tx, actor, id))
 }
 
 export async function listStockAdjustments(

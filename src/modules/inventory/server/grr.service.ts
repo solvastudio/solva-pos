@@ -10,6 +10,7 @@ import {
   parseQty,
   proRate,
   subMoney,
+  subQty,
   toMoney,
   type Money,
   type Qty,
@@ -25,14 +26,14 @@ import { insertCogsAdjustments, type CogsAdjustmentInsert } from './cogs-adjustm
 import { draftDocNo, nextDocNo } from './doc-no'
 import { outletBusinessDateNow } from './gr-context.repo'
 import { loadGrLineStates, lockPostedGr, type GrLineWithState } from './gr-line-state.repo'
-import { applyMovements, balanceKeyOf, lockStockBalances } from './ledger.service'
+import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import {
   goodsReceipt as grTable,
   purchaseReturn as grrTable,
   purchaseReturnLine as grrLineTable,
 } from './schema'
-import { DryRunRollback, loadSkuLabels } from './stock-doc-common'
+import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { assertNoOpenStocktake } from './stocktake-guard'
 
 export interface GrrLineInput {
@@ -120,10 +121,6 @@ interface NormalizedGrrLine {
   readonly grLine: GrLineWithState
   readonly qty: Qty
   readonly qtyBase: Qty
-}
-
-function fail(key: string): never {
-  throw new AppError('VALIDATION_FAILED', key)
 }
 
 /** Validates line shape (known GR line, no duplicates, qty > 0). Limits are checked at posting. */
@@ -300,7 +297,7 @@ async function postGrrCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
 
   const uniqueSkuIds = [...new Set(norm.map((n) => n.grLine.skuId))]
   await assertNoOpenStocktake(tx, actor.tenantId, gr.outletId, uniqueSkuIds)
-  await lockStockBalances(
+  const balances = await lockStockBalances(
     tx,
     actor.tenantId,
     uniqueSkuIds.map((skuId) => ({ outletId: gr.outletId, skuId })),
@@ -319,20 +316,12 @@ async function postGrrCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     businessDate: bd,
   })
 
-  const cogsRows: CogsAdjustmentInsert[] = []
-  const outcomes: Array<{
-    lineId: string
-    lineNo: number
-    ppnAlloc: Money
-    costValue: Money
-    stockValueDelta: Money
-    cogsDelta: Money
-  }> = []
-  let totalValue: Money = toMoney(0)
-
+  // Validate every line against a running per-SKU balance first, then write all movements in one call.
+  const available = new Map(uniqueSkuIds.map((skuId) => [skuId, balances.get(balanceKeyOf(gr.outletId, skuId))!.qty]))
+  const intents: MovementIntent[] = []
+  const costValues: Money[] = []
   for (let i = 0; i < norm.length; i += 1) {
     const l = norm[i]!
-    const stored = storedLines[i]!
     const skuId = l.grLine.skuId
     const s0 = l.grLine.state
 
@@ -346,49 +335,54 @@ async function postGrrCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     }
 
     const costValue = effectiveCostOf(s0, l.qtyBase)
-    const ppnAlloc = ppnAllocs[i]!
-    if (subMoney(s0.netCostValue, costValue) < 0 || subMoney(s0.netPpn, ppnAlloc) < 0) {
+    if (subMoney(s0.netCostValue, costValue) < 0 || subMoney(s0.netPpn, ppnAllocs[i]!) < 0) {
       fail('admin.stock.err.grLineNetNegative')
     }
 
-    const bal = (await lockStockBalances(tx, actor.tenantId, [{ outletId: gr.outletId, skuId }])).get(balanceKeyOf(gr.outletId, skuId))!
-    if (cmpQty(bal.qty, l.qtyBase) < 0) {
+    const avail = available.get(skuId)!
+    if (cmpQty(avail, l.qtyBase) < 0) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.insufficientStock', {
-        params: { item: labels.get(skuId) ?? skuId, available: normalizeQty(bal.qty) },
+        params: { item: labels.get(skuId) ?? skuId, available: normalizeQty(avail) },
       })
     }
+    available.set(skuId, subQty(avail, l.qtyBase))
+    costValues.push(costValue)
+    intents.push({
+      outletId: gr.outletId,
+      skuId,
+      kind: 'OUT_VALUE',
+      qty: l.qtyBase,
+      valueIn: costValue,
+      movementType: 'PURCHASE_RETURN',
+      sourceType: 'GRR_LINE',
+      sourceId: storedLines[i]!.id,
+      occurredAt: nowIso,
+      businessDate: bd,
+      order: i + 1,
+    })
+  }
 
-    const r = await applyMovements(
-      tx,
-      { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso },
-      [
-        {
-          outletId: gr.outletId,
-          skuId,
-          kind: 'OUT_VALUE',
-          qty: l.qtyBase,
-          valueIn: costValue,
-          movementType: 'PURCHASE_RETURN',
-          sourceType: 'GRR_LINE',
-          sourceId: stored.id,
-          occurredAt: nowIso,
-          businessDate: bd,
-          order: i + 1,
-        },
-      ],
-    )
-    const stockValueDelta = r.applied[0]!.valueDelta
-    const cogsDelta = r.applied[0]!.residual
+  const applied = await applyMovements(
+    tx,
+    { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso },
+    intents,
+  )
+
+  const cogsRows: CogsAdjustmentInsert[] = []
+  const outcomes = norm.map((l, i) => {
+    const stored = storedLines[i]!
+    const costValue = costValues[i]!
+    const stockValueDelta = applied.applied[i]!.valueDelta
+    const cogsDelta = applied.applied[i]!.residual
     if (addMoney(stockValueDelta, cogsDelta) !== negMoney(costValue)) {
       throw new Error('GRR invariant violated')
     }
-
     if (cogsDelta !== 0) {
       cogsRows.push({
         id: idGen.newId(),
         tenantId: actor.tenantId,
         outletId: gr.outletId,
-        skuId,
+        skuId: l.grLine.skuId,
         processedAt: nowIso,
         occurredAt: nowIso,
         businessDate: bd,
@@ -398,29 +392,17 @@ async function postGrrCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
         createdBy: actor.appUserId,
       })
     }
+    return { lineId: stored.id, lineNo: stored.lineNo, ppnAlloc: ppnAllocs[i]!, costValue, stockValueDelta, cogsDelta }
+  })
+  const totalValue = outcomes.reduce((acc, o) => addMoney(acc, o.costValue), toMoney(0))
 
-    totalValue = addMoney(totalValue, costValue)
-    outcomes.push({
-      lineId: stored.id,
-      lineNo: stored.lineNo,
-      ppnAlloc,
-      costValue,
-      stockValueDelta,
-      cogsDelta,
-    })
-  }
-
-  for (const o of outcomes) {
-    await tx
-      .update(grrLineTable)
-      .set({
-        ppnAlloc: o.ppnAlloc,
-        costValue: o.costValue,
-        stockValueDelta: o.stockValueDelta,
-        cogsDelta: o.cogsDelta,
-      })
-      .where(and(eq(grrLineTable.tenantId, actor.tenantId), eq(grrLineTable.id, o.lineId)))
-  }
+  await updateLineMoney(
+    tx,
+    actor.tenantId,
+    'purchase_return_line',
+    ['ppn_alloc', 'cost_value', 'stock_value_delta', 'cogs_delta'],
+    outcomes.map((o) => ({ id: o.lineId, values: [o.ppnAlloc, o.costValue, o.stockValueDelta, o.cogsDelta] })),
+  )
 
   await insertCogsAdjustments(tx, cogsRows)
 
@@ -476,15 +458,7 @@ export async function postPurchaseReturn(actor: IdentityAuthActor, id: string): 
 }
 
 export async function previewPurchaseReturn(actor: IdentityAuthActor, id: string): Promise<GrrPostResult> {
-  try {
-    return await withTenant(actor.tenantId, async (tx) => {
-      const res = await postGrrCore(tx, actor, id)
-      throw new DryRunRollback({ ...res, applied: false })
-    })
-  } catch (err) {
-    if (err instanceof DryRunRollback) return err.result as GrrPostResult
-    throw err
-  }
+  return previewInRollback(actor.tenantId, (tx) => postGrrCore(tx, actor, id))
 }
 
 export async function listPurchaseReturns(

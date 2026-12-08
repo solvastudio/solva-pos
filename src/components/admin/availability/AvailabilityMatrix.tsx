@@ -30,6 +30,94 @@ export interface AvailabilityMatrixProps {
   data: AvailabilityMatrixResult
 }
 
+type MatrixRow = AvailabilityMatrixResult['rows'][number]
+type MatrixSku = MatrixRow['skus'][number]
+
+interface Drafts {
+  readonly prod: Readonly<Record<string, AvailabilityStatus>>
+  readonly sku: Readonly<Record<string, AvailabilityStatus>>
+  readonly clear: ReadonlySet<string>
+}
+
+function draftProductStatus(r: MatrixRow, outletId: string, d: Drafts): AvailabilityStatus {
+  return d.prod[`${r.productId}:${outletId}`] ?? r.productStatuses[outletId] ?? 'AVAILABLE'
+}
+
+/** Effective availability of one SKU at one outlet with unsaved drafts applied (BR-CAT availability rules). */
+function draftSkuAvailable(r: MatrixRow, s: MatrixSku, outletId: string, d: Drafts): boolean {
+  const clearKey = `${r.productId}:${outletId}:${s.id}`
+  const ov = d.clear.has(clearKey) ? undefined : (d.sku[clearKey] ?? r.skuOverrides[`${outletId}:${s.id}`])
+  return effectiveAvailability({
+    productActive: r.isActive,
+    skuActive: s.isActive,
+    productRow: { productId: r.productId, skuId: null, status: draftProductStatus(r, outletId, d) },
+    skuOverride: ov ? { productId: r.productId, skuId: s.id, status: ov } : undefined,
+  })
+}
+
+function ProductOutletCell({
+  row,
+  outlet,
+  editable,
+  drafts,
+  onToggle,
+}: {
+  row: MatrixRow
+  outlet: AvailabilityMatrixResult['outlets'][number]
+  editable: boolean
+  drafts: Drafts
+  onToggle: (next: AvailabilityStatus) => void
+}) {
+  const { t } = useTranslation()
+  const prodStatus = draftProductStatus(row, outlet.id, drafts)
+  const availSkus = row.skus.filter((s) => draftSkuAvailable(row, s, outlet.id, drafts)).length
+  const totalSkus = row.skus.length
+  const allAvail = availSkus === totalSkus && totalSkus > 0
+  const allUnavail = availSkus === 0
+  return (
+    <td className="px-4 py-3">
+      <button
+        type="button"
+        disabled={!editable}
+        aria-label={editable ? `${row.productName} ${outlet.name}` : t('admin.availability.lockedOutletLabel')}
+        onClick={() => onToggle(prodStatus === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE')}
+        className="inline-flex min-h-control-md items-center gap-2 whitespace-nowrap rounded-control border border-line bg-surface px-3 py-1 text-body transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
+      >
+        {!editable ? (
+          <Lock className="size-4 text-ink-disabled" />
+        ) : allAvail ? (
+          <Check className="size-4 text-success-ink" />
+        ) : allUnavail ? (
+          <Ban className="size-4 text-danger-ink" />
+        ) : (
+          <CircleAlert className="size-4 text-warning-ink" />
+        )}
+        <span>
+          {allAvail
+            ? t('admin.availability.statusAvailable')
+            : allUnavail
+              ? t('admin.availability.statusUnavailable')
+              : t('admin.availability.statusPartial', { available: availSkus, total: totalSkus })}
+        </span>
+      </button>
+    </td>
+  )
+}
+
+function SkuOutletCell({ available, editable, onToggle }: { available: boolean; editable: boolean; onToggle: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <td className="px-4 py-2">
+      <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="secondary" disabled={!editable} onClick={onToggle}>
+          {available ? <Check className="size-3.5" /> : <Ban className="size-3.5" />}
+          {available ? t('admin.availability.statusAvailable') : t('admin.availability.statusUnavailable')}
+        </Button>
+      </div>
+    </td>
+  )
+}
+
 export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
@@ -52,6 +140,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
   const allowedSet = data.scopedOutletIds === null ? null : new Set(data.scopedOutletIds)
   const editableOutlets = data.outlets.filter((o) => allowedSet === null || allowedSet.has(o.id))
 
+  const drafts: Drafts = { prod: prodDrafts, sku: skuDrafts, clear: clearDrafts }
   const dirtyCount = Object.keys(prodDrafts).length + Object.keys(skuDrafts).length + clearDrafts.size
 
   const saveMut = useMutation({
@@ -99,6 +188,16 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
     status: AvailabilityStatus,
   ) {
     setProdDrafts((prev) => ({ ...prev, [`${productId}:${outletId}`]: status }))
+  }
+
+  /** A SKU override replaces any pending "clear override" of the same cell. */
+  function stageSkuOverride(clearKey: string, status: AvailabilityStatus) {
+    setClearDrafts((prev) => {
+      const next = new Set(prev)
+      next.delete(clearKey)
+      return next
+    })
+    setSkuDrafts((prev) => ({ ...prev, [clearKey]: status }))
   }
 
   function applyBulkStatus(status: AvailabilityStatus) {
@@ -205,10 +304,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
         <div className="divide-y divide-line rounded-md border border-line bg-surface">
           {data.outlets.map((o) => {
             const editable = allowedSet === null || allowedSet.has(o.id)
-            const status =
-              prodDrafts[`${mobileRow.productId}:${o.id}`] ??
-              mobileRow.productStatuses[o.id] ??
-              'AVAILABLE'
+            const status = draftProductStatus(mobileRow, o.id, drafts)
             return (
               <div key={o.id} className="flex items-center justify-between gap-3 p-3">
                 <span className="font-medium text-ink">{o.name}</span>
@@ -305,81 +401,29 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
                         ) : null}
                       </div>
                     </td>
-                    {data.outlets.map((o) => {
-                      const editable = allowedSet === null || allowedSet.has(o.id)
-                      const prodKey = `${r.productId}:${o.id}`
-                      const prodStatus = prodDrafts[prodKey] ?? r.productStatuses[o.id] ?? 'AVAILABLE'
-                      let availSkus = 0
-                      for (const s of r.skus) {
-                        const clearKey = `${r.productId}:${o.id}:${s.id}`
-                        const ovStatus = clearDrafts.has(clearKey)
-                          ? undefined
-                          : (skuDrafts[clearKey] ?? r.skuOverrides[`${o.id}:${s.id}`])
-                        const eff = effectiveAvailability({
-                          productActive: r.isActive,
-                          skuActive: s.isActive,
-                          productRow: { productId: r.productId, skuId: null, status: prodStatus },
-                          skuOverride: ovStatus
-                            ? { productId: r.productId, skuId: s.id, status: ovStatus }
-                            : undefined,
-                        })
-                        if (eff) availSkus += 1
-                      }
-                      const totalSkus = r.skus.length
-                      const allAvail = availSkus === totalSkus && totalSkus > 0
-                      const allUnavail = availSkus === 0
-
-                      return (
-                        <td key={o.id} className="px-4 py-3">
-                          <button
-                            type="button"
-                            disabled={!editable}
-                            aria-label={
-                              editable
-                                ? `${r.productName} ${o.name}`
-                                : t('admin.availability.lockedOutletLabel')
-                            }
-                            onClick={() => {
-                              const nextStatus: AvailabilityStatus =
-                                prodStatus === 'AVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE'
-                              if (nextStatus === 'UNAVAILABLE') {
-                                setImpactPending({
-                                  productName: r.productName,
-                                  outletName: o.name,
-                                  onConfirm: () => {
-                                    stageProductStatus(r.productId, o.id, 'UNAVAILABLE')
-                                    setImpactPending(null)
-                                  },
-                                })
-                              } else {
-                                stageProductStatus(r.productId, o.id, 'AVAILABLE')
-                              }
-                            }}
-                            className="inline-flex min-h-control-md items-center gap-2 whitespace-nowrap rounded-control border border-line bg-surface px-3 py-1 text-body transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
-                          >
-                            {!editable ? (
-                              <Lock className="size-4 text-ink-disabled" />
-                            ) : allAvail ? (
-                              <Check className="size-4 text-success-ink" />
-                            ) : allUnavail ? (
-                              <Ban className="size-4 text-danger-ink" />
-                            ) : (
-                              <CircleAlert className="size-4 text-warning-ink" />
-                            )}
-                            <span>
-                              {allAvail
-                                ? t('admin.availability.statusAvailable')
-                                : allUnavail
-                                  ? t('admin.availability.statusUnavailable')
-                                  : t('admin.availability.statusPartial', {
-                                      available: availSkus,
-                                      total: totalSkus,
-                                    })}
-                            </span>
-                          </button>
-                        </td>
-                      )
-                    })}
+                    {data.outlets.map((o) => (
+                      <ProductOutletCell
+                        key={o.id}
+                        row={r}
+                        outlet={o}
+                        editable={allowedSet === null || allowedSet.has(o.id)}
+                        drafts={drafts}
+                        onToggle={(nextStatus) => {
+                          if (nextStatus === 'UNAVAILABLE') {
+                            setImpactPending({
+                              productName: r.productName,
+                              outletName: o.name,
+                              onConfirm: () => {
+                                stageProductStatus(r.productId, o.id, 'UNAVAILABLE')
+                                setImpactPending(null)
+                              },
+                            })
+                          } else {
+                            stageProductStatus(r.productId, o.id, 'AVAILABLE')
+                          }
+                        }}
+                      />
+                    ))}
                   </tr>
 
                   {isExpanded
@@ -390,49 +434,16 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
                             {s.variantLabel ? `${s.skuCode} — ${s.variantLabel}` : s.skuCode}
                           </td>
                           {data.outlets.map((o) => {
-                            const editable = allowedSet === null || allowedSet.has(o.id)
-                            const clearKey = `${r.productId}:${o.id}:${s.id}`
-                            const prodStatus =
-                              prodDrafts[`${r.productId}:${o.id}`] ??
-                              r.productStatuses[o.id] ??
-                              'AVAILABLE'
-                            const ov = clearDrafts.has(clearKey)
-                              ? undefined
-                              : (skuDrafts[clearKey] ?? r.skuOverrides[`${o.id}:${s.id}`])
-                            const eff = effectiveAvailability({
-                              productActive: r.isActive,
-                              skuActive: s.isActive,
-                              productRow: { productId: r.productId, skuId: null, status: prodStatus },
-                              skuOverride: ov
-                                ? { productId: r.productId, skuId: s.id, status: ov }
-                                : undefined,
-                            })
-
+                            const available = draftSkuAvailable(r, s, o.id, drafts)
                             return (
-                              <td key={o.id} className="px-4 py-2">
-                                <div className="flex items-center gap-2">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="secondary"
-                                    disabled={!editable}
-                                    onClick={() => {
-                                      const nextSet = new Set(clearDrafts)
-                                      nextSet.delete(clearKey)
-                                      setClearDrafts(nextSet)
-                                      setSkuDrafts((prev) => ({
-                                        ...prev,
-                                        [clearKey]: eff ? 'UNAVAILABLE' : 'AVAILABLE',
-                                      }))
-                                    }}
-                                  >
-                                    {eff ? <Check className="size-3.5" /> : <Ban className="size-3.5" />}
-                                    {eff
-                                      ? t('admin.availability.statusAvailable')
-                                      : t('admin.availability.statusUnavailable')}
-                                  </Button>
-                                </div>
-                              </td>
+                              <SkuOutletCell
+                                key={o.id}
+                                available={available}
+                                editable={allowedSet === null || allowedSet.has(o.id)}
+                                onToggle={() =>
+                                  stageSkuOverride(`${r.productId}:${o.id}:${s.id}`, available ? 'UNAVAILABLE' : 'AVAILABLE')
+                                }
+                              />
                             )
                           })}
                         </tr>

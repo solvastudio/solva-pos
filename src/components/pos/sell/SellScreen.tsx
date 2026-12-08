@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CartPanel } from '~/components/pos/sell/CartPanel'
+import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
 import { resolveCatalogPrice, skuUomKey } from '~/components/pos/sell/catalog-pricing'
 import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/components/pos/sell/catalog-search-index'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
@@ -10,24 +11,22 @@ import { ProductGrid } from '~/components/pos/sell/ProductGrid'
 import { SearchBar } from '~/components/pos/sell/SearchBar'
 import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { useSellCatalog } from '~/components/pos/sell/use-sell-catalog'
+import { useSellSession } from '~/components/pos/sell/use-sell-session'
+import { useWedgeScanner } from '~/components/pos/sell/use-wedge-scanner'
 import type { VariantPickerOption } from '~/components/pos/sell/VariantPickerDialog'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { CircleAlert, TriangleAlert } from '~/components/ui/icons'
-import { businessDate, toMoney, type OutletTimezone } from '~/lib/kernel'
+import { toMoney } from '~/lib/kernel'
 import { BARCODE_MAX_LENGTH, type PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import { createCatalogScanDeps, findByBarcode } from '~/pos/data/catalog.repo'
-import { getOutlet, getRoleForUserAtOutlet } from '~/pos/data/master.repo'
-import { getMeta } from '~/pos/data/meta.repo'
 import { recordUnknownBarcode } from '~/pos/data/unknown-barcode.repo'
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 import type { CartDiscount, CartLine, ResolvedCartItem } from '~/pos/domain/cart'
-import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import { useCart, useCartLines, useSelectedCartLineId } from '~/pos/hooks/use-cart'
 import { useCartTotals } from '~/pos/hooks/use-cart-totals'
 import { useSellShortcuts } from '~/pos/hooks/use-shortcuts'
-import { isWedgeIgnoredTarget, WedgeBuffer } from '~/pos/scanner/wedge-buffer'
 import { posCartStore } from '~/pos/state/cart-store'
 import { enqueueAudit } from '~/pos/usecases/audit/enqueue-audit'
 import { resolveScan } from '~/pos/usecases/catalog/resolve-scan'
@@ -69,19 +68,14 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const { db, device, tenantName, cleanSlug, sessionStaff, openShift, navigate } = shell
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
-  // Read inside the catalog effect without making a shift change reload the whole catalog.
-  const openShiftIdRef = useRef<string | null>(null)
-  openShiftIdRef.current = openShift?.id ?? null
 
   const cart = useCart((s) => s.cart)
   const lines = useCartLines()
   const selectedLineId = useSelectedCartLineId()
   const totals = useCartTotals()
 
-  const [roleLimitPct, setRoleLimitPct] = useState('0')
   const { catalog, loadFailed: catalogLoadFailed } = useSellCatalog(db, device?.outlet_id ?? null)
   const { categories, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap } = catalog
-  const [configBlocked, setConfigBlocked] = useState(false)
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -105,65 +99,13 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     if (catalogLoadFailed) setFeedbackError(t('pos.sell.catalogLoadFailed'))
   }, [catalogLoadFailed, t])
 
-  useEffect(() => {
-    if (!db || !device || !sessionStaff) return
-    let cancelled = false
-
-    void Promise.all([
-      getOutlet(db, device.outlet_id),
-      getRoleForUserAtOutlet(db, sessionStaff.staffId, device.outlet_id),
-      getMeta(db, 'clock'),
-    ]).then(
-      async ([outlet, role, clock]) => {
-        if (cancelled) return
-
-        if (role?.discount_limit_pct !== undefined) {
-          setRoleLimitPct(String(role.discount_limit_pct))
-        }
-
-        const trustedNow = Date.now() + (clock?.offset_ms ?? 0)
-
-        const bDate = outlet
-          ? businessDate(
-              new Date(trustedNow).toISOString(),
-              outlet.timezone as OutletTimezone,
-              outlet.day_cutoff_time,
-            )
-          : new Date(trustedNow).toISOString().slice(0, 10)
-
-        const cfgRes = await buildConfigSnapshot(db, {
-          outletId: device.outlet_id,
-          businessDate: bDate,
-        })
-
-        if (!cancelled) {
-          if (cfgRes.ok) {
-            setConfigBlocked(false)
-            await posCartStore.getState().hydrate(db, {
-              registerId: device.register_id,
-              staffId: sessionStaff.staffId,
-              shiftId: openShiftIdRef.current,
-              config: cfgRes.config,
-              cashRoundingUnit: cfgRes.cashRoundingUnit,
-              taxRateId: cfgRes.taxRateId,
-            })
-          } else {
-            setConfigBlocked(true)
-          }
-        }
-      },
-    ).catch(() => {
-      if (!cancelled) setFeedbackError(t('pos.sell.catalogLoadFailed'))
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [db, device, sessionStaff, t])
-
-  useEffect(() => {
-    posCartStore.getState().updateConfig({ shiftId: openShift?.id ?? null })
-  }, [openShift?.id])
+  const { roleLimitPct, configBlocked } = useSellSession({
+    db,
+    device,
+    sessionStaff,
+    openShiftId: openShift?.id ?? null,
+    onLoadFailed: () => setFeedbackError(t('pos.sell.catalogLoadFailed')),
+  })
 
   const searchIndex = useMemo(
     () => buildCatalogSearchIndex(catalogItems, barcodesBySkuId),
@@ -238,6 +180,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
 
       const uomOpts = uomOptionsBySku.get(scanRes.skuId)
       const matchedOpt = uomOpts?.find((o) => o.uom.id === scanRes.uomId)
+      // Never invent a unit code or factor: the cart line is copied into the sale snapshot.
+      if (!matchedOpt) {
+        setFeedbackError(t('pos.sell.uomMissing', { name: scanRes.name }))
+        return
+      }
       const matchedItem = catalogItems.find((i) => i.product.id === scanRes.productId)
       handleResolvedAdd({
         skuId: scanRes.skuId,
@@ -247,74 +194,23 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         ...(barcode.length <= BARCODE_MAX_LENGTH ? { scannedBarcode: barcode } : {}),
         itemName: scanRes.name,
         variantLabel: scanRes.variantLabel ?? undefined,
-        uomCode: matchedOpt?.uom.code ?? scanRes.uomId,
+        uomCode: matchedOpt.uom.code,
         conversionFactor: scanRes.conversionFactor,
         taxable: matchedItem?.product.taxable ?? true,
         productType: scanRes.productType,
         trackStock: scanRes.trackStock,
-        allowFraction: matchedOpt?.uom.allow_fraction ?? false,
+        allowFraction: matchedOpt.uom.allow_fraction,
         price: scanRes.price,
       })
     },
     [catalogItems, db, device, handleResolvedAdd, t, uomOptionsBySku],
   )
 
-  const handleBarcodeScanRef = useRef(handleBarcodeScan)
-  useEffect(() => {
-    handleBarcodeScanRef.current = handleBarcodeScan
-  }, [handleBarcodeScan])
-
-  useEffect(() => {
-    const wedge = new WedgeBuffer()
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (isWedgeIgnoredTarget(e.target)) {
-        wedge.reset()
-        return
-      }
-      const res = wedge.push({
-        key: e.key,
-        ctrlKey: e.ctrlKey,
-        altKey: e.altKey,
-        metaKey: e.metaKey,
-      })
-      if (res.matched) {
-        e.preventDefault()
-        if (
-          e.target &&
-          (e.target as HTMLElement).dataset?.scannerSearch === 'true'
-        ) {
-          setSearchQuery('')
-        }
-        void handleBarcodeScanRef.current(res.matched)
-      }
-    }
-    // Capture phase: the scanner must claim its Enter before the search input's own Enter handler.
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  useWedgeScanner(handleBarcodeScan, () => setSearchQuery(''))
 
   const buildItemForSku = useCallback(
-    (product: ProductRecord, sku: SkuRecord, price: PriceResolution): ResolvedCartItem | null => {
-      const uomOpts = uomOptionsBySku.get(sku.id) ?? []
-      const baseOpt = uomOpts.find((o) => o.uom.id === product.base_uom_id)
-      // Never invent a unit code or factor: the cart line is copied into the sale snapshot.
-      if (!baseOpt) return null
-      return {
-        skuId: sku.id,
-        productId: product.id,
-        uomId: product.base_uom_id,
-        skuCode: sku.sku_code,
-        itemName: product.name,
-        variantLabel: sku.variant_label ?? undefined,
-        uomCode: baseOpt.uom.code,
-        conversionFactor: baseOpt.skuUom.conversion_factor,
-        taxable: product.taxable,
-        productType: product.product_type as 'RETAIL' | 'MENU_FNB',
-        trackStock: product.track_stock,
-        allowFraction: baseOpt.uom.allow_fraction,
-        price,
-      }
-    },
+    (product: ProductRecord, sku: SkuRecord, price: PriceResolution): ResolvedCartItem | null =>
+      buildCartItemForSku(product, sku, price, uomOptionsBySku.get(sku.id) ?? []),
     [uomOptionsBySku],
   )
 

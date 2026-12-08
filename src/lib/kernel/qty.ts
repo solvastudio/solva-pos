@@ -88,6 +88,14 @@ export function subQty(a: Qty, b: Qty): Qty {
   return decimalToQty(qtyToDecimal(a).minus(qtyToDecimal(b)))
 }
 
+export function negQty(q: Qty): Qty {
+  return decimalToQty(qtyToDecimal(q).negated())
+}
+
+export function absQty(q: Qty): Qty {
+  return decimalToQty(qtyToDecimal(q).abs())
+}
+
 export function mulQty(a: Qty, factor: Qty): Qty {
   return decimalToQty(qtyToDecimal(a).times(qtyToDecimal(factor)))
 }

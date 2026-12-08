@@ -9,6 +9,7 @@ import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
 import { HandoverDialog } from '~/components/pos/fnb/HandoverDialog'
 import { ModifierSheet } from '~/components/pos/fnb/ModifierSheet'
 import { VoidItemDialog } from '~/components/pos/fnb/VoidItemDialog'
+import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import { ProductGrid } from '~/components/pos/sell/ProductGrid'
 import { SearchBar } from '~/components/pos/sell/SearchBar'
@@ -33,12 +34,13 @@ import {
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
 import { canAddItem } from '~/pos/domain/bill-guards'
-import type { CartDiscount, CartState, ResolvedCartItem } from '~/pos/domain/cart'
+import type { CartDiscount, ResolvedCartItem } from '~/pos/domain/cart'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
-import { cancelBillHandoverClient, handOverBillClient } from '~/pos/sync/handover-client'
+import { buildBillDiscountCart } from './bill-panel-items'
 import { useBillDetailData } from './useBillDetailData'
 import { useBillDetailDerived } from './useBillDetailDerived'
+import { useBillHandover } from './use-bill-handover'
 
 const LazyCustomerDialog = lazy(() =>
   import('~/components/pos/sell/CustomerDialog').then((m) => ({ default: m.CustomerDialog })),
@@ -195,22 +197,10 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       })
       return
     }
-    const opts = uomOptionsBySku.get(item.defaultSku.id) ?? []
-    const baseOpt = opts.find((o) => o.uom.id === uomId) ?? opts[0]
-    const resolved: ResolvedCartItem = {
-      skuId: item.defaultSku.id,
-      productId: item.product.id,
-      uomId: baseOpt?.uom.id ?? uomId,
-      skuCode: item.defaultSku.sku_code,
-      itemName: item.product.name,
-      variantLabel: item.defaultSku.variant_label ?? undefined,
-      uomCode: baseOpt?.uom.code ?? item.baseUom?.code ?? 'pcs',
-      conversionFactor: baseOpt?.skuUom.conversion_factor ?? '1',
-      taxable: item.product.taxable,
-      productType: item.product.product_type as 'RETAIL' | 'MENU_FNB',
-      trackStock: item.product.track_stock,
-      allowFraction: item.baseUom?.allow_fraction ?? false,
-      price: item.price,
+    const resolved = buildCartItemForSku(item.product, item.defaultSku, item.price, uomOptionsBySku.get(item.defaultSku.id) ?? [])
+    if (!resolved) {
+      setErrorBanner(t('pos.sell.uomMissing', { name: item.product.name }))
+      return
     }
     if (item.price.kind === 'OPEN_PRICE') {
       setOpenPriceItem(resolved)
@@ -246,93 +236,19 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     })
   }
 
-  async function handleConfirmHandover(targetRegisterId: string) {
-    if (!db || !sessionStaff || !viewBill) return
-    setHandoverError(null)
-    setBusyAction(true)
-    try {
-      const res = await handOverBillClient(
-        db,
-        {
-          billId,
-          targetRegisterId,
-          clientLastEventSeq: viewBill.last_event_seq,
-          staffId: sessionStaff.staffId,
-        },
-        { isOnline: () => isOnline },
-      )
-      if (!res.ok) {
-        setHandoverError(
-          res.code === 'EVENTS_PENDING'
-            ? t('pos.handover.errorPendingEvents')
-            : res.code === 'HANDOVER_NOT_PENDING'
-              ? t('pos.handover.errorNotPending')
-              : t('pos.handover.errorGeneric'),
-        )
-        return
-      }
-      setHandoverOpen(false)
-      shell.handleSyncNow()
-    } finally {
-      setBusyAction(false)
-    }
-  }
+  const { handleConfirmHandover, handleCancelHandover } = useBillHandover({
+    db,
+    staffId: sessionStaff?.staffId ?? null,
+    billId,
+    lastEventSeq: viewBill?.last_event_seq ?? null,
+    isOnline,
+    onSyncNow: shell.handleSyncNow,
+    setBusyAction,
+    setHandoverError,
+    setHandoverOpen,
+  })
 
-  async function handleCancelHandover() {
-    if (!db || !sessionStaff) return
-    setBusyAction(true)
-    try {
-      const res = await cancelBillHandoverClient(
-        db,
-        { billId, staffId: sessionStaff.staffId },
-        { isOnline: () => isOnline },
-      )
-      if (!res.ok) {
-        showToast({
-          tone: 'danger',
-          message:
-            res.code === 'HANDOVER_NOT_PENDING'
-              ? t('pos.handover.errorNotPending')
-              : t('pos.handover.errorGeneric'),
-        })
-        shell.handleSyncNow()
-        return
-      }
-      showToast({ tone: 'success', message: t('pos.handover.canceledToast') })
-      shell.handleSyncNow()
-    } finally {
-      setBusyAction(false)
-    }
-  }
-
-  const dummyCartForDiscount: CartState = {
-    finalizeId: billId,
-    lines: panelItems
-      .filter((i) => i.status === 'ACTIVE')
-      .map((i, idx) => ({
-        id: i.id,
-        lineNo: idx + 1,
-        skuId: i.id,
-        productId: i.id,
-        uomId: i.id,
-        skuCode: i.id,
-        itemName: i.itemName,
-        uomCode: i.uomCode,
-        qty: i.qty as CartState['lines'][number]['qty'],
-        conversionFactor: '1' as CartState['lines'][number]['conversionFactor'],
-        qtyBase: i.qty as CartState['lines'][number]['qtyBase'],
-        unitPrice: i.unitPrice as CartState['lines'][number]['unitPrice'],
-        priceSource: 'TENANT_DEFAULT',
-        isOpenPrice: false,
-        taxable: true,
-        allowFraction: true,
-      })),
-    config: effectiveConfig.config,
-    cashRoundingUnit: effectiveConfig.cashRoundingUnit,
-    taxRateId: null,
-    createdAt: new Date().toISOString(),
-    shiftId: null,
-  }
+  const dummyCartForDiscount = buildBillDiscountCart(billId, panelItems, effectiveConfig, new Date().toISOString())
 
   const tableObj = tables.find((tbl) => tbl.id === viewBill?.table_id)
   const targetRegObj = registers.find((r) => r.id === viewBill?.handover_target_register_id)
@@ -513,21 +429,15 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
               const parentItem = catalogItems.find((c) => c.product.id === variantModal.product.id)
               setVariantModal(null)
               if (!parentItem || !db) return
-              const baseUomId = parentItem.baseUom?.id ?? parentItem.product.base_uom_id
-              const resolved: ResolvedCartItem = {
-                skuId: opt.sku.id,
-                productId: parentItem.product.id,
-                uomId: baseUomId,
-                skuCode: opt.sku.sku_code,
-                itemName: parentItem.product.name,
-                variantLabel: opt.sku.variant_label ?? undefined,
-                uomCode: parentItem.baseUom?.code ?? 'pcs',
-                conversionFactor: '1',
-                taxable: parentItem.product.taxable,
-                productType: parentItem.product.product_type as 'RETAIL' | 'MENU_FNB',
-                trackStock: parentItem.product.track_stock,
-                allowFraction: parentItem.baseUom?.allow_fraction ?? false,
-                price: opt.price,
+              const resolved = buildCartItemForSku(
+                parentItem.product,
+                opt.sku,
+                opt.price,
+                uomOptionsBySku.get(opt.sku.id) ?? [],
+              )
+              if (!resolved) {
+                setErrorBanner(t('pos.sell.uomMissing', { name: parentItem.product.name }))
+                return
               }
               const groups = await listProductModifierGroupsWithOptions(db, parentItem.product.id)
               if (groups.length > 0) {

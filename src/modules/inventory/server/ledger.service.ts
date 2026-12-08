@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { cmpQty, isUuid, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
+import { cmpQty, isUuid, negQty, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as ledgerIdGen } from '~/lib/runtime-id'
 import type { TenantTx } from '~/server/db'
 import {
@@ -263,7 +263,7 @@ export async function applyMovements(
       occurredAt: i.occurredAt,
       businessDate: i.businessDate,
       movementType: i.movementType,
-      qtyDelta: i.kind === 'OUT' || i.kind === 'OUT_VALUE' ? negate(i.qty) : i.kind === 'REVALUE' ? parseQty('0') : i.qty,
+      qtyDelta: i.kind === 'OUT' || i.kind === 'OUT_VALUE' ? negQty(i.qty) : i.kind === 'REVALUE' ? parseQty('0') : i.qty,
       valueDelta: result.valueDelta,
       qtyAfter: result.next.qty,
       valueAfter: result.next.inventoryValue,
@@ -338,8 +338,4 @@ export async function applyMovements(
   await updateBalances(tx, ctx.tenantId, balanceUpdates)
 
   return { applied, negativeResults }
-}
-
-function negate(q: Qty): Qty {
-  return parseQty(q.startsWith('-') ? q.slice(1) : `-${q}`)
 }

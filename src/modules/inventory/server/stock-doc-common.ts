@@ -1,6 +1,13 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
-import type { TenantTx } from '~/server/db'
+import type { Money } from '~/lib/kernel'
+import { AppError } from '~/server/error-classify'
+import { withTenant, type TenantTx } from '~/server/db'
+
+/** Throws a `VALIDATION_FAILED` error with an i18n key (stock document rules). */
+export function fail(key: string): never {
+  throw new AppError('VALIDATION_FAILED', key)
+}
 
 /** Display label `Product name (SKU code)` per SKU for error messages (`{{item}}`). */
 export async function loadSkuLabels(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<Map<string, string>> {
@@ -24,4 +31,42 @@ export class DryRunRollback<T> extends Error {
   constructor(readonly result: T) {
     super('dry-run rollback')
   }
+}
+
+/** Runs a posting core inside a transaction that is always rolled back; returns its result with `applied: false`. */
+export async function previewInRollback<T extends { applied: boolean }>(
+  tenantId: string,
+  run: (tx: TenantTx) => Promise<T>,
+): Promise<T> {
+  try {
+    await withTenant(tenantId, async (tx) => {
+      throw new DryRunRollback({ ...(await run(tx)), applied: false })
+    })
+  } catch (err) {
+    if (err instanceof DryRunRollback) return err.result as T
+    throw err
+  }
+  throw new Error('previewInRollback: unreachable')
+}
+
+/**
+ * Sets bigint money columns on many document lines in one UPDATE. Documents carry at most 200 lines,
+ * so one statement stays far below the bind parameter limit.
+ */
+export async function updateLineMoney(
+  tx: TenantTx,
+  tenantId: string,
+  table: string,
+  columns: readonly string[],
+  rows: ReadonlyArray<{ readonly id: string; readonly values: readonly Money[] }>,
+): Promise<void> {
+  if (rows.length === 0) return
+  const values = rows.map(
+    (r) => sql`(${r.id}::uuid, ${sql.join(r.values.map((v) => sql`${v}::bigint`), sql`, `)})`,
+  )
+  await tx.execute(sql`
+    UPDATE ${sql.identifier(table)} AS l
+    SET ${sql.join(columns.map((c) => sql`${sql.identifier(c)} = v.${sql.identifier(c)}`), sql`, `)}
+    FROM (VALUES ${sql.join(values, sql`, `)}) AS v(id, ${sql.join(columns.map((c) => sql.identifier(c)), sql`, `)})
+    WHERE l.tenant_id = ${tenantId}::uuid AND l.id = v.id`)
 }
