@@ -256,6 +256,21 @@ export function OutletsSection({
       ),
     },
     {
+      id: 'priceMode',
+      header: t('admin.settings.outlet.colPriceMode'),
+      cell: (row) => (
+        <span
+          className={
+            row.priceTaxMode === 'INCLUSIVE'
+              ? 'inline-flex items-center rounded-md border border-info-line bg-info-soft px-2 py-0.5 text-label-sm font-medium whitespace-nowrap text-info-ink'
+              : 'inline-flex items-center rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-label-sm font-medium whitespace-nowrap text-ink'
+          }
+        >
+          {t(`admin.settings.outlet.priceMode${row.priceTaxMode}`)}
+        </span>
+      ),
+    },
+    {
       id: 'status',
       header: t('admin.settings.outlet.colStatus'),
       cell: (row) => (
