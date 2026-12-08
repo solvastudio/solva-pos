@@ -1,15 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { sql } from 'drizzle-orm'
-import { enableOutletTracking, postGr, saveGrDraft } from '../../src/modules/inventory/public'
+import { enableOutletTracking, listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
 import { withTenant } from '../../src/server/db'
 import { loginAdminUi } from './helpers/admin'
 import { F3_OWNER_PASSWORD, createF3Tenant } from './helpers/seed-f3'
 
 test.use({ locale: 'id-ID' })
-
-function jakartaToday(): string {
-  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
-}
 
 test.describe('F4-K04 R-02 report matches the ledger', () => {
   test('F4-K04 GR 120 pcs @985.000 shown in R-02 (balance 120 / 985.000); Σ ledger value_delta = balance value', async ({ page }) => {
@@ -18,9 +14,11 @@ test.describe('F4-K04 R-02 report matches the ledger', () => {
     await enableOutletTracking(t.ownerActor, t.outletId)
     const kopiSku = t.productIds.kopi.skuId
 
+    const supId = (await listSuppliers(t.ownerActor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.ownerActor, {
       outletId: t.outletId,
-      businessDate: jakartaToday(),
+      supplierId: supId,
+      noInvoiceReason: 'E2E test',
       lines: [{ skuId: kopiSku, uomId: t.pcsUomId, qty: '120', lineValue: 985_000, unitCost: null }],
     })
     await postGr(t.ownerActor, draft.id)

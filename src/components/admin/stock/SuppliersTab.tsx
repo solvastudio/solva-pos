@@ -2,11 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { Button, Field, Input, useToast, type DataTableColumn } from '~/components/ui'
+import { Button, Chip, Field, Input, useToast, type DataTableColumn } from '~/components/ui'
 import { listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { deleteSupplierFn, saveSupplierFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import type { SupplierView } from './stock-doc-types'
+import { unwrapAction, useStockErrorToast } from './stock-shared'
 
 export interface SuppliersTabProps {
   canManage: boolean
@@ -16,6 +17,7 @@ export function SuppliersTab({ canManage }: SuppliersTabProps) {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const queryClient = useQueryClient()
   const listQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'suppliers', false],
@@ -27,37 +29,47 @@ export function SuppliersTab({ canManage }: SuppliersTabProps) {
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['admin', slug, 'stock', 'suppliers'] })
 
   const saveMut = useMutation({
-    mutationFn: () => saveSupplierFn({ data: { name: name.trim(), contact: contact.trim() || null } }),
+    mutationFn: async () => unwrapAction(await saveSupplierFn({ data: { name: name.trim(), contact: contact.trim() || null } })),
     onSuccess: async () => {
       setName('')
       setContact('')
       toast.show({ tone: 'success', message: t('admin.stock.supplierSaved') })
       await refresh()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const deleteMut = useMutation({
-    mutationFn: (id: string) => deleteSupplierFn({ data: { id } }),
+    mutationFn: async (id: string) => unwrapAction(await deleteSupplierFn({ data: { id } })),
     onSuccess: async () => {
       toast.show({ tone: 'success', message: t('admin.stock.supplierDeleted') })
       await refresh()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const actionsColumn: DataTableColumn<SupplierView> = {
     id: 'actions',
     header: '',
-    cell: (r) => (
-      <Button variant="ghost" size="sm" onClick={() => deleteMut.mutate(r.id)}>
-        {t('admin.stock.deleteAction')}
-      </Button>
-    ),
+    cell: (r) =>
+      r.isSystem ? null : (
+        <Button variant="ghost" size="sm" onClick={() => deleteMut.mutate(r.id)}>
+          {t('admin.stock.deleteAction')}
+        </Button>
+      ),
   }
 
   const columns: readonly DataTableColumn<SupplierView>[] = [
-    { id: 'name', header: t('admin.stock.colSupplierName'), cell: (r) => r.name },
+    {
+      id: 'name',
+      header: t('admin.stock.colSupplierName'),
+      cell: (r) => (
+        <span className="inline-flex items-center gap-2">
+          <span>{r.name}</span>
+          {r.isSystem ? <Chip status="tag" label={t('admin.stock.supplierSystemChip')} size="sm" /> : null}
+        </span>
+      ),
+    },
     { id: 'contact', header: t('admin.stock.colContact'), cell: (r) => r.contact ?? t('common.dash') },
     ...(canManage ? [actionsColumn] : []),
   ]

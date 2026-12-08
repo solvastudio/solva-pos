@@ -4,6 +4,7 @@ import {
   cmpQty,
   D,
   isPositiveQty,
+  maxMoney,
   negMoney,
   parseQty,
   proRate,
@@ -44,6 +45,15 @@ export interface CostResult {
   readonly valueAfter: Money
   /** True when the outgoing movement uses an empty reference (no positive balance has ever existed); COGS = 0. */
   readonly noReference: boolean
+}
+
+/** A cost result whose requested value may not be fully absorbed by the inventory value (BR-HPP-011). */
+export interface ValueCostResult extends CostResult {
+  /**
+   * Part of the requested value change that was NOT applied to the inventory value (requested − applied).
+   * Recorded in `cogs_adjustment` when non-zero. Positive = COGS up, negative = COGS down.
+   */
+  readonly residual: Money
 }
 
 export const ZERO_QTY: Qty = parseQty('0')
@@ -128,28 +138,35 @@ export function applyOut(b: StockBalance, qtyOut: Qty): CostResult {
   }
 }
 
-/** Addition with an explicit value (used by applyIn and adjustments). Zero balance ⇒ value forced to 0. */
-function addWithValue(b: StockBalance, qtyIn: Qty, valueIn: Money, basis: CostBasis): CostResult {
+/**
+ * Addition with an explicit value (applyIn, applyInAtReference, positive adjustments; BR-HPP-005/013, BR-STK-032).
+ * The value after must not contradict the quantity sign:
+ * - qty after = 0 ⇒ value 0;
+ * - qty after > 0 but value would be < 0 ⇒ the units left take this movement's unit cost: R(valueIn × qtyAfter / qtyIn);
+ * - qty after < 0 but value would be > 0 ⇒ value 0.
+ * residual = valueIn − valueDelta: the COGS correction of units sold earlier at the reference cost.
+ */
+function addWithValue(b: StockBalance, qtyIn: Qty, valueIn: Money, basis: CostBasis): ValueCostResult {
   const qtyAfter = addQty(b.qty, qtyIn)
-  let valueDelta: Money = valueIn
-  let valueAfter: Money
-  if (cmpQty(qtyAfter, ZERO_QTY) === 0) {
-    // Balance exactly zero: the value that brings the balance to 0 (BR-STK-032).
-    valueDelta = negMoney(b.inventoryValue)
+  const sign = cmpQty(qtyAfter, ZERO_QTY)
+  let valueAfter: Money = addMoney(b.inventoryValue, valueIn)
+  if (sign === 0 || (sign < 0 && valueAfter > 0)) {
     valueAfter = toMoney(0)
-  } else {
-    valueAfter = addMoney(b.inventoryValue, valueIn)
+  } else if (sign > 0 && valueAfter < 0) {
+    valueAfter = proRate(valueIn, qtyAfter, qtyIn)
   }
+  const valueDelta = subMoney(valueAfter, b.inventoryValue)
   const next = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
   assertInvariant(next)
   return {
     valueDelta,
     next,
     costBasis: basis,
-    isNegativeResult: cmpQty(qtyAfter, ZERO_QTY) < 0,
+    isNegativeResult: sign < 0,
     qtyAfter,
     valueAfter,
     noReference: false,
+    residual: subMoney(valueIn, valueDelta),
   }
 }
 
@@ -159,46 +176,80 @@ export function applyIn(
   qtyIn: Qty,
   valueIn: Money,
   basis: 'DECLARED' | 'TRANSFER' | 'SNAPSHOT',
-): CostResult {
+): ValueCostResult {
   requirePositive(qtyIn, 'qtyIn')
   return addWithValue(b, qtyIn, valueIn, basis)
+}
+
+/** Largest value decrease allowed without making the inventory value negative: −max(0, value). */
+function valueFloor(b: StockBalance): Money {
+  return negMoney(maxMoney(b.inventoryValue, toMoney(0)))
+}
+
+/**
+ * Revaluation without quantity change (`VALUE_ADJUSTMENT`, BR-HPP-009/011).
+ * - balance qty ≤ 0: nothing is applied; the whole `value` is residual;
+ * - `value` ≥ 0: fully applied;
+ * - `value` < 0: applied down to inventory value 0 at most; the rest is residual.
+ */
+export function applyRevaluation(b: StockBalance, value: Money): ValueCostResult {
+  let applied: Money = toMoney(0)
+  if (cmpQty(b.qty, ZERO_QTY) > 0) {
+    applied = value >= 0 ? value : maxMoney(value, valueFloor(b))
+  }
+  const valueAfter = addMoney(b.inventoryValue, applied)
+  const next = withReference({ qty: b.qty, inventoryValue: valueAfter, rev: b.rev }, b)
+  assertInvariant(next)
+  return {
+    valueDelta: applied,
+    next,
+    costBasis: 'DECLARED',
+    isNegativeResult: false,
+    qtyAfter: b.qty,
+    valueAfter,
+    noReference: false,
+    residual: subMoney(value, applied),
+  }
+}
+
+/**
+ * Outgoing `qtyOut` at a predetermined value `valueOut` ≥ 0 (purchase return, GR quantity decrease; BR-HPP-011/012).
+ * Precondition: 0 < qtyOut ≤ balance qty (the caller rejects insufficient stock with a business error first).
+ * - balance becomes 0: the value is forced to 0 (applied = −old value);
+ * - otherwise: applied = max(−valueOut, −max(0, old value)).
+ * residual = (−valueOut) − applied.
+ */
+export function applyOutAtValue(b: StockBalance, qtyOut: Qty, valueOut: Money): ValueCostResult {
+  requirePositive(qtyOut, 'qtyOut')
+  if (valueOut < 0) {
+    throw new QtyError('NOT_POSITIVE', 'valueOut must not be negative')
+  }
+  if (cmpQty(qtyOut, b.qty) > 0) {
+    throw new RangeError(`applyOutAtValue: qtyOut ${qtyOut} exceeds balance qty ${b.qty}`)
+  }
+  const qtyAfter = subQty(b.qty, qtyOut)
+  const applied: Money =
+    cmpQty(qtyAfter, ZERO_QTY) === 0 ? negMoney(b.inventoryValue) : maxMoney(negMoney(valueOut), valueFloor(b))
+  const valueAfter = cmpQty(qtyAfter, ZERO_QTY) === 0 ? toMoney(0) : addMoney(b.inventoryValue, applied)
+  const next = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
+  assertInvariant(next)
+  return {
+    valueDelta: applied,
+    next,
+    costBasis: 'DECLARED',
+    isNegativeResult: false,
+    qtyAfter,
+    valueAfter,
+    noReference: false,
+    residual: subMoney(negMoney(valueOut), applied),
+  }
 }
 
 /**
  * Incoming on a balance ≤ 0 valued at the reference cost (BR-HPP-005): `R(refValue × qtyIn / refQty)`,
  * zero when the reference is empty.
  */
-/**
- * Outgoing with a predetermined value (GR reversal, BR-STK-022): qty decreases by `qtyOut`,
- * value decreases by exactly `valueOut` (not the average). The balance may go negative (not rejected). When the balance
- * becomes 0, the value is forced to 0 and `valueDelta` carries the remaining value to 0 (the difference is recorded on the movement).
- */
-export function applyReversalAtValue(b: StockBalance, qtyOut: Qty, valueOut: Money): CostResult {
-  requirePositive(qtyOut, 'qtyOut')
-  if (valueOut < 0) {
-    throw new QtyError('NOT_POSITIVE', 'valueOut must not be negative')
-  }
-  const qtyAfter = subQty(b.qty, qtyOut)
-  let valueDelta: Money = negMoney(valueOut)
-  let valueAfter: Money = subMoney(b.inventoryValue, valueOut)
-  if (cmpQty(qtyAfter, ZERO_QTY) === 0) {
-    valueDelta = negMoney(b.inventoryValue)
-    valueAfter = toMoney(0)
-  }
-  const next = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
-  assertInvariant(next)
-  return {
-    valueDelta,
-    next,
-    costBasis: 'DECLARED',
-    isNegativeResult: cmpQty(qtyAfter, ZERO_QTY) < 0,
-    qtyAfter,
-    valueAfter,
-    noReference: false,
-  }
-}
-
-export function applyInAtReference(b: StockBalance, qtyIn: Qty): CostResult {
+export function applyInAtReference(b: StockBalance, qtyIn: Qty): ValueCostResult {
   requirePositive(qtyIn, 'qtyIn')
   const valueIn = cmpQty(b.refQty, ZERO_QTY) > 0 ? proRate(b.refValue, qtyIn, b.refQty) : toMoney(0)
   return addWithValue(b, qtyIn, valueIn, 'REFERENCE')
@@ -208,12 +259,12 @@ export function applyInAtReference(b: StockBalance, qtyIn: Qty): CostResult {
  * Adjustment (stocktake, BR-STK-030/032). `delta < 0` ⇒ outgoing `|delta|` (AVERAGE/MIXED/REFERENCE).
  * `delta > 0` ⇒ value `R(value × delta / qty)` when the balance > 0, or `delta × reference cost` when ≤ 0.
  */
-export function applyAdjustment(b: StockBalance, delta: Qty): CostResult {
+export function applyAdjustment(b: StockBalance, delta: Qty): ValueCostResult {
   if (qtyToDecimal(delta).isZero()) {
     throw new QtyError('NOT_POSITIVE', 'adjustment delta must not be zero')
   }
   if (qtyToDecimal(delta).isNegative()) {
-    return applyOut(b, parseQty(qtyToDecimal(delta).negated().toFixed()))
+    return { ...applyOut(b, parseQty(qtyToDecimal(delta).negated().toFixed())), residual: toMoney(0) }
   }
   if (cmpQty(b.qty, ZERO_QTY) > 0) {
     const valueIn = proRate(b.inventoryValue, delta, b.qty)

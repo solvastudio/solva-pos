@@ -67,8 +67,8 @@ describe('feature-flag integration (tenant feature flags, permissions, audit)', 
     await closePools()
   })
 
-  it('keeps built-in FEATURE_FLAGS empty, enforces flag.manage permission, upserts uniquely, clears cleanly, and audits', async () => {
-    expect(Object.keys(FEATURE_FLAGS)).toHaveLength(0)
+  it('registers built-in FEATURE_FLAGS, enforces flag.manage permission, upserts uniquely, clears cleanly, and audits', async () => {
+    expect(Object.keys(FEATURE_FLAGS)).toEqual(['inventory.gr_price_warning'])
 
     const { tenantId, ownerActor } = await setupFlagTenant('fflag1')
 
@@ -170,5 +170,30 @@ describe('feature-flag integration (tenant feature flags, permissions, audit)', 
     expect(dbState.rowCount).toBe(1)
     expect(dbState.audits).toHaveLength(4)
     expect(dbState.audits[2]!.after_data).toBeNull()
+  })
+
+  it('validates and persists numeric params on inventory.gr_price_warning using the real registry', async () => {
+    const { ownerActor } = await setupFlagTenant('fflag-param')
+    const saved50 = await setFeatureFlag(ownerActor, {
+      key: 'inventory.gr_price_warning',
+      enabled: true,
+      params: { threshold_pct: 50 },
+    })
+    expect(saved50.params).toEqual({ threshold_pct: 50 })
+
+    await expect(
+      setFeatureFlag(ownerActor, {
+        key: 'inventory.gr_price_warning',
+        enabled: true,
+        params: { threshold_pct: 0 },
+      }),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/paramRange/) })
+
+    const savedNull = await setFeatureFlag(ownerActor, {
+      key: 'inventory.gr_price_warning',
+      enabled: true,
+      params: null,
+    })
+    expect(savedNull.params).toEqual({ threshold_pct: 30 })
   })
 })

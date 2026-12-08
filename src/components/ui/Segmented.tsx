@@ -3,6 +3,7 @@ import { cn } from '~/lib/cn'
 export interface SegmentedOption {
   readonly value: string
   readonly label: string
+  readonly disabled?: boolean
 }
 
 export interface SegmentedProps {
@@ -44,27 +45,28 @@ export function Segmented({
     >
       {options.map((opt, idx) => {
         const checked = opt.value === value
+        const optDisabled = disabled || Boolean(opt.disabled)
         return (
           <button
             key={opt.value}
             type="button"
             role="radio"
             aria-checked={checked}
-            disabled={disabled}
+            disabled={optDisabled}
             onClick={() => {
-              if (disabled) return
+              if (optDisabled) return
               onChange(opt.value)
             }}
             onKeyDown={(e) => {
-              if (disabled) return
+              if (optDisabled) return
               if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
                 e.preventDefault()
                 const next = options[(idx + 1) % options.length]
-                if (next) onChange(next.value)
+                if (next && !next.disabled) onChange(next.value)
               } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
                 e.preventDefault()
                 const prev = options[(idx - 1 + options.length) % options.length]
-                if (prev) onChange(prev.value)
+                if (prev && !prev.disabled) onChange(prev.value)
               }
             }}
             className={cn(

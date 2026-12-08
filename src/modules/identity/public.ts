@@ -134,7 +134,7 @@ export {
   touchDeviceStatus,
   type TouchDeviceStatusInput,
 } from './server/device-status.service'
-export { type FeatureFlagRow } from './server/feature-flag.repo'
+export { findFeatureFlagByKey, type FeatureFlagRow } from './server/feature-flag.repo'
 export {
   clearFeatureFlag,
   listFeatureFlags,

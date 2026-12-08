@@ -13,8 +13,10 @@ import {
   scanMatchesUnit,
   formatOutletName,
   todayIso,
+  unwrapAction,
   useOutletOptions,
   useSkuOptions,
+  useStockErrorToast,
   useStockInvalidate,
   useTransferDestinations,
 } from './stock-shared'
@@ -23,6 +25,7 @@ export function TransfersTab() {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
   const destinations = useTransferDestinations()
@@ -34,11 +37,24 @@ export function TransfersTab() {
 
   const [fromId, setFromId] = useState('')
   const [toId, setToId] = useState('')
+  const [draftId, setDraftId] = useState<string | null>(null)
   const [businessDate, setBusinessDate] = useState(todayIso())
   const [skuId, setSkuId] = useState('')
   const [uom, setUom] = useState<{ id: string; code: string } | null>(null)
   const [qty, setQty] = useState('')
   const [receiveId, setReceiveId] = useState<string | null>(null)
+
+  const fromLegalEntityId = destinations.find((d) => d.id === fromId)?.legalEntityId
+  const validDestinations = destinations.filter((d) => d.id !== fromId && d.legalEntityId === fromLegalEntityId)
+
+  const handleFromChange = (nextFromId: string) => {
+    setFromId(nextFromId)
+    setDraftId(null)
+    const nextEntity = destinations.find((d) => d.id === nextFromId)?.legalEntityId
+    if (!destinations.some((d) => d.id === toId && d.id !== nextFromId && d.legalEntityId === nextEntity)) {
+      setToId('')
+    }
+  }
 
   const outletLabel = (id: string) =>
     formatOutletName([...destinations, ...outlets], id, t('admin.stock.otherOutlet'))
@@ -63,23 +79,28 @@ export function TransfersTab() {
   const sendMut = useMutation({
     mutationFn: async () => {
       const sku = skus.find((s) => s.skuId === skuId)!
-      const draft = await saveTransferDraftFn({
-        data: {
-          fromOutletId: fromId,
-          toOutletId: toId,
-          businessDate,
-          lines: [{ skuId, uomId: uom?.id ?? sku.baseUomId, qtyInput: qty.trim() }],
-        },
-      })
-      return sendTransferFn({ data: { id: draft.id } })
+      const draft = unwrapAction(
+        await saveTransferDraftFn({
+          data: {
+            ...(draftId ? { id: draftId } : {}),
+            fromOutletId: fromId,
+            toOutletId: toId,
+            businessDate,
+            lines: [{ skuId, uomId: uom?.id ?? sku.baseUomId, qtyInput: qty.trim() }],
+          },
+        }),
+      )
+      setDraftId(draft.id)
+      return unwrapAction(await sendTransferFn({ data: { id: draft.id } }))
     },
     onSuccess: async (res) => {
       toast.show({ tone: 'success', message: t('admin.stock.transferSent', { docNo: res.docNo }) })
+      setDraftId(null)
       setQty('')
       setUom(null)
       await invalidate()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const columns: readonly DataTableColumn<TransferRow>[] = [
@@ -106,10 +127,10 @@ export function TransfersTab() {
         <h2 id="tr-form-title" className="text-h3 font-semibold text-ink">{t('admin.stock.transferFormTitle')}</h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
           <Field label={t('admin.stock.colFrom')} htmlFor="tr-from">
-            <Select id="tr-from" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={fromId} onValueChange={setFromId} />
+            <Select id="tr-from" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...outlets.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={fromId} onValueChange={handleFromChange} />
           </Field>
           <Field label={t('admin.stock.colTo')} htmlFor="tr-to">
-            <Select id="tr-to" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...destinations.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={toId} onValueChange={setToId} />
+            <Select id="tr-to" options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...validDestinations.map((o) => ({ value: o.id, label: o.name || o.code }))]} value={toId} onValueChange={setToId} />
           </Field>
           <Field label={t('admin.stock.colDate')} htmlFor="tr-date">
             <Input id="tr-date" type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} />
@@ -153,6 +174,7 @@ function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; on
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const detailQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'transfer', transferId],
@@ -163,24 +185,26 @@ function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; on
   const [closeReason, setCloseReason] = useState('')
 
   const receiveMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const d = detailQuery.data!
       const allZero = d.lines.every((l) => Number(received[l.lineId] ?? '0') === 0)
-      return receiveTransferFn({
-        data: {
-          id: d.id,
-          lines: d.lines.map((l) => ({ lineId: l.lineId, qtyReceivedBase: (received[l.lineId] ?? '0').trim() || '0' })),
-          closeReasonCode: allZero ? 'OTHER' : null,
-          closeReasonText: allZero ? closeReason.trim() : null,
-        },
-      })
+      return unwrapAction(
+        await receiveTransferFn({
+          data: {
+            id: d.id,
+            lines: d.lines.map((l) => ({ lineId: l.lineId, qtyReceivedBase: (received[l.lineId] ?? '0').trim() || '0' })),
+            closeReasonCode: allZero ? 'OTHER' : null,
+            closeReasonText: allZero ? closeReason.trim() : null,
+          },
+        }),
+      )
     },
     onSuccess: async (res) => {
       toast.show({ tone: 'success', message: t('admin.stock.transferReceived', { docNo: res.docNo }) })
       await invalidate()
       onClose()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const d = detailQuery.data

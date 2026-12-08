@@ -407,7 +407,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
   })
 
   it('FeatureFlagsPanel shows empty state for empty registry and renders flags from injected test registry', async () => {
-    const empty = wrap(<FeatureFlagsPanel tenantSlug="acme" flags={[]} />)
+    const empty = wrap(<FeatureFlagsPanel tenantSlug="acme" flags={[]} registry={{}} />)
     expect(screen.getByText('No configurable features yet')).toBeTruthy()
     expect(await axe.run(empty.container, { rules: { 'color-contrast': { enabled: false } } })).toMatchObject({
       violations: [],

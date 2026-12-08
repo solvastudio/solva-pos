@@ -4,8 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
-| Status dokumen | **Draft 1.13 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
-| Tanggal | 2026-12-05 |
+| Status dokumen | **Draft 1.14 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
+| Tanggal | 2026-12-07 |
+| Revisi 1.14 | **HPP/COGS: rantai nilai GR, Penyesuaian GR, retur pembelian, penyesuaian stok (keputusan user 2026-12-07, KEP-32)**: GR memuat diskon baris dan dokumen (persen/nominal), biaya tambahan berlabel yang dialokasikan menurut nilai baris (largest remainder) atau manual, barang bonus, PPN masukan nominal dari faktur dengan snapshot status PKP badan hukum (PKP: PPN terpisah; non-PKP: PPN masuk biaya), pemasok wajib (pemasok sistem "Umum"), nomor faktur pemasok wajib (atau "tanpa faktur" + alasan), tanggal bisnis = hari posting (BR-STK-020/021/034..038); **GR_REVERSAL dihapus** (BR-STK-007/022); dokumen baru **Penyesuaian GR** `GRA` (biaya susulan, rebate, koreksi harga/PPN/qty) dengan pembagian **FIFO semu** ke revaluasi stok dan **penyesuaian HPP** (BR-STK-039/040, BR-HPP-009..012), **Retur pembelian** `GRR` sebagian (BR-STK-041), **Penyesuaian stok** `ADJ` termasuk pembuangan menu F&B (BR-STK-042); opname DRAFT memblokir dokumen pengubah qty (BR-STK-043); aturan umum dokumen (BR-STK-044); transfer hanya dalam satu badan hukum (BR-TRF-005, BR-AUT-016 butir 5); izin `inventory.cost_adjust`, `inventory.stock_adjust`, `inventory.view_cost` (BR-AUT-009/016); kartu stok; laporan R-05 Ringkasan pembelian; peringatan deviasi harga lewat flag `inventory.gr_price_warning`; FLOW-11 direvisi, FLOW-30..32, FR-INV-013..023 (FR-INV-008 dihapus), FR-RPT-005, EC-167..180, V-55..V-67; **BR-HPP-013: barang masuk saat saldo minus dikoreksi bila hasilnya anomali** (keputusan user 2026-12-08) |
 | Revisi 1.13 | **Tipe produk dapat diubah, snapshot tipe di transaksi, dan flag "Dijual di kasir" (keputusan user 2026-12-05, KEP-31)**: tipe produk `RETAIL` ↔ `MENU_FNB` boleh diubah dengan syarat (tidak ada bill `OPEN` yang memuatnya; ke Menu F&B: stok semua outlet tepat 0, tidak ada transfer `SENT`/GR `DRAFT`, tidak dipakai sebagai bahan); resep dan modifier produk yang menjadi Retail "tidur" (disimpan, tidak dipakai, pulih bila kembali); tipe produk dan `track_stock` di-snapshot ke baris penjualan dan item bill (saat item masuk keranjang/bill) dan dipakai server untuk stok, retur, dan laporan; prinsip stok hanya di SKU Retail (Menu F&B tidak menerima stok lewat GR/transfer; opname tetap boleh); flag produk Retail "Dijual di kasir"; tenant `RETAIL` tidak dapat membuat/mengubah ke Menu F&B; impor CSV mengikuti aturan yang sama (kolom baru `sellable`); seksi R-04 "Penjualan menu tanpa resep"; vektor V-50..V-54 (§7.2.7, BR-CAT-042..048, BR-RTR-008, BR-RCP-006, R-04, EC-164..166, FR-CAT-030..032) |
 | Revisi 1.12 | **Ekspor & impor CSV katalog (keputusan user 2026-12-04/05, KEP-30)**: empat berkas CSV berheader bahasa Inggris saja — `catalog.csv`, `uoms.csv` (baru, satu baris per SKU × satuan), `prices.csv` (matriks per nama outlet, menggantikan format panjang), `availability.csv` (matriks status efektif per nama outlet) (BR-CAT-036..040); aturan impor umum: upsert, mode "Tambah & ubah"/"Ubah saja", tidak pernah menghapus, sel kosong = tidak diubah, baris ganda ditolak, angka kanonik, batas 50.000 baris/10 MB, berkas error unduhan, peringatan impor besar (BR-CAT-037); ekspor mengikuti filter tabel produk lewat rute streaming, nama berkas, templat dari data tenant (BR-CAT-041); nama outlet unik per tenant (BR-TNT-005); izin baru `catalog.export` (BR-AUT-016); audit per entitas untuk impor UOM/harga/ketersediaan dan aksi `catalog.exported` (BR-AUD-010); ubah faktor UOM dengan dialog penyesuaian harga (BR-UOM-006); FR-CAT-024..029, EC-154..163, NFR-PERF-008 |
 | Revisi 1.11 | **Kode produk, kode SKU, dan multi-barcode (keputusan user 2026-12-03, KEP-29)**: satu field "Kode" di UI (produk tanpa varian: kode = `sku_code` dan `product.code` disamakan; produk bervarian: kode induk = awalan kode SKU) dan keunikan kode tanpa membedakan huruf besar/kecil (BR-CAT-023/024); banyak barcode per (SKU, UOM) dengan barcode utama (BR-CAT-025); penyimpanan barcode apa adanya + kunci pencocokan GTIN-14 (BR-CAT-026); barcode internal EAN-13 berawalan `20` (BR-CAT-027); konversi tanpa varian ⇄ bervarian dan rename nilai atribut (BR-CAT-028..030); laporan barcode tak dikenal (BR-CAT-031); `scanned_barcode` di baris penjualan (BR-CAT-032); cetak label (BR-CAT-033); scan di dokumen stok back-office (BR-CAT-034); impor CSV multi-barcode (BR-CAT-035); FR-CAT-015..023, FR-POS-017..019, FR-INV-012, EC-138..153 |
@@ -1523,6 +1524,9 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 | Ekspor CSV katalog, satuan, harga, ketersediaan (`catalog.export`, BR-AUT-016, BR-CAT-041) | Y | Y | — | — | — | — | Y |
 | Kelola pemasok (`supplier.manage`, BR-AUT-016) | Y | Y | — | — | — | Y | — |
 | GR, transfer, opname (online) | Y | Y | — | — | — | Y | — |
+| Penyesuaian GR, retur pembelian, koreksi header GR yang sudah diposting (`inventory.cost_adjust`, BR-AUT-016 butir 10) | Y | Y | — | — | — | — | — |
+| Penyesuaian stok non-opname (`inventory.stock_adjust`, BR-AUT-016 butir 10) | Y | Y | — | — | — | — | — |
+| Lihat nilai dan biaya persediaan (`inventory.view_cost`, BR-AUT-016 butir 10) | Y | Y | — | — | — | — | — |
 | Kelola anggota (peran, penugasan outlet, nonaktifkan), reset PIN, device | Y | Y* | — | — | — | — | — |
 | Kelola outlet, badan hukum, dan pengaturan outlet: pajak, struk, logo, metode pembayaran (`org.manage`, BR-AUT-016) | Y | Y* | — | — | — | — | — |
 | Kelola role: buat, ubah izin dan batas diskon, ganti nama, duplikasi, hapus role kustom (`role.manage`, BR-AUT-012; bawaan hanya Owner) | Y | — | — | — | — | — | — |
@@ -1557,11 +1561,12 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 2. **Izin baru:** `catalog.view` (baca; `catalog.manage` juga cukup untuk membaca), `catalog.import` (impor CSV katalog; dipakai bersama `catalog.manage`), `catalog.export` (ekspor keempat berkas CSV katalog; bawaan Owner, Manager, Accountant), `supplier.manage` (tulis dan hapus pemasok; daftar pemasok tetap dapat dibaca pemegang `inventory.manage`), dan `org.manage` (kelola outlet, badan hukum, dan pengaturan outlet: pajak, struk, logo, metode pembayaran; membuat outlet dan badan hukum tetap mensyaratkan akses seluruh outlet; `user.manage` tidak lagi cukup untuk menulis data itu, tetapi `user.manage` atau `org.manage` cukup untuk membaca daftar outlet dan badan hukum). Bawaan: Manager mendapat kelimanya; Gudang mendapat `catalog.view` dan `supplier.manage`; Akuntan mendapat `catalog.view` dan `catalog.export`; Supervisor mendapat `catalog.view`.
 3. **Satu role per anggota:** seorang anggota memegang satu role; cakupannya "seluruh outlet" atau daftar outlet tertentu, tidak dicampur. Skema `user_outlet.role_id` tidak berubah; aturan ditegakkan di aplikasi.
 4. **Delegasi ke Manager:** pemegang `user.invite`, `user.remove`, dan `user.reset_password` yang dibatasi outlet (mis. Manager) dapat mengundang, mengelola undangan tertunda, mengeluarkan anggota, dan menerbitkan kode reset password **hanya** untuk anggota yang seluruh penugasannya ada di cakupannya, dengan role yang tidak melebihi izin dan batas diskonnya sendiri. Undangan oleh aktor yang dibatasi outlet wajib menyebut outlet dalam cakupannya (tidak boleh seluruh tenant). Ketentuan ini menggantikan pembatasan "hanya Owner" pada BR-IDN-004/005/006/015 sebatas yang diatur di sini; aturan lintas-tenant BR-IDN-005 tetap berlaku.
-5. **Dokumen inventori:** daftar dan detail GR, transfer, dan stok opname, serta laporan stok dan nilai persediaan R-02 (juga bila tanpa filter outlet), dibatasi ke outlet dalam cakupan aktor; transfer terlihat bila outlet asal atau tujuan ada di cakupan. Transfer boleh dikirim ke outlet tujuan mana pun: daftar tujuan di UI memuat semua outlet aktif bagi pemegang `inventory.manage`, sedangkan outlet asal tetap harus dalam cakupan pengirim.
+5. **Dokumen inventori:** daftar dan detail GR, transfer, dan stok opname, serta laporan stok dan nilai persediaan R-02 (juga bila tanpa filter outlet), dibatasi ke outlet dalam cakupan aktor; transfer terlihat bila outlet asal atau tujuan ada di cakupan. Transfer hanya boleh dikirim ke outlet aktif dengan **badan hukum yang sama** dengan outlet asal (BR-TRF-005): daftar tujuan di UI memuat outlet aktif berbadan hukum sama (tidak dibatasi cakupan aktor), sedangkan outlet asal tetap harus dalam cakupan pengirim. Dokumen Penyesuaian GR, retur pembelian, penyesuaian stok, dan kartu stok juga dibatasi ke outlet dalam cakupan aktor.
 6. **Aksi POS:** server tidak memeriksa hak aktor pada perintah yang di-push (AP-02, BR-AUT-010); tidak ada flag khusus untuk aksi tanpa hak.
 7. **Outlet baru:** tidak otomatis masuk ke akses anggota yang dibatasi outlet tertentu; Owner mengaturnya manual dan UI memberi petunjuk setelah outlet dibuat.
 8. **Audit:** menonaktifkan produk serta menghapus kategori atau UoM dicatat dengan aksi `catalog.changed`.
 9. **Pilihan outlet:** daftar pilihan outlet (hanya id, kode, nama) untuk filter di Dashboard, laporan, dan layar stok tersedia bagi semua anggota yang login dan dibatasi ke outlet dalam cakupan aktor; daftar outlet lengkap tetap untuk pemegang `user.manage` atau `org.manage`. Laporan memperlakukan cakupan outlet yang tidak ada sebagai tanpa outlet (gagal-tertutup); hanya akses seluruh outlet (`null`) yang melihat semua outlet.
+10. **Izin biaya persediaan (`DISEPAKATI`, keputusan user 2026-12-07):** `inventory.cost_adjust` = membuat dan memposting Penyesuaian GR (`GRA`) dan retur pembelian (`GRR`), serta mengoreksi header GR `POSTED` (pemasok, nomor/tanggal faktur, catatan; BR-STK-022); `inventory.stock_adjust` = membuat dan memposting penyesuaian stok (`ADJ`, BR-STK-042), terpisah dari izin opname sehingga dapat diberikan ke kepala dapur; `inventory.view_cost` = melihat **data biaya persediaan**: nilai persediaan dan biaya rata-rata (tab Saldo/R-02), kolom nilai kartu stok, nilai biaya baris dokumen (`cost_value`, alokasi, nilai movement), penyesuaian HPP, angka pembanding peringatan harga, dan laporan R-05. **Data faktur yang diketik** (harga satuan, nilai bruto, diskon, biaya tambahan, PPN, total faktur) tetap terlihat bagi pemegang akses dokumen. Ketiganya bawaan **Owner** dan **Manager** saja. Tanpa `inventory.view_cost`, server tidak mengirim angka biaya (bukan sekadar disembunyikan di UI).
 
 ### 7.10 Stok & Ledger (KEP-08)
 
@@ -1579,7 +1584,7 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 
 **BR-STK-006 — Waktu & urutan (`DIUSULKAN`).** Movement menyimpan `occurred_at` (waktu transaksi terkoreksi), `processed_at` (waktu server), `business_date`. Perhitungan biaya mengikuti **urutan proses server** per (SKU, outlet) di bawah row lock (BR-HPP-004).
 
-**BR-STK-007 — Jenis movement (`DIUSULKAN`).** `SALE`, `SALE_VOID`, `RETURN_IN`, `GR_IN`, `GR_REVERSAL`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT` (opname), `RECIPE_CONSUMPTION`.
+**BR-STK-007 — Jenis movement (`DIUSULKAN`; revisi 1.14).** `SALE`, `SALE_VOID`, `RETURN_IN`, `GR_IN`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT` (opname), `RECIPE_CONSUMPTION`, `VALUE_ADJUSTMENT` (revaluasi nilai tanpa perubahan qty, BR-HPP-009), `GR_ADJUSTMENT` (koreksi qty dari Penyesuaian GR, BR-STK-040), `PURCHASE_RETURN` (retur pembelian, BR-STK-041), `STOCK_ADJUSTMENT` (penyesuaian stok non-opname, BR-STK-042). `GR_REVERSAL` **dihapus** pada revisi 1.14 (pra-rilis; BR-STK-022).
 
 **BR-STK-008 — Satuan (`DISEPAKATI`).** Semua `qty_delta` dalam **base UOM** (BR-UOM-001).
 
@@ -1609,7 +1614,7 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 **BR-HPP-004 — Penjualan offline yang tiba telat (`DISEPAKATI`).** Biaya yang dipakai adalah biaya rata-rata pada saat **server memproses**, **bukan** saat dijual dan **bukan backdate**. Konsekuensi: HPP bisa berbeda dari yang "seharusnya" jika ada GR di antara waktu jual dan waktu proses.
 *Contoh:* 14:00 device offline menjual 10 pcs; saat itu saldo server 70 pcs / 560.000 (rata-rata 8.000 → HPP semestinya 80.000). 15:00 GR 50 pcs @8.500 → 120 pcs / 985.000. 16:00 penjualan tiba: HPP = R(985.000×10/120) = R(82.083,33) = **82.083**, selisih **+2.083** dari 80.000. Saldo menjadi 110 pcs / 902.917. Selisih ini bersifat diterima dan terlihat konsisten di ledger (`occurred_at` 14:00, `processed_at` 16:00).
 
-**BR-HPP-005 — Biaya saat stok tidak mencukupi (`DISEPAKATI`: biaya referensi; OQ-12 terjawab 2026-11-18, konfirmasi akuntan tetap disarankan).** Saldo menyimpan juga **biaya referensi** (biaya rata-rata terakhir saat saldo masih positif). Keluar `q_out` ketika `qty < q_out`: bagian yang tertutup stok memakai rumus BR-HPP-003 (habiskan nilai), bagian kekurangan dihargai `R(kekurangan × biaya_referensi)`; saldo menjadi negatif (qty dan nilai). Masuk non-pembelian (penyesuaian/retur) saat `qty ≤ 0` dihargai biaya referensi.
+**BR-HPP-005 — Biaya saat stok tidak mencukupi (`DISEPAKATI`: biaya referensi; OQ-12 terjawab 2026-11-18, konfirmasi akuntan tetap disarankan).** Saldo menyimpan juga **biaya referensi** (biaya rata-rata terakhir saat saldo masih positif). Keluar `q_out` ketika `qty < q_out`: bagian yang tertutup stok memakai rumus BR-HPP-003 (habiskan nilai), bagian kekurangan dihargai `R(kekurangan × biaya_referensi)`; saldo menjadi negatif (qty dan nilai). Masuk non-pembelian (penyesuaian/retur) saat `qty ≤ 0` dihargai biaya referensi. Barang masuk yang hasilnya berlawanan tanda dengan qty dikoreksi menurut BR-HPP-013.
 *Contoh:* saldo 3 pcs / 24.000 (referensi 8.000). Jual 5 pcs: 3 pcs menghabiskan nilai **24.000** + 2 pcs × 8.000 = **16.000** → HPP **40.000**; saldo **−2 pcs / −16.000**. GR 20 pcs @9.000 = 180.000 → saldo **18 pcs / 164.000** (rata-rata 9.111,11); kekurangan terbayar dengan biaya lama 8.000.
 
 **BR-HPP-006 — Resep (`DISEPAKATI`).** HPP menu = Σ (qty bahan × biaya rata-rata bahan) saat terjual (BR-RCP-003).
@@ -1618,6 +1623,17 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 *Contoh:* lanjutan baris 4 di atas — baris penjualan 7 pcs dengan HPP tercatat 57.458 diretur 1 pcs (`KEMBALI_STOK`): nilai masuk = R(57.458 × 1/7) = R(8.208,29) = **8.208**; saldo (113 pcs / 927.542) → **114 pcs / 935.750**. Rata-rata bergeser sangat kecil (8.208,34 → 8.208,33).
 
 **BR-HPP-008 — Laba kotor (`DISEPAKATI`).** Laporan laba kotor **tidak** masuk MVP; HPP baris tetap disimpan sehingga laporan murah ditambahkan kelak.
+
+**BR-HPP-009 — FIFO semu untuk perubahan nilai GR (`DISEPAKATI`, keputusan user 2026-12-07; pendekatan).** Perubahan nilai `V` pada satu baris GR (Penyesuaian GR) dibagi menurut perkiraan unit baris itu yang **masih ada di stok**:
+`sisa_GR = clamp(saldo_qty − Σ qty masuk sesudah GR itu, 0, qty_neto_baris)`, dengan "qty masuk sesudah GR itu" = jumlah qty movement masuk (qty > 0) di (SKU, outlet) yang sama yang diproses setelah movement `GR_IN` baris itu (urutan `bal_seq`), tidak termasuk koreksi qty baris itu sendiri. Bagian stok = `R(V × sisa_GR / qty_neto_baris)` → movement `VALUE_ADJUSTMENT` (qty 0); bagian sudah keluar = `V − bagian stok` → penyesuaian HPP (BR-HPP-010). Asumsinya barang terbaru yang masih di gudang; barang yang ditransfer keluar dianggap sudah keluar sehingga biaya susulannya menjadi penyesuaian HPP di outlet asal (**diterima**).
+
+**BR-HPP-010 — Penyesuaian HPP (`DISEPAKATI`).** Bagian perubahan nilai yang tidak dapat diserap persediaan dicatat di tabel **append-only terpisah** (SKU, outlet, `business_date` dokumen sumber, nilai bertanda, dokumen sumber) — **bukan** di baris penjualan. `cost_snapshot` penjualan **tidak pernah ditulis ulang** dan periode lalu tidak berubah. Positif = HPP naik, negatif = HPP turun. Untuk menu F&B, penyesuaian tetap di tingkat bahan (tidak dibagi ke menu). Ditampilkan di kartu stok sebagai baris "tidak mengubah saldo". Laporan laba kotor tetap ditunda (BR-HPP-008).
+
+**BR-HPP-011 — Nilai persediaan tidak negatif oleh dokumen penyesuaian (`DISEPAKATI`).** Revaluasi dan keluar-dengan-nilai (retur pembelian, koreksi qty turun) **tidak boleh** membuat nilai persediaan < 0 selama qty > 0; nilai dipotong (clamp) di 0, dan bila qty menjadi 0 nilai dipaksa 0 (BR-HPP-003). Bila saldo qty ≤ 0, revaluasi tidak diterapkan ke stok. Selisih yang tidak terserap → penyesuaian HPP (BR-HPP-010).
+
+**BR-HPP-012 — Biaya efektif baris GR (`DISEPAKATI`).** Biaya efektif per unit dasar baris GR = (biaya baris + Σ perubahan biaya dari Penyesuaian GR − Σ biaya retur) ÷ (qty dasar berbayar + bonus + Σ koreksi qty − Σ qty retur), dihitung ulang dari data setiap kali dibutuhkan (tidak disimpan). Nilai `q` unit = `R(biaya_neto × q / qty_neto)`; bila `q` = qty neto, seluruh biaya neto.
+
+**BR-HPP-013 — Barang masuk saat saldo minus: koreksi saat anomali (`DISEPAKATI`, keputusan user 2026-12-08).** Setiap barang masuk (GR, terima transfer, void/retur penjualan, opname, penyesuaian stok, koreksi qty Penyesuaian GR) menambah nilai persediaan sebesar nilai masuknya, **kecuali** hasilnya berlawanan tanda dengan qty: (a) qty sesudah > 0 tetapi nilai sesudah < 0 → nilai sesudah = `R(nilai masuk × qty sesudah / qty masuk)` (unit tersisa dihargai biaya masuk itu); (b) qty sesudah < 0 tetapi nilai sesudah > 0 → nilai sesudah = 0; (c) qty sesudah = 0 → nilai 0 (BR-STK-032). Selisih `nilai masuk − perubahan nilai persediaan` dicatat sebagai **penyesuaian HPP** (BR-HPP-010) dengan dokumen masuk itu sebagai sumber: koreksi HPP unit yang sebelumnya terjual dengan biaya referensi. Akibatnya selama qty > 0 nilai persediaan tidak pernah negatif, dan selama qty < 0 nilai tidak pernah positif. Hasil yang tidak berlawanan tanda **tidak berubah** (contoh V-14: −2 / −16.000 + GR 20 = 180.000 → 18 / 164.000, tanpa penyesuaian HPP). Contoh: V-66, V-67.
 
 ### 7.12 Transfer Antar Outlet (KEP-08)
 
@@ -1633,14 +1649,20 @@ Rumus: `nilai_masuk = R(nilai_kirim × qty_terima / qty_kirim)`; `selisih_nilai 
 *Contoh:* Outlet A: SKU Susu 120 pcs / 985.000. **Kirim 40 pcs ke B**: nilai_kirim = R(985.000 × 40/120) = R(328.333,33) = **328.333** → A: **80 pcs / 656.667**; in-transit 40 pcs / 328.333.
 Outlet B sebelumnya 10 pcs / 90.000 (rata-rata 9.000). **B menerima 38 pcs** (2 rusak): nilai_masuk = R(328.333 × 38/40) = R(311.916,35) = **311.916** → B: **48 pcs / 401.916**. Selisih transfer: **2 pcs, Rp16.417** (= 328.333 − 311.916), dicatat sebagai selisih (terlihat manager).
 
+**BR-TRF-005 — Hanya dalam satu badan hukum (`DISEPAKATI`, keputusan user 2026-12-07).** Transfer hanya boleh antar outlet dengan **badan hukum yang sama** (standar industri: perpindahan lintas badan hukum adalah jual-beli antar perusahaan, di luar scope). Daftar tujuan di UI hanya memuat outlet aktif berbadan hukum sama; server menolak permintaan lintas badan hukum. Jalan keluar manual: penyesuaian stok keluar di outlet asal dengan alasan `LAINNYA` + catatan, lalu GR di outlet tujuan dengan pemasok yang dibuat pengguna untuk badan hukum asal (tercatat sebagai kebocoran, diterima). Contoh: V-65.
+
 ### 7.13 Penerimaan Barang & Opname (KEP-08)
 
-**BR-STK-020 — Goods receipt (`DISEPAKATI` sebagai sumber HPP; detail `DIUSULKAN`).** Dokumen `DRAFT` → `POSTED`. Baris: SKU, UOM, qty, biaya per UOM (atau total baris). `nilai_baris = R(qty × biaya_per_UOM)` bila diisi per UOM; `qty_dasar = qty × faktor`. Posting menaikkan saldo dan menggeser rata-rata. **Nomor dokumen** (GR, transfer, opname; `DISEPAKATI` revisi 0.96): `{JENIS}-{KODE_OUTLET}-{MMYY}-{URUT4}`, jenis `GR`/`TRF`/`OPN` (mis. `GR-OUT01-1126-0001`); `MMYY` dari `business_date` dokumen; urut per outlet per jenis per bulan, diberikan server; **tidak wajib tanpa celah**.
+**BR-STK-020 — Goods receipt (`DISEPAKATI` sebagai sumber HPP; detail `DIUSULKAN`).** Dokumen `DRAFT` → `POSTED`. Baris: SKU, UOM, qty berbayar, qty bonus, harga satuan (atau nilai bruto baris), diskon baris; header: diskon dokumen, biaya tambahan, PPN (rantai nilai lengkap di BR-STK-034). `nilai_baris = R(qty × biaya_per_UOM)` bila diisi per UOM; `qty_dasar = qty × faktor`. Posting menaikkan saldo dan menggeser rata-rata. **Nomor dokumen** (GR, transfer, opname; `DISEPAKATI` revisi 0.96): `{JENIS}-{KODE_OUTLET}-{MMYY}-{URUT4}`, jenis `GR`/`TRF`/`OPN`/`GRA` (Penyesuaian GR)/`GRR` (retur pembelian)/`ADJ` (penyesuaian stok) (mis. `GR-OUT01-1126-0001`); `MMYY` dari `business_date` dokumen; urut per outlet per jenis per bulan, diberikan server; **tidak wajib tanpa celah**.
 *Contoh:* Terima **5 dus** Susu (faktor 12) @ Rp96.000 → nilai 480.000, qty dasar **60 pcs** → biaya dasar 8.000/pcs. Saldo sebelumnya 0 → 60 pcs / 480.000.
 
-**BR-STK-021 (`DIUSULKAN`).** Biaya GR dimasukkan sebagai **biaya persediaan bersih** (pajak masukan tidak dihitung di MVP). Pemasok bersifat referensi sederhana (nama, kontak); PO/hutang di luar scope.
+**BR-STK-021 — Pemasok dan faktur (`DISEPAKATI`, keputusan user 2026-12-07).**
+1. **Pemasok wajib** pada setiap GR. Setiap tenant memiliki pemasok sistem **"Umum"** (dibuat otomatis) untuk pembelian pasar tradisional/eceran; namanya boleh diubah, tetapi tidak dapat dinonaktifkan atau dihapus.
+2. **Nomor faktur pemasok wajib.** Bila pembelian memang tanpa faktur, pengguna mencentang **"tanpa faktur"** dan wajib mengisi alasan (≤ 200 karakter); nomor faktur lalu kosong. Nomor faktur yang sama untuk pemasok yang sama pada GR lain memunculkan **peringatan non-blokir** yang menyebut nomor GR lain itu.
+3. **Tanggal faktur pemasok** disimpan sebagai informasi (opsional). Tanggal bisnis GR **selalu hari posting** di outlet itu (zona waktu + jam potong outlet), **tidak pernah backdate** (BR-STK-037).
+4. Pemasok tetap referensi sederhana (nama, kontak); PO dan hutang di luar scope.
 
-**BR-STK-022 — Koreksi GR (`DIUSULKAN`).** GR `POSTED` tidak dapat diubah. Kesalahan dikoreksi dengan dokumen **koreksi (reversal)** oleh manager yang membuat movement berlawanan pada qty dan nilai GR asal (`GR_REVERSAL`); bila stok tidak cukup, saldo dapat negatif dan diberi flag.
+**BR-STK-022 — Koreksi GR tanpa reversal (`DISEPAKATI`, keputusan user 2026-12-07).** GR `POSTED` tidak dapat diubah nilainya dan **tidak ada dokumen reversal** (`GR_REVERSAL` dihapus pra-rilis). Koreksi dilakukan dengan: (1) **Penyesuaian GR** (`GRA`, BR-STK-039/040) untuk biaya susulan, rebate, koreksi harga, koreksi PPN, dan koreksi qty; (2) **retur pembelian** (`GRR`, BR-STK-041) untuk barang yang benar-benar dikembalikan ke pemasok; (3) salah SKU/outlet = retur pembelian + GR baru. **Header non-keuangan** GR `POSTED` — pemasok, nomor faktur atau alasan tanpa faktur, tanggal faktur, catatan — boleh dikoreksi langsung oleh pemegang `inventory.cost_adjust`, tercatat di audit dengan nilai sebelum/sesudah (aksi `gr.header_corrected`). Kolom keuangan (baris, harga, diskon, biaya, PPN, status PKP, nilai) tidak pernah dapat diubah.
 
 **BR-STK-030 — Opname/penyesuaian (`DISEPAKATI`; detail `DIUSULKAN`).** Dokumen opname menyimpan `snapshot_qty` per SKU saat penghitungan dimulai; manager/gudang mengisi `counted_qty`. `delta = counted_qty − snapshot_qty`. Posting membuat movement `ADJUSTMENT` sebesar delta: delta negatif bernilai `R(nilai × |delta| / qty)` (bila `|delta| = qty`, seluruh nilai); delta positif bernilai `R(nilai × delta / qty)` (atau biaya referensi bila `qty ≤ 0`).
 
@@ -1652,7 +1674,47 @@ Outlet B sebelumnya 10 pcs / 90.000 (rata-rata 9.000). **B menerima 38 pcs** (2 
 - Delta **+5** (ditemukan lebih): nilai = R(656.667 × 5/80) = R(41.041,69) = **41.042** → 85 pcs / **697.709**.
 - Saldo minus: −2 pcs / −16.000 (referensi 8.000). Fisik **0** → delta +2 → qty 0 → **nilai dipaksa 0** (movement bernilai +16.000). Fisik **5** → delta +7, nilai = 7 × 8.000 = 56.000 → **5 pcs / 40.000**.
 
-**BR-STK-033 (`DIUSULKAN`).** GR, transfer, opname dilakukan online di `/admin`, tercatat audit; opname dan koreksi memerlukan permission khusus (BR-AUT-009).
+**BR-STK-033 (`DIUSULKAN`; revisi 1.14).** GR, transfer, opname, Penyesuaian GR, retur pembelian, dan penyesuaian stok dilakukan **online** di `/admin`, tercatat audit. GR, transfer, dan opname memerlukan `inventory.manage`; Penyesuaian GR, retur pembelian, dan koreksi header GR memerlukan `inventory.cost_adjust`; penyesuaian stok memerlukan `inventory.stock_adjust` (BR-AUT-009/016).
+
+**BR-STK-034 — Rantai nilai GR (`DISEPAKATI`, keputusan user 2026-12-07).** Urutan perhitungan per dokumen, semua uang integer dan pembulatan half-up (BR-MNY-004):
+1. **Nilai bruto baris** = nilai yang diketik atau `R(qty × harga satuan)`.
+2. **Diskon baris** persen (`R(bruto × p / 100)`, hasil disimpan) atau nominal (≤ bruto). **Neto baris** = bruto − diskon baris.
+3. **Diskon dokumen** persen atas Σ neto baris (hasil disimpan) atau nominal (≤ Σ neto baris).
+4. **Biaya tambahan**: beberapa baris berlabel bebas (mis. "Ongkir", "Bongkar muat"), masing-masing ≥ 0.
+5. **PPN masukan**: nominal diketik dari faktur (tidak dihitung dari tarif).
+6. **Alokasi** diskon dokumen dan biaya tambahan ke baris: otomatis menurut nilai baris dengan *largest remainder* (diskon dokumen berbobot neto baris; biaya berbobot neto baris setelah diskon dokumen), atau **manual per baris** (total wajib sama). Bila semua bobot nol (mis. semua barang gratis) dan ada nilai yang dialokasikan, alokasi manual **wajib**.
+7. **PPN** dialokasikan otomatis hanya ke **baris kena pajak** (BR-STK-036) berbobot neto setelah diskon dokumen.
+8. **Biaya baris** (nilai masuk persediaan) = neto baris − alokasi diskon dokumen + alokasi biaya + (PPN baris bila badan hukum **non-PKP**). Biaya baris dibagi ke **qty berbayar + qty bonus** (BR-STK-035).
+9. Total faktur = Σ neto baris − diskon dokumen + Σ biaya tambahan + PPN.
+*Contoh:* lihat V-55 (non-PKP) dan V-56 (PKP).
+
+**BR-STK-035 — Barang bonus (`DISEPAKATI`).** Tiap baris GR memiliki **qty bonus** (dalam UOM baris, ≥ 0). Qty berbayar boleh 0 bila seluruh baris bonus, tetapi qty berbayar + bonus > 0. Movement `GR_IN` memakai qty dasar berbayar + bonus dengan nilai = biaya baris, sehingga biaya rata-rata per unit turun. Retur unit bonus keluar pada biaya efektif yang sama dengan unit berbayar (BR-STK-041).
+
+**BR-STK-036 — PPN masukan dan status PKP (`DISEPAKATI`).** Status **PKP badan hukum outlet di-snapshot ke GR saat posting**. **PKP:** PPN dicatat terpisah pada GR (bukan biaya persediaan). **Non-PKP:** PPN dialokasikan ke biaya baris seperti biaya tambahan. PPN hanya berlaku untuk baris kena pajak: default dari `product.taxable` (BR-TAX-008) yang di-snapshot per baris GR dan dapat diubah per baris di formulir. Dokumen turunan (Penyesuaian GR, retur pembelian) mengikuti snapshot GR asal. Perubahan status PKP sesudahnya **tidak** merevaluasi GR lama.
+
+**BR-STK-037 — Tanggal bisnis GR (`DISEPAKATI`).** `business_date` GR (dan semua dokumen inventori baru: `GRA`, `GRR`, `ADJ`) = tanggal bisnis outlet pada saat **posting** (BR-TIM-*), dihitung server; draft menyimpan tanggal saat terakhir disimpan dan ditimpa saat posting. Tanggal faktur pemasok hanya informasi.
+
+**BR-STK-038 — Peringatan deviasi harga (`DISEPAKATI`).** Saat GR disimpan, server membandingkan **harga neto faktur per unit dasar berbayar** setiap baris (= (neto baris − alokasi diskon dokumen) ÷ qty dasar berbayar; tanpa biaya, tanpa PPN, tanpa bonus) dengan dua pembanding di outlet yang sama: (a) harga neto per unit dasar pada **GR `POSTED` terakhir** SKU itu, (b) **biaya rata-rata** saldo outlet (bila qty > 0). Bila `|baru − pembanding| / pembanding × 100` **lebih besar dari** ambang, muncul **peringatan non-blokir**. Ambang diatur per tenant lewat flag `inventory.gr_price_warning` di `/admin/features`: default aktif, parameter `threshold_pct` bilangan bulat 1–100, default **30**; flag nonaktif = tanpa peringatan. Tanpa pembanding (GR pertama SKU, baris bonus saja) = tanpa peringatan. Pengguna tanpa `inventory.view_cost` melihat peringatan **tanpa angka pembanding**. Persentase ditampilkan 1 desimal (half-up). Contoh: V-57.
+
+**BR-STK-039 — Penyesuaian GR `GRA` (`DISEPAKATI`).** Dokumen yang merujuk **tepat satu GR `POSTED`**, satu alasan per dokumen: `BIAYA_SUSULAN` (biaya datang belakangan; nilai per baris ≥ 0), `REBATE` (potongan susulan; nilai per baris ≤ 0, simetris dengan biaya), `KOREKSI_HARGA` (nilai per baris bertanda bebas), `KOREKSI_PPN` (perubahan PPN per baris bertanda bebas; GR PKP: hanya mengubah catatan PPN, tidak menyentuh stok/HPP; GR non-PKP: diperlakukan sebagai perubahan nilai), `KOREKSI_QTY` (BR-STK-040). Formulir menyediakan bantuan "bagi otomatis" yang membagi satu angka ke baris menurut biaya baris (*largest remainder*), tetapi yang disimpan selalu nilai per baris. Setiap perubahan nilai baris dibagi dengan **FIFO semu** (BR-HPP-009) menjadi revaluasi stok (`VALUE_ADJUSTMENT`) dan **penyesuaian HPP** (BR-HPP-010). Tanpa batas umur GR. Contoh: V-58, V-62.
+
+**BR-STK-040 — Koreksi qty GR (`DISEPAKATI`).** Alasan `KOREKSI_QTY` mengubah qty berbayar dan/atau qty bonus per baris (±, dalam UOM baris; UOM sendiri tidak dapat diganti — salah UOM dikoreksi sebagai selisih qty dalam UOM baris). Per baris pengguna memilih:
+1. **"Harga satuan tetap"** (`UNIT_PRICE`): unit tambahan/berkurang dihargai **harga neto faktur per unit** (BR-STK-038, tanpa biaya tambahan); total biaya tambahan tidak berubah dan baris lain tidak dialokasikan ulang. Qty naik = movement `GR_ADJUSTMENT` masuk dengan nilai itu; qty turun = keluar pada nilai itu (clamp BR-HPP-011). Tidak tersedia untuk baris yang qty berbayarnya 0.
+2. **"Total faktur tetap"** (`TOTAL`): selisih qty bergerak pada **biaya efektif lama** (BR-HPP-012), lalu nilai yang sama dengan tanda berlawanan dibagi FIFO semu, sehingga biaya baris tidak berubah. Koreksi qty bonus selalu memakai mode ini.
+Qty turun **ditolak** bila saldo outlet tidak cukup. Retur barang ke pemasok memakai dokumen retur (BR-STK-041), bukan koreksi qty. Contoh: V-59 (total tetap), V-60 (harga satuan tetap).
+
+**BR-STK-041 — Retur pembelian `GRR` (`DISEPAKATI`).** Retur **sebagian** dari **satu GR `POSTED`**: pilih baris GR dan qty (UOM baris), catatan bebas (tanpa enum alasan). Barang keluar (`PURCHASE_RETURN`) pada **biaya efektif baris GR** (BR-HPP-012; unit bonus sama dengan unit berbayar). Ditolak bila saldo qty outlet tidak cukup. Nilai persediaan di-clamp (BR-HPP-011); sisa ke penyesuaian HPP. GR **PKP**: PPN retur diisi otomatis proporsional per baris kena pajak = `R(PPN neto baris × qty retur / qty neto baris)` dan **boleh diubah** agar sama dengan nota retur pemasok; GR non-PKP: PPN sudah termasuk biaya sehingga PPN retur = 0. Contoh: V-61.
+
+**BR-STK-042 — Penyesuaian stok `ADJ` (`DISEPAKATI`).** Dokumen terpisah dari opname untuk barang rusak dsb. Satu alasan per dokumen: `RUSAK`, `KEDALUWARSA`, `KONSUMSI_INTERNAL`, `SAMPEL_PROMO`, `HILANG` (semua baris keluar), `DITEMUKAN` (semua baris masuk), `LAINNYA` (arah per baris), ditambah catatan bebas. Keluar dinilai **biaya rata-rata** (aturan BR-HPP-003/005); masuk dinilai rata-rata atau biaya referensi seperti opname (tanpa referensi = nilai 0, sama dengan opname). Tanpa input biaya manual. **Keluar ditolak bila saldo tidak cukup.** **Pembuangan menu F&B:** pilih menu + jumlah porsi → server mengurai ke bahan menurut **resep yang berlaku** (tanpa modifier), satu baris keluar per bahan; bila satu bahan saja kurang, **seluruh dokumen ditolak**. Hanya online di `/admin` (tidak ada perintah push POS baru). Contoh: V-63.
+
+**BR-STK-043 — Blok opname (`DISEPAKATI`).** Selama ada opname `DRAFT` di sebuah outlet, **semua dokumen yang mengubah qty** — posting GR, koreksi qty `GRA`, `GRR`, kirim dan terima transfer, `ADJ` — **ditolak** untuk SKU yang ada di baris opname itu (outlet yang sama). Pesan menyebut nomor opname dan menautkannya; karena nomor final baru diberikan saat posting (BR-STK-044 butir 1), opname `DRAFT` disebut dengan nomor sementaranya (`DRAFT-…`). Penjualan POS **tidak** terpengaruh (BR-STK-031). Tidak ada kedaluwarsa otomatis. Contoh: V-64.
+
+**BR-STK-044 — Aturan umum dokumen inventori baru (`DISEPAKATI`).**
+1. Siklus `DRAFT` → `POSTED`; `POSTED` tidak dapat diubah (kecuali koreksi header GR, BR-STK-022). Nomor final diberikan saat posting (BR-STK-020).
+2. Beberapa `DRAFT` `GRA`/`GRR` untuk GR yang sama **boleh**; semua batas (qty neto, nilai neto, saldo cukup) **diperiksa ulang di bawah lock saat posting**.
+3. **Nilai neto baris GR** setelah semua penyesuaian dan retur wajib ≥ 0 dan **qty neto** ≥ 0; bila dilanggar, posting ditolak.
+4. `GRA` dan `GRR` tetap boleh untuk SKU yang sudah dinonaktifkan atau berubah tipe sesudah GR (merujuk baris GR); untuk tipe tanpa stok hanya selama saldo masih ada.
+5. Periode laporan mengikuti `business_date` dokumen penyesuaian itu sendiri; periode lalu tidak pernah berubah.
 
 ### 7.14 Resep / BOM F&B (KEP-08)
 
@@ -1975,10 +2037,11 @@ Kembali                 37.500
 
 ### FLOW-11 — Goods Receipt (online, `/admin`)
 
-1. Gudang membuat GR `DRAFT` untuk outlet OUT01 (pemasok opsional).
-2. Menambah baris: SKU Susu, UOM `dus`, qty 5, biaya Rp96.000/dus → nilai 480.000, qty dasar 60 pcs.
-3. Posting → SV (satu transaksi): movement `GR_IN` +60 pcs, saldo & nilai diperbarui (BR-HPP-003), audit.
-4. Perubahan saldo tampil di snapshot stok device pada sync berikutnya.
+1. Gudang membuat GR `DRAFT` untuk outlet OUT01: memilih pemasok (wajib; "Umum" untuk pasar tradisional), mengisi nomor faktur (atau centang "tanpa faktur" + alasan) dan tanggal faktur (opsional).
+2. Menambah baris: SKU Susu, UOM `dus`, qty 5, bonus 1, harga Rp96.000/dus, diskon 10%; kena pajak terisi dari produk. Mengisi diskon dokumen, biaya tambahan berlabel, dan PPN dari faktur (BR-STK-034).
+3. Simpan → SV menghitung pratinjau alokasi dan biaya baris, serta mengembalikan peringatan non-blokir: deviasi harga (BR-STK-038) dan nomor faktur ganda (BR-STK-021).
+4. Posting → SV (satu transaksi): memeriksa blok opname (BR-STK-043), men-snapshot status PKP (BR-STK-036), menetapkan `business_date` = hari posting (BR-STK-037) dan nomor dokumen, menghitung ulang semua nilai, membuat movement `GR_IN` (qty berbayar + bonus, nilai = biaya baris), audit `gr.posted`.
+5. Perubahan saldo tampil di snapshot stok device pada sync berikutnya.
 
 ### FLOW-12 — Transfer Antar Outlet (online)
 
@@ -2132,6 +2195,22 @@ Aturan tambahan: banner pending (BR-SYN-051) tampil selama ada perintah non-ACKE
 2. Akun **hanya di tenant ini dan tanpa undangan aktif dari tenant lain** → sistem menampilkan **kode reset** (sekali pakai, terikat email, 24 jam); Owner membagikannya manual; **Owner tidak pernah melihat atau menetapkan password**. Owner mengirim alamat `<DOMAIN>/<slug>/reset` + kode; penerima memasukkan email + kode + password baru pilihannya sendiri di halaman itu; semua sesi akun dipaksa keluar (tanpa login otomatis); audit dicatat (BR-IDN-014).
 3. Akun **multi-tenant** (termasuk yang punya **undangan aktif ke tenant lain**) atau bukan anggota tenant ini → ditolak dengan pesan generik **"hubungi operator platform"** (tidak mengakui bahwa akun itu multi-tenant); jalur: operator platform atau pemilik akun mengganti passwordnya sendiri.
 4. Owner lupa password, atau akun multi-tenant → operator platform menerbitkan kode reset setelah verifikasi identitas di luar sistem, **memakai konteks salah satu tenant tempat akun menjadi anggota**; sesi dipaksa keluar; audit.
+
+### FLOW-30 — Penyesuaian GR (online, `/admin`)
+
+1. Manager (izin `inventory.cost_adjust`) membuka GR `POSTED` → "Penyesuaian GR" → memilih alasan (BR-STK-039).
+2. Mengisi nilai per baris (atau "bagi otomatis" dari satu angka), PPN per baris (alasan `KOREKSI_PPN`), atau qty + mode per baris (alasan `KOREKSI_QTY`, BR-STK-040). Simpan sebagai `DRAFT`.
+3. Posting → SV (satu transaksi): mengunci GR dan saldo terkait, memeriksa blok opname (untuk koreksi qty), memeriksa saldo cukup dan nilai/qty neto baris ≥ 0 (BR-STK-044), lalu per baris: movement `GR_ADJUSTMENT` (bila qty berubah), pembagian FIFO semu (BR-HPP-009) → movement `VALUE_ADJUSTMENT` + baris penyesuaian HPP (BR-HPP-010/011), nomor `GRA-…`, audit `gr_adjustment.posted`.
+
+### FLOW-31 — Retur Pembelian (online, `/admin`)
+
+1. Manager membuka GR `POSTED` → "Retur pembelian" → memilih baris dan qty retur; catatan bebas. GR PKP: PPN retur terisi otomatis dan dapat diubah (BR-STK-041).
+2. Posting → SV (satu transaksi): blok opname, saldo cukup, qty/nilai neto ≥ 0; movement `PURCHASE_RETURN` pada biaya efektif (BR-HPP-012) dengan clamp (BR-HPP-011) → sisa ke penyesuaian HPP; nomor `GRR-…`; audit `purchase_return.posted`.
+
+### FLOW-32 — Penyesuaian Stok (online, `/admin`)
+
+1. Kepala dapur/manager (izin `inventory.stock_adjust`) membuat `ADJ` `DRAFT` di outlet: alasan, catatan, baris SKU + qty (arah mengikuti alasan; `LAINNYA` per baris), atau "buang menu" (menu + porsi → baris bahan dari resep berlaku, BR-STK-042).
+2. Posting → SV (satu transaksi): blok opname, saldo cukup untuk semua baris keluar (satu bahan kurang = seluruh dokumen ditolak), movement `STOCK_ADJUSTMENT` (keluar = rata-rata, masuk = rata-rata/referensi), nomor `ADJ-…`, audit `stock_adjustment.posted`.
 
 ### 8.19 Perbedaan Alur Retail vs F&B
 
@@ -2330,6 +2409,20 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-164 | Tipe produk diubah saat device offline masih punya penjualan atau bill memuat produk itu | Penjualan **diterima** dan diproses memakai snapshot tipe barisnya (BR-CAT-044); stok minus diberi flag `STOK_MINUS` biasa | "Croissant" Retail diubah ke Menu F&B 10:00; penjualan offline 2 pcs pukul 09:30 tiba 11:00 → saldo −2, flag `STOK_MINUS` (V-50) |
 | EC-165 | Flag "Dijual di kasir" dimatikan saat device basi masih menjual produk itu atau bill memuatnya | Diperlakukan seperti item tidak tersedia (BR-CAT-020, BR-CAT-046): diterima sebagai fakta, tanpa flag baru | Gula Aren dimatikan; device offline menambahkannya ke bill → bill tetap dapat dibayar |
 | EC-166 | Kasir men-scan barcode produk yang tidak dijual di kasir | Tidak masuk keranjang; pesan "{nama} adalah bahan, tidak dijual di kasir" (BR-CAT-046) | Scan karung "Gula Aren 1kg" → pesan, keranjang tidak berubah |
+| EC-167 | Pembelian di pasar tradisional tanpa faktur | Centang "tanpa faktur" + alasan wajib; nomor faktur kosong; pemasok "Umum" (BR-STK-021) | Beli cabai di pasar → GR pemasok "Umum", tanpa faktur, alasan "pasar tradisional" |
+| EC-168 | Nomor faktur sama untuk pemasok sama pada GR lain | Peringatan non-blokir menyebut nomor GR lain; GR tetap dapat diposting (BR-STK-021) | Faktur INV-778 CV Sumber sudah ada di GR-OUT01-1226-0003 → peringatan |
+| EC-169 | Semua baris GR bernilai 0 (barang gratis) tetapi ada biaya ongkir | Alokasi otomatis tidak mungkin → alokasi manual per baris wajib (BR-STK-034 butir 6) | 2 baris sampel gratis + ongkir 15.000 → isi manual 10.000 + 5.000 |
+| EC-170 | Status PKP badan hukum berubah setelah GR diposting | GR lama tetap memakai snapshot; tidak ada revaluasi; `GRA`/`GRR` mengikuti snapshot GR asal (BR-STK-036) | GR non-PKP 1 Des; badan hukum menjadi PKP 10 Des; retur 12 Des tetap tanpa PPN terpisah |
+| EC-171 | Penyesuaian/retur untuk SKU yang sudah nonaktif atau berubah tipe | Tetap boleh (merujuk baris GR); tipe tanpa stok hanya selama saldo ada (BR-STK-044 butir 4) | SKU Kopi bubuk dinonaktifkan; rebate susulan tetap diposting |
+| EC-172 | Dua `DRAFT` retur untuk GR yang sama diposting hampir bersamaan | Diproses berurutan di bawah lock; yang kedua ditolak bila qty neto baris < 0 atau saldo kurang (BR-STK-044 butir 2) | GR 100 pcs; dua retur 60 pcs → retur kedua ditolak |
+| EC-173 | Koreksi qty turun atau retur melebihi saldo outlet | Ditolak; pesan menyebut saldo tersedia (BR-STK-040/041) | Saldo 4 pcs, retur 10 pcs → ditolak |
+| EC-174 | Rebate membuat nilai persediaan akan negatif | Nilai di-clamp 0 (qty > 0); sisa ke penyesuaian HPP (BR-HPP-011) | Saldo 5 pcs / 1.000, bagian stok −3.000 → nilai 0, penyesuaian HPP −2.000 |
+| EC-175 | Opname `DRAFT` lama dilupakan dan memblokir GR | Ditolak dengan pesan nomor opname + tautan; tidak kedaluwarsa otomatis; pengguna memposting/membatalkan opname (BR-STK-043) | GR Susu ditolak karena opname DRAFT-1a2b3c4d |
+| EC-176 | Pembuangan menu saat salah satu bahan kurang | Seluruh dokumen ditolak; pesan menyebut bahan dan saldo (BR-STK-042) | Buang 2 Kopi Aren, susu tersedia 200 ml dari 300 ml → ditolak |
+| EC-177 | Barang perlu dipindah ke outlet berbadan hukum lain | Transfer tidak tersedia; jalan manual `ADJ` keluar `LAINNYA` + GR di tujuan; dihitung sebagai kebocoran (BR-TRF-005) | OUT01 (PT Maju) → OUT03 (PT Lain) |
+| EC-178 | GR pertama untuk sebuah SKU di outlet | Tanpa pembanding → tanpa peringatan harga (BR-STK-038) | SKU baru Teh Hijau, GR pertama → tanpa peringatan |
+| EC-179 | Gudang tanpa `inventory.view_cost` menyimpan GR dengan harga menyimpang | Satu peringatan per SKU **tanpa persentase dan tanpa angka pembanding**; persentase disembunyikan karena bersama harga yang diketik dapat dipakai menghitung harga pembanding (BR-STK-038, BR-AUT-016 butir 10; keputusan user 2026-12-08) | "Susu: harga neto jauh berbeda dari harga pembelian sebelumnya." tanpa % dan tanpa Rp |
+| EC-180 | Barang masuk saat saldo minus dengan biaya per unit jauh dari biaya referensi | Nilai sesudah tidak boleh berlawanan tanda dengan qty; unit tersisa dihargai biaya masuk; selisih ke penyesuaian HPP (BR-HPP-013) | Aqua −10 / −30.000, GR 12 = 24.000 → 2 / 4.000, penyesuaian HPP −10.000 |
 
 ---
 
@@ -2523,11 +2616,22 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-INV-005 | Stok minus diizinkan + flag; biaya referensi | P0 | F4 | Contoh BR-HPP-005 → HPP 40.000, saldo −2/−16.000 | BR-STK-002, BR-HPP-005 |
 | FR-INV-006 | Transfer 2 langkah dengan in-transit & selisih | P0 | F4 | Contoh BR-TRF → 328.333 / 311.916 / selisih 16.417 | BR-TRF-* |
 | FR-INV-007 | Opname dengan delta terhadap snapshot | P0 | F4 | 80→77, terjual 5 → 72 | BR-STK-030/031 |
-| FR-INV-008 | Koreksi GR (reversal) | P1 | F4 | GR asli tidak berubah; movement berlawanan tercatat | BR-STK-022 |
+| FR-INV-008 | **Dihapus (rev. 1.14)** — koreksi GR lewat reversal diganti FR-INV-014/015/016 | — | — | — | BR-STK-022 |
 | FR-INV-009 | Aktivasi stok per outlet/produk | P0 | F4 | Penjualan sebelum aktivasi tidak membuat movement | BR-STK-004 |
 | FR-INV-010 | Penjualan/void/retur menghasilkan movement & `cost_snapshot` oleh server | P0 | F4 | `cost_snapshot` terisi setelah diproses | BR-HPP-004 |
 | FR-INV-011 | GR, transfer (kirim/terima), dan opname tetap diizinkan untuk item yang tidak tersedia di outlet; saldo & nilai tetap tampil di R-02 dengan penanda | P0 | F4 | Kopi @C `UNAVAILABLE`: GR 24 pcs → saldo 36 pcs / Rp300.000; R-02 menampilkan "tidak tersedia" | BR-CAT-012/017 |
 | FR-INV-012 | Scan barcode di penerimaan, transfer, dan opname | P1 | F4 | Scan barcode dus di penerimaan → baris SKU dengan UOM dus | BR-CAT-034 |
+| FR-INV-013 | GR dengan rantai nilai lengkap: diskon baris/dokumen, biaya tambahan berlabel, bonus, PPN masukan (snapshot PKP), pemasok dan nomor faktur wajib, tanggal bisnis = hari posting | P0 | F4 | V-55 (non-PKP: biaya Susu 470.389, total 618.044) dan V-56 (PKP: biaya Susu 425.245, PPN 45.144 terpisah) | BR-STK-021, BR-STK-034..037 |
+| FR-INV-014 | Penyesuaian GR (`GRA`) untuk biaya susulan, rebate, koreksi harga, koreksi PPN dengan FIFO semu dan penyesuaian HPP | P0 | F4 | V-58 (stok +6.000, HPP +4.000); V-62 (saldo negatif → seluruhnya penyesuaian HPP) | BR-STK-039, BR-HPP-009..011 |
+| FR-INV-015 | Koreksi qty GR dua mode (harga satuan tetap / total faktur tetap) | P0 | F4 | V-59 (14 pcs / 70.000, HPP −30.000); V-60 (6 pcs / 62.000) | BR-STK-040, BR-HPP-012 |
+| FR-INV-016 | Retur pembelian sebagian pada biaya efektif; PPN retur PKP terisi otomatis dan dapat diubah | P0 | F4 | V-61 (40 pcs / 44.000; PPN retur 2.200) | BR-STK-041 |
+| FR-INV-017 | Penyesuaian stok non-opname dengan alasan, termasuk pembuangan menu F&B | P0 | F4 | V-63 (57 pcs / 62.700; buang menu bahan kurang → ditolak) | BR-STK-042 |
+| FR-INV-018 | Kartu stok per SKU × outlet: riwayat movement dengan saldo berjalan, baris penyesuaian HPP disisipkan, filter tanggal, paginasi, ekspor CSV | P1 | F4 | Klik baris Saldo → kartu stok; baris penyesuaian HPP bertanda "tidak mengubah saldo"; kolom nilai hanya dengan `inventory.view_cost` | BR-HPP-010, BR-AUT-016 butir 10 |
+| FR-INV-019 | Izin `inventory.view_cost` menyembunyikan data biaya persediaan di semua layar stok dan R-05 (server tidak mengirim angka) | P0 | F4 | Gudang tanpa izin: tab Saldo tanpa kolom nilai/rata-rata; respons server bernilai `null` | BR-AUT-016 butir 10 |
+| FR-INV-020 | Opname `DRAFT` memblokir dokumen pengubah qty untuk SKU-nya | P0 | F4 | V-64 | BR-STK-043 |
+| FR-INV-021 | Peringatan deviasi harga GR lewat flag `inventory.gr_price_warning` + ambang | P1 | F4 | V-57 (ambang 30 → 2 peringatan; ambang 50 → hanya pembanding rata-rata) | BR-STK-038 |
+| FR-INV-022 | Koreksi header GR `POSTED` (pemasok, faktur, catatan) teraudit sebelum/sesudah | P1 | F4 | Ubah nomor faktur → audit `gr.header_corrected`; kolom keuangan ditolak | BR-STK-022 |
+| FR-INV-023 | Transfer hanya ke outlet berbadan hukum sama | P0 | F4 | V-65 | BR-TRF-005 |
 
 ### 10.13 F&B (FR-FNB)
 
@@ -2557,6 +2661,7 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-RPT-002 | Laporan rekap shift & selisih kas | P0 | F3 | R-03 |
 | FR-RPT-003 | Laporan stok & nilai persediaan (termasuk stok minus & in-transit) | P0 | F4 | R-02 |
 | FR-RPT-004 | Laporan operasional pendukung (harga stale, selisih hitung, gap invoice, antrean "perlu perhatian", bill yatim/ganda, selisih transfer, penjualan item tidak tersedia di outlet, penjualan open price) | P1 | F3–F5 | R-04 |
+| FR-RPT-005 | Ringkasan pembelian per periode dan outlet, per pemasok dan per SKU (bruto, diskon, biaya tambahan, penyesuaian, PPN, retur, neto), ekspor CSV; butuh `report.view` + `inventory.view_cost` | P1 | F4 | R-05 |
 
 ### 10.15 Audit, Admin & Kualitas (FR-AUD, FR-ADM, FR-QA)
 
@@ -2796,7 +2901,7 @@ Aturan umum (**BR-RPT-001**, `DISEPAKATI`): laporan dihitung server, hanya terse
 |---|---|
 | Filter | Outlet, kategori, hanya stok minus, hanya in-transit, ketersediaan (semua / hanya tersedia / hanya tidak tersedia) |
 | Kolom | SKU, outlet, qty (base UOM), nilai persediaan, biaya rata-rata (= nilai ÷ qty, tampilan), flag stok minus, in-transit (qty & nilai), **status ketersediaan di outlet** (tersedia/tidak tersedia) |
-| Catatan | In-transit **bukan** bagian saldo outlet; ditampilkan terpisah. Stok minus ditandai. Item **tidak tersedia** tetap tampil dan nilainya **tetap masuk** total nilai persediaan outlet (BR-CAT-017) |
+| Catatan | In-transit **bukan** bagian saldo outlet; ditampilkan terpisah. Stok minus ditandai. Item **tidak tersedia** tetap tampil dan nilainya **tetap masuk** total nilai persediaan outlet (BR-CAT-017) Kolom nilai persediaan, biaya rata-rata, dan nilai in-transit hanya dikirim server kepada pemegang `inventory.view_cost` (BR-AUT-016 butir 10); baris SKU membuka kartu stok (FR-INV-018). |
 
 *Contoh:* Susu UHT: OUT-A **80 pcs / Rp656.667** (rata-rata 8.208,34); OUT-B 10 pcs / Rp90.000 (rata-rata 9.000); **in-transit A→B** 40 pcs / Rp328.333 (sebelum diterima). Setelah B menerima 38 pcs: OUT-B 48 pcs / Rp401.916; selisih transfer 2 pcs / Rp16.417 muncul di R-04.
 
@@ -2814,6 +2919,18 @@ Aturan umum (**BR-RPT-001**, `DISEPAKATI`): laporan dihitung server, hanya terse
 Penjualan dengan harga berbeda dari harga terbaru (BR-PRC-003) · penjualan dengan item nonaktif/tarif berbeda · selisih hitung client-vs-server · gap invoice/nota kredit (BR-INV-007) · antrean "perlu perhatian" · stok minus · selisih transfer · penjualan item yang tidak tersedia di outlet saat dijual (BR-CAT-013; contoh: 2 pcs Rp150.000 di Contoh 3 BR-CAT) · penjualan item open price (BR-PRC-007) · bill terbuka tanpa pemegang aktif dan bill ganda pada meja (F5) · penjualan menu tanpa resep (flag `TANPA_RESEP`, BR-RCP-006).
 
 **Tidak termasuk MVP:** laporan laba kotor (HPP tersimpan sehingga murah ditambahkan, `DISEPAKATI`).
+
+### R-05 Ringkasan Pembelian (`DISEPAKATI`, P1)
+
+| Elemen | Definisi |
+|---|---|
+| Filter | Outlet (sesuai cakupan), rentang `business_date` |
+| Pengelompokan | Dua tampilan: per pemasok, per SKU |
+| Sumber | GR `POSTED`, Penyesuaian GR `POSTED`, retur pembelian `POSTED` — masing-masing pada `business_date`-nya sendiri (BR-STK-044 butir 5) |
+| Kolom | Bruto (Σ nilai bruto baris GR), Diskon (diskon baris + alokasi diskon dokumen), Biaya tambahan (alokasi biaya GR + `GRA` `BIAYA_SUSULAN`), Penyesuaian (`GRA` `REBATE`/`KOREKSI_HARGA` + nilai koreksi qty mode harga satuan tetap), PPN (alokasi PPN GR + `GRA` `KOREKSI_PPN` − PPN retur), Retur (biaya retur), **Neto** = Bruto − Diskon + Biaya + Penyesuaian + PPN − Retur |
+| Catatan | Butuh `report.view` **dan** `inventory.view_cost`. Untuk GR non-PKP, PPN retur sudah termasuk kolom Retur. Ekspor CSV seperti laporan lain. |
+
+*Contoh (V-55 diposting 2026-12-07, non-PKP):* pemasok CV Sumber — Bruto 630.000; Diskon 77.100; Biaya 20.000; Penyesuaian 0; PPN 45.144; Retur 0; **Neto 618.044**.
 
 ---
 
@@ -3178,6 +3295,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | KEP-17 | **Multi-bahasa UI masuk MVP** (revisi 0.91; sebelumnya diasumsikan di luar scope): UI berganti bahasa, bahasa struk per outlet, format locale | `DISEPAKATI` (bahasa, library, struk per kustomisasi: OQ-23 terjawab) | BR-I18N-*, FR-I18N-*, NFR-I18N-* |
 | KEP-30 | **Ekspor & impor CSV katalog** (rev. 1.12, keputusan user 2026-12-04/05): empat berkas berheader Inggris (`catalog.csv`, `uoms.csv`, `prices.csv` matriks, `availability.csv` matriks status efektif); upsert tanpa penghapusan, sel kosong = tidak diubah, mode "Ubah saja", batas 50.000 baris; nama outlet unik sebagai header; izin `catalog.export`; audit per entitas impor dan aksi `catalog.exported`; ubah faktor dengan usulan harga | `DISEPAKATI` | BR-CAT-035..041, BR-TNT-005, BR-UOM-006, BR-AUT-016, BR-AUD-010, FR-CAT-024..029 |
 | KEP-31 | **Tipe produk dapat diubah, snapshot tipe, dan "Dijual di kasir"** (rev. 1.13, keputusan user 2026-12-05): ubah tipe dengan syarat dan dialog; resep/modifier tidur; snapshot tipe + `track_stock` di `sale_line`/`bill_item` (kontrak `schema_version` 2); stok hanya di SKU Retail; flag "Dijual di kasir"; tenant Retail tanpa Menu F&B baru; impor CSV mengikuti aturan yang sama | `DISEPAKATI` | BR-CAT-042..048, BR-RTR-008, BR-RCP-006, FR-CAT-030..032 |
+| KEP-32 | **HPP/COGS: rantai nilai GR, Penyesuaian GR, retur pembelian, penyesuaian stok** (rev. 1.14, keputusan user 2026-12-07): rantai bruto → diskon baris → diskon dokumen → biaya tambahan → PPN (snapshot PKP); bonus; pemasok + nomor faktur wajib; `GR_REVERSAL` dihapus; `GRA`/`GRR`/`ADJ` dengan FIFO semu dan tabel penyesuaian HPP terpisah; blok opname; transfer satu badan hukum; izin `inventory.cost_adjust`/`stock_adjust`/`view_cost`; kartu stok; R-05; flag peringatan harga; barang masuk ke saldo minus dikoreksi saat anomali (tambahan keputusan user 2026-12-08) | `DISEPAKATI` | BR-STK-020..022, BR-STK-033..044, BR-HPP-009..013, BR-TRF-005, BR-AUT-009/016, FR-INV-013..023, FR-RPT-005 |
 | KEP-29 | **Kode produk, kode SKU, dan multi-barcode** (rev. 1.11, keputusan user 2026-12-03): satu field "Kode" (tanpa varian: = `sku_code`, `product.code` disamakan; bervarian: kode induk = awalan); keunikan kode tanpa beda huruf; ganti awalan massal dengan pratinjau; banyak barcode per (SKU, UOM) dengan barcode utama dan pagar teknis 50; barcode disimpan apa adanya + `barcode_key` GTIN-14; check digit salah = peringatan; barcode internal EAN-13 awalan `20`, awalan 21–29 dicadangkan; konversi varian dua arah; rename nilai atribut; laporan barcode tak dikenal; `scanned_barcode`; cetak label per outlet; scan di dokumen stok; impor CSV dengan pemisah `\|` mengganti daftar | `DISEPAKATI` | BR-CAT-023..035, FR-CAT-015..023, FR-POS-017..019, FR-INV-012 |
 | KEP-28 | **Perombakan audit log** (rev. 1.10, keputusan user 2026-11-29): model hybrid (aksi generik untuk master, aksi semantik untuk peristiwa berisiko); mesin diff per field dengan daftar putih per entitas; label entitas dan induk; IP terpotong (IPv4 /24, IPv6 /48) + keluarga peramban dengan izin `audit.view_sensitive` (hanya Owner); audit autentikasi (login gagal digabung per ambang); halaman Audit sendiri dengan penanda risiko; ekspor per field maksimal 90 hari; waktu tampil mengikuti zona peramban | `DISEPAKATI` | BR-AUD-004..009, FR-AUD-005..010, NFR-AUD-001 |
 | KEP-27 | **Identitas global + keanggotaan per tenant** (rev. 1.06/1.07, keputusan user 2026-11-19; plugin organization Better Auth): satu email = satu akun global (unik se-sistem), satu password, keanggotaan berperan per tenant; login hanya email, di-scope slug dengan pemeriksaan keanggotaan dan pesan generik; **cookie sesi per slug, login terpisah per tenant**; staf non-email PIN-only; tanpa email di MVP: **kode undangan (72 jam) dan kode reset (24 jam) sekali pakai terikat email, tanpa password sementara, penerbit tidak melihat/menetapkan password**; reset lintas tenant dibatasi (penolakan generik "hubungi operator platform"); ganti email hanya pemilik akun/operator; email tidak disalin ke data tenant; anggota keluar menyimpan penunjuk identitas; 2FA Owner di luar MVP; **kunci rate limit login = email lintas slug**; OQ-34 tanpa mitigasi; **rev. 1.08 (OQ-S39): kode 10 karakter berkelompok, penukaran satu langkah, retensi baris 7 hari, undangan aktif dihitung sebagai keanggotaan untuk reset, operator mereset lewat konteks salah satu tenant anggota, risiko pra-klaim email diterima dengan mitigasi (BR-IDN-013, RSK-19)**; **rev. 1.09 (DOQ-26): halaman publik terpisah `/<slug>/join` dan `/<slug>/reset`; daftar "Undangan tertunda" dengan Batalkan dan Terbitkan ulang, kelola per tenant, diaudit (BR-IDN-014/015)** | `DISEPAKATI` (OQ-35/36/37 terjawab; OQ-S39; DOQ-26) | BR-IDN-001..012, FR-IDN-001..010, NFR-SEC-011 |
@@ -3237,6 +3355,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Item open price | KEP-19 | BR-PRC-007 | FR-CAT-014, FR-POS-016 | F2/F3 | Contoh BR-PRC-007; vektor V-30 |
 | Kode & multi-barcode | KEP-29 | BR-CAT-023..035 | FR-CAT-015..023, FR-POS-017..019, FR-INV-012 | F2–F4 | Uji unit normalisasi barcode, uji DB keunikan, E2E scan |
 | Ekspor & impor CSV katalog | KEP-30 | BR-CAT-036..041, BR-TNT-005 | FR-CAT-024..029 | F2 | Uji round-trip fast-check (ekspor → impor = nol perubahan), uji beban 50.000 baris |
+| Biaya pembelian & koreksi HPP | KEP-32 | BR-STK-021/022/034..044, BR-HPP-009..013, BR-TRF-005 | FR-INV-013..023, FR-RPT-005 | F4 | Vektor V-55..V-67; uji properti FIFO semu dan clamp; uji DB blok opname dan konkurensi posting |
 
 ### Lampiran C — Parameter Konfigurasi & Nilai Default Usulan
 
@@ -3311,6 +3430,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | Batas berkas impor/ekspor CSV katalog | 50.000 baris data, 10 MB | Global | `DISEPAKATI` (BR-CAT-037) |
 | Ambang peringatan impor besar | > 1.000 baris berubah | Global | `DIUSULKAN` (BR-CAT-037) |
 | Pembulatan usulan harga saat ubah faktor | Half-up kelipatan 100; di bawah 100 half-up ke rupiah | Global | `DISEPAKATI` (BR-UOM-006) |
+| Ambang peringatan deviasi harga GR (flag `inventory.gr_price_warning`, param `threshold_pct`) | aktif, 30% | per tenant (`/admin/features`), rentang 1–100 | `DISEPAKATI` (BR-STK-038) |
 
 ### Lampiran D — Vektor Uji Kanonik (acuan CI client & server)
 
@@ -3370,6 +3490,19 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | V-52 | Retur baris bersnapshot Menu F&B (BR-RTR-008, BR-CAT-044): baris "Kopi Aren" snapshot `MENU_FNB` diretur 1 cup setelah produk menjadi Retail | Default disposisi `BUANG`; bila kasir memilih `KEMBALI_STOK`: tidak ada movement `RETURN_IN`, `cost_returned` = null |
 | V-53 | Syarat stok saat Retail → Menu F&B (BR-CAT-042 butir 2): "Croissant" stok Outlet A 5 pcs, Outlet B −2 pcs | Ditolak; pesan "Stok belum nol: Outlet A (5), Outlet B (-2)"; tipe tetap `RETAIL` |
 | V-54 | Perintah `FinalizeSale` kontrak v1 (tanpa snapshot) diproses setelah tipe berubah (BR-CAT-044): "Croissant" sudah `MENU_FNB` dengan `track_stock` ya saat server memproses penjualan v1 1 pcs | Diterima; `sale_line.product_type` = `MENU_FNB`, `sale_line.track_stock` = true (nilai saat diproses); konsumsi memakai resep yang berlaku |
+| V-55 | Rantai nilai GR non-PKP (BR-STK-034..036): OUT01 non-PKP, pemasok CV Sumber, faktur INV-778. Baris 1 Susu 5 dus @96.000 (faktor 12), diskon 10%, bonus 1 dus, kena pajak. Baris 2 Gula 10 kg @15.000, tidak kena pajak. Diskon dokumen 5%, ongkir 20.000, PPN faktur 45.144 | Bruto 480.000/150.000; diskon baris 48.000/0; neto 432.000/150.000; diskon dokumen 29.100 → alokasi 21.600/7.500; ongkir → 14.845/5.155; PPN → 45.144/0; biaya baris **470.389/147.655**; total biaya 618.044 = total faktur 618.044; movement `GR_IN` Susu **+72 pcs / +470.389**, Gula +10 kg / +147.655 |
+| V-56 | Sama dengan V-55 tetapi badan hukum PKP | Biaya Susu **425.245**, Gula 147.655; total biaya 572.900; PPN masukan **45.144** tercatat terpisah; total faktur tetap 618.044 |
+| V-57 | Peringatan deviasi (BR-STK-038) setelah V-55: GR baru Susu 2 dus @120.000 tanpa diskon | Harga neto per pcs 10.000; GR terakhir 6.840 (= 410.400/60) → **46,2%**; rata-rata outlet 6.533,18 (= 470.389/72) → **53,1%**; ambang 30 → dua peringatan; ambang 50 → hanya rata-rata; flag nonaktif → tanpa peringatan |
+| V-58 | Biaya susulan FIFO semu (BR-HPP-009): GR-A 100 pcs = 100.000; jual 40 (saldo 60/60.000); GR-B 50 pcs = 60.000 (saldo 110/120.000); `GRA` `BIAYA_SUSULAN` +10.000 pada GR-A | Masuk sesudah GR-A = 50; sisa = clamp(110 − 50, 0, 100) = 60; stok `VALUE_ADJUSTMENT` **+6.000** → 110 / 126.000; penyesuaian HPP **+4.000** |
+| V-59 | Koreksi qty "total faktur tetap" (BR-STK-040): GR 10 pcs = 100.000, ternyata diterima 20 pcs dengan total faktur sama; jual 6 (saldo 4/40.000) | `GR_ADJUSTMENT` +10 pcs / +100.000 (biaya efektif 10.000) → 14/140.000; lalu −100.000 dibagi: sisa = 14 dari 20 → stok −70.000 → **14 / 70.000**; penyesuaian HPP **−30.000**; biaya baris tetap 100.000 untuk 20 pcs |
+| V-60 | Koreksi qty "harga satuan tetap": GR 10 pcs @10.000 = 100.000 + ongkir 5.000 (biaya 105.000); jual 6 (saldo 4/42.000); ternyata diterima dan ditagih 12 pcs | Nilai 2 pcs = R(100.000 × 2/10) = 20.000 → `GR_ADJUSTMENT` +2 / +20.000 → **6 / 62.000**; ongkir tetap 5.000; biaya neto baris 125.000 untuk 12 pcs |
+| V-61 | Retur pembelian PKP (BR-STK-041): GR 100 pcs @1.000 + ongkir 10.000 + PPN 11.000 (biaya 110.000); jual 40 (saldo 60/66.000); retur 20 pcs | Biaya efektif R(110.000 × 20/100) = 22.000 → `PURCHASE_RETURN` −20 / −22.000 → **40 / 44.000**; PPN retur terisi **2.200** (= R(11.000 × 20/100)), dapat diubah; neto baris 80 pcs / 88.000, PPN neto 8.800 |
+| V-62 | Biaya susulan saat saldo negatif (BR-HPP-011): GR 10 pcs = 10.000; jual 15 (saldo −5 / −5.000); `GRA` `BIAYA_SUSULAN` +2.000 | Sisa = clamp(−5, 0, 10) = 0 → tanpa movement revaluasi; penyesuaian HPP **+2.000**; saldo tetap −5 / −5.000 |
+| V-63 | Penyesuaian stok (BR-STK-042): saldo Susu 60 pcs / 66.000; `ADJ` `RUSAK` 3 pcs. Lalu buang menu 2 Kopi Aren (resep 20 g gula aren, 150 ml susu cair) saat saldo susu cair 200 ml | `STOCK_ADJUSTMENT` −3 / −3.300 (= R(66.000 × 3/60)) → **57 / 62.700**; buang menu butuh susu 300 ml > 200 ml → **seluruh dokumen ditolak** |
+| V-64 | Blok opname (BR-STK-043): opname `DRAFT` bernomor sementara DRAFT-1a2b3c4d memuat Susu | Posting GR berisi Susu ditolak dengan pesan menyebut DRAFT-1a2b3c4d; GR tanpa Susu berhasil; penjualan POS Susu tetap diterima |
+| V-65 | Transfer lintas badan hukum (BR-TRF-005): OUT01 (PT Maju) dan OUT03 (PT Lain) | OUT03 tidak muncul di daftar tujuan transfer dari OUT01; permintaan langsung ke server ditolak |
+| V-66 | Masuk saat saldo minus, anomali (BR-HPP-013): Aqua dijual 10 pcs tanpa stok dengan biaya referensi 3.000 (saldo −10 / −30.000); GR 12 pcs = 24.000 | Nilai biasa −30.000 + 24.000 = −6.000 dengan qty 2 → anomali → nilai sesudah R(24.000 × 2/12) = **4.000**; movement `GR_IN` +12 / **+34.000** → saldo **2 / 4.000**; penyesuaian HPP **−10.000** (sumber baris GR); jual 1 pcs berikutnya → HPP **2.000** |
+| V-67 | Masuk saat saldo minus, anomali cermin (BR-HPP-013): saldo −10 / −30.000 (biaya referensi 3.000); GR-1 5 pcs = 40.000; lalu GR-2 5 pcs = 40.000 | GR-1: nilai biasa +10.000 dengan qty −5 → nilai sesudah **0**; movement +5 / **+30.000** → saldo **−5 / 0**; penyesuaian HPP **+10.000**. GR-2: qty 0 → nilai 0; movement +5 / **0**; penyesuaian HPP **+40.000**. Total penyesuaian +50.000 = 80.000 (biaya sebenarnya 10 pcs) − 30.000 (HPP tercatat) |
 
 ### Lampiran E — Indeks Prefiks ID
 

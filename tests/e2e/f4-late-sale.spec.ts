@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { sql } from 'drizzle-orm'
-import { enableOutletTracking, postGr, saveGrDraft } from '../../src/modules/inventory/public'
+import { enableOutletTracking, listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
 import { withTenant } from '../../src/server/db'
 import { pairDeviceViaUi } from './helpers/device'
 import {
@@ -14,11 +14,6 @@ import {
 import { F3_CASHIER_NAME, F3_CASHIER_PIN, F3_PRODUCTS, createF3Tenant, pairingCodeFor } from './helpers/seed-f3'
 
 test.use({ locale: 'id-ID' })
-
-/** Business date in Asia/Jakarta today (YYYY-MM-DD). */
-function jakartaToday(): string {
-  return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
-}
 
 test.describe('F4-K02 late-arriving offline sale', () => {
   test('F4-K02 device offline sells 10 pcs; admin posts GR on the server; when online cost_snapshot = 82.083 and balance 110/902.917', async ({
@@ -51,9 +46,11 @@ test.describe('F4-K02 late-arriving offline sale', () => {
     await payAndFinish(page, [{ method: 'CASH', amount: 210_000 }])
 
     // Admin posts a receipt of 120 pcs at Rp985,000 on the server (average 8,208.33) while the device is offline.
+    const supId = (await listSuppliers(t.ownerActor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.ownerActor, {
       outletId: t.outletId,
-      businessDate: jakartaToday(),
+      supplierId: supId,
+      noInvoiceReason: 'E2E test',
       lines: [{ skuId: kopiSku, uomId: t.pcsUomId, qty: '120', lineValue: 985_000, unitCost: null }],
     })
     await postGr(t.ownerActor, draft.id)

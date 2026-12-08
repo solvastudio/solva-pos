@@ -1,13 +1,23 @@
+import type {
+  GrAdjustmentQtyMode,
+  GrAdjustmentReason,
+  StockAdjustmentDirection,
+  StockAdjustmentReason,
+} from '~/modules/inventory/shared'
+
 /** Row shapes for stock document lists (match the inventory service output, used on the client). */
 
 export interface GrRow {
   readonly id: string
   readonly docNo: string
   readonly status: string
-  readonly docType: string
   readonly outletId: string
   readonly businessDate: string
-  readonly totalValue: number
+  readonly supplierId: string
+  readonly supplierRef: string | null
+  readonly noInvoiceReason: string | null
+  readonly invoiceTotal: number
+  readonly totalValue: number | null
 }
 
 export interface TransferRow {
@@ -34,4 +44,205 @@ export interface SupplierView {
   readonly name: string
   readonly contact: string | null
   readonly active: boolean
+  readonly isSystem: boolean
+}
+
+export interface GraListRowView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly goodsReceiptId: string
+  readonly grDocNo: string
+  readonly reason: GrAdjustmentReason
+  readonly totalCostDelta: number | null
+}
+
+export interface GraDetailLineView {
+  readonly id: string
+  readonly lineNo: number
+  readonly grLineId: string
+  readonly skuId: string
+  readonly uomId: string
+  readonly qtyDelta: string
+  readonly qtyBonusDelta: string
+  readonly qtyMode: GrAdjustmentQtyMode | null
+  readonly valueDelta: number
+  readonly ppnDelta: number
+  readonly costDelta: number | null
+  readonly stockValueDelta: number | null
+  readonly cogsDelta: number | null
+}
+
+export interface GraDetailView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly goodsReceiptId: string
+  readonly grDocNo: string
+  readonly reason: GrAdjustmentReason
+  readonly isPkp: boolean
+  readonly note: string | null
+  readonly totalCostDelta: number | null
+  readonly totalPpnDelta: number
+  readonly lines: readonly GraDetailLineView[]
+}
+
+export interface GrLineNetViewRow {
+  readonly grLineId: string
+  readonly lineNo: number
+  readonly skuId: string
+  readonly uomId: string
+  readonly uomCode?: string
+  readonly baseUomCode?: string
+  readonly conversionFactor: string
+  readonly taxable: boolean
+  readonly qty: string
+  readonly qtyBonus: string
+  readonly qtyBase: string
+  readonly netQtyBase: string
+  readonly netCostValue: number | null
+  readonly netPpn: number | null
+}
+
+export interface GraPostLineResultView {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly costDelta: number | null
+  readonly stockValueDelta: number | null
+  readonly cogsDelta: number | null
+}
+
+export interface GraPostResultView {
+  readonly id: string
+  readonly docNo: string
+  readonly totalCostDelta: number | null
+  readonly totalPpnDelta: number
+  readonly lines: readonly GraPostLineResultView[]
+  readonly applied: boolean
+}
+
+export interface GrrSaveResultView {
+  readonly id: string
+  readonly docNo: string
+  readonly ppnAmount: number
+}
+
+export interface GrrPostLineResultView {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly costValue: number | null
+  readonly stockValueDelta: number | null
+  readonly cogsDelta: number | null
+}
+
+export interface GrrPostResultView {
+  readonly id: string
+  readonly docNo: string
+  readonly totalValue: number | null
+  readonly ppnAmount: number
+  readonly lines: readonly GrrPostLineResultView[]
+  readonly applied: boolean
+}
+
+export interface GrrListRowView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly goodsReceiptId: string
+  readonly grDocNo: string
+  readonly supplierId: string
+  readonly totalValue: number | null
+}
+
+export interface GrrDetailLineView {
+  readonly id: string
+  readonly lineNo: number
+  readonly grLineId: string
+  readonly skuId: string
+  readonly uomId: string
+  readonly qty: string
+  readonly qtyBase: string
+  readonly ppnAlloc: number
+  readonly costValue: number | null
+  readonly stockValueDelta: number | null
+  readonly cogsDelta: number | null
+}
+
+export interface GrrDetailView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly goodsReceiptId: string
+  readonly grDocNo: string
+  readonly supplierId: string
+  readonly isPkp: boolean
+  readonly ppnAmount: number
+  readonly note: string | null
+  readonly totalValue: number | null
+  readonly lines: readonly GrrDetailLineView[]
+}
+
+export interface MenuWasteLineView {
+  readonly skuId: string
+  readonly uomId: string
+  readonly uomCode: string
+  readonly qty: string
+}
+
+export interface AdjPostLineResultView {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly valueDelta: number | null
+}
+
+export interface AdjPostResultView {
+  readonly id: string
+  readonly docNo: string
+  readonly totalValueDelta: number | null
+  readonly lines: readonly AdjPostLineResultView[]
+  readonly applied: boolean
+}
+
+export interface AdjListRowView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly reason: StockAdjustmentReason
+  readonly lineCount: number
+}
+
+export interface AdjDetailLineView {
+  readonly id: string
+  readonly lineNo: number
+  readonly skuId: string
+  readonly uomId: string
+  readonly uomCode: string
+  readonly direction: StockAdjustmentDirection
+  readonly qty: string
+  readonly qtyBase: string
+  readonly fromMenuSkuId: string | null
+  readonly fromMenuPortions: string | null
+  readonly valueDelta: number | null
+}
+
+export interface AdjDetailView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly reason: StockAdjustmentReason
+  readonly note: string | null
+  readonly totalValueDelta: number | null
+  readonly lines: readonly AdjDetailLineView[]
 }

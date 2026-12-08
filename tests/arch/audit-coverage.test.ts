@@ -111,7 +111,11 @@ const AUDIT_COLUMN_MAP: Readonly<
   },
   supplier: {
     entityType: 'supplier',
-    columns: { name: 'name', contact: 'contact' },
+    columns: {
+      name: 'name',
+      contact: 'contact',
+      is_system: { skip: 'immutable system supplier flag, not edited by users' },
+    },
   },
   legal_entity: {
     entityType: 'legal_entity',

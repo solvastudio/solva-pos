@@ -1,17 +1,21 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
+  exportPurchaseSummaryCsv,
   exportReportCsv,
   getDashboard,
   getOpsReport,
+  getPurchaseSummary,
   getSalesReport,
   getShiftReport,
   isReportBusyError,
 } from '~/modules/reporting/public'
 import {
+  PurchaseSummaryRequestSchema,
   ReportFilterSchema,
   type DashboardReportResult,
   type OpsReportResult,
+  type PurchaseSummaryResult,
   type ReportActionOutcome,
   type ReportCsvExportResult,
   type SalesReportResult,
@@ -70,4 +74,18 @@ export const exportReportCsvFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('report.view')])
   .handler(async ({ data, context }): Promise<ReportActionOutcome<ReportCsvExportResult>> => {
     return runReportOutcome(() => exportReportCsv(context.auth, data.kind, data.filter))
+  })
+
+export const getPurchaseSummaryFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => PurchaseSummaryRequestSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.view_cost')])
+  .handler(async ({ data, context }): Promise<ReportActionOutcome<PurchaseSummaryResult>> => {
+    return runReportOutcome(() => getPurchaseSummary(context.auth, data))
+  })
+
+export const exportPurchaseSummaryCsvFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => PurchaseSummaryRequestSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.view_cost')])
+  .handler(async ({ data, context }): Promise<ReportActionOutcome<ReportCsvExportResult>> => {
+    return runReportOutcome(() => exportPurchaseSummaryCsv(context.auth, data))
   })

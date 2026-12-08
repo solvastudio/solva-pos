@@ -244,7 +244,10 @@
       "export": "Ekspor CSV katalog, satuan, harga, dan ketersediaan"
     },
     "inventory": {
-      "manage": "Kelola stok dan transfer barang"
+      "manage": "Kelola stok dan transfer barang",
+      "cost_adjust": "Buat Penyesuaian GR, retur pembelian, dan koreksi header GR",
+      "stock_adjust": "Buat penyesuaian stok (rusak, kedaluwarsa, hilang, dll.)",
+      "view_cost": "Lihat nilai dan biaya persediaan"
     },
     "supplier": {
       "manage": "Kelola pemasok"

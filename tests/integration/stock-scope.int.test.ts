@@ -49,9 +49,11 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
+    const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const grDraft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
-      businessDate: '2026-11-20',
+      supplierId: supId,
+      noInvoiceReason: 'Scope test',
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '5', lineValue: 50000, unitCost: null }],
     })
     await postGr(t.actor, grDraft.id)
@@ -119,17 +121,19 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
     await expect(listSuppliers(nobody)).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     await deleteSupplier(supplierOnly, created.id)
-    expect(await listSuppliers(supplierOnly)).toEqual([])
+    expect((await listSuppliers(supplierOnly)).filter((s) => !s.isSystem)).toEqual([])
   })
 
   it('limits the R-02 stock report to the actor outlets, with or without an outlet filter', async () => {
     const t = await setupInventoryTenant('r02-scope')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
+    const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     for (const outletId of [t.outletA, t.outletB]) {
       const draft = await saveGrDraft(t.actor, {
         outletId,
-        businessDate: '2026-11-20',
+        supplierId: supId,
+        noInvoiceReason: 'R02 scope test',
         lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '5', lineValue: 50000, unitCost: null }],
       })
       await postGr(t.actor, draft.id)

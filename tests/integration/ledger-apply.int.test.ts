@@ -147,4 +147,162 @@ describe('inventory ledger apply (BR-STK-001, BR-HPP-003..005, V-12..V-14)', () 
     const a = intent(t, { kind: 'IN', qty: parseQty('1'), valueIn: toMoney(1000), movementType: 'GR_IN', sourceType: 'GR_LINE', sourceId: sid, order: 1 })
     await expect(apply(t, [a, { ...a, order: 2 }])).rejects.toThrow(/duplikat/)
   })
+
+  it('REVALUE: V-58 stock part writes VALUE_ADJUSTMENT qty 0 / +6000 and keeps qty', async () => {
+    const t = await setupInventoryTenant('ledg-reval')
+    await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('110'), valueIn: toMoney(120000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+    ])
+    const r = await apply(t, [
+      intent(t, { kind: 'REVALUE', qty: parseQty('0'), valueIn: toMoney(6000), movementType: 'VALUE_ADJUSTMENT', sourceType: 'GRA_LINE', order: 1 }),
+    ])
+    expect(r.applied[0]!.valueDelta).toBe(6000)
+    expect(r.applied[0]!.residual).toBe(0)
+    const rows = await ledger(t, t.skuA)
+    const last = rows[rows.length - 1]!
+    expect(last.qty_delta).toBe('0')
+    expect(last.value_delta).toBe('6000')
+    expect(last.qty_after).toBe('110')
+    expect(last.value_after).toBe('126000')
+  })
+
+  it('REVALUE on a negative balance applies 0 and returns the whole value as residual', async () => {
+    const t = await setupInventoryTenant('ledg-reval-neg')
+    await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('10'), valueIn: toMoney(10000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+      intent(t, { kind: 'OUT', qty: parseQty('15'), movementType: 'SALE', sourceType: 'SALE_LINE', order: 2 }),
+    ])
+    const r = await apply(t, [
+      intent(t, { kind: 'REVALUE', qty: parseQty('0'), valueIn: toMoney(2000), movementType: 'VALUE_ADJUSTMENT', sourceType: 'GRA_LINE', order: 1 }),
+    ])
+    expect(r.applied[0]!.valueDelta).toBe(0)
+    expect(r.applied[0]!.residual).toBe(2000)
+  })
+
+  it('OUT_VALUE: V-61 returns 20 at 22000 from 60/66000 → 40/44000', async () => {
+    const t = await setupInventoryTenant('ledg-out-val')
+    await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('60'), valueIn: toMoney(66000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+    ])
+    const r = await apply(t, [
+      intent(t, { kind: 'OUT_VALUE', qty: parseQty('20'), valueIn: toMoney(22000), movementType: 'PURCHASE_RETURN', sourceType: 'GRR_LINE', order: 1 }),
+    ])
+    expect(r.applied[0]!.valueDelta).toBe(-22000)
+    expect(r.applied[0]!.residual).toBe(0)
+    const rows = await ledger(t, t.skuA)
+    const last = rows[rows.length - 1]!
+    expect(last.qty_after).toBe('40')
+    expect(last.value_after).toBe('44000')
+  })
+
+  it('validation: REVALUE requires qty 0 and VALUE_ADJUSTMENT; VALUE_ADJUSTMENT requires REVALUE', async () => {
+    const t = await setupInventoryTenant('ledg-va-val')
+    await expect(
+      apply(t, [intent(t, { kind: 'REVALUE', qty: parseQty('1'), valueIn: toMoney(100), movementType: 'VALUE_ADJUSTMENT', sourceType: 'GRA_LINE', order: 1 })]),
+    ).rejects.toThrow(RangeError)
+    await expect(
+      apply(t, [intent(t, { kind: 'REVALUE', qty: parseQty('0'), valueIn: toMoney(100), movementType: 'GR_IN', sourceType: 'GRA_LINE', order: 1 })]),
+    ).rejects.toThrow(RangeError)
+    await expect(
+      apply(t, [intent(t, { kind: 'IN', qty: parseQty('1'), valueIn: toMoney(100), movementType: 'VALUE_ADJUSTMENT', sourceType: 'GRA_LINE', order: 1 })]),
+    ).rejects.toThrow(RangeError)
+  })
+
+  it('V-66: IN onto a negative balance with an anomaly corrects the value and writes cogs_adjustment (BR-HPP-013)', async () => {
+    const t = await setupInventoryTenant('ledg-v66')
+    await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('10'), valueIn: toMoney(30000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+      intent(t, { kind: 'OUT', qty: parseQty('20'), movementType: 'SALE', sourceType: 'SALE_LINE', order: 2 }),
+    ])
+    const grLine2 = idGen.newId()
+    const inIntent = intent(t, {
+      kind: 'IN',
+      qty: parseQty('12'),
+      valueIn: toMoney(24000),
+      movementType: 'GR_IN',
+      sourceType: 'GR_LINE',
+      sourceId: grLine2,
+      order: 1,
+    })
+    const first = await apply(t, [inIntent])
+    expect(first.applied[0]!.valueDelta).toBe(34000)
+    expect(first.applied[0]!.residual).toBe(-10000)
+    const rows = await ledger(t, t.skuA)
+    const last = rows[rows.length - 1]!
+    expect(last.qty_after).toBe('2')
+    expect(last.value_after).toBe('4000')
+
+    const cogsRows = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ amount: string; source_type: string; source_id: string }>(
+        sql`SELECT amount::text, source_type, source_id FROM cogs_adjustment WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuA}::uuid`,
+      )
+      return r.rows
+    })
+    expect(cogsRows).toEqual([{ amount: '-10000', source_type: 'GR_LINE', source_id: grLine2 }])
+
+    const replay = await apply(t, [inIntent])
+    expect(replay.applied[0]!.applied).toBe(false)
+    expect(replay.applied[0]!.residual).toBe(0)
+    const cogsAfterReplay = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM cogs_adjustment WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuA}::uuid`,
+      )
+      return r.rows[0]!.n
+    })
+    expect(cogsAfterReplay).toBe(1)
+  })
+
+  it('inboundResidualByCaller skips the automatic cogs_adjustment row', async () => {
+    const t = await setupInventoryTenant('ledg-caller-res')
+    await apply(t, [
+      intent(t, { skuId: t.skuB, kind: 'IN', qty: parseQty('10'), valueIn: toMoney(30000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+      intent(t, { skuId: t.skuB, kind: 'OUT', qty: parseQty('20'), movementType: 'SALE', sourceType: 'SALE_LINE', order: 2 }),
+    ])
+    const res = await withTenant(t.tenantId, (tx) =>
+      applyMovements(
+        tx,
+        { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: PROCESSED, inboundResidualByCaller: true },
+        [
+          intent(t, {
+            skuId: t.skuB,
+            kind: 'IN',
+            qty: parseQty('12'),
+            valueIn: toMoney(24000),
+            movementType: 'GR_ADJUSTMENT',
+            sourceType: 'GRA_LINE',
+            order: 1,
+          }),
+        ],
+      ),
+    )
+    expect(res.applied[0]!.residual).toBe(-10000)
+    const n = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM cogs_adjustment WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuB}::uuid`,
+      )
+      return r.rows[0]!.n
+    })
+    expect(n).toBe(0)
+  })
+
+  it('no cogs_adjustment row when the inbound result has no anomaly (V-14)', async () => {
+    const t = await setupInventoryTenant('ledg-no-cogs')
+    await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('3'), valueIn: toMoney(24000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+      intent(t, { kind: 'OUT', qty: parseQty('5'), movementType: 'SALE', sourceType: 'SALE_LINE', order: 2 }),
+    ])
+    const res = await apply(t, [
+      intent(t, { kind: 'IN', qty: parseQty('20'), valueIn: toMoney(180000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
+    ])
+    const rows = await ledger(t, t.skuA)
+    expect(rows[rows.length - 1]!.value_after).toBe('164000')
+    expect(res.applied[0]!.residual).toBe(0)
+    const n = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM cogs_adjustment WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuA}::uuid`,
+      )
+      return r.rows[0]!.n
+    })
+    expect(n).toBe(0)
+  })
 })

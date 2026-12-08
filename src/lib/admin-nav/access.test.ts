@@ -41,6 +41,8 @@ describe('lib/admin-nav/access', () => {
     expect(canAccess('stockOverview', perms('report.view'))).toBe(true)
     expect(canAccess('stockOverview', perms('inventory.manage'))).toBe(false)
     expect(canAccess('stockDocuments', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockDocuments', perms('inventory.cost_adjust'))).toBe(true)
+    expect(canAccess('stockDocuments', perms('inventory.stock_adjust'))).toBe(true)
     expect(canAccess('stockDocuments', perms('report.view'))).toBe(false)
   })
 
@@ -54,6 +56,14 @@ describe('lib/admin-nav/access', () => {
       ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
       ['catalogStock', ['catalog', 'stock']],
       ['system', ['audit']],
+    ])
+  })
+
+  it('shows reportPurchases in reports when inventory.view_cost is held', () => {
+    expect(shape(perms('report.view', 'inventory.view_cost'))).toEqual([
+      ['home', ['dashboard']],
+      ['reports', ['reportSales', 'reportShifts', 'reportOperations', 'reportPurchases']],
+      ['catalogStock', ['stock']],
     ])
   })
 
@@ -128,6 +138,7 @@ describe('lib/admin-nav/access', () => {
       'catalogLabels',
       'catalogNew',
       'catalogUnknownBarcodes',
+      'stockCard',
     ])
   })
 

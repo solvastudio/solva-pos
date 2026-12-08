@@ -100,7 +100,7 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
     expect(ERROR_CLASS_CLIENT).toEqual(['TRANSIENT', 'STRUCTURAL', 'AUTHORIZATION', 'SCHEMA'])
     expect(DATA_FLAG_STATUS).toEqual(['OPEN', 'ACKNOWLEDGED', 'RESOLVED'])
     expect(UNKNOWN_BARCODE_STATUS).toEqual(['OPEN', 'IGNORED', 'RESOLVED'])
-    expect(STOCK_MOVEMENT_KIND).toHaveLength(9)
+    expect(STOCK_MOVEMENT_KIND).toHaveLength(12)
     expect(STOCK_COST_BASIS).toEqual([
       'AVERAGE',
       'REFERENCE',

@@ -66,9 +66,6 @@ export type InvoiceGapStatus = (typeof INVOICE_GAP_STATUS)[number]
 export const INVOICE_GAP_ORIGIN = ['DETECTED', 'RECOVERY_DECLARED'] as const
 export type InvoiceGapOrigin = (typeof INVOICE_GAP_ORIGIN)[number]
 
-export const GOODS_RECEIPT_DOC_TYPE = ['RECEIPT', 'REVERSAL'] as const
-export type GoodsReceiptDocType = (typeof GOODS_RECEIPT_DOC_TYPE)[number]
-
 export const GOODS_RECEIPT_STATUS = ['DRAFT', 'POSTED'] as const
 export type GoodsReceiptStatus = (typeof GOODS_RECEIPT_STATUS)[number]
 
@@ -170,11 +167,14 @@ export const STOCK_MOVEMENT_KIND = [
   'SALE_VOID',
   'RETURN_IN',
   'GR_IN',
-  'GR_REVERSAL',
   'TRANSFER_OUT',
   'TRANSFER_IN',
   'ADJUSTMENT',
   'RECIPE_CONSUMPTION',
+  'VALUE_ADJUSTMENT',
+  'GR_ADJUSTMENT',
+  'PURCHASE_RETURN',
+  'STOCK_ADJUSTMENT',
 ] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KIND)[number]
 

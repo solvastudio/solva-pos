@@ -1,10 +1,44 @@
+/** Integer parameter of a feature flag (ARCHITECTURE feature-flag numeric params). */
+export interface FeatureFlagIntParam {
+  readonly type: 'int'
+  readonly min: number
+  readonly max: number
+  readonly default: number
+  /** i18n key of the input label on the Features page. */
+  readonly labelKey: string
+}
+
 export interface FeatureFlagDefinition {
   readonly default: boolean
   readonly failMode: 'closed' | 'open'
   readonly description: string
+  /** i18n key shown on the Features page instead of `description` when present. */
+  readonly descriptionKey?: string
+  readonly params?: Readonly<Record<string, FeatureFlagIntParam>>
 }
 
-const BASE_FEATURE_FLAGS = {} as const satisfies Record<string, FeatureFlagDefinition>
+export const GR_PRICE_WARNING_FLAG_KEY = 'inventory.gr_price_warning'
+
+/** GR price deviation warning (BR-STK-038); read only by the server when a goods receipt is saved. */
+export const GR_PRICE_WARNING_FLAG: FeatureFlagDefinition = {
+  default: true,
+  failMode: 'open',
+  description: 'Warn when a goods receipt net unit price deviates from previous purchase prices.',
+  descriptionKey: 'admin.features.flag.grPriceWarning',
+  params: {
+    threshold_pct: {
+      type: 'int',
+      min: 1,
+      max: 100,
+      default: 30,
+      labelKey: 'admin.features.param.thresholdPct',
+    },
+  },
+}
+
+const BASE_FEATURE_FLAGS = {
+  [GR_PRICE_WARNING_FLAG_KEY]: GR_PRICE_WARNING_FLAG,
+} as const satisfies Record<string, FeatureFlagDefinition>
 
 const E2E_FEATURE_FLAGS: Record<string, FeatureFlagDefinition> = {
   'e2e.sample': {
@@ -26,7 +60,7 @@ function isE2eRegistryEnabled(): boolean {
 
 /**
  * Closed compile-time registry of tenant feature flags.
- * Remains empty in unit tests and production builds; `e2e.sample` is exposed only when `VITE_E2E=1`.
+ * `e2e.sample` replaces base flags only when `VITE_E2E=1` for acceptance testing.
  */
 export const FEATURE_FLAGS: Readonly<Record<string, FeatureFlagDefinition>> =
   isE2eRegistryEnabled() ? E2E_FEATURE_FLAGS : BASE_FEATURE_FLAGS

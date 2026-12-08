@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, isNull, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm'
 import { isUuid } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
@@ -23,6 +23,7 @@ export interface SupplierRow {
   readonly name: string
   readonly contact: string | null
   readonly active: boolean
+  readonly isSystem: boolean
 }
 
 export interface SupplierInput {
@@ -43,11 +44,51 @@ function normalize(input: SupplierInput): { name: string; contact: string | null
   return { name, contact }
 }
 
+/** Default name of the system supplier (stored data, not UI text; renamable by the user). */
+export const SYSTEM_SUPPLIER_NAME = 'Umum'
+
+/**
+ * Returns the id of the tenant's system supplier "Umum" (BR-STK-021), creating it on first use.
+ * If an active supplier named "Umum" (any case) already exists, it becomes the system supplier.
+ */
+export async function ensureSystemSupplier(tx: TenantTx, tenantId: string): Promise<string> {
+  const existing = await tx.execute<{ id: string }>(sql`
+    SELECT id FROM supplier WHERE tenant_id = ${tenantId}::uuid AND is_system LIMIT 1`)
+  if (existing.rows[0]) return existing.rows[0].id
+
+  const adopted = await tx.execute<{ id: string }>(sql`
+    UPDATE supplier SET is_system = true
+    WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
+      AND lower(name) = lower(${SYSTEM_SUPPLIER_NAME})
+    RETURNING id`)
+  if (adopted.rows[0]) return adopted.rows[0].id
+
+  const inserted = await tx.execute<{ id: string }>(sql`
+    INSERT INTO supplier (id, tenant_id, name, is_system)
+    VALUES (${idGen.newId()}::uuid, ${tenantId}::uuid, ${SYSTEM_SUPPLIER_NAME}, true)
+    ON CONFLICT DO NOTHING
+    RETURNING id`)
+  if (inserted.rows[0]) return inserted.rows[0].id
+
+  // Lost a race with a concurrent request: read the row the other transaction created.
+  const again = await tx.execute<{ id: string }>(sql`
+    SELECT id FROM supplier WHERE tenant_id = ${tenantId}::uuid AND is_system LIMIT 1`)
+  if (!again.rows[0]) throw new AppError('INTERNAL_ERROR', 'admin.stock.err.supplierInvalid')
+  return again.rows[0].id
+}
+
 export async function listSuppliers(actor: IdentityAuthActor, opts: { includeInactive?: boolean } = {}): Promise<SupplierRow[]> {
-  requireActorAnyPermission(actor, ['inventory.manage', 'supplier.manage'])
+  requireActorAnyPermission(actor, ['inventory.manage', 'supplier.manage', 'inventory.cost_adjust'])
   return withTenant(actor.tenantId, async (tx) => {
+    await ensureSystemSupplier(tx, actor.tenantId)
     const rows = await tx
-      .select({ id: supplierTable.id, name: supplierTable.name, contact: supplierTable.contact, deletedAt: supplierTable.deletedAt })
+      .select({
+        id: supplierTable.id,
+        name: supplierTable.name,
+        contact: supplierTable.contact,
+        deletedAt: supplierTable.deletedAt,
+        isSystem: supplierTable.isSystem,
+      })
       .from(supplierTable)
       .where(
         and(
@@ -55,8 +96,14 @@ export async function listSuppliers(actor: IdentityAuthActor, opts: { includeIna
           opts.includeInactive ? sql`true` : isNull(supplierTable.deletedAt),
         ),
       )
-      .orderBy(asc(supplierTable.name), asc(supplierTable.id))
-    return rows.map((r) => ({ id: r.id, name: r.name, contact: r.contact, active: r.deletedAt === null }))
+      .orderBy(desc(supplierTable.isSystem), asc(supplierTable.name), asc(supplierTable.id))
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      contact: r.contact,
+      active: r.deletedAt === null,
+      isSystem: r.isSystem,
+    }))
   })
 }
 
@@ -143,6 +190,14 @@ export async function deleteSupplier(actor: IdentityAuthActor, id: string): Prom
   requireActorPermission(actor, 'supplier.manage')
   if (!isUuid(id)) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierInvalid')
   return withTenant(actor.tenantId, async (tx) => {
+    const cur = await tx
+      .select({ isSystem: supplierTable.isSystem })
+      .from(supplierTable)
+      .where(and(eq(supplierTable.tenantId, actor.tenantId), eq(supplierTable.id, id)))
+      .limit(1)
+    if (cur[0]?.isSystem) {
+      throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierSystemLocked')
+    }
     const before = await loadSupplierAuditRow(tx, actor.tenantId, id)
     const now = new Date().toISOString()
     const res = await tx

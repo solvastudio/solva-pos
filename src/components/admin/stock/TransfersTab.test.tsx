@@ -1,19 +1,24 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import { TransfersTab } from './TransfersTab'
 
-const OUTLET_A = { id: 'o-a', code: 'OUT01', name: 'Outlet A' }
-const OUTLET_B = { id: 'o-b', code: 'OUT02', name: 'Outlet B' }
+const OUTLET_A = { id: 'o-a', code: 'OUT01', name: 'Outlet A', legalEntityId: 'le-1' }
+const OUTLET_B = { id: 'o-b', code: 'OUT02', name: 'Outlet B', legalEntityId: 'le-1' }
+const OUTLET_C = { id: 'o-c', code: 'OUT03', name: 'Outlet C', legalEntityId: 'le-2' }
 
-const { optionsMock, destinationsMock, transfersMock, lookupMock } = vi.hoisted(() => ({
+const { optionsMock, destinationsMock, transfersMock, lookupMock, saveDraftMock, sendMock, receiveMock } = vi.hoisted(() => ({
   optionsMock: vi.fn(async () => [] as unknown[]),
   destinationsMock: vi.fn(async () => [] as unknown[]),
   transfersMock: vi.fn(async () => [] as unknown[]),
   lookupMock: vi.fn(async (_arg?: unknown) => null as unknown),
+  saveDraftMock: vi.fn(async (_arg?: unknown) => ({ ok: true as const, data: { id: 'trf-draft-1', docNo: 'DRAFT' } })),
+  sendMock: vi.fn(async (_arg?: unknown): Promise<unknown> => ({ ok: true as const, data: { docNo: 'TRF-NEW' } })),
+  receiveMock: vi.fn(async (_arg?: unknown) => ({ ok: true as const, data: { docNo: 'TRF-RCV' } })),
 }))
 
 vi.mock('~/hooks/use-current-tenant', () => ({
@@ -30,9 +35,9 @@ vi.mock('~/functions/inventory/stock-read.fn', () => ({
   lookupStockBarcodeFn: lookupMock,
 }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
-  receiveTransferFn: vi.fn(),
-  saveTransferDraftFn: vi.fn(),
-  sendTransferFn: vi.fn(),
+  receiveTransferFn: receiveMock,
+  saveTransferDraftFn: saveDraftMock,
+  sendTransferFn: sendMock,
 }))
 
 function renderTab() {
@@ -50,7 +55,10 @@ function renderTab() {
 
 beforeEach(async () => {
   optionsMock.mockResolvedValue([OUTLET_A])
-  destinationsMock.mockResolvedValue([OUTLET_A, OUTLET_B])
+  destinationsMock.mockResolvedValue([OUTLET_A, OUTLET_B, OUTLET_C])
+  saveDraftMock.mockClear()
+  sendMock.mockClear()
+  sendMock.mockResolvedValue({ ok: true, data: { docNo: 'TRF-NEW' } })
   transfersMock.mockResolvedValue([
     { id: 't1', docNo: 'TRF-1', status: 'SENT', fromOutletId: 'o-a', toOutletId: 'o-b', businessDate: '2026-11-20' },
     { id: 't2', docNo: 'TRF-2', status: 'SENT', fromOutletId: 'o-b', toOutletId: 'o-a', businessDate: '2026-11-20' },
@@ -102,5 +110,45 @@ describe('TransfersTab', () => {
     await vi.waitFor(() => {
       expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('2')
     })
+  })
+
+  it('excludes destination outlets of a different legal entity after selecting the source outlet', async () => {
+    const user = userEvent.setup()
+    renderTab()
+    await screen.findAllByText('Outlet A → Outlet B')
+
+    await user.click(screen.getByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
+
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+    expect(await screen.findByRole('option', { name: 'Outlet B' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Outlet C' })).toBeNull()
+  })
+
+  it('reuses the saved draft id when retrying a failed transfer send', async () => {
+    const user = userEvent.setup()
+    sendMock
+      .mockResolvedValueOnce({ ok: false, errorKey: 'admin.stock.err.blockedByStocktake', errorParams: { docNo: 'OPN-1' } })
+      .mockResolvedValueOnce({ ok: true, data: { docNo: 'TRF-9' } })
+    renderTab()
+    await screen.findAllByText('Outlet A → Outlet B')
+
+    await user.click(screen.getByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
+    await user.click(screen.getByRole('combobox', { name: 'Item' }))
+    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '3' } })
+
+    const sendBtn = screen.getByRole('button', { name: 'Send transfer' })
+    await user.click(sendBtn)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(1))
+
+    await user.click(sendBtn)
+    await vi.waitFor(() => expect(sendMock).toHaveBeenCalledTimes(2))
+
+    expect(saveDraftMock).toHaveBeenNthCalledWith(1, expect.objectContaining({ data: expect.not.objectContaining({ id: 'trf-draft-1' }) }))
+    expect(saveDraftMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ data: expect.objectContaining({ id: 'trf-draft-1' }) }))
   })
 })

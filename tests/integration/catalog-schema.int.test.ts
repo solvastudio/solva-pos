@@ -60,8 +60,8 @@ describe('catalog and feature_flag schema constraints and triggers (Phase 31)', 
     await closePools()
   })
 
-  it('keeps FEATURE_FLAGS empty and enforces category depth <= 2 & case-insensitive unique names', async () => {
-    expect(FEATURE_FLAGS).toEqual({})
+  it('keeps built-in FEATURE_FLAGS registry and enforces category depth <= 2 & case-insensitive unique names', async () => {
+    expect(Object.keys(FEATURE_FLAGS)).toEqual(['inventory.gr_price_warning'])
     const t = await createTestTenant(uniqueSlug('cat-hier'))
 
     const { rootId, subId } = await masterTx(t.id, async (client, version) => {

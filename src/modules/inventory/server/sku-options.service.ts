@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { D } from '~/lib/kernel'
 import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
 import { BARCODE_MAX_LENGTH, barcodeKey, type ProductType } from '~/modules/catalog/shared'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { requireActorAnyPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { withTenant, type TenantTx } from '~/server/db'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { stockBalance } from './schema'
@@ -17,10 +17,11 @@ export interface SkuOption {
   readonly productType: ProductType
   readonly baseUomId: string
   readonly baseUomCode: string
+  readonly taxable: boolean
 }
 
 export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOption[]> {
-  requireActorPermission(actor, 'inventory.manage')
+  requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'])
   return withTenant(actor.tenantId, async (tx) => {
     const res = await tx.execute<{
       sku_id: string
@@ -29,8 +30,9 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       product_type: ProductType
       base_uom_id: string
       base_uom_code: string
+      taxable: boolean
     }>(sql`
-      SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, p.product_type, p.base_uom_id, u.code AS base_uom_code
+      SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, p.product_type, p.base_uom_id, u.code AS base_uom_code, p.taxable
       FROM sku s
       JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
       JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
@@ -47,6 +49,7 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       productType: r.product_type,
       baseUomId: r.base_uom_id,
       baseUomCode: r.base_uom_code,
+      taxable: r.taxable,
     }))
   })
 }
@@ -100,7 +103,7 @@ export async function lookupStockBarcode(
   actor: IdentityAuthActor,
   input: { barcode: string; outletId?: string },
 ): Promise<StockBarcodeMatch | null> {
-  requireActorPermission(actor, 'inventory.manage')
+  requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'])
   if (input.outletId) assertOutletInScope(scopeOf(actor), input.outletId)
   const barcode = input.barcode.trim()
   if (barcode.length === 0 || barcode.length > BARCODE_MAX_LENGTH) return null

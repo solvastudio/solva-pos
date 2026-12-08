@@ -1,11 +1,17 @@
 import { sql } from 'drizzle-orm'
-import { boolean, check, index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, qtyNumeric, sqlInList, uuidId } from '~/server/db/columns'
+import { boolean, check, date, index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
+import { isoTimestamptz, moneyBigint, percentNumeric, qtyNumeric, sqlInList, uuidId } from '~/server/db/columns'
+import { DISCOUNT_TYPE } from '~/lib/contracts'
 import {
+  COGS_ADJUSTMENT_SOURCE_TYPES,
   COST_BASIS,
-  GOODS_RECEIPT_DOC_TYPES,
   GOODS_RECEIPT_STATUSES,
+  GR_ADJUSTMENT_QTY_MODES,
+  GR_ADJUSTMENT_REASONS,
+  GR_ALLOC_MODES,
   MOVEMENT_TYPES,
+  STOCK_ADJUSTMENT_DIRECTIONS,
+  STOCK_ADJUSTMENT_REASONS,
   STOCK_SOURCE_TYPES,
   STOCKTAKE_SCOPES,
   STOCKTAKE_STATUSES,
@@ -72,12 +78,44 @@ export const stockMovement = pgTable(
     check('ck_stock_movement__movement_type', sql`${t.movementType} IN (${sql.raw(sqlInList(MOVEMENT_TYPES))})`),
     check('ck_stock_movement__cost_basis', sql`${t.costBasis} IN (${sql.raw(sqlInList(COST_BASIS))})`),
     check('ck_stock_movement__source_type', sql`${t.sourceType} IN (${sql.raw(sqlInList(STOCK_SOURCE_TYPES))})`),
-    check('ck_stock_movement__qty_delta', sql`${t.qtyDelta} <> 0 AND ${t.qtyDelta} = trunc(${t.qtyDelta}, 4)`),
+    check(
+      'ck_stock_movement__qty_delta',
+      sql`(${t.qtyDelta} <> 0 OR ${t.movementType} = 'VALUE_ADJUSTMENT') AND ${t.qtyDelta} = trunc(${t.qtyDelta}, 4)`,
+    ),
     check(
       'ck_stock_movement__sign',
-      sql`(${t.qtyDelta} > 0 AND ${t.valueDelta} >= 0) OR (${t.qtyDelta} < 0 AND ${t.valueDelta} <= 0) OR ${t.valueDelta} = 0`,
+      sql`(${t.qtyDelta} > 0 AND ${t.valueDelta} >= 0) OR (${t.qtyDelta} < 0 AND ${t.valueDelta} <= 0) OR ${t.valueDelta} = 0 OR ${t.qtyDelta} = 0`,
     ),
+    check('ck_stock_movement__value_adjustment_qty', sql`${t.movementType} <> 'VALUE_ADJUSTMENT' OR ${t.qtyDelta} = 0`),
     check('ck_stock_movement__zero_value_after', sql`${t.qtyAfter} <> 0 OR ${t.valueAfter} = 0`),
+  ],
+)
+
+/**
+ * COGS adjustment (SCHEMA §4.3.8, BR-HPP-010/013): the part of a value change that the inventory value did not
+ * absorb (goods already gone, clamped, or an inbound movement corrected on a negative balance).
+ * Class L, append-only, server only. Never changes `sale_line.cost_snapshot`.
+ */
+export const cogsAdjustment = pgTable(
+  'cogs_adjustment',
+  {
+    ...stdLColumns(),
+    skuId: uuidId('sku_id').notNull(),
+    /** Positive = COGS goes up; negative = COGS goes down. */
+    amount: moneyBigint('amount').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: uuidId('source_id').notNull(),
+    createdBy: uuidId('created_by'),
+  },
+  (t) => [
+    unique('uq_cogs_adjustment__source').on(t.tenantId, t.sourceType, t.sourceId, t.skuId),
+    index('ix_cogs_adjustment__sku_time').on(t.tenantId, t.outletId, t.skuId, t.processedAt),
+    index('ix_cogs_adjustment__business_date').on(t.tenantId, t.outletId, t.businessDate),
+    check('ck_cogs_adjustment__amount', sql`${t.amount} <> 0`),
+    check(
+      'ck_cogs_adjustment__source_type',
+      sql`${t.sourceType} IN (${sql.raw(sqlInList(COGS_ADJUSTMENT_SOURCE_TYPES))})`,
+    ),
   ],
 )
 
@@ -88,41 +126,74 @@ export const supplier = pgTable(
     ...stdSColumns(),
     name: text('name').notNull(),
     contact: text('contact'),
+    /** System supplier "Umum" (BR-STK-021): one per tenant, renamable, never deleted. */
+    isSystem: boolean('is_system').notNull().default(false),
   },
   (t) => [
     uniqueIndex('uq_supplier__tenant_name')
       .on(t.tenantId, sql`lower(${t.name})`)
       .where(sql`${t.deletedAt} IS NULL`),
+    uniqueIndex('uq_supplier__tenant_system').on(t.tenantId).where(sql`${t.isSystem}`),
     check('ck_supplier__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 120`),
     check('ck_supplier__contact_len', sql`${t.contact} IS NULL OR char_length(${t.contact}) <= 200`),
+    check('ck_supplier__system_not_deleted', sql`NOT ${t.isSystem} OR ${t.deletedAt} IS NULL`),
   ],
 )
 
-/** Goods receipt document (class D). `REVERSAL` creates opposite movements (BR-STK-022). */
+/** Goods receipt (class D) with the full value chain (SCHEMA §4.3.5, BR-STK-034..037). No reversal document. */
 export const goodsReceipt = pgTable(
   'goods_receipt',
   {
     ...stdDColumns(),
-    docType: text('doc_type').notNull().default('RECEIPT'),
-    supplierId: uuidId('supplier_id'),
-    reversalOfId: uuidId('reversal_of_id'),
-    totalValue: moneyBigint('total_value').notNull().default(sql`0`),
+    supplierId: uuidId('supplier_id').notNull(),
     supplierRef: text('supplier_ref'),
+    noInvoiceReason: text('no_invoice_reason'),
+    supplierInvoiceDate: date('supplier_invoice_date', { mode: 'string' }),
+    isPkp: boolean('is_pkp'),
+    grossTotal: moneyBigint('gross_total').notNull().default(sql`0`),
+    lineDiscountTotal: moneyBigint('line_discount_total').notNull().default(sql`0`),
+    docDiscountType: text('doc_discount_type'),
+    docDiscountPct: percentNumeric('doc_discount_pct'),
+    docDiscountInput: moneyBigint('doc_discount_input'),
+    docDiscountAmount: moneyBigint('doc_discount_amount').notNull().default(sql`0`),
+    chargesTotal: moneyBigint('charges_total').notNull().default(sql`0`),
+    ppnAmount: moneyBigint('ppn_amount').notNull().default(sql`0`),
+    invoiceTotal: moneyBigint('invoice_total').notNull().default(sql`0`),
+    allocMode: text('alloc_mode').notNull().default('AUTO'),
+    totalValue: moneyBigint('total_value').notNull().default(sql`0`),
   },
   (t) => [
     unique('uq_goods_receipt__doc_no').on(t.tenantId, t.docNo),
-    uniqueIndex('uq_goods_receipt__reversal_of')
-      .on(t.reversalOfId)
-      .where(sql`${t.reversalOfId} IS NOT NULL`),
-    check('ck_goods_receipt__doc_type', sql`${t.docType} IN (${sql.raw(sqlInList(GOODS_RECEIPT_DOC_TYPES))})`),
     check('ck_goods_receipt__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
-    check(
-      'ck_goods_receipt__reversal_link',
-      sql`(${t.docType} = 'REVERSAL') = (${t.reversalOfId} IS NOT NULL)`,
-    ),
-    check('ck_goods_receipt__reversal_posted', sql`${t.docType} <> 'REVERSAL' OR ${t.status} = 'POSTED'`),
     check('ck_goods_receipt__total_value', sql`${t.totalValue} >= 0`),
     check('ck_goods_receipt__supplier_ref_len', sql`${t.supplierRef} IS NULL OR char_length(${t.supplierRef}) <= 60`),
+    check(
+      'ck_goods_receipt__no_invoice_reason_len',
+      sql`${t.noInvoiceReason} IS NULL OR char_length(${t.noInvoiceReason}) BETWEEN 1 AND 200`,
+    ),
+    check(
+      'ck_goods_receipt__invoice_ref',
+      sql`${t.status} <> 'POSTED' OR ((${t.supplierRef} IS NULL) <> (${t.noInvoiceReason} IS NULL))`,
+    ),
+    check('ck_goods_receipt__pkp_posted', sql`${t.status} <> 'POSTED' OR ${t.isPkp} IS NOT NULL`),
+    check(
+      'ck_goods_receipt__doc_discount_type',
+      sql.raw(`doc_discount_type IS NULL OR doc_discount_type IN (${sqlInList(DISCOUNT_TYPE)})`),
+    ),
+    check(
+      'ck_goods_receipt__doc_discount_pct',
+      sql`${t.docDiscountPct} IS NULL OR (${t.docDiscountPct} >= 0 AND ${t.docDiscountPct} <= 100)`,
+    ),
+    check('ck_goods_receipt__doc_discount_input', sql`${t.docDiscountInput} IS NULL OR ${t.docDiscountInput} >= 0`),
+    check(
+      'ck_goods_receipt__doc_discount_pair',
+      sql`(${t.docDiscountType} IS NULL) = (${t.docDiscountPct} IS NULL AND ${t.docDiscountInput} IS NULL)`,
+    ),
+    check(
+      'ck_goods_receipt__amounts',
+      sql`${t.grossTotal} >= 0 AND ${t.lineDiscountTotal} >= 0 AND ${t.docDiscountAmount} >= 0 AND ${t.chargesTotal} >= 0 AND ${t.ppnAmount} >= 0 AND ${t.invoiceTotal} >= 0`,
+    ),
+    check('ck_goods_receipt__alloc_mode', sql.raw(`alloc_mode IN (${sqlInList(GR_ALLOC_MODES)})`)),
   ],
 )
 
@@ -136,18 +207,250 @@ export const goodsReceiptLine = pgTable(
     skuId: uuidId('sku_id').notNull(),
     uomId: uuidId('uom_id').notNull(),
     qty: qtyNumeric('qty').notNull(),
+    qtyBonus: qtyNumeric('qty_bonus').notNull().default(sql`0`),
     conversionFactor: qtyNumeric('conversion_factor').notNull(),
     qtyBase: qtyNumeric('qty_base').notNull(),
+    qtyBonusBase: qtyNumeric('qty_bonus_base').notNull().default(sql`0`),
     unitCost: moneyBigint('unit_cost'),
     lineValue: moneyBigint('line_value').notNull(),
+    discountType: text('discount_type'),
+    discountPct: percentNumeric('discount_pct'),
+    discountInput: moneyBigint('discount_input'),
+    lineDiscount: moneyBigint('line_discount').notNull().default(sql`0`),
+    lineNet: moneyBigint('line_net').notNull().default(sql`0`),
+    docDiscountAlloc: moneyBigint('doc_discount_alloc').notNull().default(sql`0`),
+    chargeAlloc: moneyBigint('charge_alloc').notNull().default(sql`0`),
+    taxable: boolean('taxable').notNull().default(true),
+    ppnAlloc: moneyBigint('ppn_alloc').notNull().default(sql`0`),
+    costValue: moneyBigint('cost_value').notNull().default(sql`0`),
   },
   (t) => [
     unique('uq_goods_receipt_line__line_no').on(t.goodsReceiptId, t.lineNo),
-    check('ck_goods_receipt_line__qty', sql`${t.qty} > 0`),
+    check('ck_goods_receipt_line__qty', sql`${t.qty} >= 0`),
+    check('ck_goods_receipt_line__qty_bonus', sql`${t.qtyBonus} >= 0`),
+    check('ck_goods_receipt_line__qty_total', sql`${t.qty} + ${t.qtyBonus} > 0`),
     check('ck_goods_receipt_line__factor', sql`${t.conversionFactor} > 0`),
-    check('ck_goods_receipt_line__qty_base', sql`${t.qtyBase} > 0`),
+    check('ck_goods_receipt_line__qty_base', sql`${t.qtyBase} >= 0`),
+    check('ck_goods_receipt_line__qty_bonus_base', sql`${t.qtyBonusBase} >= 0`),
     check('ck_goods_receipt_line__unit_cost', sql`${t.unitCost} IS NULL OR ${t.unitCost} >= 0`),
     check('ck_goods_receipt_line__line_value', sql`${t.lineValue} >= 0`),
+    check(
+      'ck_goods_receipt_line__discount_type',
+      sql.raw(`discount_type IS NULL OR discount_type IN (${sqlInList(DISCOUNT_TYPE)})`),
+    ),
+    check(
+      'ck_goods_receipt_line__discount_pct',
+      sql`${t.discountPct} IS NULL OR (${t.discountPct} >= 0 AND ${t.discountPct} <= 100)`,
+    ),
+    check('ck_goods_receipt_line__discount_input', sql`${t.discountInput} IS NULL OR ${t.discountInput} >= 0`),
+    check(
+      'ck_goods_receipt_line__discount_pair',
+      sql`(${t.discountType} IS NULL) = (${t.discountPct} IS NULL AND ${t.discountInput} IS NULL)`,
+    ),
+    check('ck_goods_receipt_line__line_discount', sql`${t.lineDiscount} >= 0`),
+    check(
+      'ck_goods_receipt_line__line_net',
+      sql`${t.lineNet} = ${t.lineValue} - ${t.lineDiscount} AND ${t.lineNet} >= 0`,
+    ),
+    check(
+      'ck_goods_receipt_line__doc_discount_alloc',
+      sql`${t.docDiscountAlloc} >= 0 AND ${t.docDiscountAlloc} <= ${t.lineNet}`,
+    ),
+    check('ck_goods_receipt_line__charge_alloc', sql`${t.chargeAlloc} >= 0`),
+    check('ck_goods_receipt_line__ppn_alloc', sql`${t.ppnAlloc} >= 0`),
+    check('ck_goods_receipt_line__cost_value', sql`${t.costValue} >= 0`),
+  ],
+)
+
+/** Labelled additional charges of a goods receipt (SCHEMA §4.3.5, BR-STK-034). */
+export const goodsReceiptCharge = pgTable(
+  'goods_receipt_charge',
+  {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    goodsReceiptId: uuidId('goods_receipt_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    label: text('label').notNull(),
+    amount: moneyBigint('amount').notNull(),
+  },
+  (t) => [
+    unique('uq_goods_receipt_charge__line_no').on(t.goodsReceiptId, t.lineNo),
+    check('ck_goods_receipt_charge__line_no', sql`${t.lineNo} > 0`),
+    check('ck_goods_receipt_charge__label_len', sql`char_length(${t.label}) BETWEEN 1 AND 60`),
+    check('ck_goods_receipt_charge__amount', sql`${t.amount} >= 0`),
+  ],
+)
+
+/** GR adjustment document `GRA` (class D, SCHEMA §4.3.9, BR-STK-039/040). References exactly one POSTED goods receipt. */
+export const grAdjustment = pgTable(
+  'gr_adjustment',
+  {
+    ...stdDColumns(),
+    goodsReceiptId: uuidId('goods_receipt_id').notNull(),
+    reason: text('reason').notNull(),
+    /** Copied from the source goods receipt (BR-STK-036). */
+    isPkp: boolean('is_pkp').notNull(),
+    totalCostDelta: moneyBigint('total_cost_delta').notNull().default(sql`0`),
+    totalPpnDelta: moneyBigint('total_ppn_delta').notNull().default(sql`0`),
+  },
+  (t) => [
+    unique('uq_gr_adjustment__doc_no').on(t.tenantId, t.docNo),
+    index('ix_gr_adjustment__receipt').on(t.tenantId, t.goodsReceiptId),
+    index('ix_gr_adjustment__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
+    check('ck_gr_adjustment__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_gr_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(GR_ADJUSTMENT_REASONS))})`),
+  ],
+)
+
+export const grAdjustmentLine = pgTable(
+  'gr_adjustment_line',
+  {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    grAdjustmentId: uuidId('gr_adjustment_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    grLineId: uuidId('gr_line_id').notNull(),
+    skuId: uuidId('sku_id').notNull(),
+    uomId: uuidId('uom_id').notNull(),
+    conversionFactor: qtyNumeric('conversion_factor').notNull(),
+    qtyDelta: qtyNumeric('qty_delta').notNull().default(sql`0`),
+    qtyBonusDelta: qtyNumeric('qty_bonus_delta').notNull().default(sql`0`),
+    qtyDeltaBase: qtyNumeric('qty_delta_base').notNull().default(sql`0`),
+    qtyMode: text('qty_mode'),
+    valueDelta: moneyBigint('value_delta').notNull().default(sql`0`),
+    ppnDelta: moneyBigint('ppn_delta').notNull().default(sql`0`),
+    qtyValue: moneyBigint('qty_value'),
+    costDelta: moneyBigint('cost_delta'),
+    stockValueDelta: moneyBigint('stock_value_delta'),
+    cogsDelta: moneyBigint('cogs_delta'),
+  },
+  (t) => [
+    unique('uq_gr_adjustment_line__line_no').on(t.grAdjustmentId, t.lineNo),
+    unique('uq_gr_adjustment_line__gr_line').on(t.grAdjustmentId, t.grLineId),
+    index('ix_gr_adjustment_line__gr_line').on(t.tenantId, t.grLineId),
+    check('ck_gr_adjustment_line__line_no', sql`${t.lineNo} > 0`),
+    check('ck_gr_adjustment_line__factor', sql`${t.conversionFactor} > 0`),
+    check(
+      'ck_gr_adjustment_line__qty_mode',
+      sql`${t.qtyMode} IS NULL OR ${t.qtyMode} IN (${sql.raw(sqlInList(GR_ADJUSTMENT_QTY_MODES))})`,
+    ),
+    check('ck_gr_adjustment_line__qty_mode_required', sql`${t.qtyDelta} = 0 OR ${t.qtyMode} IS NOT NULL`),
+    check(
+      'ck_gr_adjustment_line__not_empty',
+      sql`${t.qtyDelta} <> 0 OR ${t.qtyBonusDelta} <> 0 OR ${t.valueDelta} <> 0 OR ${t.ppnDelta} <> 0`,
+    ),
+    check(
+      'ck_gr_adjustment_line__cost_split',
+      sql`${t.costDelta} IS NULL OR ${t.costDelta} = ${t.stockValueDelta} + ${t.cogsDelta}`,
+    ),
+  ],
+)
+
+/** Purchase return `GRR` (class D, SCHEMA §4.3.10, BR-STK-041): partial return of one POSTED goods receipt. */
+export const purchaseReturn = pgTable(
+  'purchase_return',
+  {
+    ...stdDColumns(),
+    goodsReceiptId: uuidId('goods_receipt_id').notNull(),
+    supplierId: uuidId('supplier_id').notNull(),
+    isPkp: boolean('is_pkp').notNull(),
+    ppnAmount: moneyBigint('ppn_amount').notNull().default(sql`0`),
+    totalValue: moneyBigint('total_value').notNull().default(sql`0`),
+  },
+  (t) => [
+    unique('uq_purchase_return__doc_no').on(t.tenantId, t.docNo),
+    index('ix_purchase_return__receipt').on(t.tenantId, t.goodsReceiptId),
+    index('ix_purchase_return__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
+    check('ck_purchase_return__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_purchase_return__ppn_amount', sql`${t.ppnAmount} >= 0`),
+    check('ck_purchase_return__ppn_pkp', sql`${t.isPkp} OR ${t.ppnAmount} = 0`),
+    check('ck_purchase_return__total_value', sql`${t.totalValue} >= 0`),
+  ],
+)
+
+export const purchaseReturnLine = pgTable(
+  'purchase_return_line',
+  {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    purchaseReturnId: uuidId('purchase_return_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    grLineId: uuidId('gr_line_id').notNull(),
+    skuId: uuidId('sku_id').notNull(),
+    uomId: uuidId('uom_id').notNull(),
+    conversionFactor: qtyNumeric('conversion_factor').notNull(),
+    qty: qtyNumeric('qty').notNull(),
+    qtyBase: qtyNumeric('qty_base').notNull(),
+    ppnAlloc: moneyBigint('ppn_alloc').notNull().default(sql`0`),
+    costValue: moneyBigint('cost_value'),
+    stockValueDelta: moneyBigint('stock_value_delta'),
+    cogsDelta: moneyBigint('cogs_delta'),
+  },
+  (t) => [
+    unique('uq_purchase_return_line__line_no').on(t.purchaseReturnId, t.lineNo),
+    unique('uq_purchase_return_line__gr_line').on(t.purchaseReturnId, t.grLineId),
+    index('ix_purchase_return_line__gr_line').on(t.tenantId, t.grLineId),
+    check('ck_purchase_return_line__line_no', sql`${t.lineNo} > 0`),
+    check('ck_purchase_return_line__factor', sql`${t.conversionFactor} > 0`),
+    check('ck_purchase_return_line__qty', sql`${t.qty} > 0`),
+    check('ck_purchase_return_line__qty_base', sql`${t.qtyBase} > 0`),
+    check('ck_purchase_return_line__ppn_alloc', sql`${t.ppnAlloc} >= 0`),
+    check('ck_purchase_return_line__cost_value', sql`${t.costValue} IS NULL OR ${t.costValue} >= 0`),
+    check('ck_purchase_return_line__stock_value_delta', sql`${t.stockValueDelta} IS NULL OR ${t.stockValueDelta} <= 0`),
+    check(
+      'ck_purchase_return_line__cost_split',
+      sql`${t.costValue} IS NULL OR -${t.costValue} = ${t.stockValueDelta} + ${t.cogsDelta}`,
+    ),
+  ],
+)
+
+/** Stock adjustment `ADJ` (class D, SCHEMA §4.3.11, BR-STK-042): non-stocktake stock change with a reason. */
+export const stockAdjustment = pgTable(
+  'stock_adjustment',
+  {
+    ...stdDColumns(),
+    reason: text('reason').notNull(),
+    totalValueDelta: moneyBigint('total_value_delta'),
+  },
+  (t) => [
+    unique('uq_stock_adjustment__doc_no').on(t.tenantId, t.docNo),
+    index('ix_stock_adjustment__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
+    check('ck_stock_adjustment__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_stock_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(STOCK_ADJUSTMENT_REASONS))})`),
+  ],
+)
+
+export const stockAdjustmentLine = pgTable(
+  'stock_adjustment_line',
+  {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    stockAdjustmentId: uuidId('stock_adjustment_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    skuId: uuidId('sku_id').notNull(),
+    uomId: uuidId('uom_id').notNull(),
+    conversionFactor: qtyNumeric('conversion_factor').notNull(),
+    direction: text('direction').notNull(),
+    qty: qtyNumeric('qty').notNull(),
+    qtyBase: qtyNumeric('qty_base').notNull(),
+    fromMenuSkuId: uuidId('from_menu_sku_id'),
+    fromMenuPortions: qtyNumeric('from_menu_portions'),
+    valueDelta: moneyBigint('value_delta'),
+  },
+  (t) => [
+    unique('uq_stock_adjustment_line__line_no').on(t.stockAdjustmentId, t.lineNo),
+    check('ck_stock_adjustment_line__line_no', sql`${t.lineNo} > 0`),
+    check('ck_stock_adjustment_line__factor', sql`${t.conversionFactor} > 0`),
+    check('ck_stock_adjustment_line__direction', sql`${t.direction} IN (${sql.raw(sqlInList(STOCK_ADJUSTMENT_DIRECTIONS))})`),
+    check('ck_stock_adjustment_line__qty', sql`${t.qty} > 0`),
+    check('ck_stock_adjustment_line__qty_base', sql`${t.qtyBase} > 0`),
+    check('ck_stock_adjustment_line__portions', sql`${t.fromMenuPortions} IS NULL OR ${t.fromMenuPortions} > 0`),
+    check('ck_stock_adjustment_line__menu_pair', sql`(${t.fromMenuSkuId} IS NULL) = (${t.fromMenuPortions} IS NULL)`),
+    check('ck_stock_adjustment_line__menu_out', sql`${t.fromMenuSkuId} IS NULL OR ${t.direction} = 'OUT'`),
+    check(
+      'ck_stock_adjustment_line__value_sign',
+      sql`${t.valueDelta} IS NULL OR (${t.direction} = 'OUT' AND ${t.valueDelta} <= 0) OR (${t.direction} = 'IN' AND ${t.valueDelta} >= 0)`,
+    ),
   ],
 )
 
@@ -243,9 +546,17 @@ export const stocktakeLine = pgTable(
 export const INVENTORY_TABLE_NAMES = [
   'stock_balance',
   'stock_movement',
+  'cogs_adjustment',
   'supplier',
   'goods_receipt',
   'goods_receipt_line',
+  'goods_receipt_charge',
+  'gr_adjustment',
+  'gr_adjustment_line',
+  'purchase_return',
+  'purchase_return_line',
+  'stock_adjustment',
+  'stock_adjustment_line',
   'transfer',
   'transfer_line',
   'stocktake',

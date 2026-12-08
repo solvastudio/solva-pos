@@ -16,3 +16,6 @@ sourcemaps/
 tests/e2e/.state.json
 tests/e2e/.logs/
 .DS_Store
+
+# Uploaded asset files written at runtime (ASSETS_DIR)
+/assets/

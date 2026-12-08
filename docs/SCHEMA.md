@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Rancangan Skema Database (server PostgreSQL + client Dexie/IndexedDB) + Kamus Data |
-| Status dokumen | **Draft 0.21 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
-| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. **0.21** (2026-12-05): tipe produk dapat diubah dan snapshot tipe (PRD KEP-31, BR-CAT-042..048) — kolom `product.is_sellable` + `ck_product__sellable_retail_only`; snapshot `sale_line.product_type`/`track_stock` dan `bill_item.product_type`/`track_stock` (diisi ulang dari produk saat migrasi); kontrak perintah `schema_version` 2 untuk seluruh tipe perintah (field baru di `FinalizeSale` dan event `ITEM_ADDED`); Dexie versi 4. |
-| Tanggal | 2026-12-05 |
+| Status dokumen | **Draft 0.22 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
+| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. **0.21** (2026-12-05): tipe produk dapat diubah dan snapshot tipe (PRD KEP-31, BR-CAT-042..048) — kolom `product.is_sellable` + `ck_product__sellable_retail_only`; snapshot `sale_line.product_type`/`track_stock` dan `bill_item.product_type`/`track_stock` (diisi ulang dari produk saat migrasi); kontrak perintah `schema_version` 2 untuk seluruh tipe perintah (field baru di `FinalizeSale` dan event `ITEM_ADDED`); Dexie versi 4. **0.22** (2026-12-07): HPP/COGS (PRD KEP-32) — `goods_receipt` dan `goods_receipt_line` mendapat rantai nilai (diskon baris/dokumen, alokasi, biaya tambahan, PPN, bonus, `cost_value`, snapshot `is_pkp`, faktur pemasok), `supplier_id` wajib, kolom `doc_type`/`reversal_of_id` dan movement `GR_REVERSAL` dihapus (pra-rilis, §2.5); tabel baru `goods_receipt_charge`, `cogs_adjustment` (append-only), `gr_adjustment(+line)`, `purchase_return(+line)`, `stock_adjustment(+line)`; `supplier.is_system`; movement `VALUE_ADJUSTMENT`/`GR_ADJUSTMENT`/`PURCHASE_RETURN`/`STOCK_ADJUSTMENT` dan sumber `GRA_LINE`/`GRR_LINE`/`ADJ_LINE`; `qty_delta = 0` khusus `VALUE_ADJUSTMENT`; izin `inventory.cost_adjust`/`stock_adjust`/`view_cost`; aksi audit `gr.header_corrected`, `gr_adjustment.posted`, `purchase_return.posted`, `stock_adjustment.posted`. |
+| Tanggal | 2026-12-07 |
 | Peran penyusun | Senior Database Architect + Backend Systems Engineer |
 | Sumber kebenaran aturan bisnis | `docs/PRD.md` (ID `BR-xxx`, `FR-xxx`, `KEP-xx`, `EC-xxx`, `OQ-xx`). **Bila dokumen ini berbeda dari PRD, PRD yang menang**; perbedaan terhadap brief awal dicatat di Bab 7 |
 | Cakupan | Rancangan konseptual-fisik: tabel, kolom, tipe, constraint, relasi, indeks, RLS, store Dexie, pemetaan sinkronisasi. **Bukan** kode aplikasi, **bukan** file migrasi SQL, **bukan** skema Drizzle. Cuplikan DDL di dokumen ini hanya ilustrasi |
@@ -179,7 +179,7 @@ Katalog lengkap nilai enum: Lampiran A.
 | Master yang ikut feed (`version`) | **Soft delete**: `deleted_at` diisi, `version` dinaikkan (tombstone ikut feed pull agar device menghapus salinan). Tidak ada `DELETE` fisik pada baris yang pernah dirujuk transaksi. Baris yang sama sekali tak pernah dirujuk (mis. override ketersediaan SKU) dapat dihapus fisik **setelah** melewati `tenant_sync.tombstone_floor_version`. | BR-SYN-010, BR-CAT-004, EC-023 |
 | Master server-saja | Soft delete bila dirujuk transaksi; hapus fisik bila tidak. | — |
 | Transaksi (`sale`, `credit_note`, `shift`, `cash_movement`) | **Tidak pernah dihapus.** Pembatalan = **status** (`VOID`, `CANCELED`), nomor tetap terpakai. | BR-INV-005 |
-| Ledger/audit/event | **Tidak pernah diubah atau dihapus** (append-only). Koreksi = baris baru berlawanan (`GR_REVERSAL`, `SALE_VOID`). | BR-STK-001, BR-AUD-002 |
+| Ledger/audit/event | **Tidak pernah diubah atau dihapus** (append-only). Koreksi = baris baru (`SALE_VOID`, `VALUE_ADJUSTMENT`; `GR_REVERSAL` dihapus rev. 0.22). | BR-STK-001, BR-AUD-002 |
 | Natural-key unik + soft delete | Dua pola: (a) **unik parsial** `WHERE deleted_at IS NULL` bila nama/kode dapat dipakai ulang oleh baris baru (kategori, SKU code, barcode); (b) **unik penuh + "hidupkan kembali"** (undelete) bila tabel dirujuk FK komposit atau natural key-nya bermakna tunggal (`sku_uom (sku_id, uom_id)`, `price_entry`, `item_outlet_availability`). Pola dipilih per tabel di Bab 4. | — |
 
 Tombstone dan hapus fisik: *"pembersihan tombstone (30 hari)"* pada PRD (BR-SYN-010 poin 6) diterjemahkan di skema menjadi **`tenant_sync.tombstone_floor_version`** — versi tertinggi yang tombstone-nya **tidak lagi dijamin ada di feed**. Cursor device di bawah nilai ini → `FULL_RESYNC_REQUIRED`. Baris soft-deleted yang masih dirujuk transaksi **tetap ada secara fisik** (tidak dihapus) dan hanya tidak lagi dikirim pada full resync (full resync menyaring `deleted_at IS NULL`).
@@ -200,7 +200,7 @@ Tombstone dan hapus fisik: *"pembersihan tombstone (30 hari)"* pada PRD (BR-SYN-
 |---|---|
 | **Identitas & Tenancy** | `tenant`, `legal_entity`, `outlet`, `tax_rate_history`, `register_invoice_prefix`, `outlet_receipt_setting`, `feature_flag`, `payment_method`, `app_user`, `member_code`, `role`, `permission`*, `role_permission`, `user_outlet`, `cash_master`, `device`, `pairing_code`, `user_pin_credential`, `staff_pin`, `staff_pin_state` |
 | **Katalog** | `category`, `uom`, `product`, `product_attribute`, `attribute_value`, `sku`, `sku_attribute_value`, `sku_uom`, `price_entry`, `item_outlet_availability`, `modifier_group`, `modifier_group_product`, `modifier`, `modifier_ingredient`, `recipe_item` |
-| **Inventori** | `stock_balance`, `stock_movement`, `supplier`, `goods_receipt`, `goods_receipt_line`, `transfer`, `transfer_line`, `stocktake`, `stocktake_line` |
+| **Inventori** | `stock_balance`, `stock_movement`, `cogs_adjustment`, `supplier`, `goods_receipt`, `goods_receipt_line`, `goods_receipt_charge`, `gr_adjustment`, `gr_adjustment_line`, `purchase_return`, `purchase_return_line`, `stock_adjustment`, `stock_adjustment_line`, `transfer`, `transfer_line`, `stocktake`, `stocktake_line` |
 | **Penjualan** | `sale`, `sale_line`, `sale_line_modifier`, `sale_payment`, `credit_note`, `credit_note_line`, `credit_note_refund`, `invoice_series`, `invoice_gap`, `register_recovery` |
 | **Shift & Kas** | `cash_cashier`, `cash_movement` |
 | **F&B** | `fnb_table`, `bill`, `bill_item`, `bill_item_modifier`, `bill_event` |
@@ -220,8 +220,8 @@ Kelas menentukan kolom wajib (§2.3) dan perilaku sinkronisasi (Bab 6).
 | Master server-saja | **S** | Ditulis online; **tidak** diunduh device | `supplier`, `product_attribute`, `recipe_item`, `user_pin_credential` |
 | Transaksi naik | **T** | Lahir di device (UUIDv7 client), dikirim sebagai perintah, diproses server; tak dihapus | `sale`, `credit_note`, `cash_cashier`, `bill` |
 | Anak transaksi | **TC** | Baris anak dari kelas T, ikut perintah yang sama | `sale_line`, `sale_payment` |
-| Ledger / append-only | **L** | Hanya INSERT; tak ada `updated_at`/`deleted_at` | `stock_movement`, `audit_log`, `bill_event` |
-| Dokumen online | **D** | Ditulis online di `/admin` (GR, transfer, opname), siklus status, tak diunduh | `goods_receipt`, `transfer`, `stocktake` |
+| Ledger / append-only | **L** | Hanya INSERT; tak ada `updated_at`/`deleted_at` | `stock_movement`, `cogs_adjustment`, `audit_log`, `bill_event` |
+| Dokumen online | **D** | Ditulis online di `/admin` (GR, transfer, opname, Penyesuaian GR, retur pembelian, penyesuaian stok), siklus status, tak diunduh | `goods_receipt`, `transfer`, `stocktake`, `gr_adjustment`, `purchase_return`, `stock_adjustment` |
 | Saldo/proyeksi | **P** | Diturunkan dari ledger/event dalam transaksi yang sama; dapat dibangun ulang | `stock_balance`, `bill`, `bill_item`, `invoice_series` |
 | Kontrol sinkronisasi | **K** | Mengendalikan sync/antrean/idempotensi | `tenant_sync`, `idempotency_command`, `attention_item` |
 | Global | **G** | Tanpa `tenant_id`, tanpa RLS | `permission`, `app_release` |
@@ -456,7 +456,11 @@ Kardinalitas: `product 1:N sku`; `sku 1:N sku_uom` (tepat satu baris `is_base`);
                                                  (relasi logis, bukan FK: movement tetap ada walau saldo dibangun ulang)
 
  supplier 1───* goods_receipt 1───* goods_receipt_line *──1 sku, *──1 uom
- goods_receipt 0..1───1 goods_receipt   (reversal_of_id: dokumen koreksi → GR asal)
+ goods_receipt 1───* goods_receipt_charge                    [biaya tambahan berlabel]
+ goods_receipt 1───* gr_adjustment 1───* gr_adjustment_line *──1 goods_receipt_line   [Penyesuaian GR]
+ goods_receipt 1───* purchase_return 1───* purchase_return_line *──1 goods_receipt_line [retur pembelian]
+ outlet 1───* stock_adjustment 1───* stock_adjustment_line *──1 sku                    [penyesuaian stok]
+ outlet 1───* cogs_adjustment *──1 sku       [penyesuaian HPP append-only; sumber baris dokumen GRA/GRR atau movement masuk (BR-HPP-013)]
 
  outlet(from) 1───* transfer *───1 outlet(to)
  transfer 1───* transfer_line *──1 sku                      [in-transit = transfer_line dari transfer status SENT]
@@ -464,7 +468,8 @@ Kardinalitas: `product 1:N sku`; `sku 1:N sku_uom` (tepat satu baris `is_base`);
  outlet 1───* stocktake 1───* stocktake_line *──1 sku
 
  Sumber movement (source_type/source_id, relasi logis):
-   sale_line · credit_note_line · goods_receipt_line · transfer_line(OUT/IN) · stocktake_line
+   sale_line · credit_note_line · goods_receipt_line · transfer_line(OUT/IN) · stocktake_line ·
+   gr_adjustment_line · purchase_return_line · stock_adjustment_line
 ```
 
 Kardinalitas: `outlet N:M sku` lewat `stock_balance` (satu baris per pasangan); `transfer` menghubungkan **dua** outlet (`from_outlet_id`, `to_outlet_id`); `stock_movement N:1 (outlet, sku)`.
@@ -828,7 +833,7 @@ Kelas **G** (tanpa `tenant_id`, tanpa RLS; diisi migrasi/seed; aplikasi hanya `S
 
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
-| `code` | `text` | `string` | PK, CHK `^[a-z_.]{3,50}$` | Mis. `sale.create`, `bill.edit`, `bill.void_item`, `discount.manual`, `discount.approve`, `sale.void`, `return.approve`, `shift.open_close`, `cash.in_out`, `shift.view_variance`, `shift.force_close`, `gap.annotate`, `catalog.view`, `catalog.manage`, `catalog.import`, `catalog.export`, `inventory.manage`, `supplier.manage`, `user.manage`, `org.manage`, `report.view`, `audit.view`, `customer.view_phone`, `drawer.open`, **`bill.handover`**, **`bill.accept`**, **`screen.unlock_override`**, **`flag.manage`**, **`role.manage`** (kelola role; bawaan hanya Owner, BR-AUT-012). **`audit.view_sensitive`** (lihat IP terpotong, keluarga peramban, JSON mentah audit, dan identitas operator platform; bawaan **hanya Owner**, BR-AUD-006; keputusan user 2026-11-29). Nama yang tidak disebut eksplisit di PRD (`sale.create`, `bill.edit`, dst.) bersifat usulan yang dikunci saat seed F1 (OQ-S12 terjawab). Bawaan `customer.view_phone` (lihat nomor telepon pelanggan tanpa masking, BR-CUS-002): `OWNER` dan `MANAGER`. **PRD (BR-AUT-009):** `bill.handover` (serahkan bill ke kasir) = Owner, Manager, Supervisor, Waiter; `bill.accept` (terima bill, hanya di register `CASHIER`) = Owner, Manager, Supervisor, Kasir. `flag.manage` (ubah feature flag tenant, **hanya Owner**, keputusan user 2026-11-18); `screen.unlock_override` (buka kunci layar staf lain hanya untuk pergantian kasir/tutup shift, BR-AUT-015) = Supervisor, Manager, Owner — nama kode dikunci pada OQ-S22 (terjawab). |
+| `code` | `text` | `string` | PK, CHK `^[a-z_.]{3,50}$` | Mis. `sale.create`, `bill.edit`, `bill.void_item`, `discount.manual`, `discount.approve`, `sale.void`, `return.approve`, `shift.open_close`, `cash.in_out`, `shift.view_variance`, `shift.force_close`, `gap.annotate`, `catalog.view`, `catalog.manage`, `catalog.import`, `catalog.export`, `inventory.manage`, `supplier.manage`, **`inventory.cost_adjust`**, **`inventory.stock_adjust`**, **`inventory.view_cost`** (bawaan Owner dan Manager; PRD BR-AUT-016 butir 10, KEP-32), `user.manage`, `org.manage`, `report.view`, `audit.view`, `customer.view_phone`, `drawer.open`, **`bill.handover`**, **`bill.accept`**, **`screen.unlock_override`**, **`flag.manage`**, **`role.manage`** (kelola role; bawaan hanya Owner, BR-AUT-012). **`audit.view_sensitive`** (lihat IP terpotong, keluarga peramban, JSON mentah audit, dan identitas operator platform; bawaan **hanya Owner**, BR-AUD-006; keputusan user 2026-11-29). Nama yang tidak disebut eksplisit di PRD (`sale.create`, `bill.edit`, dst.) bersifat usulan yang dikunci saat seed F1 (OQ-S12 terjawab). Bawaan `customer.view_phone` (lihat nomor telepon pelanggan tanpa masking, BR-CUS-002): `OWNER` dan `MANAGER`. **PRD (BR-AUT-009):** `bill.handover` (serahkan bill ke kasir) = Owner, Manager, Supervisor, Waiter; `bill.accept` (terima bill, hanya di register `CASHIER`) = Owner, Manager, Supervisor, Kasir. `flag.manage` (ubah feature flag tenant, **hanya Owner**, keputusan user 2026-11-18); `screen.unlock_override` (buka kunci layar staf lain hanya untuk pergantian kasir/tutup shift, BR-AUT-015) = Supervisor, Manager, Owner — nama kode dikunci pada OQ-S22 (terjawab). |
 | `module` | `text` | `string` | NN | Pengelompokan UI. |
 | `description` | `text` | `string` | NN | Penjelasan (kunci i18n, bukan teks terjemahan). |
 
@@ -1331,69 +1336,105 @@ Sumber kebenaran stok dan HPP (BR-STK-001). **Tidak pernah di-UPDATE/DELETE.** K
 |---|---|---|---|---|
 | *(STD-L)* | | | | `id`, `tenant_id`, `outlet_id` (NN), `processed_at`, `occurred_at`, `business_date`. |
 | `sku_id` | `uuid` | `string` | NN, FK→`sku` | — |
-| `movement_type` | `text` | `string` | NN, CHK IN (`SALE`,`SALE_VOID`,`RETURN_IN`,`GR_IN`,`GR_REVERSAL`,`TRANSFER_OUT`,`TRANSFER_IN`,`ADJUSTMENT`,`RECIPE_CONSUMPTION`) | BR-STK-007. |
-| `qty_delta` | `numeric(18,4)` | `string` | NN, CHK `qty_delta <> 0`, `qty_delta = trunc(qty_delta,4)` | Dalam **base UOM**; positif masuk, negatif keluar (BR-STK-008). |
+| `movement_type` | `text` | `string` | NN, CHK IN (`SALE`,`SALE_VOID`,`RETURN_IN`,`GR_IN`,`TRANSFER_OUT`,`TRANSFER_IN`,`ADJUSTMENT`,`RECIPE_CONSUMPTION`,`VALUE_ADJUSTMENT`,`GR_ADJUSTMENT`,`PURCHASE_RETURN`,`STOCK_ADJUSTMENT`) | BR-STK-007 (rev. KEP-32: `GR_REVERSAL` dihapus). |
+| `qty_delta` | `numeric(18,4)` | `string` | NN, CHK `(qty_delta <> 0 OR movement_type = 'VALUE_ADJUSTMENT')`, `qty_delta = trunc(qty_delta,4)` | Dalam **base UOM**; positif masuk, negatif keluar (BR-STK-008). `VALUE_ADJUSTMENT` (revaluasi, BR-HPP-009) selalu `qty_delta = 0` dan `value_delta` bertanda bebas. |
 | `value_delta` | `bigint` | `number` | NN | Nilai integer; **tanda mengikuti `qty_delta`** (kecuali kasus nol-nilai). Keluar penjualan: `−HPP`. |
 | `qty_after` | `numeric(18,4)` | `string` | NN | Saldo kuantitas setelah movement (jejak replay & verifikasi). |
 | `value_after` | `bigint` | `number` | NN | Saldo nilai setelah movement. |
 | `bal_seq` | `bigint` | `number` | NN | = `stock_balance.rev` setelah movement; urutan per (outlet, SKU). |
 | `cost_basis` | `text` | `string` | NN, CHK IN (`AVERAGE`,`REFERENCE`,`MIXED`,`SNAPSHOT`,`TRANSFER`,`DECLARED`) | Cara nilai ditetapkan: `AVERAGE` (rumus BR-HPP-003), `REFERENCE` (seluruhnya biaya referensi karena saldo ≤ 0, BR-HPP-005), `MIXED` (sebagian tertutup stok = `AVERAGE`, sisa kekurangan = `REFERENCE`, dalam satu movement), `SNAPSHOT` (retur/void pada biaya snapshot, BR-HPP-007), `TRANSFER` (biaya transfer), `DECLARED` (nilai GR yang dimasukkan). |
 | `is_negative_result` | `boolean` | `boolean` | NN, DEF `false` | Saldo setelah movement `qty < 0` (sumber laporan stok minus & flag `STOK_MINUS`). |
-| `source_type` | `text` | `string` | NN, CHK IN (`SALE_LINE`,`CREDIT_NOTE_LINE`,`GR_LINE`,`TRANSFER_LINE`,`STOCKTAKE_LINE`) | Jenis dokumen sumber (relasi logis; tanpa FK agar ledger tak bergantung siklus hidup dokumen). |
+| `source_type` | `text` | `string` | NN, CHK IN (`SALE_LINE`,`CREDIT_NOTE_LINE`,`GR_LINE`,`TRANSFER_LINE`,`STOCKTAKE_LINE`,`GRA_LINE`,`GRR_LINE`,`ADJ_LINE`) | Jenis dokumen sumber (relasi logis; tanpa FK agar ledger tak bergantung siklus hidup dokumen). |
 | `source_id` | `uuid` | `string` | NN | ID baris sumber (mis. `sale_line.id`). |
-| `reverses_movement_id` | `uuid` | `string \| null` | NULL | Untuk `SALE_VOID`/`GR_REVERSAL`/retur: movement asal yang dibalik (`SALE_VOID` = balik pada **biaya snapshot** movement asal). |
+| `reverses_movement_id` | `uuid` | `string \| null` | NULL | Untuk `SALE_VOID`/retur: movement asal yang dibalik (`SALE_VOID` = balik pada **biaya snapshot** movement asal). |
 | `command_id` | `uuid` | `string \| null` | NULL, FK→`idempotency_command` | Perintah pemroses (NULL untuk dokumen `/admin`). |
 | `created_by` | `uuid` | `string \| null` | NULL | Aktor (kasir / pengguna). |
 
-Constraint tabel: **`UQ (tenant_id, source_type, source_id, sku_id, movement_type)`** (idempotensi: satu movement per baris sumber per SKU per jenis; `RECIPE_CONSUMPTION` per bahan per baris menu — qty dari resep + modifier digabung per SKU) · **`UQ (outlet_id, sku_id, bal_seq)`** (urutan tanpa celah di bawah row lock; bila tabel kelak dipartisi, kunci ini perlu memuat kunci partisi — §5.7) · `CHK ((qty_delta > 0 AND value_delta >= 0) OR (qty_delta < 0 AND value_delta <= 0) OR value_delta = 0)` · `CHK (qty_after <> 0 OR value_after = 0)` · trigger `BEFORE UPDATE OR DELETE` → exception (§5.5).
+Constraint tabel: **`UQ (tenant_id, source_type, source_id, sku_id, movement_type)`** (idempotensi: satu movement per baris sumber per SKU per jenis; `RECIPE_CONSUMPTION` per bahan per baris menu — qty dari resep + modifier digabung per SKU) · **`UQ (outlet_id, sku_id, bal_seq)`** (urutan tanpa celah di bawah row lock; bila tabel kelak dipartisi, kunci ini perlu memuat kunci partisi — §5.7) · `CHK ((qty_delta > 0 AND value_delta >= 0) OR (qty_delta < 0 AND value_delta <= 0) OR value_delta = 0 OR qty_delta = 0)` · `CHK (movement_type <> 'VALUE_ADJUSTMENT' OR qty_delta = 0)` · `CHK (qty_after <> 0 OR value_after = 0)` · trigger `BEFORE UPDATE OR DELETE` → exception (§5.5).
 
 *Waktu & urutan (BR-STK-006, BR-HPP-004):* `occurred_at` = waktu transaksi terkoreksi (label); `processed_at` = waktu server (acuan biaya); `business_date` = tanggal bisnis. Contoh BR-HPP-004: `occurred_at 14:00`, `processed_at 16:00`, `qty_delta −10`, `value_delta −82083`, `cost_basis AVERAGE`, `qty_after 110`, `value_after 902917`.
 
 #### 4.3.4 `supplier` — pemasok (referensi sederhana)
 
-Kelas **S**. Mewarisi `STD-S`. Lokasi: server. PO/hutang di luar scope (BR-STK-021).
+Kelas **S**. Mewarisi `STD-S`. Lokasi: server. Wajib pada setiap GR; PO/hutang di luar scope (BR-STK-021).
 
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-S)* | | | | |
 | `name` | `text` | `string` | NN, CHK ≤ 120 | — |
 | `contact` | `text` | `string \| null` | NULL, CHK ≤ 200 | Kontak teks bebas. |
+| `is_system` | `boolean` | `boolean` | NN, DEF `false` | Pemasok sistem **"Umum"** (BR-STK-021): satu per tenant, dibuat otomatis oleh aplikasi saat pertama kali daftar pemasok dibaca atau GR disimpan; boleh diganti nama, tidak dapat dinonaktifkan/dihapus. |
 
-Constraint: `UQ (tenant_id, lower(name)) WHERE deleted_at IS NULL`.
+Constraint: `UQ (tenant_id, lower(name)) WHERE deleted_at IS NULL` · `UQ (tenant_id) WHERE is_system` (`uq_supplier__tenant_system`) · `CHK (NOT is_system OR deleted_at IS NULL)`.
 
-#### 4.3.5 `goods_receipt` dan `goods_receipt_line` — penerimaan barang
+#### 4.3.5 `goods_receipt`, `goods_receipt_line`, `goods_receipt_charge` — penerimaan barang
 
-Sumber HPP masuk. Dilakukan **online** di `/admin` (OQ-20). Kelas **D**. Mewarisi `STD-D`. Lokasi: server. Rujukan: BR-STK-020/021/022, FR-INV-001/008/011.
+Sumber HPP masuk dengan rantai nilai lengkap (BR-STK-034). Dilakukan **online** di `/admin` (OQ-20). Kelas **D**. Mewarisi `STD-D`. Lokasi: server. Tidak ada dokumen reversal (BR-STK-022). Rujukan: BR-STK-020..022, BR-STK-034..038, FR-INV-001/011/013/021/022.
 
 **`goods_receipt`**
 
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
-| *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`) untuk dokumen `RECEIPT`; `POSTED` untuk `REVERSAL`. |
-| `doc_type` | `text` | `string` | NN, DEF `'RECEIPT'`, CHK IN (`RECEIPT`,`REVERSAL`) | **Dokumen koreksi** (`REVERSAL`) membuat movement berlawanan; GR `POSTED` tak pernah diubah (BR-STK-022). |
-| `supplier_id` | `uuid` | `string \| null` | NULL, FK→`supplier` | Opsional. |
-| `reversal_of_id` | `uuid` | `string \| null` | NULL, FK→`goods_receipt` | Wajib terisi bila `REVERSAL`; satu koreksi per GR (`UQ`). |
-| `total_value` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `line_value`. |
-| `status` | `text` | `string` | NN, CHK IN (`DRAFT`,`POSTED`) | Posting menaikkan saldo dan menggeser rata-rata dalam satu transaksi. |
-| `supplier_ref` | `text` | `string \| null` | NULL, CHK ≤ 60 | Nomor surat jalan/faktur pemasok (teks bebas). |
+| *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`). `business_date` = hari posting (BR-STK-037). |
+| `supplier_id` | `uuid` | `string` | NN, FK→`supplier` | Wajib (BR-STK-021). |
+| `supplier_ref` | `text` | `string \| null` | NULL, CHK ≤ 60 | **Nomor faktur pemasok.** |
+| `no_invoice_reason` | `text` | `string \| null` | NULL, CHK 1..200 | Alasan "tanpa faktur". Saat `POSTED` tepat satu dari `supplier_ref`/`no_invoice_reason` terisi. |
+| `supplier_invoice_date` | `date` | `string \| null` | NULL | Tanggal faktur (informasi). |
+| `is_pkp` | `boolean` | `boolean \| null` | NULL; NN bila `POSTED` | **Snapshot** status PKP badan hukum outlet saat posting (BR-STK-036). |
+| `gross_total` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `line_value`. |
+| `line_discount_total` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `line_discount`. |
+| `doc_discount_type` | `text` | `string \| null` | NULL, CHK IN (`PERCENT`,`NOMINAL`) | — |
+| `doc_discount_pct` | `numeric(7,4)` | `string \| null` | NULL, CHK 0..100 | Bila `PERCENT`. |
+| `doc_discount_input` | `bigint` | `number \| null` | NULL, CHK `>= 0` | Bila `NOMINAL`. |
+| `doc_discount_amount` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Hasil diskon dokumen (persen dibulatkan dan disimpan). |
+| `charges_total` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `goods_receipt_charge.amount`. |
+| `ppn_amount` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | PPN masukan dari faktur (nominal). |
+| `invoice_total` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `line_net` − `doc_discount_amount` + `charges_total` + `ppn_amount`. |
+| `alloc_mode` | `text` | `string` | NN, DEF `'AUTO'`, CHK IN (`AUTO`,`MANUAL`) | Alokasi diskon dokumen dan biaya: otomatis (*largest remainder*) atau manual per baris. |
+| `total_value` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `cost_value` (nilai masuk persediaan). |
 
-Constraint tabel: `CHK ((doc_type = 'REVERSAL') = (reversal_of_id IS NOT NULL))` · `UQ (reversal_of_id) WHERE reversal_of_id IS NOT NULL` · `CHK (doc_type <> 'REVERSAL' OR status = 'POSTED')`.
+Constraint tabel: `UQ (tenant_id, doc_no)` · `CHK (status <> 'POSTED' OR ((supplier_ref IS NULL) <> (no_invoice_reason IS NULL)))` · `CHK (status <> 'POSTED' OR is_pkp IS NOT NULL)` · `CHK ((doc_discount_type IS NULL) = (doc_discount_pct IS NULL AND doc_discount_input IS NULL))` · trigger penjaga nomor dokumen (`solva_guard_doc_no`) · trigger **penjaga kolom keuangan**: saat `OLD.status = 'POSTED'`, perubahan kolom selain `supplier_id`, `supplier_ref`, `no_invoice_reason`, `supplier_invoice_date`, `note`, `updated_at` ditolak (BR-STK-022).
 
-**`goods_receipt_line`** (anak; mewarisi `id`, `tenant_id`, `goods_receipt_id`)
+**`goods_receipt_line`** (anak)
 
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
-| `id`, `tenant_id`, `goods_receipt_id` | | | PK, FK | — |
-| `line_no` | `integer` | `number` | NN | Urutan baris. |
+| `id`, `tenant_id`, `goods_receipt_id` | | | PK, FK | `UQ (tenant_id, id)` (target FK komposit). |
+| `line_no` | `integer` | `number` | NN | Urutan baris; `UQ (goods_receipt_id, line_no)`. |
 | `sku_id` | `uuid` | `string` | NN, FK→`sku` | — |
 | `uom_id` | `uuid` | `string` | NN | FK komposit `(sku_id, uom_id) → sku_uom`. |
-| `qty` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Dalam UOM terima (mis. 5 dus). |
-| `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | **Snapshot** faktor saat posting. |
-| `qty_base` | `numeric(18,4)` | `string` | NN, CHK `> 0` | `= qty × conversion_factor` (mis. 60 pcs). |
-| `unit_cost` | `bigint` | `number \| null` | NULL, CHK `>= 0` | Biaya per **UOM terima** (opsional bila total baris diisi langsung). |
-| `line_value` | `bigint` | `number` | NN, CHK `>= 0` | Nilai baris = `R(qty × unit_cost)` atau total yang diketik. **Biaya bersih** (pajak masukan tidak dihitung, BR-STK-021). |
+| `qty` | `numeric(18,4)` | `string` | NN, CHK `>= 0` | Qty **berbayar** dalam UOM baris. |
+| `qty_bonus` | `numeric(18,4)` | `string` | NN, DEF `0`, CHK `>= 0` | Qty **bonus** dalam UOM baris (BR-STK-035). `CHK (qty + qty_bonus > 0)`. |
+| `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Snapshot faktor. |
+| `qty_base` | `numeric(18,4)` | `string` | NN, CHK `>= 0` | `qty × conversion_factor`. |
+| `qty_bonus_base` | `numeric(18,4)` | `string` | NN, DEF `0`, CHK `>= 0` | `qty_bonus × conversion_factor`. |
+| `unit_cost` | `bigint` | `number \| null` | NULL, CHK `>= 0` | **Harga satuan faktur** per UOM baris sebelum diskon (NULL bila nilai bruto diketik langsung). |
+| `line_value` | `bigint` | `number` | NN, CHK `>= 0` | **Nilai bruto baris** = diketik atau `R(qty × unit_cost)`. |
+| `discount_type` | `text` | `string \| null` | NULL, CHK IN (`PERCENT`,`NOMINAL`) | Diskon baris. |
+| `discount_pct` | `numeric(7,4)` | `string \| null` | NULL, CHK 0..100 | — |
+| `discount_input` | `bigint` | `number \| null` | NULL, CHK `>= 0` | — |
+| `line_discount` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Hasil diskon baris (disimpan). |
+| `line_net` | `bigint` | `number` | NN, DEF `0` | `CHK (line_net = line_value − line_discount AND line_net >= 0)`. |
+| `doc_discount_alloc` | `bigint` | `number` | NN, DEF `0` | `CHK (doc_discount_alloc BETWEEN 0 AND line_net)`. |
+| `charge_alloc` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Alokasi biaya tambahan. |
+| `taxable` | `boolean` | `boolean` | NN, DEF `true` | Kena PPN; default dari `product.taxable` (BR-TAX-008), dapat diubah per baris (BR-STK-036). |
+| `ppn_alloc` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Alokasi PPN (0 bila tidak kena pajak). |
+| `cost_value` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | **Biaya baris** = `line_net − doc_discount_alloc + charge_alloc + (is_pkp ? 0 : ppn_alloc)`; nilai masuk movement `GR_IN` (BR-HPP-013 dapat membuat `value_delta` movement berbeda; selisihnya di `cogs_adjustment`). |
 
-*Contoh (BR-STK-020):* 5 dus @96.000 → `qty 5.0000`, `conversion_factor 12.0000`, `qty_base 60.0000`, `unit_cost 96000`, `line_value 480000` → movement `GR_IN`: `qty_delta +60.0000`, `value_delta +480000`.
+`CHK ((discount_type IS NULL) = (discount_pct IS NULL AND discount_input IS NULL))`. Hak `solva_app`: `SELECT, INSERT, DELETE` (baris draft diganti utuh saat simpan) + `UPDATE` kolom hasil hitung (`line_discount`, `line_net`, `doc_discount_alloc`, `charge_alloc`, `taxable`, `ppn_alloc`, `cost_value`) untuk perhitungan ulang saat posting.
+
+*Contoh (PRD V-55, non-PKP):* baris Susu `qty 5.0000`, `qty_bonus 1.0000`, `conversion_factor 12.0000`, `qty_base 60.0000`, `qty_bonus_base 12.0000`, `unit_cost 96000`, `line_value 480000`, `discount_type PERCENT`, `discount_pct 10.0000`, `line_discount 48000`, `line_net 432000`, `doc_discount_alloc 21600`, `charge_alloc 14845`, `ppn_alloc 45144`, `cost_value 470389` → movement `GR_IN` `qty_delta +72.0000`, `value_delta +470389`.
+
+**`goods_receipt_charge`** (anak; biaya tambahan)
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `id`, `tenant_id`, `goods_receipt_id` | | | PK, FK komposit → `goods_receipt` | — |
+| `line_no` | `integer` | `number` | NN, CHK `> 0` | `UQ (goods_receipt_id, line_no)`. |
+| `label` | `text` | `string` | NN, CHK 1..60 | Teks bebas (mis. "Ongkir"). |
+| `amount` | `bigint` | `number` | NN, CHK `>= 0` | — |
+
+Hak `solva_app`: `SELECT, INSERT, DELETE`.
 
 #### 4.3.6 `transfer` dan `transfer_line` — transfer antar outlet (dua langkah, in-transit)
 
@@ -1460,11 +1501,134 @@ Delta terhadap snapshot (BR-STK-030/031). Online di `/admin`. Kelas **D**. Mewar
 
 *Contoh (BR-STK-032):* A 80 pcs / 656.667, fisik 77 → `delta_qty −3.0000`, `delta_value −24625` → saldo `77 / 632042`.
 
+#### 4.3.8 `cogs_adjustment` — penyesuaian HPP (append-only)
+
+Bagian perubahan nilai pembelian yang tidak terserap persediaan (BR-HPP-009..011), serta koreksi HPP saat barang masuk ke saldo minus menghasilkan anomali (BR-HPP-013). **Bukan** perubahan `sale_line.cost_snapshot`. Kelas **L**. Mewarisi `STD-L` (`business_date` = tanggal bisnis dokumen sumber). Lokasi: server saja. Rujukan: BR-HPP-010, FR-INV-014..016/018.
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| *(STD-L)* | | | | `id`, `tenant_id`, `outlet_id`, `processed_at`, `occurred_at`, `business_date`. |
+| `sku_id` | `uuid` | `string` | NN, FK→`sku` | Bahan/SKU (tidak dibagi ke menu). |
+| `amount` | `bigint` | `number` | NN, CHK `<> 0` | Positif = HPP naik; negatif = HPP turun. |
+| `source_type` | `text` | `string` | NN, CHK IN (nilai `stock_movement.source_type`) | `GRA_LINE`/`GRR_LINE` dari dokumen penyesuaian; sumber movement masuk lain (`GR_LINE`, `TRANSFER_LINE`, `SALE_LINE`, `CREDIT_NOTE_LINE`, `STOCKTAKE_LINE`, `ADJ_LINE`) dari koreksi BR-HPP-013. |
+| `source_id` | `uuid` | `string` | NN | Id baris dokumen sumber (relasi logis, sama dengan `stock_movement.source_id`). |
+| `created_by` | `uuid` | `string \| null` | NULL, FK→`app_user` | — |
+
+Constraint: `UQ (tenant_id, source_type, source_id, sku_id)` (idempotensi) · indeks `(tenant_id, outlet_id, sku_id, processed_at)` (kartu stok) dan `(tenant_id, outlet_id, business_date)` · trigger `BEFORE UPDATE OR DELETE` dan `BEFORE TRUNCATE` → exception; `solva_app` hanya `SELECT, INSERT`.
+
+*Contoh (PRD V-58):* `amount 4000`, `source_type GRA_LINE`. *Contoh (PRD V-66):* `amount -10000`, `source_type GR_LINE`.
+
+#### 4.3.9 `gr_adjustment` dan `gr_adjustment_line` — Penyesuaian GR (`GRA`)
+
+Merujuk tepat satu GR `POSTED` (BR-STK-039/040). Kelas **D**. Mewarisi `STD-D` (`outlet_id` = outlet GR). Rujukan: BR-STK-039/040/044, BR-HPP-009..012, FR-INV-014/015.
+
+**`gr_adjustment`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`); nomor `GRA-…`. |
+| `goods_receipt_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt` | GR harus `POSTED`. |
+| `reason` | `text` | `string` | NN, CHK IN (`BIAYA_SUSULAN`,`REBATE`,`KOREKSI_HARGA`,`KOREKSI_PPN`,`KOREKSI_QTY`) | Satu alasan per dokumen. |
+| `is_pkp` | `boolean` | `boolean` | NN | Disalin dari GR asal (BR-STK-036). |
+| `total_cost_delta` | `bigint` | `number` | NN, DEF `0` | Σ `cost_delta` baris (diisi saat posting; bertanda). |
+| `total_ppn_delta` | `bigint` | `number` | NN, DEF `0` | Σ `ppn_delta` baris (bertanda). |
+
+Indeks `(tenant_id, goods_receipt_id)`.
+
+**`gr_adjustment_line`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `id`, `tenant_id`, `gr_adjustment_id` | | | PK, FK | `UQ (gr_adjustment_id, line_no)`, `UQ (gr_adjustment_id, gr_line_id)`. |
+| `line_no` | `integer` | `number` | NN, CHK `> 0` | — |
+| `gr_line_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt_line` | Baris GR yang disesuaikan. |
+| `sku_id`, `uom_id` | `uuid` | `string` | NN | Disalin dari baris GR. |
+| `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Disalin dari baris GR. |
+| `qty_delta` | `numeric(18,4)` | `string` | NN, DEF `0` | Perubahan qty berbayar (UOM baris, bertanda). |
+| `qty_bonus_delta` | `numeric(18,4)` | `string` | NN, DEF `0` | Perubahan qty bonus (bertanda). |
+| `qty_delta_base` | `numeric(18,4)` | `string` | NN, DEF `0` | `(qty_delta + qty_bonus_delta) × conversion_factor`. |
+| `qty_mode` | `text` | `string \| null` | NULL, CHK IN (`UNIT_PRICE`,`TOTAL`) | Wajib bila `qty_delta <> 0` (BR-STK-040). |
+| `value_delta` | `bigint` | `number` | NN, DEF `0` | Perubahan nilai yang diketik (biaya susulan ≥ 0, rebate ≤ 0, koreksi harga bebas). |
+| `ppn_delta` | `bigint` | `number` | NN, DEF `0` | Perubahan PPN (alasan `KOREKSI_PPN`). |
+| `qty_value` | `bigint` | `number \| null` | NULL | Saat posting: nilai koreksi qty yang mengubah biaya baris (mode `UNIT_PRICE`); 0 untuk `TOTAL`. |
+| `cost_delta` | `bigint` | `number \| null` | NULL | Saat posting: `value_delta + qty_value + (is_pkp ? 0 : ppn_delta)`. |
+| `stock_value_delta` | `bigint` | `number \| null` | NULL | Saat posting: Σ `value_delta` movement baris ini. |
+| `cogs_delta` | `bigint` | `number \| null` | NULL | Saat posting: Σ `cogs_adjustment.amount` baris ini (0 bila tidak ada). |
+
+Constraint: `CHK (qty_delta = 0 OR qty_mode IS NOT NULL)` · `CHK (qty_delta <> 0 OR qty_bonus_delta <> 0 OR value_delta <> 0 OR ppn_delta <> 0)` · `CHK (cost_delta IS NULL OR cost_delta = stock_value_delta + cogs_delta)`. Hak `solva_app`: `SELECT, INSERT, DELETE` + `UPDATE (qty_value, cost_delta, stock_value_delta, cogs_delta)`.
+
+#### 4.3.10 `purchase_return` dan `purchase_return_line` — retur pembelian (`GRR`)
+
+Retur sebagian dari satu GR `POSTED` (BR-STK-041). Kelas **D**. Mewarisi `STD-D`. Rujukan: BR-STK-041/044, BR-HPP-011/012, FR-INV-016.
+
+**`purchase_return`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`); nomor `GRR-…`; `note` = catatan bebas. |
+| `goods_receipt_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt` | — |
+| `supplier_id` | `uuid` | `string` | NN, FK→`supplier` | Disalin dari GR. |
+| `is_pkp` | `boolean` | `boolean` | NN | Disalin dari GR. |
+| `ppn_amount` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | PPN retur (prefill proporsional, dapat diubah). `CHK (is_pkp OR ppn_amount = 0)`. |
+| `total_value` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Σ `cost_value` baris (saat posting). |
+
+**`purchase_return_line`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `id`, `tenant_id`, `purchase_return_id` | | | PK, FK | `UQ (purchase_return_id, line_no)`, `UQ (purchase_return_id, gr_line_id)`. |
+| `line_no` | `integer` | `number` | NN, CHK `> 0` | — |
+| `gr_line_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt_line` | — |
+| `sku_id`, `uom_id` | `uuid` | `string` | NN | Disalin. |
+| `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Disalin. |
+| `qty` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Qty retur (UOM baris). |
+| `qty_base` | `numeric(18,4)` | `string` | NN, CHK `> 0` | — |
+| `ppn_alloc` | `bigint` | `number` | NN, DEF `0`, CHK `>= 0` | Bagian `ppn_amount` per baris. |
+| `cost_value` | `bigint` | `number \| null` | NULL, CHK `>= 0` | Saat posting: biaya efektif (BR-HPP-012). |
+| `stock_value_delta` | `bigint` | `number \| null` | NULL, CHK `<= 0` | Saat posting. |
+| `cogs_delta` | `bigint` | `number \| null` | NULL | Saat posting (sisa clamp). |
+
+Constraint: `CHK (cost_value IS NULL OR -cost_value = stock_value_delta + cogs_delta)`. Hak `solva_app`: `SELECT, INSERT, DELETE` + `UPDATE (ppn_alloc, cost_value, stock_value_delta, cogs_delta)`.
+
+*Contoh (PRD V-61):* `qty_base 20.0000`, `cost_value 22000`, `stock_value_delta -22000`, `cogs_delta 0`, `ppn_alloc 2200`.
+
+#### 4.3.11 `stock_adjustment` dan `stock_adjustment_line` — penyesuaian stok (`ADJ`)
+
+Non-opname (BR-STK-042). Kelas **D**. Mewarisi `STD-D`. Rujukan: BR-STK-042/043, FR-INV-017.
+
+**`stock_adjustment`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`); nomor `ADJ-…`; `note` = catatan. |
+| `reason` | `text` | `string` | NN, CHK IN (`RUSAK`,`KEDALUWARSA`,`KONSUMSI_INTERNAL`,`SAMPEL_PROMO`,`HILANG`,`DITEMUKAN`,`LAINNYA`) | Arah baris: `DITEMUKAN` = masuk; `LAINNYA` = per baris; lainnya = keluar. |
+| `total_value_delta` | `bigint` | `number \| null` | NULL | Σ `value_delta` baris (saat posting). |
+
+**`stock_adjustment_line`**
+
+| Kolom | Tipe PG | TS | Constraint | Keterangan |
+|---|---|---|---|---|
+| `id`, `tenant_id`, `stock_adjustment_id` | | | PK, FK | `UQ (stock_adjustment_id, line_no)`. |
+| `line_no` | `integer` | `number` | NN, CHK `> 0` | — |
+| `sku_id` | `uuid` | `string` | NN, FK→`sku` | — |
+| `uom_id` | `uuid` | `string` | NN | FK komposit `(sku_id, uom_id) → sku_uom`. |
+| `conversion_factor` | `numeric(18,4)` | `string` | NN, CHK `> 0` | Snapshot. |
+| `direction` | `text` | `string` | NN, CHK IN (`IN`,`OUT`) | — |
+| `qty` | `numeric(18,4)` | `string` | NN, CHK `> 0` | UOM baris. |
+| `qty_base` | `numeric(18,4)` | `string` | NN, CHK `> 0` | — |
+| `from_menu_sku_id` | `uuid` | `string \| null` | NULL, FK→`sku` | Diisi bila baris hasil urai "buang menu". |
+| `from_menu_portions` | `numeric(18,4)` | `string \| null` | NULL, CHK `> 0` | Jumlah porsi menu. |
+| `value_delta` | `bigint` | `number \| null` | NULL | Saat posting (keluar ≤ 0, masuk ≥ 0). |
+
+Constraint: `CHK ((from_menu_sku_id IS NULL) = (from_menu_portions IS NULL))` · `CHK (from_menu_sku_id IS NULL OR direction = 'OUT')`. Hak `solva_app`: `SELECT, INSERT, DELETE` + `UPDATE (value_delta)`.
+
+**Aturan bersama §4.3.9–4.3.11:** FK komposit `(tenant_id, x_id)`, RLS `FORCE`, `UQ (tenant_id, id)` pada tabel induk, `UQ (tenant_id, doc_no)`, trigger `solva_guard_doc_no`, hak `UPDATE` header terbatas pada kolom status/nomor/tanggal/hasil hitung. Opname `DRAFT` memblokir posting untuk SKU yang sedang diopname (BR-STK-043, diperiksa aplikasi).
+
 ---
 
 ### 4.4 Modul 4 — HPP Multi-Outlet (Moving Average dari Ledger)
 
-Modul ini **tidak menambah tabel**; ia adalah **aturan perhitungan** di atas `stock_balance`, `stock_movement`, dan kolom snapshot pada Modul 5 (`sale_line.cost_snapshot`, `credit_note_line.cost_returned`). Perhitungan dijalankan **di server** di bawah row lock (BR-HPP-001).
+Modul ini **hanya menambah tabel `cogs_adjustment`** (§4.3.8); ia adalah **aturan perhitungan** di atas `stock_balance`, `stock_movement`, dan kolom snapshot pada Modul 5 (`sale_line.cost_snapshot`, `credit_note_line.cost_returned`). Perhitungan dijalankan **di server** di bawah row lock (BR-HPP-001).
 
 #### 4.4.1 Pemetaan aturan → kolom
 
@@ -1483,6 +1647,12 @@ Modul ini **tidak menambah tabel**; ia adalah **aturan perhitungan** di atas `st
 | Void invoice: balik pada biaya snapshot (BR-INV-005) | `SALE_VOID` dengan `reverses_movement_id` = movement asal, `value_delta = −value_delta asal`. |
 | Transfer: biaya rata-rata saat kirim; selisih bukan persediaan (BR-TRF-002/003) | `transfer_line.value_sent/value_received/value_variance` (§4.3.6). |
 | HPP laba kotor tidak dilaporkan di MVP (BR-HPP-008) | Data tersedia (`cost_snapshot`); tidak ada tabel laporan. |
+| Rantai nilai GR dan biaya baris (BR-STK-034..036) | `goods_receipt_line.cost_value` = nilai masuk `GR_IN` (`value_delta` movement sama dengan itu, kecuali dikoreksi BR-HPP-013); qty `GR_IN` = `qty_base + qty_bonus_base`. |
+| FIFO semu (BR-HPP-009) | Sisa baris GR = `clamp(stock_balance.qty − Σ qty_delta>0 dengan bal_seq > bal_seq GR_IN baris itu (kecuali GRA_LINE baris itu), 0, qty neto)`; bagian stok → `stock_movement` `VALUE_ADJUSTMENT` (`qty_delta 0`); sisanya → `cogs_adjustment`. |
+| Penyesuaian HPP (BR-HPP-010) | `cogs_adjustment` (append-only) per (SKU, outlet, `business_date` dokumen); `sale_line.cost_snapshot` tidak diubah. |
+| Clamp nilai persediaan (BR-HPP-011) | `VALUE_ADJUSTMENT`/`PURCHASE_RETURN`/`GR_ADJUSTMENT`(−) tidak membuat `inventory_value < 0` selama `qty > 0`; sisa → `cogs_adjustment`. |
+| Masuk saat saldo minus (BR-HPP-013) | Movement masuk yang hasilnya berlawanan tanda dengan qty: qty > 0 ⇒ `value_after = R(nilai masuk × qty_after / qty masuk)`; qty < 0 ⇒ `value_after = 0`; qty 0 ⇒ 0. `value_delta = value_after − nilai lama`; selisih `nilai masuk − value_delta` → `cogs_adjustment` (sumber = `source_type`/`source_id` movement). Invariant `stock_balance`: qty > 0 ⇒ nilai ≥ 0, qty < 0 ⇒ nilai ≤ 0, qty 0 ⇒ nilai 0. |
+| Biaya efektif baris GR (BR-HPP-012) | Dihitung dari `goods_receipt_line` + Σ `gr_adjustment_line` (`qty_delta_base`, `cost_delta`) − Σ `purchase_return_line` (`qty_base`, `cost_value`) berstatus `POSTED`; tidak disimpan. |
 
 #### 4.4.2 Opsi yang ditolak / tidak dipakai
 
@@ -2363,8 +2533,9 @@ Halaman memuat baris **termasuk tombstone**; device men-upsert/menghapus dalam s
 | `item_outlet_availability` | `UQ NULLS NOT DISTINCT (outlet_id, product_id, sku_id)` · `(tenant_id, outlet_id, status)` | Status efektif per outlet; laporan R-02 ketersediaan. |
 | `stock_balance` | PK `(outlet_id, sku_id)` · parsial `(tenant_id, outlet_id) WHERE qty < 0` | Row lock; laporan stok minus. |
 | `stock_movement` | `UQ (outlet_id, sku_id, bal_seq)` · `UQ (tenant_id, source_type, source_id, sku_id, movement_type)` · `(tenant_id, outlet_id, business_date)` · BRIN `(processed_at)` | Kartu stok per SKU, idempotensi movement, laporan harian. |
+| `cogs_adjustment` | `UQ (tenant_id, source_type, source_id, sku_id)` · `(tenant_id, outlet_id, sku_id, processed_at)` · `(tenant_id, outlet_id, business_date)` | Idempotensi; kartu stok; laporan per periode. |
 | `transfer` | parsial `(tenant_id, from_outlet_id) WHERE status='SENT'` dan `(tenant_id, to_outlet_id) WHERE status='SENT'` | **In-transit** per outlet. |
-| `goods_receipt`, `stocktake` | `(tenant_id, outlet_id, business_date)` · `UQ (tenant_id, doc_no)` | Daftar dokumen. |
+| `goods_receipt`, `stocktake`, `gr_adjustment`, `purchase_return`, `stock_adjustment` | `(tenant_id, outlet_id, business_date)` · `UQ (tenant_id, doc_no)`; `gr_adjustment`/`purchase_return` juga `(tenant_id, goods_receipt_id)` | Daftar dokumen; dokumen turunan per GR. |
 | `bill` | `(tenant_id, outlet_id, table_id) WHERE status='OPEN'` · `(tenant_id, outlet_id, bill_ref)` · `(lease_device_id) WHERE status='OPEN'` · `(tenant_id, lease_register_id) WHERE status='OPEN'` · `(tenant_id, handover_target_register_id) WHERE handover_status='PENDING'` (**"bill masuk"**) · `(parent_bill_id)` · `(merged_into_bill_id)` | Meja terisi, bill ganda/yatim, snapshot open bill. |
 | `bill_event` | `UQ (bill_id, bill_seq)` · `UQ (device_id, device_seq)` · BRIN `(received_at)` | Urutan event per bill; idempotensi per device. |
 | `invoice_series` | PK `(register_id, doc_type, period)` | Nomor tertinggi (row lock). |
@@ -2420,7 +2591,7 @@ Dexie tidak memiliki pencarian teks penuh; indeks lokal ditentukan di §6.3 (bar
 | `bill.lease_device_id` / `lease_register_id` hanya berubah lewat `BILL_ACCEPTED` (serah-terima, BR-FNB-012); tidak ada jalur lain | `bill` | trigger `BEFORE UPDATE OF lease_device_id, lease_register_id` yang menolak kecuali dipanggil dari fungsi pemroses `BILL_ACCEPTED` (mis. `SECURITY DEFINER` + hak `UPDATE` kolom itu hanya untuk fungsi tersebut) |
 | `cash_master.register_type` tak dapat diubah selama ada shift `OPEN` / bill `OPEN` pada register itu | `cash_master` | trigger `BEFORE UPDATE OF register_type` (`DIUSULKAN` PRD, FR-DEV-006) |
 | Register `WAITER` tidak membuat shift/penjualan/kas/nota kredit | `cash_cashier`, `sale`, `cash_movement`, `credit_note` | **validasi pemrosesan perintah** (otorisasi ⇒ `attention_item`), bukan trigger |
-| Ledger/audit/event tak dapat diubah/dihapus | `stock_movement`, `audit_log`, `bill_event`, `idempotency_command.payload_hash` | trigger `BEFORE UPDATE OR DELETE` (§5.5) |
+| Ledger/audit/event tak dapat diubah/dihapus | `stock_movement`, `cogs_adjustment`, `audit_log`, `bill_event`, `idempotency_command.payload_hash` | trigger `BEFORE UPDATE OR DELETE` (§5.5) |
 | Anak transaksi mewarisi `tenant_id` induk | semua TC | FK komposit (§1.8) |
 | Kumulatif retur ≤ qty baris; retur invoice `VOID` dilarang | `credit_note_line` | **validasi pemrosesan perintah** (struktural ⇒ `attention_item`), bukan trigger |
 
@@ -2459,7 +2630,7 @@ Penulisan master memakai urutan berbeda tetapi terpisah: `tenant_sync` → baris
 | `solva_report` | `SELECT` pada view/read model | Modul Laporan (opsional, BR-ARC-007) |
 
 ```sql
--- Tabel append-only (stock_movement, audit_log, bill_event): hanya tulis-baca
+-- Tabel append-only (stock_movement, cogs_adjustment, audit_log, bill_event): hanya tulis-baca
 REVOKE ALL ON audit_log FROM solva_app;
 GRANT SELECT, INSERT ON audit_log TO solva_app;           -- tak ada UPDATE/DELETE/TRUNCATE
 CREATE FUNCTION forbid_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -2489,7 +2660,7 @@ CREATE POLICY tenant_isolation ON price_entry
   USING      (tenant_id = current_setting('app.tenant_id', true)::uuid)
   WITH CHECK (tenant_id = current_setting('app.tenant_id', true)::uuid);
 -- tabel tenant: id = current_setting('app.tenant_id')::uuid
--- audit_log / stock_movement / bill_event: kebijakan terpisah SELECT dan INSERT saja (tanpa UPDATE/DELETE)
+-- audit_log / stock_movement / cogs_adjustment / bill_event: kebijakan terpisah SELECT dan INSERT saja (tanpa UPDATE/DELETE)
 ```
 
    Bila `app.tenant_id` tak terisi, `current_setting(..., true)` mengembalikan `NULL` → predikat tak terpenuhi → **nol baris** (aman secara bawaan).
@@ -2601,7 +2772,7 @@ Tombstone (`deleted_at`) ikut feed; device menghapus baris lokal saat menerimany
 
 #### D. Hanya di server (tidak pernah diunduh)
 
-`product_attribute`, `attribute_value`, `sku_attribute_value` (struktur varian; device cukup `sku.variant_label`) · `recipe_item`, `modifier_ingredient` (konsumsi dihitung server) · `supplier`, `goods_receipt(+line)`, `transfer(+line)`, `stocktake(+line)` (online-only, OQ-20) · `stock_balance`, `stock_movement` (ledger; volume tinggi hanya ke atas) · `user_pin_credential`, `device`, `pairing_code`, `member_code`, `device_sync_status` · `invoice_series`, `invoice_gap`, `register_recovery` · `tenant_sync`, `idempotency_command`, `attention_item`, `data_flag` · `audit_log`, `audit_chain_head` · `app_release` (versi terbaru dan `min_supported_*` disampaikan lewat respons sync dan disimpan device di `meta.min_supported`).
+`product_attribute`, `attribute_value`, `sku_attribute_value` (struktur varian; device cukup `sku.variant_label`) · `recipe_item`, `modifier_ingredient` (konsumsi dihitung server) · `supplier`, `goods_receipt(+line, +charge)`, `gr_adjustment(+line)`, `purchase_return(+line)`, `stock_adjustment(+line)`, `transfer(+line)`, `stocktake(+line)` (online-only, OQ-20) · `stock_balance`, `stock_movement`, `cogs_adjustment` (ledger; volume tinggi hanya ke atas) · `user_pin_credential`, `device`, `pairing_code`, `member_code`, `device_sync_status` · `invoice_series`, `invoice_gap`, `register_recovery` · `tenant_sync`, `idempotency_command`, `attention_item`, `data_flag` · `audit_log`, `audit_chain_head` · `app_release` (versi terbaru dan `min_supported_*` disampaikan lewat respons sync dan disimpan device di `meta.min_supported`).
 
 ### 6.2 Hasil pemrosesan yang kembali ke device (ACK)
 
@@ -2962,10 +3133,14 @@ Fase mengikuti PRD Bab 13 (kapan tabel pertama dibutuhkan). Tabel server dan sto
 | `price_entry` | 3 | F2 | BR-PRC-001..007, BR-TAX-003 | FR-PRC-001..004 | KEP-06 |
 | `stock_balance` | 3 | F4 | BR-STK-001/002/004/005, BR-HPP-001..005 | FR-INV-002/003/005, FR-SYN-015 | KEP-08 |
 | `stock_movement` | 3 | F4 | BR-STK-001/003/006..008, BR-HPP-003..007, BR-RCP-005 | FR-INV-002/004/005/010 | KEP-08 |
-| `supplier` | 3 | F4 | BR-STK-021 | FR-INV-001 | KEP-08 |
-| `goods_receipt(+line)` | 3 | F4 | BR-STK-020..022 | FR-INV-001/008/011 | KEP-08 |
+| `supplier` | 3 | F4 | BR-STK-021 | FR-INV-001/013 | KEP-08, KEP-32 |
+| `goods_receipt(+line, +charge)` | 3 | F4 | BR-STK-020..022, BR-STK-034..038 | FR-INV-001/011/013/021/022 | KEP-08, KEP-32 |
 | `transfer(+line)` | 3 | F4 | BR-TRF-001..004 | FR-INV-006/011 | KEP-08 |
 | `stocktake(+line)` | 3 | F4 | BR-STK-030..033 | FR-INV-007 | KEP-08 |
+| `cogs_adjustment` | 3 | F4 | BR-HPP-009..011, BR-HPP-013 | FR-INV-014..016/018 | KEP-32 |
+| `gr_adjustment(+line)` | 3 | F4 | BR-STK-039/040/044 | FR-INV-014/015 | KEP-32 |
+| `purchase_return(+line)` | 3 | F4 | BR-STK-041/044 | FR-INV-016 | KEP-32 |
+| `stock_adjustment(+line)` | 3 | F4 | BR-STK-042/043 | FR-INV-017 | KEP-32 |
 | `cash_cashier` | 5 | F3 | BR-SHF-001..010, BR-INV-005 | FR-SHF-001..006 | KEP-04 |
 | `cash_movement` | 5 | F3 | BR-SHF-004/005 | FR-SHF-002 | KEP-04 |
 | `sale` | 5 | F3 | BR-INV-001..011, BR-MNY-*, BR-TAX-*, BR-DSC-*, BR-PAY-*, BR-CUS-*, BR-I18N-007 | FR-POS-006/007/014/015, FR-PRC-003 | KEP-04/07/09/10/13 |
@@ -3348,8 +3523,14 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 | `invoice_series.doc_type`, `invoice_gap.doc_type`, `local_counter.doc_type` | `INVOICE`, `CREDIT_NOTE` | BR-INV-010 |
 | `invoice_gap.status` | `OPEN`, `EXPLAINED`, `FILLED` | BR-INV-007 (+`FILLED`) |
 | `invoice_gap.origin` | `DETECTED`, `RECOVERY_DECLARED` | BR-INV-008 |
-| `goods_receipt.doc_type` | `RECEIPT`, `REVERSAL` | BR-STK-022 |
-| `goods_receipt.status`, `stocktake.status` | `DRAFT`, `POSTED` (+`CANCELED` opname) | BR-STK-020/030 |
+| `goods_receipt.doc_discount_type`, `goods_receipt_line.discount_type` | `PERCENT`, `NOMINAL` | BR-STK-034 |
+| `goods_receipt.alloc_mode` | `AUTO`, `MANUAL` | BR-STK-034 |
+| `gr_adjustment.reason` | `BIAYA_SUSULAN`, `REBATE`, `KOREKSI_HARGA`, `KOREKSI_PPN`, `KOREKSI_QTY` | BR-STK-039 |
+| `gr_adjustment_line.qty_mode` | `UNIT_PRICE`, `TOTAL` | BR-STK-040 |
+| `stock_adjustment.reason` | `RUSAK`, `KEDALUWARSA`, `KONSUMSI_INTERNAL`, `SAMPEL_PROMO`, `HILANG`, `DITEMUKAN`, `LAINNYA` | BR-STK-042 |
+| `stock_adjustment_line.direction` | `IN`, `OUT` | BR-STK-042 |
+| `cogs_adjustment.source_type` | sama dengan `stock_movement.source_type` | BR-HPP-010, BR-HPP-013 |
+| `goods_receipt.status`, `gr_adjustment.status`, `purchase_return.status`, `stock_adjustment.status`, `stocktake.status` | `DRAFT`, `POSTED` (+`CANCELED` opname) | BR-STK-020/030/044 |
 | `transfer.status` | `DRAFT`, `SENT`, `RECEIVED`, `CANCELED` | BR-TRF-001 |
 | `bill.status` | `OPEN`, `SPLIT`, `PAID`, `CANCELED`, `MERGED`, `CLOSED_BY_SPLIT` | BR-FNB-*, BR-SPL-* |
 | `bill.split_mode` | `ITEM`, `QTY`, `EQUAL` | BR-SPL-003 |
@@ -3373,7 +3554,7 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 
 ### A.2 Jenis movement stok
 
-`SALE`, `SALE_VOID`, `RETURN_IN`, `GR_IN`, `GR_REVERSAL`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT`, `RECIPE_CONSUMPTION` (BR-STK-007). `cost_basis`: `AVERAGE`, `REFERENCE`, `MIXED`, `SNAPSHOT`, `TRANSFER`, `DECLARED`.
+`SALE`, `SALE_VOID`, `RETURN_IN`, `GR_IN`, `TRANSFER_OUT`, `TRANSFER_IN`, `ADJUSTMENT`, `RECIPE_CONSUMPTION`, `VALUE_ADJUSTMENT`, `GR_ADJUSTMENT`, `PURCHASE_RETURN`, `STOCK_ADJUSTMENT` (BR-STK-007; `GR_REVERSAL` dihapus rev. 0.22). `cost_basis`: `AVERAGE`, `REFERENCE`, `MIXED`, `SNAPSHOT`, `TRANSFER`, `DECLARED`. `source_type`: `SALE_LINE`, `CREDIT_NOTE_LINE`, `GR_LINE`, `TRANSFER_LINE`, `STOCKTAKE_LINE`, `GRA_LINE`, `GRR_LINE`, `ADJ_LINE`.
 
 ### A.3 Kode flag data (`data_flag.flag_code`)
 
@@ -3400,6 +3581,8 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 **Tambahan (tipe usaha):** `tenant.business_type_changed` — operator platform mengubah tipe usaha tenant (kanal `PLATFORM`; `before_data` dan `after_data` memuat `businessType`; `after_data` juga `operatorId`). Tidak ada entri bila tipe yang diminta sama dengan tipe saat ini.
 
 **Tambahan (rev. 0.20, PRD KEP-30):** `catalog.exported` — ekspor CSV katalog (`entity_type` `catalog_export`, kanal `ADMIN`; `after_data` memuat `kind` (`catalog`/`uom`/`price`/`availability`), `filter` (`q`, `categoryId`, `type`), `rowCount`, `template` (boolean)). Impor `uoms.csv`, `prices.csv`, `availability.csv` memakai aksi yang sudah ada per entitas (`sku_uom.created`, `sku_uom_barcode.created`/`.updated`/`.deleted`, `price.changed`, `availability.changed`) dengan kanal `IMPORT` dan satu `batch_id` (BR-AUD-010). Impor `catalog.csv` tetap satu entri `catalog.changed` ringkasan.
+
+**Tambahan (rev. 0.22, PRD KEP-32):** `gr.header_corrected` (koreksi header GR `POSTED`; `before_data`/`after_data` memuat `supplierId`, `supplierRef`, `noInvoiceReason`, `supplierInvoiceDate`, `note`), `gr_adjustment.posted`, `purchase_return.posted`, `stock_adjustment.posted` (kanal `ADMIN`; `after_data` memuat nomor dokumen, GR rujukan bila ada, alasan, jumlah baris, dan total nilai). Kode `gr.reversed` **tetap dikenali** untuk entri lama tetapi tidak lagi ditulis (BR-AUD-002).
 
 ---
 

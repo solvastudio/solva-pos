@@ -1,6 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, eq, inArray } from 'drizzle-orm'
-import { sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { TenantTx } from '~/server/db'
 import { stockMovement } from './schema'
 
@@ -124,29 +123,6 @@ export async function readOutletStockRows(
     lastMovementAt,
     count: res.rows.length,
   }
-}
-
-/** Source movements per source for a given type (e.g. GR_IN for a GR reversal). */
-export async function findMovementIdsBySource(
-  tx: TenantTx,
-  tenantId: string,
-  sourceIds: readonly string[],
-  movementType: string,
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  if (sourceIds.length === 0) return out
-  const rows = await tx
-    .select({ id: stockMovement.id, sourceId: stockMovement.sourceId })
-    .from(stockMovement)
-    .where(
-      and(
-        eq(stockMovement.tenantId, tenantId),
-        eq(stockMovement.movementType, movementType),
-        inArray(stockMovement.sourceId, [...sourceIds]),
-      ),
-    )
-  for (const r of rows) out.set(r.sourceId, r.id)
-  return out
 }
 
 /** SKUs with balance ≥ 0 at an outlet (condition for resolving STOK_MINUS flags, ARCH §5.2). */

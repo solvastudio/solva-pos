@@ -52,7 +52,7 @@ export async function createTransferVarianceFlags(
 
 /**
  * Flags `STOK_MINUS` for every movement that makes the balance negative (ARCH §5.2). Used by paths
- * other than sales (transfer send, GR reversal). Never rejects a transaction.
+ * other than sales (e.g. transfer send). Never rejects a transaction.
  */
 export async function createStockMinusFlags(
   tx: TenantTx,

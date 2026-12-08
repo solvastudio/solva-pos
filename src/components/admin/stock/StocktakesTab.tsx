@@ -16,8 +16,10 @@ import type { StocktakeRow } from './stock-doc-types'
 import {
   formatOutletName,
   todayIso,
+  unwrapAction,
   useOutletOptions,
   useSkuOptions,
+  useStockErrorToast,
   useStockInvalidate,
 } from './stock-shared'
 
@@ -25,6 +27,7 @@ export function StocktakesTab() {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
   const listQuery = useQuery({
@@ -38,33 +41,33 @@ export function StocktakesTab() {
   const outletLabel = (id: string) => formatOutletName(outlets, id, t('admin.stock.otherOutlet'))
 
   const createMut = useMutation({
-    mutationFn: () => createStocktakeFn({ data: { outletId, businessDate, scope: 'ALL' } }),
+    mutationFn: async () => unwrapAction(await createStocktakeFn({ data: { outletId, businessDate, scope: 'ALL' } })),
     onSuccess: async (res) => {
       toast.show({ tone: 'success', message: t('admin.stock.stocktakeCreated', { docNo: res.docNo }) })
       await invalidate()
       setCountId(res.id)
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const [postId, setPostId] = useState<string | null>(null)
   const postMut = useMutation({
-    mutationFn: (id: string) => postStocktakeFn({ data: { id } }),
+    mutationFn: async (id: string) => unwrapAction(await postStocktakeFn({ data: { id } })),
     onSuccess: async (res) => {
       setPostId(null)
       toast.show({ tone: 'success', message: t('admin.stock.stocktakePosted', { docNo: res.docNo }) })
       await invalidate()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const cancelMut = useMutation({
-    mutationFn: (id: string) => cancelStocktakeFn({ data: { id } }),
+    mutationFn: async (id: string) => unwrapAction(await cancelStocktakeFn({ data: { id } })),
     onSuccess: async () => {
       toast.show({ tone: 'success', message: t('admin.stock.stocktakeCanceled') })
       await invalidate()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const columns: readonly DataTableColumn<StocktakeRow>[] = [
@@ -149,6 +152,7 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const skus = useSkuOptions()
   const detailQuery = useQuery({
@@ -158,19 +162,19 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
   const [counts, setCounts] = useState<Record<string, string>>({})
 
   const saveMut = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const d = detailQuery.data!
       const entries = d.lines
         .filter((l) => (counts[l.lineId] ?? '').trim() !== '')
         .map((l) => ({ lineId: l.lineId, countedQty: counts[l.lineId]!.trim() }))
-      return saveStocktakeCountsFn({ data: { id: d.id, counts: entries } })
+      return unwrapAction(await saveStocktakeCountsFn({ data: { id: d.id, counts: entries } }))
     },
     onSuccess: async () => {
       toast.show({ tone: 'success', message: t('admin.stock.countsSaved') })
       await invalidate()
       await detailQuery.refetch()
     },
-    onError: () => toast.show({ tone: 'danger', message: t('admin.stock.actionFailed') }),
+    onError: showStockError,
   })
 
   const d = detailQuery.data

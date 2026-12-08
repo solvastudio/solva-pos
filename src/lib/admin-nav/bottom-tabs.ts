@@ -17,7 +17,7 @@ const TAB_DEFS: readonly TabDef[] = [
   { id: 'dashboard', navIds: ['dashboard'], activePrefix: '/admin', exact: true },
   {
     id: 'reports',
-    navIds: ['reportSales', 'reportShifts', 'reportOperations'],
+    navIds: ['reportSales', 'reportShifts', 'reportOperations', 'reportPurchases'],
     activePrefix: '/admin/reports',
   },
   { id: 'catalog', navIds: ['catalog'], activePrefix: '/admin/catalog' },

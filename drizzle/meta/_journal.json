@@ -435,6 +435,104 @@
       "when": 1796546662140,
       "tag": "0061_bill_item_modifier_delete_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796702189554,
+      "tag": "0062_supplier_is_system",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1796702207800,
+      "tag": "0063_permission_inventory_cost",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1796702517613,
+      "tag": "0064_drop_gr_reversal",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796702780013,
+      "tag": "0065_transfer_line_delete_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1796703223547,
+      "tag": "0066_gr_cost_chain",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796703233462,
+      "tag": "0067_gr_cost_chain_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796704822542,
+      "tag": "0068_value_adjustment_cogs",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796704825637,
+      "tag": "0069_cogs_adjustment_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796705055527,
+      "tag": "0070_gr_adjustment",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796705058273,
+      "tag": "0071_gr_adjustment_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796706021183,
+      "tag": "0072_purchase_return",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796706024016,
+      "tag": "0073_purchase_return_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796706498956,
+      "tag": "0074_stock_adjustment",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796706501843,
+      "tag": "0075_stock_adjustment_constraints_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -1,14 +1,16 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
-import { applyMovements, postGr, reportR02, saveGrDraft, saveTransferDraft, sendTransfer, receiveTransfer } from '~/modules/inventory/public'
+import { applyMovements, listSuppliers, postGr, reportR02, saveGrDraft, saveTransferDraft, sendTransfer, receiveTransfer } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
 import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 async function gr(t: InventoryTenant, outletId: string, skuId: string, qty: string, value: number) {
+  const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
   const d = await saveGrDraft(t.actor, {
     outletId,
-    businessDate: '2026-11-20',
+    supplierId: supId,
+    noInvoiceReason: 'R02 test seed',
     lines: [{ skuId, uomId: t.pcsUomId, qty, lineValue: value, unitCost: null }],
   })
   return postGr(t.actor, d.id)
@@ -114,6 +116,35 @@ describe('R-02 stock & inventory value report (FR-RPT-003, K04)', () => {
     expect(report.rows).toHaveLength(0)
     const all = await reportR02(t.actor, {})
     expect(all.rows.every((r) => r.availability === 'AVAILABLE')).toBe(true)
+  })
+
+  it('hides avgCost, inventoryValue, and valueInTransit without inventory.view_cost (FR-INV-019)', async () => {
+    const t = await v15Setup('r02-nocost')
+    const draft = await saveTransferDraft(t.actor, {
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '40' }],
+    })
+    await sendTransfer(t.actor, draft.id)
+
+    const noCostActor = {
+      ...t.actor,
+      permissions: new Set([...t.actor.permissions].filter((p) => p !== 'inventory.view_cost')),
+    }
+    const masked = await reportR02(noCostActor, {})
+    const rowA = masked.rows.find((r) => r.outletId === t.outletA && r.skuId === t.skuA)!
+    expect(rowA.qty).toBe('80')
+    expect(rowA.avgCost).toBeNull()
+    expect(rowA.inventoryValue).toBeNull()
+    expect(rowA.valueInTransit).toBeNull()
+    const rowB = masked.rows.find((r) => r.outletId === t.outletB && r.skuId === t.skuA)!
+    expect(rowB.qtyInTransit).toBe('40')
+    expect(rowB.valueInTransit).toBeNull()
+    for (const tot of masked.totals) {
+      expect(tot.inventoryValue).toBeNull()
+      expect(tot.valueInTransit).toBeNull()
+    }
   })
 })
 

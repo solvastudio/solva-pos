@@ -41,6 +41,12 @@ describe('identity/domain default roles and permission matrix', () => {
     expect(manager.permissions).toContain('user.reset_password')
     expect(manager.permissions).not.toContain('flag.manage')
     expect(manager.permissions).not.toContain('role.manage')
+    expect(manager.permissions).toContain('inventory.cost_adjust')
+    expect(manager.permissions).toContain('inventory.stock_adjust')
+    expect(manager.permissions).toContain('inventory.view_cost')
+    const warehouse = byCode.get('WAREHOUSE')!
+    expect(warehouse.permissions).not.toContain('inventory.view_cost')
+    expect(warehouse.permissions).not.toContain('inventory.cost_adjust')
 
     const supervisor = byCode.get('SUPERVISOR')!
     expect(supervisor.permissions).not.toContain('role.manage')

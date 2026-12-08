@@ -1,3 +1,4 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { parseQty, toMoney, QtyError } from '~/lib/kernel'
 import {
@@ -5,6 +6,8 @@ import {
   applyIn,
   applyInAtReference,
   applyOut,
+  applyOutAtValue,
+  applyRevaluation,
   averageCostForDisplay,
   emptyBalance,
   type StockBalance,
@@ -156,5 +159,130 @@ describe('inventory/costing return (BR-HPP-007) and edge cases', () => {
     expect(r.next.qty).toBe('0.3333')
     const s = applyOut(r.next, q('0.1111'))
     expect(s.next.qty).toBe('0.2222')
+  })
+})
+
+describe('inventory/costing revaluation and out-at-value (BR-HPP-011)', () => {
+  it('V-58 stock part: 110/120000 revalued +6000 → 110/126000, residual 0', () => {
+    const r = applyRevaluation(bal('110', 120000), m(6000))
+    expect(r.valueDelta).toBe(6000)
+    expect(r.valueAfter).toBe(126000)
+    expect(r.qtyAfter).toBe(q('110'))
+    expect(r.residual).toBe(0)
+  })
+
+  it('negative revaluation is clamped at value 0; the rest is residual', () => {
+    const r = applyRevaluation(bal('10', 3000), m(-5000))
+    expect(r.valueDelta).toBe(-3000)
+    expect(r.valueAfter).toBe(0)
+    expect(r.residual).toBe(-2000)
+  })
+
+  it('V-62: balance ≤ 0 absorbs nothing; the whole value is residual', () => {
+    const r = applyRevaluation(bal('-5', -5000, 10000, '10'), m(2000))
+    expect(r.valueDelta).toBe(0)
+    expect(r.valueAfter).toBe(-5000)
+    expect(r.residual).toBe(2000)
+  })
+
+  it('V-61: out 20 at 22000 from 60/66000 → 40/44000, residual 0', () => {
+    const r = applyOutAtValue(bal('60', 66000), q('20'), m(22000))
+    expect(r.valueDelta).toBe(-22000)
+    expect(r.qtyAfter).toBe(q('40'))
+    expect(r.valueAfter).toBe(44000)
+    expect(r.residual).toBe(0)
+  })
+
+  it('out at value larger than the stock value is clamped; residual is negative', () => {
+    const r = applyOutAtValue(bal('10', 5000), q('4'), m(8000))
+    expect(r.valueDelta).toBe(-5000)
+    expect(r.valueAfter).toBe(0)
+    expect(r.residual).toBe(-3000)
+  })
+
+  it('out of the whole balance forces value 0 and puts the difference in residual', () => {
+    const r = applyOutAtValue(bal('5', 7000), q('5'), m(5000))
+    expect(r.valueDelta).toBe(-7000)
+    expect(r.valueAfter).toBe(0)
+    expect(r.residual).toBe(2000)
+  })
+
+  it('out at value rejects qty above the balance', () => {
+    expect(() => applyOutAtValue(bal('3', 3000), q('4'), m(4000))).toThrow(RangeError)
+  })
+
+  it('property: applied + residual always equals the requested value, and value stays ≥ 0 while qty > 0', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 1000 }),
+        fc.integer({ min: 0, max: 1_000_000 }),
+        fc.integer({ min: -2_000_000, max: 2_000_000 }),
+        (qtyInt, value, v) => {
+          const r = applyRevaluation(bal(String(qtyInt), value), m(v))
+          expect(r.valueDelta + r.residual).toBe(v)
+          expect(r.valueAfter).toBeGreaterThanOrEqual(0)
+        },
+      ),
+    )
+  })
+})
+
+describe('inventory/costing inbound onto a negative balance (BR-HPP-013)', () => {
+  it('V-66: −10/−30000 + GR 12 = 24000 → 2/4000, movement +34000, residual −10000; next sale of 1 costs 2000', () => {
+    const r = applyIn(bal('-10', -30000, 30000, '10'), q('12'), m(24000), 'DECLARED')
+    expect(r.qtyAfter).toBe(q('2'))
+    expect(r.valueAfter).toBe(4000)
+    expect(r.valueDelta).toBe(34000)
+    expect(r.residual).toBe(-10000)
+    expect(-applyOut(r.next, q('1')).valueDelta).toBe(2000)
+  })
+
+  it('V-67: mirror anomaly keeps value 0 while qty < 0; reaching qty 0 puts the whole value in residual', () => {
+    const r1 = applyIn(bal('-10', -30000, 30000, '10'), q('5'), m(40000), 'DECLARED')
+    expect(r1.qtyAfter).toBe(q('-5'))
+    expect(r1.valueAfter).toBe(0)
+    expect(r1.valueDelta).toBe(30000)
+    expect(r1.residual).toBe(10000)
+    const r2 = applyIn(r1.next, q('5'), m(40000), 'DECLARED')
+    expect(r2.qtyAfter).toBe(q('0'))
+    expect(r2.valueAfter).toBe(0)
+    expect(r2.valueDelta).toBe(0)
+    expect(r2.residual).toBe(40000)
+  })
+
+  it('V-14 is unchanged: −2/−16000 + GR 20 = 180000 → 18/164000, residual 0', () => {
+    const r = applyIn(bal('-2', -16000, 24000, '3'), q('20'), m(180000), 'DECLARED')
+    expect(r.valueAfter).toBe(164000)
+    expect(r.valueDelta).toBe(180000)
+    expect(r.residual).toBe(0)
+  })
+
+  it('a positive adjustment on a negative balance follows the same rule', () => {
+    // Reference cost 1000 but the negative value is −30000 for −10 units: +12 at 12000 would leave 2 / −18000.
+    const r = applyAdjustment(bal('-10', -30000, 1000, '1'), q('12'))
+    expect(r.valueAfter).toBe(2000)
+    expect(r.valueDelta).toBe(32000)
+    expect(r.residual).toBe(-20000)
+  })
+
+  it('property: inbound never contradicts the qty sign, valueDelta ≥ 0, and valueDelta + residual = valueIn', () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: -1000, max: 1000 }),
+        fc.integer({ min: 0, max: 1_000_000 }),
+        fc.integer({ min: 1, max: 1000 }),
+        fc.integer({ min: 0, max: 1_000_000 }),
+        (qtyBefore, absValue, qtyIn, valueIn) => {
+          const value = qtyBefore > 0 ? absValue : qtyBefore < 0 ? -absValue : 0
+          const r = applyIn(bal(String(qtyBefore), value, 1000, '1'), q(String(qtyIn)), m(valueIn), 'DECLARED')
+          const after = qtyBefore + qtyIn
+          if (after > 0) expect(r.valueAfter).toBeGreaterThanOrEqual(0)
+          if (after < 0) expect(r.valueAfter).toBeLessThanOrEqual(0)
+          if (after === 0) expect(r.valueAfter).toBe(0)
+          expect(r.valueDelta).toBeGreaterThanOrEqual(0)
+          expect(r.valueDelta + r.residual).toBe(valueIn)
+        },
+      ),
+    )
   })
 })

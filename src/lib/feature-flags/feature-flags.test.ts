@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FEATURE_FLAGS, type FeatureFlagDefinition } from './registry'
-import { resolveFlag, resolveFlagOnError } from './resolve'
+import { FEATURE_FLAGS, GR_PRICE_WARNING_FLAG, type FeatureFlagDefinition } from './registry'
+import { resolveFlag, resolveFlagOnError, resolveIntParam } from './resolve'
 
 describe('feature-flags resolution', () => {
   const closedFlag: FeatureFlagDefinition = {
@@ -14,8 +14,8 @@ describe('feature-flags resolution', () => {
     description: 'Open default flag',
   }
 
-  it('starts with an empty registry', () => {
-    expect(Object.keys(FEATURE_FLAGS)).toEqual([])
+  it('registers the built-in inventory.gr_price_warning flag', () => {
+    expect(Object.keys(FEATURE_FLAGS)).toEqual(['inventory.gr_price_warning'])
   })
 
   it('resolves active, deleted, missing, and error states per definition', () => {
@@ -29,5 +29,14 @@ describe('feature-flags resolution', () => {
 
     expect(resolveFlagOnError(closedFlag)).toBe(false)
     expect(resolveFlagOnError(openFlag)).toBe(true)
+  })
+
+  it('resolves integer params with range guard and defaults', () => {
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', null)).toBe(30)
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', { threshold_pct: 50 })).toBe(50)
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', { threshold_pct: 0 })).toBe(30)
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', { threshold_pct: 101 })).toBe(30)
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', { threshold_pct: 30.5 })).toBe(30)
+    expect(resolveIntParam(GR_PRICE_WARNING_FLAG, 'threshold_pct', { threshold_pct: '40' })).toBe(30)
   })
 })

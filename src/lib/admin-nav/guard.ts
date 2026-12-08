@@ -60,7 +60,7 @@ export function stockOverviewGuard(args: GuardArgs): void {
  */
 export function reportsIndexRedirect({ params, context }: GuardArgs): never {
   const target = firstAllowedNavPath(
-    ['reportSales', 'reportShifts', 'reportOperations'],
+    ['reportSales', 'reportShifts', 'reportOperations', 'reportPurchases'],
     context.session?.permissions ?? [],
   )
   throw redirect({

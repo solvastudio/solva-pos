@@ -16,6 +16,7 @@ import {
   applyMovements,
   applySaleStock,
   enableOutletTracking,
+  listSuppliers,
   saveGrDraft,
   saveTransferDraft,
   sendTransfer,
@@ -380,9 +381,11 @@ describe('integration: product type change rules (BR-CAT-042, BR-CAT-047)', () =
       baseUomId: f.pcsUomId,
       trackStock: true,
     })
+    const supId = (await listSuppliers(f.actor)).find((s) => s.isSystem)!.id
     await saveGrDraft(f.actor, {
       outletId: f.outletA,
-      businessDate: '2026-11-25',
+      supplierId: supId,
+      noInvoiceReason: 'Test',
       lines: [{ skuId: prodA.skus[0]!.id, uomId: f.pcsUomId, qty: '1', lineValue: 1000 }],
     })
     await expect(

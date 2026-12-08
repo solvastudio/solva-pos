@@ -1,0 +1,142 @@
+import type { StockAdjustmentDirection, StockAdjustmentReason } from '~/modules/inventory/shared'
+import type { AdjDetailView, MenuWasteLineView } from './stock-doc-types'
+
+export interface AdjFormLine {
+  key: string
+  skuId: string
+  uomId: string
+  uomCode: string
+  qty: string
+  direction: StockAdjustmentDirection | ''
+  fromMenuSkuId: string | null
+  fromMenuPortions: string | null
+}
+
+export interface AdjFormState {
+  id: string | null
+  outletId: string
+  reason: StockAdjustmentReason
+  note: string
+  lines: AdjFormLine[]
+}
+
+export interface AdjDraftInputPayload {
+  id?: string
+  outletId: string
+  reason: StockAdjustmentReason
+  note: string | null
+  lines: Array<{
+    skuId: string
+    uomId: string
+    qty: string
+    direction: StockAdjustmentDirection | null
+    fromMenuSkuId: string | null
+    fromMenuPortions: string | null
+  }>
+}
+
+let keySeq = 0
+function nextKey(): string {
+  keySeq += 1
+  return `adj-line-${keySeq}`
+}
+
+export function emptyAdjLine(): AdjFormLine {
+  return {
+    key: nextKey(),
+    skuId: '',
+    uomId: '',
+    uomCode: '',
+    qty: '',
+    direction: '',
+    fromMenuSkuId: null,
+    fromMenuPortions: null,
+  }
+}
+
+export function emptyAdjForm(): AdjFormState {
+  return {
+    id: null,
+    outletId: '',
+    reason: 'RUSAK',
+    note: '',
+    lines: [emptyAdjLine()],
+  }
+}
+
+export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
+  return {
+    id: detail.id,
+    outletId: detail.outletId,
+    reason: detail.reason,
+    note: detail.note ?? '',
+    lines: detail.lines.map((l) => ({
+      key: nextKey(),
+      skuId: l.skuId,
+      uomId: l.uomId,
+      uomCode: l.uomCode,
+      qty: l.qty,
+      direction: detail.reason === 'LAINNYA' || l.fromMenuSkuId ? l.direction : '',
+      fromMenuSkuId: l.fromMenuSkuId,
+      fromMenuPortions: l.fromMenuPortions,
+    })),
+  }
+}
+
+export function setReason(state: AdjFormState, reason: StockAdjustmentReason): AdjFormState {
+  const switching = (state.reason === 'LAINNYA') !== (reason === 'LAINNYA')
+  return {
+    ...state,
+    reason,
+    lines: state.lines.map((l) =>
+      l.fromMenuSkuId ? { ...l, direction: 'OUT' } : switching ? { ...l, direction: '' } : l,
+    ),
+  }
+}
+
+export function addMenuLines(
+  state: AdjFormState,
+  menuSkuId: string,
+  portions: string,
+  items: readonly MenuWasteLineView[],
+): AdjFormState {
+  const added: AdjFormLine[] = items.map((m) => ({
+    key: nextKey(),
+    skuId: m.skuId,
+    uomId: m.uomId,
+    uomCode: m.uomCode,
+    qty: m.qty,
+    direction: 'OUT',
+    fromMenuSkuId: menuSkuId,
+    fromMenuPortions: portions,
+  }))
+  const nonEmpty = state.lines.filter((l) => l.skuId !== '' || l.qty !== '')
+  return {
+    ...state,
+    lines: [...nonEmpty, ...added],
+  }
+}
+
+export function toAdjDraftInput(
+  state: AdjFormState,
+  skus: readonly { skuId: string; baseUomId: string }[],
+): AdjDraftInputPayload {
+  const baseBySku = new Map(skus.map((s) => [s.skuId, s.baseUomId]))
+  const lines = state.lines
+    .filter((l) => l.skuId !== '')
+    .map((l) => ({
+      skuId: l.skuId,
+      uomId: l.uomId || baseBySku.get(l.skuId) || '',
+      qty: l.qty.trim(),
+      direction: state.reason === 'LAINNYA' ? (l.direction || null) : null,
+      fromMenuSkuId: l.fromMenuSkuId,
+      fromMenuPortions: l.fromMenuPortions,
+    }))
+  return {
+    ...(state.id ? { id: state.id } : {}),
+    outletId: state.outletId,
+    reason: state.reason,
+    note: state.note.trim() || null,
+    lines,
+  }
+}

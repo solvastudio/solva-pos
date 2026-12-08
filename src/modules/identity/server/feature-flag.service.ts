@@ -56,6 +56,29 @@ export async function listFeatureFlags(actor: IdentityAuthActor): Promise<Featur
   })
 }
 
+/** Keeps only declared integer params and rejects out-of-range values (ARCHITECTURE numeric flag params). */
+function sanitizeFlagParams(
+  def: FeatureFlagDefinition,
+  params: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null {
+  if (!def.params) return params ?? null
+  const out: Record<string, number> = {}
+  for (const [name, spec] of Object.entries(def.params)) {
+    const raw = params?.[name]
+    if (raw === undefined || raw === null) {
+      out[name] = spec.default
+      continue
+    }
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < spec.min || raw > spec.max) {
+      throw new AppError('VALIDATION_FAILED', 'admin.features.err.paramRange', {
+        params: { min: String(spec.min), max: String(spec.max) },
+      })
+    }
+    out[name] = raw
+  }
+  return out
+}
+
 export async function setFeatureFlag(
   actor: IdentityAuthActor,
   rawInput: SetFeatureFlagInput,
@@ -70,7 +93,7 @@ export async function setFeatureFlag(
   const nowIso = nowIsoFrom(deps)
   const nextId = (deps?.newId ?? (() => identityIdGen.newId()))()
   const cleanNote = parsed.note?.trim() || null
-  const paramsObj = parsed.params ?? null
+  const paramsObj = sanitizeFlagParams(registry[parsed.key]!, parsed.params)
 
   return withTenant(actor.tenantId, async (tx) => {
     const existing = await findFeatureFlagByKey(tx, actor.tenantId, parsed.key)

@@ -2,9 +2,12 @@ import { webcrypto } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createIdGenerator, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
+import { createLegalEntity, createOutlet } from '~/modules/identity/public'
 import {
   applyMovements,
   cancelTransferDraft,
+  listSuppliers,
+  listTransferDestinations,
   postGr,
   receiveTransfer,
   saveGrDraft,
@@ -35,9 +38,11 @@ async function bal(t: InventoryTenant, outletId: string, skuId: string) {
 }
 
 async function gr(t: InventoryTenant, outletId: string, skuId: string, qty: string, value: number) {
+  const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
   const d = await saveGrDraft(t.actor, {
     outletId,
-    businessDate: '2026-11-20',
+    supplierId: supId,
+    noInvoiceReason: 'Transfer test seed',
     lines: [{ skuId, uomId: t.pcsUomId, qty, lineValue: value, unitCost: null }],
   })
   return postGr(t.actor, d.id)
@@ -244,5 +249,76 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
       )
     })
     await expect(sendTransfer(t.actor, draft.id)).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
+  })
+
+  it('V-65: transfer to an outlet of another legal entity is hidden and rejected (BR-TRF-005)', async () => {
+    const t = await setupInventoryTenant('trf-le')
+    const le2 = await createLegalEntity(t.actor, { name: 'PT Lain', isPkp: false })
+    const outletC = await createOutlet(t.actor, {
+      legalEntityId: le2.id,
+      code: 'OUT03',
+      name: 'Outlet 03',
+      timezone: 'Asia/Jakarta',
+      dayCutoffTime: '00:00',
+      priceTaxMode: 'EXCLUSIVE',
+    })
+    const dests = await listTransferDestinations(t.actor)
+    const le1 = dests.find((d) => d.id === t.outletA)!.legalEntityId
+    expect(dests.find((d) => d.id === outletC.id)!.legalEntityId).not.toBe(le1)
+    await expect(
+      saveTransferDraft(t.actor, {
+        fromOutletId: t.outletA,
+        toOutletId: outletC.id,
+        businessDate: '2026-11-20',
+        lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '1' }],
+      }),
+    ).rejects.toThrow(/transferCrossEntity/)
+  })
+
+  it('re-saves a draft transfer by replacing its lines; lines of a sent transfer cannot be deleted', async () => {
+    const t = await setupInventoryTenant('trf-resave')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
+    await gr(t, t.outletA, t.skuA, '20', 200000)
+
+    const draft = await saveTransferDraft(t.actor, {
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '5' }],
+    })
+    await saveTransferDraft(t.actor, {
+      id: draft.id,
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '7' }],
+    })
+
+    const savedLines = await withTenant(t.tenantId, async (tx) => {
+      const res = await tx.execute<{ qty_sent_base: string }>(sql`
+        SELECT qty_sent_base::text FROM transfer_line
+        WHERE tenant_id = ${t.tenantId}::uuid AND transfer_id = ${draft.id}::uuid`)
+      return res.rows
+    })
+    expect(savedLines).toHaveLength(1)
+    expect(normalizeQty(savedLines[0]!.qty_sent_base as Qty)).toBe('7')
+
+    await expect(
+      saveTransferDraft(t.actor, {
+        id: draft.id,
+        fromOutletId: t.outletB,
+        toOutletId: t.outletA,
+        businessDate: '2026-11-20',
+        lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '1' }],
+      }),
+    ).rejects.toThrow(/outletInvalid/)
+
+    await sendTransfer(t.actor, draft.id)
+    await expect(
+      withTenant(t.tenantId, (tx) =>
+        tx.execute(sql`DELETE FROM transfer_line WHERE tenant_id = ${t.tenantId}::uuid AND transfer_id = ${draft.id}::uuid`),
+      ),
+    ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/cannot be deleted/) } })
   })
 })

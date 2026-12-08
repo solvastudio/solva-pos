@@ -12,6 +12,7 @@ import { stocktake as stocktakeTable, stocktakeLine as stocktakeLineTable } from
 import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { applyAdjustment, emptyBalance, type StockBalance } from '../domain/costing'
 import { resolveStockMinus } from './stock-flags.service'
+import { lockOutletForStocktake } from './stocktake-guard'
 
 /** Rows per set-based UPDATE; keeps bind parameters far below the PostgreSQL limit of 65,535. */
 const LINE_UPDATE_BATCH = 1000
@@ -81,6 +82,8 @@ export async function createStocktake(actor: IdentityAuthActor, input: Stocktake
     const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, input.outletId)
     if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
+    // Waits for in-flight guarded documents to commit so the snapshot includes them.
+    await lockOutletForStocktake(tx, input.outletId, true)
     const snapshotRows = await tx.execute<{ sku_id: string; qty: string }>(sql`
       SELECT sku_id, qty::text AS qty FROM stock_balance
       WHERE tenant_id = ${actor.tenantId}::uuid AND outlet_id = ${input.outletId}::uuid
@@ -169,7 +172,8 @@ async function loadStocktakeLines(tx: TenantTx, tenantId: string, id: string): P
 }
 
 /** Value-impact preview before posting (confirmation dialog). Uses the current balance; writes nothing. */
-export async function previewStocktake(actor: IdentityAuthActor, id: string): Promise<{ lineCount: number; totalDeltaValue: number }> {
+export async function previewStocktake(actor: IdentityAuthActor, id: string): Promise<{ lineCount: number; totalDeltaValue: number | null }> {
+  const canViewCost = actor.permissions.has('inventory.view_cost')
   return withTenant(actor.tenantId, async (tx) => {
     const res = await tx.execute<{ outlet_id: string; status: string }>(sql`
       SELECT outlet_id, status FROM stocktake WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${id}::uuid
@@ -186,7 +190,7 @@ export async function previewStocktake(actor: IdentityAuthActor, id: string): Pr
       const r = applyAdjustment(balances.get(l.skuId) ?? emptyBalance(), delta)
       total += r.valueDelta
     }
-    return { lineCount: work.length, totalDeltaValue: total }
+    return { lineCount: work.length, totalDeltaValue: canViewCost ? total : null }
   })
 }
 
@@ -194,7 +198,8 @@ export async function previewStocktake(actor: IdentityAuthActor, id: string): Pr
  * Posts a stocktake (BR-STK-030..032): for each line, `delta = counted − snapshot` is applied as
  * ADJUST against the balance AT POSTING TIME (sales after the snapshot are not lost, BR-STK-031).
  */
-export async function postStocktake(actor: IdentityAuthActor, id: string): Promise<{ docNo: string; totalDeltaValue: number; applied: number }> {
+export async function postStocktake(actor: IdentityAuthActor, id: string): Promise<{ docNo: string; totalDeltaValue: number | null; applied: number }> {
+  const canViewCost = actor.permissions.has('inventory.view_cost')
   return withTenant(actor.tenantId, async (tx) => {
     const cur = await lockStocktake(tx, actor.tenantId, id)
     requireActorPermission(actor, 'inventory.manage', { outletId: cur.outletId })
@@ -271,7 +276,7 @@ export async function postStocktake(actor: IdentityAuthActor, id: string): Promi
       actorUserId: actor.appUserId,
       afterData: { doc_no: docNo, line_count: lines.length, adjusted: intents.length, total_delta_value: total },
     })
-    return { docNo, totalDeltaValue: total, applied: intents.length }
+    return { docNo, totalDeltaValue: canViewCost ? total : null, applied: intents.length }
   })
 }
 

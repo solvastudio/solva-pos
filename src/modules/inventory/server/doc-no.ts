@@ -10,7 +10,16 @@ import type { TenantTx } from '~/server/db'
  * parallel postings receive different numbers. Gaps are allowed. Above 9999 the sequence widens to 5 digits.
  */
 
-export type DocKind = 'GR' | 'TRF' | 'OPN'
+export type DocKind = 'GR' | 'TRF' | 'OPN' | 'GRA' | 'GRR' | 'ADJ'
+
+const DOC_TABLE: Record<DocKind, string> = {
+  GR: 'goods_receipt',
+  TRF: 'transfer',
+  OPN: 'stocktake',
+  GRA: 'gr_adjustment',
+  GRR: 'purchase_return',
+  ADJ: 'stock_adjustment',
+}
 
 export function draftDocNo(): string {
   return `DRAFT-${crypto.randomUUID().slice(0, 8)}`
@@ -47,17 +56,8 @@ async function maxSequence(
   prefix: string,
 ): Promise<number> {
   const pattern = `${prefix}%`
-  const row =
-    kind === 'GR'
-      ? await tx.execute<{ m: number | string | null }>(sql`
-          SELECT MAX(CAST(split_part(doc_no, '-', 4) AS int)) AS m FROM goods_receipt
-          WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid AND doc_no LIKE ${pattern}`)
-      : kind === 'TRF'
-        ? await tx.execute<{ m: number | string | null }>(sql`
-            SELECT MAX(CAST(split_part(doc_no, '-', 4) AS int)) AS m FROM transfer
-            WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid AND doc_no LIKE ${pattern}`)
-        : await tx.execute<{ m: number | string | null }>(sql`
-            SELECT MAX(CAST(split_part(doc_no, '-', 4) AS int)) AS m FROM stocktake
-            WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid AND doc_no LIKE ${pattern}`)
+  const row = await tx.execute<{ m: number | string | null }>(sql`
+    SELECT MAX(CAST(split_part(doc_no, '-', 4) AS int)) AS m FROM ${sql.identifier(DOC_TABLE[kind])}
+    WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid AND doc_no LIKE ${pattern}`)
   return Number(row.rows[0]?.m ?? 0)
 }

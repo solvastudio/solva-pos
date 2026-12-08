@@ -416,3 +416,46 @@ export interface DashboardReportResult {
   readonly recentShifts: readonly ShiftReportRow[]
   readonly attentionCounts: DashboardAttentionCounts
 }
+
+export const PURCHASE_SUMMARY_GROUP_BY = ['SUPPLIER', 'SKU'] as const
+export type PurchaseSummaryGroupBy = (typeof PURCHASE_SUMMARY_GROUP_BY)[number]
+
+export const PurchaseSummaryRequestSchema = z.object({
+  filter: ReportFilterSchema,
+  by: z.enum(PURCHASE_SUMMARY_GROUP_BY),
+})
+export type PurchaseSummaryRequest = z.input<typeof PurchaseSummaryRequestSchema>
+
+/** One R-05 row (PRD ch. 12): money in integer rupiah. */
+export interface PurchaseSummaryRow {
+  /** supplier_id or sku_id. */
+  readonly key: string
+  /** Supplier name, or product name for SKU rows. */
+  readonly name: string
+  /** SKU code for SKU rows, null for supplier rows. */
+  readonly code: string | null
+  readonly gross: number
+  readonly discount: number
+  readonly charges: number
+  readonly adjustments: number
+  readonly ppn: number
+  readonly returns: number
+  readonly net: number
+}
+
+export interface PurchaseSummaryTotals {
+  readonly gross: number
+  readonly discount: number
+  readonly charges: number
+  readonly adjustments: number
+  readonly ppn: number
+  readonly returns: number
+  readonly net: number
+}
+
+export interface PurchaseSummaryResult {
+  readonly by: PurchaseSummaryGroupBy
+  readonly rows: readonly PurchaseSummaryRow[]
+  readonly totals: PurchaseSummaryTotals
+  readonly truncated: boolean
+}

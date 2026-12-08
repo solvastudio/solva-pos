@@ -22,6 +22,7 @@ import { stockOverviewGuard } from '~/lib/admin-nav/guard'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { R02Row } from '~/modules/inventory/public'
+import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/stock/')({
   beforeLoad: stockOverviewGuard,
@@ -36,9 +37,11 @@ function AdminStockPage() {
   const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const showStockError = useStockErrorToast()
   const queryClient = useQueryClient()
   const { session } = Route.useRouteContext()
   const canManageStock = session?.permissions.includes('inventory.manage') ?? false
+  const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false
 
   const [outletId, setOutletId] = useState('')
   const [scope, setScope] = useState<Scope>('ALL')
@@ -65,15 +68,13 @@ function AdminStockPage() {
   })
 
   const activateMut = useMutation({
-    mutationFn: (id: string) => enableOutletTrackingFn({ data: { outletId: id } }),
+    mutationFn: async (id: string) => unwrapAction(await enableOutletTrackingFn({ data: { outletId: id } })),
     onSuccess: async () => {
       setActivateOpen(false)
       toast.show({ tone: 'success', message: t('admin.stock.activated') })
       await queryClient.invalidateQueries({ queryKey: ['admin', slug, 'stock'] })
     },
-    onError: () => {
-      toast.show({ tone: 'danger', message: t('admin.stock.activateFailed') })
-    },
+    onError: showStockError,
   })
 
   const report = reportQuery.data
@@ -88,28 +89,39 @@ function AdminStockPage() {
       id: 'sku',
       header: t('admin.stock.colItem'),
       cell: (r) => (
-        <span>
+        <SpaLink
+          href={tenantHref(slug, `/admin/stock/card?outletId=${r.outletId}&skuId=${r.skuId}`)}
+          className="text-action-ink underline-offset-2 hover:underline"
+        >
           <span className="font-mono">{r.skuCode}</span> — {r.productName}
-        </span>
+        </SpaLink>
       ),
     },
     { id: 'qty', header: t('admin.stock.colQty'), align: 'right', numeric: true, cell: (r) => <span className="font-mono tabular-nums">{r.qty}</span> },
-    {
-      id: 'avg',
-      header: t('admin.stock.colAvgCost'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => (
-        <span className="font-mono tabular-nums">{r.avgCost === null ? t('common.dash') : r.avgCost}</span>
-      ),
-    },
-    {
-      id: 'value',
-      header: t('admin.stock.colValue'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => <span className="font-mono tabular-nums">{formatMoney(toMoney(r.inventoryValue), locale)}</span>,
-    },
+    ...(canViewCost
+      ? [
+          {
+            id: 'avg',
+            header: t('admin.stock.colAvgCost'),
+            align: 'right' as const,
+            numeric: true,
+            cell: (r: R02Row) => (
+              <span className="font-mono tabular-nums">{r.avgCost === null ? t('common.dash') : r.avgCost}</span>
+            ),
+          },
+          {
+            id: 'value',
+            header: t('admin.stock.colValue'),
+            align: 'right' as const,
+            numeric: true,
+            cell: (r: R02Row) => (
+              <span className="font-mono tabular-nums">
+                {r.inventoryValue === null ? t('common.dash') : formatMoney(toMoney(r.inventoryValue), locale)}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       id: 'transit',
       header: t('admin.stock.colInTransit'),
@@ -118,7 +130,9 @@ function AdminStockPage() {
       cell: (r) =>
         Number(r.qtyInTransit) > 0 ? (
           <span className="font-mono tabular-nums">
-            {r.qtyInTransit} · {formatMoney(toMoney(r.valueInTransit), locale)}
+            {canViewCost && r.valueInTransit !== null
+              ? `${r.qtyInTransit} · ${formatMoney(toMoney(r.valueInTransit), locale)}`
+              : r.qtyInTransit}
           </span>
         ) : (
           t('common.dash')
@@ -138,23 +152,40 @@ function AdminStockPage() {
     },
   ]
 
-  const totalColumns: readonly DataTableColumn<NonNullable<typeof report>['totals'][number]>[] = [
+  type R02TotalRow = NonNullable<typeof report>['totals'][number]
+  const totalColumns: readonly DataTableColumn<R02TotalRow>[] = [
     { id: 'outlet', header: t('admin.stock.colOutlet'), cell: (r) => r.outletName || r.outletCode },
-    {
-      id: 'value',
-      header: t('admin.stock.colValue'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => <span className="font-mono tabular-nums">{formatMoney(toMoney(r.inventoryValue), locale)}</span>,
-    },
+    ...(canViewCost
+      ? [
+          {
+            id: 'value',
+            header: t('admin.stock.colValue'),
+            align: 'right' as const,
+            numeric: true,
+            cell: (r: R02TotalRow) => (
+              <span className="font-mono tabular-nums">
+                {r.inventoryValue === null ? t('common.dash') : formatMoney(toMoney(r.inventoryValue), locale)}
+              </span>
+            ),
+          },
+        ]
+      : []),
     { id: 'neg', header: t('admin.stock.colNegativeCount'), align: 'right', numeric: true, cell: (r) => r.negativeCount },
-    {
-      id: 'transit',
-      header: t('admin.stock.colInTransitValue'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => <span className="font-mono tabular-nums">{formatMoney(toMoney(r.valueInTransit), locale)}</span>,
-    },
+    ...(canViewCost
+      ? [
+          {
+            id: 'transit',
+            header: t('admin.stock.colInTransitValue'),
+            align: 'right' as const,
+            numeric: true,
+            cell: (r: R02TotalRow) => (
+              <span className="font-mono tabular-nums">
+                {r.valueInTransit === null ? t('common.dash') : formatMoney(toMoney(r.valueInTransit), locale)}
+              </span>
+            ),
+          },
+        ]
+      : []),
   ]
 
   return (

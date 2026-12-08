@@ -5,10 +5,13 @@ import { addMoney, toMoney, ZERO } from '~/lib/kernel'
 import { withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import {
+  PurchaseSummaryRequestSchema,
   ReportFilterSchema,
   type DashboardDailyPoint,
   type DashboardReportResult,
   type OpsReportResult,
+  type PurchaseSummaryRequest,
+  type PurchaseSummaryResult,
   type ReportCsvExportResult,
   type ReportExportKind,
   type ReportFilter,
@@ -19,6 +22,7 @@ import {
 import { querySalesReport } from './r01-sales.repo'
 import { queryShiftReport } from './r03-shifts.repo'
 import { queryDashboardAttentionCounts, queryOpsReport } from './r04-ops.repo'
+import { queryPurchaseSummary } from './r05-purchases.repo'
 import { withReportSlot } from './report-slot'
 
 export interface ReportActorContext {
@@ -506,3 +510,62 @@ export async function exportReportCsv(
 }
 
 export const exportCsv = exportReportCsv
+
+function assertCanViewCost(actor: ReportActorContext): void {
+  if (!hasReportPermission(actor, 'inventory.view_cost')) {
+    throw new AppError('FORBIDDEN', 'Missing permission inventory.view_cost')
+  }
+}
+
+export async function getPurchaseSummary(
+  actor: ReportActorContext,
+  request: PurchaseSummaryRequest,
+): Promise<PurchaseSummaryResult> {
+  const parsed = PurchaseSummaryRequestSchema.safeParse(request)
+  if (!parsed.success) {
+    throw new AppError(
+      'VALIDATION_FAILED',
+      parsed.error.issues.map((i) => i.message).join('; ') || 'Invalid report filter',
+    )
+  }
+  assertCanViewCost(actor)
+  const { filter, by } = parsed.data
+  return withReportSlot(actor.tenantId, () =>
+    withTenantReadOnly(actor.tenantId, async (tx) => {
+      await tx.execute(sql.raw(`SET LOCAL statement_timeout = '15s'`))
+      const outletIds = await resolveScopedOutletIds(tx, actor, filter.outletIds)
+      return queryPurchaseSummary(tx, {
+        tenantId: actor.tenantId,
+        outletIds,
+        from: filter.from,
+        to: filter.to,
+        by,
+      })
+    }),
+  )
+}
+
+export async function exportPurchaseSummaryCsv(
+  actor: ReportActorContext,
+  request: PurchaseSummaryRequest,
+): Promise<ReportCsvExportResult> {
+  const summary = await getPurchaseSummary(actor, request)
+  const { filter, by } = request
+  const filename = `solva-purchases-${by.toLowerCase()}-${filter.from}-${filter.to}.csv`
+  const headers =
+    by === 'SUPPLIER'
+      ? ['supplier', 'gross', 'discount', 'charges', 'adjustments', 'ppn', 'returns', 'net']
+      : ['product', 'sku_code', 'gross', 'discount', 'charges', 'adjustments', 'ppn', 'returns', 'net']
+
+  const rows = summary.rows.map((r) =>
+    by === 'SUPPLIER'
+      ? [r.name, r.gross, r.discount, r.charges, r.adjustments, r.ppn, r.returns, r.net]
+      : [r.name, r.code ?? '', r.gross, r.discount, r.charges, r.adjustments, r.ppn, r.returns, r.net],
+  )
+
+  return {
+    filename,
+    csv: toCsv(rows, headers, { withBom: true }),
+    rowCount: rows.length,
+  }
+}

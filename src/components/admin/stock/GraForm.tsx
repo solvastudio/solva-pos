@@ -1,0 +1,535 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button, Dialog, Field, Input, MoneyInput, Segmented, Select, useToast } from '~/components/ui'
+import { getGrFn, listGrFn, listGrLineNetStatesFn } from '~/functions/inventory/stock-read.fn'
+import { postGraFn, previewGraFn, saveGraDraftFn } from '~/functions/inventory/stock-write.fn'
+import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import {
+  GR_ADJUSTMENT_REASONS,
+  type GrAdjustmentQtyMode,
+  type GrAdjustmentReason,
+} from '~/modules/inventory/shared'
+import {
+  autoSplit,
+  defaultValueNegativeForReason,
+  emptyGraForm,
+  linesFromNetStates,
+  toGraDraftInput,
+  type GraFormLine,
+  type GraFormState,
+} from './gra-form-state'
+import type { GraPostResultView, GrRow } from './stock-doc-types'
+import { unwrapAction, useSkuOptions, useStockErrorToast, useStockInvalidate } from './stock-shared'
+
+export interface GraFormProps {
+  initial: GraFormState | null
+  /** Preselected goods receipt for a new draft (from the GR detail panel). */
+  goodsReceiptId?: string
+  canViewCost: boolean
+  onDone: () => void
+}
+
+function formatSignedMoney(amount: number, locale: LocaleId): string {
+  const formatted = formatMoney(toMoney(amount), locale)
+  return amount > 0 ? `+${formatted}` : formatted
+}
+
+function isNonZeroQtyText(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (trimmed === '') return false
+  const n = Number(trimmed)
+  return Number.isNaN(n) || n !== 0
+}
+
+export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFormProps) {
+  const { t, i18n } = useTranslation()
+  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { slug } = useCurrentTenant()
+  const toast = useToast()
+  const showStockError = useStockErrorToast()
+  const invalidate = useStockInvalidate()
+  const skus = useSkuOptions({ stockableOnly: true })
+
+  const [state, setState] = useState<GraFormState>(
+    () => initial ?? emptyGraForm(goodsReceiptId ?? ''),
+  )
+  const [syncedGrId, setSyncedGrId] = useState<string>(() =>
+    initial && initial.lines.length > 0 ? initial.goodsReceiptId : '',
+  )
+  const [splitAmount, setSplitAmount] = useState<number | null>(null)
+  const [splitNegative, setSplitNegative] = useState<boolean>(false)
+  const [previewResult, setPreviewResult] = useState<GraPostResultView | null>(null)
+
+  const grListQuery = useQuery({
+    queryKey: ['admin', slug, 'stock', 'gr'],
+    queryFn: () => listGrFn({ data: {} }),
+  })
+  const postedGrs = useMemo(
+    () => ((grListQuery.data ?? []) as readonly GrRow[]).filter((g) => g.status === 'POSTED'),
+    [grListQuery.data],
+  )
+
+  const netStatesQuery = useQuery({
+    queryKey: ['admin', slug, 'stock', 'gr-line-states', state.goodsReceiptId],
+    queryFn: () => listGrLineNetStatesFn({ data: { goodsReceiptId: state.goodsReceiptId } }),
+    enabled: state.goodsReceiptId !== '',
+  })
+
+  const grDetailQuery = useQuery({
+    queryKey: ['admin', slug, 'stock', 'gr', state.goodsReceiptId],
+    queryFn: () => getGrFn({ data: { id: state.goodsReceiptId } }),
+    enabled: state.goodsReceiptId !== '',
+  })
+
+  useEffect(() => {
+    if (!state.goodsReceiptId || !netStatesQuery.data || syncedGrId === state.goodsReceiptId) return
+    setSyncedGrId(state.goodsReceiptId)
+    setState((cur) =>
+      cur.goodsReceiptId === state.goodsReceiptId
+        ? { ...cur, lines: linesFromNetStates(netStatesQuery.data, cur.reason) }
+        : cur,
+    )
+  }, [state.goodsReceiptId, netStatesQuery.data, syncedGrId])
+
+  const updateLine = (grLineId: string, patch: Partial<GraFormLine>) =>
+    setState((cur) => ({
+      ...cur,
+      lines: cur.lines.map((l) => (l.grLineId === grLineId ? { ...l, ...patch } : l)),
+    }))
+
+  const handleGrChange = (nextGrId: string) => {
+    setSyncedGrId('')
+    setSplitAmount(null)
+    setPreviewResult(null)
+    setState((cur) => ({
+      ...cur,
+      goodsReceiptId: nextGrId,
+      lines: [],
+    }))
+  }
+
+  const handleReasonChange = (nextReason: GrAdjustmentReason) => {
+    setSplitAmount(null)
+    setSplitNegative(defaultValueNegativeForReason(nextReason))
+    setPreviewResult(null)
+    setState((cur) => ({
+      ...cur,
+      reason: nextReason,
+      lines: linesFromNetStates(netStatesQuery.data ?? cur.lines, nextReason),
+    }))
+  }
+
+  const weights = useMemo(
+    () =>
+      state.lines.map((l) =>
+        state.reason === 'KOREKSI_PPN'
+          ? l.taxable
+            ? (l.netPpn ?? 0)
+            : 0
+          : (l.netCostValue ?? 0),
+      ),
+    [state.lines, state.reason],
+  )
+  const totalWeight = useMemo(() => weights.reduce((a, w) => a + w, 0), [weights])
+
+  const applyAutoSplit = () => {
+    if (!splitAmount || totalWeight <= 0) return
+    const negative =
+      state.reason === 'BIAYA_SUSULAN'
+        ? false
+        : state.reason === 'REBATE'
+          ? true
+          : splitNegative
+    const signedTotal = negative ? -splitAmount : splitAmount
+    const parts = autoSplit(signedTotal, weights)
+    setState((cur) => ({
+      ...cur,
+      lines: cur.lines.map((l, idx) => {
+        const part = parts[idx] ?? 0
+        if (cur.reason === 'KOREKSI_PPN') {
+          return {
+            ...l,
+            ppnAbs: part === 0 ? null : Math.abs(part),
+            ppnNegative: part < 0,
+          }
+        }
+        return {
+          ...l,
+          valueAbs: part === 0 ? null : Math.abs(part),
+          valueNegative: part < 0 ? true : defaultValueNegativeForReason(cur.reason),
+        }
+      }),
+    }))
+  }
+
+  const draftPayload = useMemo(() => toGraDraftInput(state), [state])
+  const canSubmit = state.goodsReceiptId !== '' && draftPayload.lines.length > 0
+
+  const saveMut = useMutation({
+    mutationFn: async () => unwrapAction(await saveGraDraftFn({ data: toGraDraftInput(state) })),
+    onSuccess: async (res) => {
+      setState((cur) => ({ ...cur, id: res.id }))
+      toast.show({ tone: 'success', message: t('admin.stock.gra.draftSaved', { docNo: res.docNo }) })
+      await invalidate()
+    },
+    onError: showStockError,
+  })
+
+  const preparePostMut = useMutation({
+    mutationFn: async () => {
+      const saved = unwrapAction(await saveGraDraftFn({ data: toGraDraftInput(state) }))
+      const preview = unwrapAction(await previewGraFn({ data: { id: saved.id } }))
+      return { savedId: saved.id, preview }
+    },
+    onSuccess: ({ savedId, preview }) => {
+      setState((cur) => ({ ...cur, id: savedId }))
+      setPreviewResult(preview)
+    },
+    onError: showStockError,
+  })
+
+  const postMut = useMutation({
+    mutationFn: async (id: string) => unwrapAction(await postGraFn({ data: { id } })),
+    onSuccess: async (res) => {
+      setPreviewResult(null)
+      toast.show({ tone: 'success', message: t('admin.stock.gra.posted', { docNo: res.docNo }) })
+      await invalidate()
+      onDone()
+    },
+    onError: (err) => {
+      setPreviewResult(null)
+      showStockError(err)
+    },
+  })
+
+  const skuInfo = (skuId: string) => {
+    const sku = skus.find((s) => s.skuId === skuId)
+    return {
+      label: sku ? `${sku.skuCode} — ${sku.productName}` : skuId,
+      uomCode: sku?.baseUomCode ?? '',
+    }
+  }
+
+  const submittedLines = useMemo(
+    () =>
+      draftPayload.lines
+        .map((dl) => state.lines.find((l) => l.grLineId === dl.grLineId))
+        .filter((l): l is GraFormLine => l !== undefined),
+    [draftPayload.lines, state.lines],
+  )
+
+  const signOptions = [
+    { value: 'PLUS', label: t('admin.stock.gra.signPlus') },
+    { value: 'MINUS', label: t('admin.stock.gra.signMinus') },
+  ]
+  const dash = t('common.dash')
+
+  return (
+    <section aria-labelledby="gra-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="gra-form-title" className="text-h3 font-semibold text-ink">
+          {t('admin.stock.gra.formTitle')}
+        </h2>
+        <Button variant="ghost" size="sm" onClick={onDone}>
+          {t('common.back')}
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Field label={t('admin.stock.gra.grRef')} htmlFor="gra-gr-ref">
+          <Select
+            id="gra-gr-ref"
+            disabled={state.id !== null}
+            options={[
+              { value: '', label: t('admin.stock.chooseItem') },
+              ...postedGrs.map((g) => ({
+                value: g.id,
+                label: g.supplierRef ? `${g.docNo} · ${g.supplierRef}` : g.docNo,
+              })),
+            ]}
+            value={state.goodsReceiptId}
+            onValueChange={handleGrChange}
+          />
+        </Field>
+        <Field label={t('admin.stock.gra.reasonLabel')} htmlFor="gra-reason">
+          <Select
+            id="gra-reason"
+            options={GR_ADJUSTMENT_REASONS.map((r) => ({
+              value: r,
+              label: t(`admin.stock.gra.reason.${r}`),
+            }))}
+            value={state.reason}
+            onValueChange={(v) => handleReasonChange(v as GrAdjustmentReason)}
+          />
+        </Field>
+      </div>
+
+      {grDetailQuery.data?.isPkp && state.reason === 'KOREKSI_PPN' ? (
+        <div role="status" className="rounded-control bg-info-soft p-3 text-body-sm text-info-ink">
+          {t('admin.stock.gra.pkpPpnNotice')}
+        </div>
+      ) : null}
+
+      {canViewCost && state.reason !== 'KOREKSI_QTY' && state.lines.length > 0 ? (
+        <div className="flex flex-wrap items-end gap-3 rounded-control border border-line bg-surface-sunken/50 p-3">
+          {state.reason === 'KOREKSI_HARGA' || state.reason === 'KOREKSI_PPN' ? (
+            <Segmented
+              size="sm"
+              ariaLabel={t('admin.stock.gra.autoSplitAmount')}
+              options={signOptions}
+              value={splitNegative ? 'MINUS' : 'PLUS'}
+              onChange={(v) => setSplitNegative(v === 'MINUS')}
+            />
+          ) : null}
+          <Field label={t('admin.stock.gra.autoSplitAmount')} htmlFor="gra-split-amount" className="min-w-44 flex-1">
+            <MoneyInput
+              id="gra-split-amount"
+              ariaLabel={t('admin.stock.gra.autoSplitAmount')}
+              value={splitAmount}
+              onChange={setSplitAmount}
+            />
+          </Field>
+          <Button
+            variant="secondary"
+            size="md"
+            disabled={totalWeight <= 0 || !splitAmount}
+            onClick={applyAutoSplit}
+          >
+            {t('admin.stock.gra.autoSplit')}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-3">
+        {state.lines.map((line) => {
+          const info = skuInfo(line.skuId)
+          const qtyFilled = isNonZeroQtyText(line.qtyDelta)
+          const paidBaseZero = Number(line.qtyBase) <= 0
+          const showSign = state.reason === 'KOREKSI_HARGA' || state.reason === 'KOREKSI_QTY'
+          const unitCode = line.baseUomCode || info.uomCode
+          const netQtyText = unitCode ? `${line.netQtyBase} ${unitCode}` : line.netQtyBase
+
+          return (
+            <div
+              key={line.grLineId}
+              className="flex flex-col gap-3 rounded-control border border-line bg-surface-sunken/40 p-3"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="font-medium text-ink">{info.label}</span>
+                <span className="text-caption text-ink-soft">
+                  {`${t('admin.stock.gra.colNetQty')}: ${netQtyText}`}
+                </span>
+              </div>
+
+              {state.reason === 'KOREKSI_PPN' ? (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-label font-medium text-ink">{t('admin.stock.gra.colPpnDelta')}</span>
+                  <div className="flex items-center gap-2">
+                    <Segmented
+                      size="sm"
+                      disabled={!line.taxable}
+                      ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${line.lineNo}`}
+                      options={signOptions}
+                      value={line.ppnNegative ? 'MINUS' : 'PLUS'}
+                      onChange={(v) => updateLine(line.grLineId, { ppnNegative: v === 'MINUS' })}
+                    />
+                    <MoneyInput
+                      id={`gra-ppn-${line.grLineId}`}
+                      disabled={!line.taxable}
+                      ariaLabel={`${t('admin.stock.gra.colPpnDelta')} ${info.label}`}
+                      value={line.ppnAbs}
+                      onChange={(val) => updateLine(line.grLineId, { ppnAbs: val })}
+                    />
+                  </div>
+                </div>
+              ) : state.reason === 'KOREKSI_QTY' ? (
+                <div className="flex flex-col gap-3">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <Field label={t('admin.stock.gra.colQtyDelta')} htmlFor={`gra-qd-${line.grLineId}`}>
+                      <Input
+                        id={`gra-qd-${line.grLineId}`}
+                        inputMode="decimal"
+                        value={line.qtyDelta}
+                        onChange={(e) => {
+                          const next = e.target.value
+                          updateLine(line.grLineId, {
+                            qtyDelta: next,
+                            qtyMode: isNonZeroQtyText(next) ? line.qtyMode : null,
+                          })
+                        }}
+                      />
+                    </Field>
+                    <Field label={t('admin.stock.gra.colBonusDelta')} htmlFor={`gra-qb-${line.grLineId}`}>
+                      <Input
+                        id={`gra-qb-${line.grLineId}`}
+                        inputMode="decimal"
+                        value={line.qtyBonusDelta}
+                        onChange={(e) => updateLine(line.grLineId, { qtyBonusDelta: e.target.value })}
+                      />
+                    </Field>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
+                      <div className="flex items-center gap-2">
+                        <Segmented
+                          size="sm"
+                          ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
+                          options={signOptions}
+                          value={line.valueNegative ? 'MINUS' : 'PLUS'}
+                          onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
+                        />
+                        <MoneyInput
+                          id={`gra-val-${line.grLineId}`}
+                          ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
+                          value={line.valueAbs}
+                          onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  {qtyFilled ? (
+                    <div className="flex flex-col gap-1">
+                      <span className="text-label font-medium text-ink">{t('admin.stock.gra.colQtyMode')}</span>
+                      <Segmented
+                        size="sm"
+                        ariaLabel={t('admin.stock.gra.colQtyMode')}
+                        options={[
+                          {
+                            value: 'UNIT_PRICE',
+                            label: t('admin.stock.gra.modeUnitPrice'),
+                            disabled: paidBaseZero,
+                          },
+                          { value: 'TOTAL', label: t('admin.stock.gra.modeTotal') },
+                        ]}
+                        value={line.qtyMode ?? ''}
+                        onChange={(v) => updateLine(line.grLineId, { qtyMode: v as GrAdjustmentQtyMode })}
+                      />
+                      {line.qtyMode ? (
+                        <span className="text-caption text-ink-soft">
+                          {line.qtyMode === 'UNIT_PRICE'
+                            ? t('admin.stock.gra.modeUnitPriceHelp')
+                            : t('admin.stock.gra.modeTotalHelp')}
+                        </span>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-label font-medium text-ink">{t('admin.stock.gra.colValueDelta')}</span>
+                  <div className="flex items-center gap-2">
+                    {showSign ? (
+                      <Segmented
+                        size="sm"
+                        ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${line.lineNo}`}
+                        options={signOptions}
+                        value={line.valueNegative ? 'MINUS' : 'PLUS'}
+                        onChange={(v) => updateLine(line.grLineId, { valueNegative: v === 'MINUS' })}
+                      />
+                    ) : null}
+                    <MoneyInput
+                      id={`gra-val-${line.grLineId}`}
+                      ariaLabel={`${t('admin.stock.gra.colValueDelta')} ${info.label}`}
+                      value={line.valueAbs}
+                      onChange={(val) => updateLine(line.grLineId, { valueAbs: val })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      <Field label={t('admin.stock.gr.note')} htmlFor="gra-note">
+        <Input
+          id="gra-note"
+          maxLength={500}
+          value={state.note}
+          onChange={(e) => setState((cur) => ({ ...cur, note: e.target.value }))}
+        />
+      </Field>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="secondary" size="md" onClick={onDone}>
+          {t('common.cancel')}
+        </Button>
+        <Button
+          variant="secondary"
+          size="md"
+          disabled={!canSubmit}
+          loading={saveMut.isPending}
+          onClick={() => saveMut.mutate()}
+        >
+          {t('admin.stock.gr.saveDraft')}
+        </Button>
+        <Button
+          variant="primary"
+          size="md"
+          disabled={!canSubmit}
+          loading={preparePostMut.isPending || postMut.isPending}
+          onClick={() => preparePostMut.mutate()}
+        >
+          {t('admin.stock.gra.postAction')}
+        </Button>
+      </div>
+
+      <Dialog
+        open={previewResult !== null}
+        onOpenChange={(open) => !open && setPreviewResult(null)}
+        title={t('admin.stock.gra.postTitle')}
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" size="md" onClick={() => setPreviewResult(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              loading={postMut.isPending}
+              onClick={() => previewResult && postMut.mutate(previewResult.id)}
+            >
+              {t('admin.stock.gra.postAction')}
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3 text-body-sm">
+          {canViewCost && previewResult ? (
+            <div className="overflow-x-auto rounded-control border border-line">
+              <table className="w-full text-left text-body-sm">
+                <thead className="border-b border-line bg-surface-sunken text-caption text-ink-soft">
+                  <tr>
+                    <th className="p-2">{t('admin.stock.colItem')}</th>
+                    <th className="p-2 text-right">{t('admin.stock.gra.toStock')}</th>
+                    <th className="p-2 text-right">{t('admin.stock.gra.toCogs')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewResult.lines.map((pl, idx) => {
+                    const matched = submittedLines[idx]
+                    const label = matched ? skuInfo(matched.skuId).label : `#${pl.lineNo}`
+                    return (
+                      <tr key={pl.lineId} className="border-b border-line last:border-b-0">
+                        <td className="p-2">{label}</td>
+                        <td className="p-2 text-right font-mono tabular-nums">
+                          {pl.stockValueDelta !== null ? formatSignedMoney(pl.stockValueDelta, locale) : dash}
+                        </td>
+                        <td className="p-2 text-right font-mono tabular-nums">
+                          {pl.cogsDelta !== null ? formatSignedMoney(pl.cogsDelta, locale) : dash}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <p className="text-ink-soft">{t('admin.stock.gra.postHelp')}</p>
+        </div>
+      </Dialog>
+    </section>
+  )
+}

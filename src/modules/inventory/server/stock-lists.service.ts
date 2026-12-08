@@ -4,7 +4,6 @@ import { isUuid, normalizeQty, parseQty, subQty } from '~/lib/kernel'
 import {
   requireActorPermission,
   type IdentityAuthActor,
-  type OutletOptionView,
 } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant } from '~/server/db'
@@ -27,16 +26,24 @@ export interface TransferListRow {
   readonly businessDate: string
 }
 
-/** Active outlets a transfer may be sent to. Any outlet is a valid destination, so this is not limited to the actor's scope. */
-export async function listTransferDestinations(actor: IdentityAuthActor): Promise<OutletOptionView[]> {
+/** Transfer destination option; `legalEntityId` lets the form keep only same-entity outlets (BR-TRF-005). */
+export interface TransferDestinationView {
+  readonly id: string
+  readonly code: string
+  readonly name: string
+  readonly legalEntityId: string
+}
+
+/** Active outlets (any scope) with their legal entity; the form keeps only outlets of the source's legal entity (BR-TRF-005). */
+export async function listTransferDestinations(actor: IdentityAuthActor): Promise<TransferDestinationView[]> {
   requireActorPermission(actor, 'inventory.manage')
   return withTenant(actor.tenantId, async (tx) => {
-    const res = await tx.execute<{ id: string; code: string; name: string }>(sql`
-      SELECT id, code, name FROM outlet
+    const res = await tx.execute<{ id: string; code: string; name: string; legal_entity_id: string }>(sql`
+      SELECT id, code, name, legal_entity_id FROM outlet
       WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL AND is_active
       ORDER BY code, name
     `)
-    return res.rows.map((r) => ({ id: r.id, code: r.code, name: r.name }))
+    return res.rows.map((r) => ({ id: r.id, code: r.code, name: r.name, legalEntityId: r.legal_entity_id }))
   })
 }
 
@@ -134,6 +141,7 @@ export interface StocktakeDetail {
 
 export async function getStocktake(actor: IdentityAuthActor, id: string): Promise<StocktakeDetail> {
   requireActorPermission(actor, 'inventory.manage')
+  const canViewCost = actor.permissions.has('inventory.view_cost')
   if (!isUuid(id)) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.stocktakeNotFound')
   return withTenant(actor.tenantId, async (tx) => {
     const [head] = await tx
@@ -167,7 +175,8 @@ export async function getStocktake(actor: IdentityAuthActor, id: string): Promis
           snapshotQty: normalizeQty(snapshot),
           countedQty: counted === null ? null : normalizeQty(counted),
           deltaQty: counted === null ? null : normalizeQty(subQty(counted, snapshot)),
-          deltaValue: l.deltaValue === null || l.deltaValue === undefined ? null : Number(l.deltaValue),
+          deltaValue:
+            !canViewCost || l.deltaValue === null || l.deltaValue === undefined ? null : Number(l.deltaValue),
         }
       }),
     }
@@ -178,7 +187,7 @@ export interface TransferLineView {
   readonly lineId: string
   readonly skuId: string
   readonly qtySentBase: string
-  readonly valueSent: number
+  readonly valueSent: number | null
   readonly qtyReceivedBase: string | null
 }
 
@@ -194,6 +203,7 @@ export interface TransferDetail {
 /** Transfer details with its lines (for the receipt form). */
 export async function getTransfer(actor: IdentityAuthActor, id: string): Promise<TransferDetail> {
   requireActorPermission(actor, 'inventory.manage')
+  const canViewCost = actor.permissions.has('inventory.view_cost')
   if (!isUuid(id)) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferNotFound')
   return withTenant(actor.tenantId, async (tx) => {
     const [head] = await tx
@@ -232,7 +242,7 @@ export async function getTransfer(actor: IdentityAuthActor, id: string): Promise
         lineId: l.lineId,
         skuId: l.skuId,
         qtySentBase: normalizeQty(parseQty(String(l.qtySentBase))),
-        valueSent: Number(l.valueSent),
+        valueSent: canViewCost && l.valueSent !== null ? Number(l.valueSent) : null,
         qtyReceivedBase: l.qtyReceivedBase === null ? null : normalizeQty(parseQty(String(l.qtyReceivedBase))),
       })),
     }

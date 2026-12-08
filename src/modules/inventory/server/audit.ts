@@ -7,13 +7,23 @@ import type { TenantTx } from '~/server/db'
 export async function auditInventoryEvent(
   tx: TenantTx,
   input: {
-    action: 'gr.posted' | 'gr.reversed' | 'transfer.sent' | 'transfer.received' | 'stocktake.posted' | 'outlet.changed'
+    action:
+      | 'gr.posted'
+      | 'gr.header_corrected'
+      | 'gr_adjustment.posted'
+      | 'purchase_return.posted'
+      | 'stock_adjustment.posted'
+      | 'transfer.sent'
+      | 'transfer.received'
+      | 'stocktake.posted'
+      | 'outlet.changed'
     entityType: string
     entityId: string
     entityLabel?: string | null
     outletId: string
     actorUserId: string
     reasonText?: string | null
+    beforeData?: unknown
     afterData?: unknown
   },
 ): Promise<void> {
@@ -28,6 +38,7 @@ export async function auditInventoryEvent(
       outletId: input.outletId,
       actorUserId: input.actorUserId,
       reasonText: input.reasonText ?? null,
+      beforeData: input.beforeData,
       afterData: input.afterData,
       occurredAt: nowIso,
     },

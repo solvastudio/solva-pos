@@ -244,7 +244,10 @@
       "export": "Export catalog, UOM, price, and availability CSV"
     },
     "inventory": {
-      "manage": "Manage stock and transfers"
+      "manage": "Manage stock and transfers",
+      "cost_adjust": "Create GR adjustments, purchase returns, and GR header corrections",
+      "stock_adjust": "Create stock adjustments (damaged, expired, lost, etc.)",
+      "view_cost": "View inventory value and cost"
     },
     "supplier": {
       "manage": "Manage suppliers"

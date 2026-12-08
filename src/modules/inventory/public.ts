@@ -2,7 +2,15 @@
  * Public interface of the inventory module (ARCHITECTURE §8.4). Other modules import only from here.
  * Ledger applier and costing engine. Admin documents and sales integration are exported here too.
  */
-export { applyMovements, type AppliedMovement, type ApplyContext, type ApplyResult, type MovementIntent } from './server/ledger.service'
+export {
+  applyMovements,
+  balanceKeyOf,
+  lockStockBalances,
+  type AppliedMovement,
+  type ApplyContext,
+  type ApplyResult,
+  type MovementIntent,
+} from './server/ledger.service'
 export {
   applyReturnStock,
   applySaleStock,
@@ -16,10 +24,96 @@ export {
   type VoidStockInput,
   type VoidStockLine,
 } from './server/sale-stock.service'
-export { applyAdjustment, applyIn, applyInAtReference, applyOut, averageCostForDisplay, emptyBalance, referenceUnit, type CostResult, type StockBalance } from './domain/costing'
-export { MOVEMENT_TYPES, COST_BASIS, STOCK_SOURCE_TYPES, type MovementType, type StockSourceType, type CostBasisCode } from './domain/movement-types'
+export {
+  applyAdjustment,
+  applyIn,
+  applyInAtReference,
+  applyOut,
+  applyOutAtValue,
+  applyRevaluation,
+  averageCostForDisplay,
+  emptyBalance,
+  referenceUnit,
+  type CostResult,
+  type StockBalance,
+  type ValueCostResult,
+} from './domain/costing'
+export {
+  COGS_ADJUSTMENT_SOURCE_TYPES,
+  MOVEMENT_TYPES,
+  COST_BASIS,
+  STOCK_SOURCE_TYPES,
+  type CogsAdjustmentSourceType,
+  type MovementType,
+  type StockSourceType,
+  type CostBasisCode,
+} from './domain/movement-types'
 
-export { saveGrDraft, postGr, reverseGr, listGr, type GrDraftInput, type GrLineInput, type GrPostResult } from './server/gr.service'
+export {
+  saveGrDraft,
+  postGr,
+  getGr,
+  getGrOutletContext,
+  listGr,
+  updateGrHeader,
+  type GrDraftInput,
+  type GrLineInput,
+  type GrChargeInput,
+  type GrPostResult,
+  type GrSaveResult,
+  type GrWarning,
+  type GrDetail,
+  type GrDetailLine,
+  type GrListRow,
+  type GrHeaderCorrectionInput,
+} from './server/gr.service'
+export {
+  saveGraDraft,
+  postGrAdjustment,
+  previewGrAdjustment,
+  listGrAdjustments,
+  getGrAdjustment,
+  listGrLineNetStates,
+  type GraDraftInput,
+  type GraLineInput,
+  type GraPostResult,
+  type GraPostLineResult,
+  type GraListRow,
+  type GraDetail,
+  type GraDetailLine,
+  type GrLineNetView,
+} from './server/gra.service'
+export {
+  saveGrrDraft,
+  postPurchaseReturn,
+  previewPurchaseReturn,
+  listPurchaseReturns,
+  getPurchaseReturn,
+  type GrrDraftInput,
+  type GrrLineInput,
+  type GrrSaveResult,
+  type GrrPostResult,
+  type GrrPostLineResult,
+  type GrrListRow,
+  type GrrDetail,
+  type GrrDetailLine,
+} from './server/grr.service'
+export {
+  saveAdjDraft,
+  postStockAdjustment,
+  previewStockAdjustment,
+  listStockAdjustments,
+  getStockAdjustment,
+  previewMenuWaste,
+  type AdjDraftInput,
+  type AdjLineInput,
+  type AdjPostResult,
+  type AdjPostLineResult,
+  type AdjListRow,
+  type AdjDetail,
+  type AdjDetailLine,
+  type MenuWasteLine,
+} from './server/adj.service'
 export {
   saveTransferDraft,
   cancelTransferDraft,
@@ -40,6 +134,13 @@ export {
 export { enableOutletTracking } from './server/activation.service'
 export { nextDocNo, type DocKind } from './server/doc-no'
 export { reportR02, type R02Filter, type R02Result, type R02Row, type R02OutletTotal, type AvailabilityFilter } from './server/report-r02.service'
+export {
+  getStockCard,
+  exportStockCardCsv,
+  type StockCardRow,
+  type StockCardResult,
+  type StockCardQuery,
+} from './server/stock-card.service'
 export { listSuppliers, saveSupplier, deleteSupplier, type SupplierRow, type SupplierInput } from './server/supplier.service'
 export {
   listSkuOptions,
@@ -55,6 +156,7 @@ export {
   getTransfer,
   listStocktakes,
   getStocktake,
+  type TransferDestinationView,
   type TransferListRow,
   type TransferDetail,
   type TransferLineView,

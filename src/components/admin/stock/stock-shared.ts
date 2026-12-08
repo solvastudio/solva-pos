@@ -1,9 +1,46 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useToast } from '~/components/ui'
 import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import type { MutationActionResult } from '~/modules/identity/shared'
+import { useStockDocsNav } from './stock-docs-context'
+
+/** Error thrown by `unwrapAction` so react-query `onError` receives the server i18n key. */
+export class StockActionError extends Error {
+  constructor(
+    readonly errorKey: string,
+    readonly errorParams?: Record<string, string>,
+  ) {
+    super(errorKey)
+  }
+}
+
+/** Returns `data` of a successful action or throws `StockActionError` with the validation key. */
+export function unwrapAction<T>(res: MutationActionResult<T>): T {
+  if (res.ok) return res.data
+  throw new StockActionError(res.errorKey, res.errorParams)
+}
+
+/** Toast handler for stock mutations: shows the server message when known, else the generic one. */
+export function useStockErrorToast(): (err: unknown) => void {
+  const { t } = useTranslation()
+  const toast = useToast()
+  const nav = useStockDocsNav()
+  const translate = t as (k: string, p?: Record<string, string>) => string
+  return (err: unknown) => {
+    if (err instanceof StockActionError && err.errorKey === 'admin.stock.err.blockedByStocktake' && err.errorParams?.docNo && nav) {
+      nav.showStocktakeBlock(err.errorParams.docNo)
+    }
+    toast.show({
+      tone: 'danger',
+      message: err instanceof StockActionError ? translate(err.errorKey, err.errorParams) : t('admin.stock.actionFailed'),
+    })
+  }
+}
 
 /** Outlet display name; `fallback` is shown when the outlet is not in the list (defaults to the raw id). */
 export function formatOutletName(
@@ -38,7 +75,7 @@ export function useOutletOptions() {
   return query.data ?? []
 }
 
-/** Active outlets a transfer may be sent to; not limited to the actor's own outlets. */
+/** Active outlets with their legal entity; the transfer form keeps only the source's legal entity (BR-TRF-005). */
 export function useTransferDestinations() {
   const { slug } = useCurrentTenant()
   const query = useQuery({

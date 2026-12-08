@@ -8,11 +8,14 @@ export const MOVEMENT_TYPES = [
   'SALE_VOID',
   'RETURN_IN',
   'GR_IN',
-  'GR_REVERSAL',
   'TRANSFER_OUT',
   'TRANSFER_IN',
   'ADJUSTMENT',
   'RECIPE_CONSUMPTION',
+  'VALUE_ADJUSTMENT',
+  'GR_ADJUSTMENT',
+  'PURCHASE_RETURN',
+  'STOCK_ADJUSTMENT',
 ] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
@@ -25,11 +28,45 @@ export const STOCK_SOURCE_TYPES = [
   'GR_LINE',
   'TRANSFER_LINE',
   'STOCKTAKE_LINE',
+  'GRA_LINE',
+  'GRR_LINE',
+  'ADJ_LINE',
 ] as const
 export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number]
 
-export const GOODS_RECEIPT_DOC_TYPES = ['RECEIPT', 'REVERSAL'] as const
+/**
+ * Sources of a COGS adjustment row (SCHEMA §4.3.8, BR-HPP-010/013): GRA/GRR lines, and any inbound
+ * movement source whose value was corrected on a negative balance.
+ */
+export const COGS_ADJUSTMENT_SOURCE_TYPES = STOCK_SOURCE_TYPES
+export type CogsAdjustmentSourceType = StockSourceType
+
 export const GOODS_RECEIPT_STATUSES = ['DRAFT', 'POSTED'] as const
+export const GR_ALLOC_MODES = ['AUTO', 'MANUAL'] as const
+export type GrAllocMode = (typeof GR_ALLOC_MODES)[number]
+export const GR_ADJUSTMENT_REASONS = ['BIAYA_SUSULAN', 'REBATE', 'KOREKSI_HARGA', 'KOREKSI_PPN', 'KOREKSI_QTY'] as const
+export type GrAdjustmentReason = (typeof GR_ADJUSTMENT_REASONS)[number]
+export const GR_ADJUSTMENT_QTY_MODES = ['UNIT_PRICE', 'TOTAL'] as const
+export type GrAdjustmentQtyMode = (typeof GR_ADJUSTMENT_QTY_MODES)[number]
+export const STOCK_ADJUSTMENT_REASONS = [
+  'RUSAK',
+  'KEDALUWARSA',
+  'KONSUMSI_INTERNAL',
+  'SAMPEL_PROMO',
+  'HILANG',
+  'DITEMUKAN',
+  'LAINNYA',
+] as const
+export type StockAdjustmentReason = (typeof STOCK_ADJUSTMENT_REASONS)[number]
+
+export const STOCK_ADJUSTMENT_DIRECTIONS = ['IN', 'OUT'] as const
+export type StockAdjustmentDirection = (typeof STOCK_ADJUSTMENT_DIRECTIONS)[number]
+
+/** Fixed line direction per reason (BR-STK-042); `null` = chosen per line (`LAINNYA`). */
+export function directionForReason(reason: StockAdjustmentReason): StockAdjustmentDirection | null {
+  if (reason === 'LAINNYA') return null
+  return reason === 'DITEMUKAN' ? 'IN' : 'OUT'
+}
 export const TRANSFER_STATUSES = ['DRAFT', 'SENT', 'RECEIVED', 'CANCELED'] as const
 export const STOCKTAKE_STATUSES = ['DRAFT', 'POSTED', 'CANCELED'] as const
 export const STOCKTAKE_SCOPES = ['ALL', 'SELECTED'] as const

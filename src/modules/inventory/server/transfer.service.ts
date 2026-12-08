@@ -11,6 +11,7 @@ import { draftDocNo, nextDocNo } from './doc-no'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { transfer as transferTable, transferLine as transferLineTable } from './schema'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
+import { assertNoOpenStocktake } from './stocktake-guard'
 import { createStockMinusFlags, createTransferVarianceFlags, resolveStockMinus } from './stock-flags.service'
 
 /** Rows per set-based UPDATE; keeps bind parameters far below the PostgreSQL limit of 65,535. */
@@ -95,6 +96,17 @@ async function loadTransferLines(tx: TenantTx, tenantId: string, transferId: str
 }
 
 /** Saves a transfer draft (DRAFT only). Source outlet = document outlet; destination must differ (CHK). */
+/** BR-TRF-005: source and destination must belong to the same legal entity. */
+async function assertSameLegalEntity(tx: TenantTx, tenantId: string, fromOutletId: string, toOutletId: string): Promise<void> {
+  const res = await tx.execute<{ n: number; c: number }>(sql`
+    SELECT count(DISTINCT legal_entity_id)::int AS n, count(*)::int AS c
+    FROM outlet
+    WHERE tenant_id = ${tenantId}::uuid AND id IN (${fromOutletId}::uuid, ${toOutletId}::uuid)`)
+  const row = res.rows[0]
+  if (!row || row.c !== 2) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.outletNotFound')
+  if (row.n !== 1) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferCrossEntity')
+}
+
 export async function saveTransferDraft(
   actor: IdentityAuthActor,
   input: TransferDraftInput,
@@ -107,6 +119,7 @@ export async function saveTransferDraft(
     throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferNeedsLine')
   }
   return withTenant(actor.tenantId, async (tx) => {
+    await assertSameLegalEntity(tx, actor.tenantId, input.fromOutletId, input.toOutletId)
     await assertNoMenuSkus(
       tx,
       actor.tenantId,
@@ -141,6 +154,7 @@ export async function saveTransferDraft(
     if (id) {
       const cur = await lockTransfer(tx, actor.tenantId, id)
       if (cur.status !== 'DRAFT') throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferSentLocked')
+      if (input.fromOutletId !== cur.fromOutletId) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.outletInvalid')
       docNo = cur.docNo
       await tx.delete(transferLineTable).where(and(eq(transferLineTable.tenantId, actor.tenantId), eq(transferLineTable.transferId, id)))
       await tx
@@ -204,6 +218,7 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
     if (cur.status !== 'DRAFT') {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferSentOrCanceled')
     }
+    await assertSameLegalEntity(tx, actor.tenantId, cur.fromOutletId, cur.toOutletId)
     const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, cur.fromOutletId)
     if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
@@ -212,6 +227,12 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
     await assertNoMenuSkus(
       tx,
       actor.tenantId,
+      lines.map((l) => l.skuId),
+    )
+    await assertNoOpenStocktake(
+      tx,
+      actor.tenantId,
+      cur.fromOutletId,
       lines.map((l) => l.skuId),
     )
     const docNo = await nextDocNo(tx, {
@@ -324,6 +345,12 @@ export async function receiveTransfer(
     if (allZero && (!input.closeReasonCode || !input.closeReasonText || input.closeReasonText.trim().length === 0)) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.closeReasonRequired')
     }
+    await assertNoOpenStocktake(
+      tx,
+      actor.tenantId,
+      cur.toOutletId,
+      computed.filter((c) => Number(c.received) > 0).map((c) => c.skuId),
+    )
 
     const nowIso = new Date().toISOString()
     const intents: MovementIntent[] = computed

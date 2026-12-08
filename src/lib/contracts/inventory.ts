@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DISCOUNT_TYPE } from './enums'
 
 /**
  * Input contracts for inventory documents. Quantities are sent as decimal strings (BR-UOM-005);
@@ -9,31 +10,81 @@ const uuid = z.string().uuid()
 const businessDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'admin.stock.err.dateInvalid')
 const qtyString = z.string().trim().regex(/^\d+(\.\d{1,4})?$/, 'admin.stock.err.qtyInvalid')
 const moneyInt = z.number().int().min(0).max(999_999_999_999)
+const percentString = z.string().trim().regex(/^\d{1,3}(\.\d{1,4})?$/)
+const optionalText = (max: number) => z.string().trim().max(max).nullable().optional()
 
 export const grLineSchema = z.object({
   skuId: uuid,
   uomId: uuid,
+  /** Paid quantity in the line UOM (may be 0 for a bonus-only line). */
   qty: qtyString,
+  qtyBonus: qtyString.optional(),
   unitCost: moneyInt.nullable().optional(),
   lineValue: moneyInt.nullable().optional(),
+  discountType: z.enum(DISCOUNT_TYPE).nullable().optional(),
+  discountPct: percentString.nullable().optional(),
+  discountInput: moneyInt.nullable().optional(),
+  /** Defaults to the product's `taxable` flag when omitted. */
+  taxable: z.boolean().nullable().optional(),
+  manualDocDiscountAlloc: moneyInt.nullable().optional(),
+  manualChargeAlloc: moneyInt.nullable().optional(),
+})
+
+export const grChargeSchema = z.object({
+  label: z.string().trim().min(1).max(60),
+  amount: moneyInt,
 })
 
 export const grDraftSchema = z.object({
   id: uuid.optional(),
   outletId: uuid,
-  supplierId: uuid.nullable().optional(),
-  supplierRef: z.string().trim().max(60).nullable().optional(),
-  businessDate,
-  note: z.string().trim().max(500).nullable().optional(),
+  supplierId: uuid,
+  supplierRef: optionalText(60),
+  noInvoiceReason: optionalText(200),
+  supplierInvoiceDate: businessDate.nullable().optional(),
+  note: optionalText(500),
+  docDiscountType: z.enum(DISCOUNT_TYPE).nullable().optional(),
+  docDiscountPct: percentString.nullable().optional(),
+  docDiscountInput: moneyInt.nullable().optional(),
+  charges: z.array(grChargeSchema).max(20).optional(),
+  ppnAmount: moneyInt.optional(),
+  allocMode: z.enum(['AUTO', 'MANUAL']).optional(),
   lines: z.array(grLineSchema).min(1).max(200),
 })
 
-export const idSchema = z.object({ id: uuid })
-
-export const grReverseSchema = z.object({
+export const grHeaderCorrectionSchema = z.object({
   id: uuid,
-  reasonText: z.string().trim().min(1).max(500),
+  supplierId: uuid,
+  supplierRef: optionalText(60),
+  noInvoiceReason: optionalText(200),
+  supplierInvoiceDate: businessDate.nullable().optional(),
+  note: optionalText(500),
 })
+
+const signedQtyString = z.string().trim().regex(/^-?\d+(\.\d{1,4})?$/, 'admin.stock.err.qtyInvalid')
+const signedMoneyInt = z.number().int().min(-999_999_999_999).max(999_999_999_999)
+
+export const graLineSchema = z.object({
+  grLineId: uuid,
+  qtyDelta: signedQtyString.optional(),
+  qtyBonusDelta: signedQtyString.optional(),
+  qtyMode: z.enum(['UNIT_PRICE', 'TOTAL']).nullable().optional(),
+  valueDelta: signedMoneyInt.optional(),
+  ppnDelta: signedMoneyInt.optional(),
+})
+
+export const graDraftSchema = z.object({
+  id: uuid.optional(),
+  goodsReceiptId: uuid,
+  reason: z.enum(['BIAYA_SUSULAN', 'REBATE', 'KOREKSI_HARGA', 'KOREKSI_PPN', 'KOREKSI_QTY']),
+  note: z.string().trim().max(500).nullable().optional(),
+  lines: z.array(graLineSchema).min(1).max(200),
+})
+
+export const graListSchema = z.object({ outletId: uuid.optional(), goodsReceiptId: uuid.optional() })
+export const goodsReceiptIdSchema = z.object({ goodsReceiptId: uuid })
+
+export const idSchema = z.object({ id: uuid })
 
 export const transferDraftSchema = z.object({
   id: uuid.optional(),
@@ -86,3 +137,53 @@ export const r02FilterSchema = z.object({
   onlyInTransit: z.boolean().optional(),
   availability: z.enum(['ALL', 'AVAILABLE', 'UNAVAILABLE']).optional(),
 })
+
+export const stockCardQuerySchema = z.object({
+  outletId: uuid,
+  skuId: uuid,
+  from: businessDate,
+  to: businessDate,
+  /** 0-based page index; 100 rows per page. */
+  page: z.number().int().min(0).max(10_000).optional(),
+})
+
+export const grrLineSchema = z.object({
+  grLineId: uuid,
+  /** Quantity in the GR line UOM. */
+  qty: qtyString,
+})
+
+export const grrDraftSchema = z.object({
+  id: uuid.optional(),
+  goodsReceiptId: uuid,
+  /** null/omitted = use the proportional prefill (PKP only). */
+  ppnAmount: moneyInt.nullable().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+  lines: z.array(grrLineSchema).min(1).max(200),
+})
+
+export const grrListSchema = z.object({ outletId: uuid.optional(), goodsReceiptId: uuid.optional() })
+
+const adjReason = z.enum(['RUSAK', 'KEDALUWARSA', 'KONSUMSI_INTERNAL', 'SAMPEL_PROMO', 'HILANG', 'DITEMUKAN', 'LAINNYA'])
+
+export const adjLineSchema = z.object({
+  skuId: uuid,
+  uomId: uuid,
+  /** Ignored for menu lines: the server recomputes it from the recipe. */
+  qty: qtyString,
+  direction: z.enum(['IN', 'OUT']).nullable().optional(),
+  fromMenuSkuId: uuid.nullable().optional(),
+  fromMenuPortions: qtyString.nullable().optional(),
+})
+
+export const adjDraftSchema = z.object({
+  id: uuid.optional(),
+  outletId: uuid,
+  reason: adjReason,
+  note: z.string().trim().max(500).nullable().optional(),
+  lines: z.array(adjLineSchema).min(1).max(500),
+})
+
+export const adjListSchema = z.object({ outletId: uuid.optional() })
+
+export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString })

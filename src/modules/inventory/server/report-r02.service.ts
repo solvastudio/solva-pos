@@ -32,12 +32,14 @@ export interface R02Row {
   readonly productName: string
   /** Quantity in base UOM, canonical string. */
   readonly qty: string
-  /** Display average cost (2 decimals), or `null` when qty ≤ 0. */
+  /** Display average cost (2 decimals), `null` when qty <= 0 or actor lacks `inventory.view_cost`. */
   readonly avgCost: string | null
-  readonly inventoryValue: number
+  /** Inventory valuation in smallest currency unit, or `null` without `inventory.view_cost`. */
+  readonly inventoryValue: number | null
   readonly isNegative: boolean
   readonly qtyInTransit: string
-  readonly valueInTransit: number
+  /** In-transit valuation in smallest currency unit, or `null` without `inventory.view_cost`. */
+  readonly valueInTransit: number | null
   readonly availability: 'AVAILABLE' | 'UNAVAILABLE'
 }
 
@@ -45,9 +47,9 @@ export interface R02OutletTotal {
   readonly outletId: string
   readonly outletCode: string
   readonly outletName: string
-  readonly inventoryValue: number
+  readonly inventoryValue: number | null
   readonly negativeCount: number
-  readonly valueInTransit: number
+  readonly valueInTransit: number | null
 }
 
 export interface R02Result {
@@ -57,6 +59,7 @@ export interface R02Result {
 
 export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}): Promise<R02Result> {
   requireActorPermission(actor, 'report.view', filter.outletId ? { outletId: filter.outletId } : undefined)
+  const canViewCost = actor.permissions.has('inventory.view_cost')
   const raw = await withTenant(actor.tenantId, (tx) =>
     queryValuation(tx, actor.tenantId, {
       // Scope-limited actors only see their own outlets, also when no outlet filter is given.
@@ -69,7 +72,7 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
   )
 
   const availability = filter.availability ?? 'ALL'
-  const rows: R02Row[] = raw
+  const rawRows = raw
     .filter((r) => availability === 'ALL' || r.availability === availability)
     .map((r) => {
       const qty = parseQty(r.qty)
@@ -93,12 +96,24 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
         isNegative: r.isNegative,
         qtyInTransit: normalizeQty(parseQty(r.qtyInTransit)),
         valueInTransit: r.valueInTransit,
-        availability: r.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE',
+        availability: (r.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE') as
+          | 'AVAILABLE'
+          | 'UNAVAILABLE',
       }
     })
 
-  const byOutlet = new Map<string, R02OutletTotal>()
-  for (const r of rows) {
+  const byOutlet = new Map<
+    string,
+    {
+      outletId: string
+      outletCode: string
+      outletName: string
+      inventoryValue: number
+      negativeCount: number
+      valueInTransit: number
+    }
+  >()
+  for (const r of rawRows) {
     const cur = byOutlet.get(r.outletId) ?? {
       outletId: r.outletId,
       outletCode: r.outletCode,
@@ -114,10 +129,13 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
       valueInTransit: cur.valueInTransit + r.valueInTransit,
     })
   }
-  return {
-    rows,
-    totals: [...byOutlet.values()].sort((a, b) =>
-      (a.outletName || a.outletCode).localeCompare(b.outletName || b.outletCode),
-    ),
-  }
+
+  const rows: R02Row[] = rawRows.map((r) =>
+    canViewCost ? r : { ...r, avgCost: null, inventoryValue: null, valueInTransit: null },
+  )
+  const totals: R02OutletTotal[] = [...byOutlet.values()]
+    .sort((a, b) => (a.outletName || a.outletCode).localeCompare(b.outletName || b.outletCode))
+    .map((t) => (canViewCost ? t : { ...t, inventoryValue: null, valueInTransit: null }))
+
+  return { rows, totals }
 }
