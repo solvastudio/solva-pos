@@ -9,6 +9,7 @@ import {
   Dialog,
   Download,
   Field,
+  FieldError,
   Info,
   Radio,
   Select,
@@ -80,7 +81,10 @@ export function ImportWizard({
   const queryClient = useQueryClient()
 
   const [kind, setKind] = useState<ImportKind>(canImportCatalog ? 'catalog' : 'price')
-  const [mode, setMode] = useState<ImportMode>('upsert')
+  // No default mode: the user must choose one before the preview (BR-CAT-037 item 2).
+  const [mode, setMode] = useState<ImportMode | null>(null)
+  const [modeError, setModeError] = useState<string | null>(null)
+  const modeGroupRef = useRef<HTMLDivElement | null>(null)
   const [fileName, setFileName] = useState('import.csv')
   const [selectedFile, setSelectedFile] = useState<{ name: string; size: number } | null>(null)
   const [isDragging, setIsDragging] = useState(false)
@@ -99,7 +103,10 @@ export function ImportWizard({
 
   const previewMut = useMutation({
     retry: 0,
-    mutationFn: () => previewImportFn({ data: { kind, csvText, fileName, mode } }),
+    mutationFn: () =>
+      previewImportFn({
+        data: { kind, csvText, fileName, ...(supportsMode && mode ? { mode } : {}) },
+      }),
     onSuccess: (res) => {
       if (!res.ok) {
         setErrorMsg(t(res.errorKey as never))
@@ -197,6 +204,16 @@ export function ImportWizard({
     }
   }
 
+  function handlePreview() {
+    if (supportsMode && mode === null) {
+      setModeError(t('admin.import.modeRequired'))
+      modeGroupRef.current?.querySelector<HTMLElement>('[role="radio"]')?.focus()
+      return
+    }
+    setModeError(null)
+    previewMut.mutate()
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <Stepper
@@ -227,6 +244,7 @@ export function ImportWizard({
                     onValueChange={(v) => {
                       setKind(v as ImportKind)
                       setErrorMsg(null)
+                      setModeError(null)
                     }}
                     options={[
                       ...(canImportCatalog
@@ -266,18 +284,25 @@ export function ImportWizard({
 
           <div className="border-t border-line pt-5">
             {supportsMode ? (
-              <div className="flex flex-col gap-2">
+              <div ref={modeGroupRef} className="flex flex-col gap-2">
                 <p className="text-label font-medium text-ink">{t('admin.import.modeLabel')}</p>
                 <Radio
                   ariaLabel={t('admin.import.modeLabel')}
-                  value={mode}
-                  onValueChange={(v) => setMode(v as ImportMode)}
+                  value={mode ?? ''}
+                  onValueChange={(v) => {
+                    setMode(v as ImportMode)
+                    setModeError(null)
+                  }}
                   className="grid grid-cols-1 gap-2 sm:grid-cols-2"
                   options={[
-                    { value: 'upsert', label: t('admin.import.modeUpsert') },
-                    { value: 'update_only', label: t('admin.import.modeUpdateOnly') },
+                    { value: 'add', label: t('admin.import.modeAdd') },
+                    { value: 'update', label: t('admin.import.modeUpdate') },
                   ]}
                 />
+                {modeError ? <FieldError>{modeError}</FieldError> : null}
+                {kind === 'catalog' && mode === 'add' ? (
+                  <p className="text-caption text-ink-soft">{t('admin.import.autoCodeGuide')}</p>
+                ) : null}
               </div>
             ) : (
               <div className="flex items-center gap-2 text-caption text-ink-soft">
@@ -397,7 +422,7 @@ export function ImportWizard({
               loading={previewMut.isPending}
               disabled={!hasCsvInput}
               leadingIcon={<Upload className="size-4" />}
-              onClick={() => previewMut.mutate()}
+              onClick={handlePreview}
             >
               {t('admin.import.runPreview')}
             </Button>
@@ -415,6 +440,11 @@ export function ImportWizard({
               <Check className="size-4 shrink-0" aria-hidden="true" />
               <span>{t('admin.import.validReadyBanner')}</span>
             </div>
+          ) : null}
+          {report.valid && report.autoCodeCount ? (
+            <p role="status" className="text-body text-ink">
+              {t('admin.import.autoCodeCount', { count: report.autoCodeCount })}
+            </p>
           ) : null}
           {report.warnings.length > 0 ? (
             <div className="rounded-sm border border-warning-line bg-warning-soft p-3">
@@ -514,6 +544,19 @@ export function ImportWizard({
                   </Button>
                 ) : null}
               </div>
+              {report.modeMismatch ? (
+                <div
+                  role="status"
+                  className="rounded-sm border border-warning-line bg-warning-soft p-3 text-body text-ink"
+                >
+                  {t(
+                    report.modeMismatch.mode === 'add'
+                      ? 'admin.import.modeHintAdd'
+                      : 'admin.import.modeHintUpdate',
+                    { count: report.modeMismatch.rowCount },
+                  )}
+                </div>
+              ) : null}
               <div className="overflow-x-auto rounded-sm border border-line">
                 <table className="w-full text-left text-body">
                   <thead className="border-b border-line bg-surface-sunken text-caption font-semibold text-ink-soft">
@@ -625,11 +668,24 @@ export function ImportWizard({
                 : t('admin.import.doneNoChanges')}
             </p>
           </div>
+          {commitResult.autoCodes && commitResult.autoCodes.length > 0 ? (
+            <div className="flex w-full max-w-md flex-col gap-2 text-left">
+              <h4 className="text-body font-semibold text-ink">{t('admin.import.autoCodesTitle')}</h4>
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
+                {commitResult.autoCodes.map((c) => (
+                  <li key={c.code} className="px-3 py-2 text-caption text-ink">
+                    {t('admin.import.autoCodeItem', { name: c.name, code: c.code })}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           <Button
             type="button"
             onClick={() => {
               setCommitResult(null)
               setReport(null)
+              setModeError(null)
               clearSelectedFile()
             }}
           >

@@ -1,0 +1,1 @@
+CREATE INDEX "ix_product__tenant_name_norm" ON "product" USING btree ("tenant_id",lower(btrim("name"))) WHERE "product"."deleted_at" IS NULL;

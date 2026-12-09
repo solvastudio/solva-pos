@@ -1,7 +1,11 @@
 import '@tanstack/react-start/server-only'
 import { AppError } from '~/server/error-classify'
 import { BARCODE_MAX_LENGTH, MAX_BARCODES_PER_SKU_UOM, barcodeKey } from '../../domain/barcode'
-import { CATALOG_CSV_COLUMNS, type CatalogCsvColumn } from '../../domain/csv-columns'
+import {
+  CATALOG_CSV_COLUMNS,
+  type CatalogCsvColumn,
+  type ImportMode,
+} from '../../domain/csv-columns'
 import type { ProductType } from '../../shared'
 import { CsvImportError, parseCsv } from '../csv/parse-csv'
 import { MAX_REPORTED_ROW_ERRORS, type ImportRowErrorCode, type RowError } from './types'
@@ -26,6 +30,10 @@ export interface ValidatedCatalogCsvRow {
   productType: ProductType
   baseUomCode: string
   skuCode: string
+  /** Add mode only: the product code is empty and is generated at commit (BR-CAT-051). */
+  autoProductCode: boolean
+  /** True when `sku_code` was left empty: it follows the product code (plain product) or the variant label. */
+  skuDerived: boolean
   variantLabel: string | null
   /** Null = column empty or absent: keep the current barcodes (BR-CAT-035). */
   barcodes: string[] | null
@@ -119,7 +127,7 @@ export function validateBarcodeCell(
  * Pure row-level parser/validator for catalog CSV rows (structural + format checks).
  * Separated from DB lookups so unit tests can verify error tables cleanly without Postgres.
  */
-export function parseAndValidateCatalogCsvRows(csvText: string): {
+export function parseAndValidateCatalogCsvRows(csvText: string, mode: ImportMode): {
   headers: string[]
   warnings: string[]
   rows: ValidatedCatalogCsvRow[]
@@ -164,10 +172,13 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
       rowOk = false
     }
 
-    const productCode = c.product_code?.trim() ?? ''
+    let productCode = c.product_code?.trim() ?? ''
     if (productCode.length === 0) {
-      col.push(rn, 'product_code', 'REQUIRED', 'import.error.required')
-      rowOk = false
+      // Only "add" mode may leave the code empty; it is resolved after the variant label is known.
+      if (mode === 'update') {
+        col.push(rn, 'product_code', 'REQUIRED', 'import.error.required')
+        rowOk = false
+      }
     } else if (!PRODUCT_CODE_RE.test(productCode)) {
       col.push(rn, 'product_code', 'INVALID_FORMAT', 'import.error.invalidFormat')
       rowOk = false
@@ -204,10 +215,29 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
       rowOk = false
     }
 
-    let skuCode = c.sku_code?.trim() ?? ''
+    const rawSkuCode = c.sku_code?.trim() ?? ''
+    let autoProductCode = false
+    if (productCode.length === 0 && mode === 'add') {
+      if (variantLabel === null && rawSkuCode.length > 0) {
+        // One "Code" field (BR-CAT-023): a plain product's SKU code doubles as its product code.
+        productCode = rawSkuCode
+        if (!PRODUCT_CODE_RE.test(productCode)) {
+          col.push(rn, 'sku_code', 'INVALID_FORMAT', 'import.error.invalidFormat')
+          rowOk = false
+        }
+      } else {
+        autoProductCode = true
+      }
+    }
+
+    let skuCode = rawSkuCode
+    let skuDerived = false
     if (skuCode.length === 0) {
       if (variantLabel === null) {
         skuCode = productCode
+        skuDerived = true
+      } else if (mode === 'add') {
+        skuDerived = true
       } else {
         col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
         rowOk = false
@@ -289,6 +319,8 @@ export function parseAndValidateCatalogCsvRows(csvText: string): {
         productType: rawType as ProductType,
         baseUomCode,
         skuCode,
+        autoProductCode,
+        skuDerived,
         variantLabel,
         barcodes,
         defaultPrice,

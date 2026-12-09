@@ -5,6 +5,7 @@ import { withTenantReadOnly } from '~/server/db'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import { barcodeKey } from '../../domain/barcode'
 import type { ProductType } from '../../shared'
+import type { ImportMode } from '../../domain/csv-columns'
 import { newIdFrom, type CatalogActor, type CatalogServiceDeps } from '../auth'
 import { listActiveOutletIds } from '../availability.repo'
 import { listCategories, type CategoryRow } from '../category.repo'
@@ -28,6 +29,8 @@ import {
   type ExistingBarcodeForPlan,
 } from './barcode-replace-plan'
 import { type EntityDiffCounts, type ImportBarcodeRemoval } from './types'
+import { deriveProductCodePrefix } from '../../domain/product-code'
+import { isAutoCodePlaceholder, type AutoCodePlanGroup } from './catalog-auto-code'
 import { parseAndValidateCatalogCsvRows, type ErrorCollector, type ValidatedCatalogCsvRow } from './catalog-csv'
 
 export interface CatalogImportPlan {
@@ -97,6 +100,8 @@ export interface CatalogImportPlan {
   activeOutletIds: string[]
   expectedNewProductCodes: string[]
   expectedNewSkuCodes: string[]
+  /** Products whose code is assigned at commit (BR-CAT-051). */
+  autoCodeGroups: AutoCodePlanGroup[]
   /** Existing products whose type changes; re-checked at commit (BR-CAT-042, BR-CAT-048). */
   typeChanges: Array<{
     rowNumber: number
@@ -122,11 +127,15 @@ export function groupRowsByProduct(
     const skuKey = row.skuCode.toLowerCase()
     const prevSkuRow = seenSkuCodes.get(skuKey)
     if (prevSkuRow !== undefined) {
+      // A repeated placeholder means two plain rows without codes share one product name (BR-CAT-051 item 4).
+      const messageKey = isAutoCodePlaceholder(row.skuCode)
+        ? 'import.error.duplicateAutoName'
+        : 'import.error.duplicateSkuCode'
       if (!flaggedFirstSkuRows.has(prevSkuRow)) {
         flaggedFirstSkuRows.add(prevSkuRow)
-        col.push(prevSkuRow, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+        col.push(prevSkuRow, 'sku_code', 'DUPLICATE_SKU_CODE', messageKey)
       }
-      col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', 'import.error.duplicateSkuCode')
+      col.push(row.rowNumber, 'sku_code', 'DUPLICATE_SKU_CODE', messageKey)
     } else {
       seenSkuCodes.set(skuKey, row.rowNumber)
     }
@@ -376,6 +385,7 @@ interface ImportPlanningInput {
   dbSnapshot: CatalogImportSnapshot
   resolvedCatIdByRow: Map<number, string>
   deps?: CatalogServiceDeps
+  mode: ImportMode
 }
 
 type SnapshotProduct = CatalogImportSnapshot['existingProducts'][number]
@@ -417,6 +427,7 @@ interface PlanAccumulator {
   newProductIds: string[]
   expectedNewProductCodes: string[]
   expectedNewSkuCodes: string[]
+  autoCodeGroups: AutoCodePlanGroup[]
   typeChanges: CatalogImportPlan['typeChanges']
 }
 
@@ -424,8 +435,11 @@ interface PlanContext {
   col: ErrorCollector
   summary: Record<string, EntityDiffCounts>
   deps?: CatalogServiceDeps
+  mode: ImportMode
   lookups: PlanLookups
   acc: PlanAccumulator
+  /** Auto-coded products by product id, so SKU rows can register how their code is derived. */
+  autoGroups: Map<string, AutoCodePlanGroup>
 }
 
 /** Product-level decisions shared by every SKU row of one product. */
@@ -505,6 +519,7 @@ function createPlanAccumulator(): PlanAccumulator {
     newProductIds: [],
     expectedNewProductCodes: [],
     expectedNewSkuCodes: [],
+    autoCodeGroups: [],
     typeChanges: [],
   }
 }
@@ -523,7 +538,7 @@ function planProductRecord(
     resolvedCatIdByRow: Map<number, string>
   },
 ): ProductPlan | null {
-  const { col, summary, deps, lookups, acc } = ctx
+  const { col, summary, deps, lookups, acc, mode, autoGroups } = ctx
   const { productKey, pRows, prodIdx } = args
   const first = pRows[0]!
   const productCode = first.productCode
@@ -534,6 +549,14 @@ function planProductRecord(
   const existingProd = lookups.existingProdByCode.get(productKey)
   const hasVariants = pRows.length > 1 || pRows.some((r) => r.variantLabel !== null)
   const productId = existingProd?.id ?? newIdFrom(deps)
+
+  // "Add" mode never touches an existing product: every row of it is rejected (BR-CAT-037 item 2).
+  if (existingProd && mode === 'add') {
+    for (const r of pRows) {
+      col.push(r.rowNumber, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
+    }
+    return null
+  }
 
   if (existingProd && existingProd.hasVariants !== hasVariants) {
     col.push(first.rowNumber, 'variant_label', 'VARIANT_MODE_LOCKED', 'import.error.variantModeMismatch')
@@ -573,7 +596,20 @@ function planProductRecord(
   if (!existingProd) {
     summary.product!.create += 1
     acc.newProductIds.push(productId)
-    acc.expectedNewProductCodes.push(productCode)
+    if (first.autoProductCode) {
+      const group: AutoCodePlanGroup = {
+        placeholder: productCode,
+        productId,
+        name: first.productName,
+        prefix: deriveProductCodePrefix(first.productName),
+        firstRow: first.rowNumber,
+        skuRules: [],
+      }
+      acc.autoCodeGroups.push(group)
+      autoGroups.set(productId, group)
+    } else {
+      acc.expectedNewProductCodes.push(productCode)
+    }
     acc.productsToWrite.push({
       id: productId,
       categoryId: catId,
@@ -666,7 +702,7 @@ function planSkuRow(
   row: ValidatedCatalogCsvRow,
   sIdx: number,
 ): { skuId: string; isNew: boolean } | null {
-  const { col, summary, deps, lookups, acc } = ctx
+  const { col, summary, deps, lookups, acc, autoGroups } = ctx
   const { productId, hasVariants, prodIsActive, existingProd, existingProdSkus } = plan
 
   const matchedSkuByCode = lookups.existingSkuByCode.get(row.skuCode.toLowerCase())
@@ -682,7 +718,17 @@ function planSkuRow(
   const skuId = existingSku?.id ?? newIdFrom(deps)
   if (!existingSku) {
     summary.sku!.create += 1
-    acc.expectedNewSkuCodes.push(row.skuCode)
+    if (!isAutoCodePlaceholder(row.skuCode)) {
+      acc.expectedNewSkuCodes.push(row.skuCode)
+    }
+    const autoGroup = autoGroups.get(productId)
+    if (autoGroup && row.skuDerived) {
+      autoGroup.skuRules.push({
+        skuId,
+        kind: hasVariants ? 'variant' : 'product',
+        variantLabel: hasVariants ? row.variantLabel : null,
+      })
+    }
     acc.skusToWrite.push({
       id: skuId,
       productId,
@@ -859,8 +905,10 @@ export function planProductWrites(input: ImportPlanningInput): PlanAccumulator {
     col: input.col,
     summary,
     deps: input.deps,
+    mode: input.mode,
     lookups: buildPlanLookups(dbSnapshot),
     acc: createPlanAccumulator(),
+    autoGroups: new Map(),
   }
 
   let prodIdx = 0
@@ -901,10 +949,10 @@ export function planProductWrites(input: ImportPlanningInput): PlanAccumulator {
   return ctx.acc
 }
 /**
- * "Ubah saja" mode (BR-CAT-037 item 2): anything the plan would create becomes a row error.
+ * "Update" mode (BR-CAT-037 item 2): anything the plan would create becomes a row error.
  * Reports at most one error per row, preferring the outermost missing entity.
  */
-export function rejectNewEntitiesInUpdateOnlyMode(input: {
+export function rejectNewEntitiesInUpdateMode(input: {
   col: ErrorCollector
   rows: readonly ValidatedCatalogCsvRow[]
   newCategoryIds: ReadonlySet<string>

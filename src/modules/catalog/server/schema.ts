@@ -7,6 +7,7 @@ import {
   index,
   integer,
   pgTable,
+  primaryKey,
   text,
   unique,
   uniqueIndex,
@@ -68,6 +69,10 @@ export const product = pgTable(
   (t) => [
     unique('uq_product__tenant_id_id').on(t.tenantId, t.id),
     index('ix_product__feed').on(t.tenantId, t.version, t.id),
+    // Duplicate-name lookup of the product form and the CSV import (BR-CAT-050).
+    index('ix_product__tenant_name_norm')
+      .on(t.tenantId, sql`lower(btrim(${t.name}))`)
+      .where(sql`${t.deletedAt} IS NULL`),
     uniqueIndex('uq_product__tenant_code')
       .on(t.tenantId, sql`lower(${t.code})`)
       .where(sql`${t.deletedAt} IS NULL`),
@@ -257,6 +262,23 @@ export const barcodeSequence = pgTable(
   },
   (t) => [
     check('ck_barcode_sequence__range', sql`${t.lastValue} BETWEEN 0 AND 9999999999`),
+  ],
+)
+
+/** Per-tenant, per-prefix counter for auto-suggested product codes (BR-CAT-049). Server-only, not versioned. */
+export const productCodeSequence = pgTable(
+  'product_code_sequence',
+  {
+    // Foreign key to tenant(id) is added in the custom SQL migration.
+    tenantId: uuidId('tenant_id').notNull(),
+    prefix: text('prefix').notNull(),
+    lastValue: moneyBigint('last_value').notNull().default(0),
+    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.prefix], name: 'pk_product_code_sequence' }),
+    check('ck_product_code_sequence__prefix', sql`${t.prefix} ~ '^[A-Z0-9]{1,4}$'`),
+    check('ck_product_code_sequence__range', sql`${t.lastValue} BETWEEN 0 AND 9999999999`),
   ],
 )
 

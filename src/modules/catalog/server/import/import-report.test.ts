@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { AppError } from '~/server/error-classify'
 import { CsvImportError } from '../csv/parse-csv'
 import { createErrorCollector } from './catalog-csv'
-import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
+import {
+  countModeMismatchRows,
+  createDuplicateRowChecker,
+  invalidImportReport,
+  rethrowCsvImportError,
+} from './import-report'
 
 describe('import-report helpers', () => {
   it('maps CSV parse errors to VALIDATION_FAILED and rethrows other errors unchanged', () => {
@@ -53,5 +58,54 @@ describe('import-report helpers', () => {
     expect(report.errors).toEqual(col.errors)
     expect(report.summary).toBe(summary)
     expect(report.errorFile).toBeDefined()
+  })
+})
+
+describe('mode mismatch count (BR-CAT-037 item 2)', () => {
+  it('counts distinct rows whose errors say the data exists (add) or is missing (update)', () => {
+    const col = createErrorCollector()
+    col.push(2, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
+    col.push(2, 'base_uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
+    col.push(3, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
+    col.push(4, 'category', 'REQUIRED', 'import.error.required')
+    col.push(5, 'product_code', 'UNKNOWN_PRODUCT', 'import.error.unknownProduct')
+
+    expect(countModeMismatchRows(col, 'add')).toBe(2)
+    expect(countModeMismatchRows(col, 'update')).toBe(1)
+  })
+
+  it('adds modeMismatch to an invalid report only when some row mismatches', () => {
+    const col = createErrorCollector()
+    col.push(2, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
+    const withMode = invalidImportReport({
+      warnings: [],
+      col,
+      summary: {},
+      headers: ['product_code'],
+      rows: [{ rowNumber: 2, raw: ['KP-1'] }],
+      mode: 'add',
+    })
+    expect(withMode.modeMismatch).toEqual({ mode: 'add', rowCount: 1 })
+
+    const noMode = invalidImportReport({
+      warnings: [],
+      col,
+      summary: {},
+      headers: ['product_code'],
+      rows: [{ rowNumber: 2, raw: ['KP-1'] }],
+    })
+    expect(noMode.modeMismatch).toBeUndefined()
+
+    const other = createErrorCollector()
+    other.push(2, 'category', 'REQUIRED', 'import.error.required')
+    const noMismatch = invalidImportReport({
+      warnings: [],
+      col: other,
+      summary: {},
+      headers: ['category'],
+      rows: [{ rowNumber: 2, raw: [''] }],
+      mode: 'add',
+    })
+    expect(noMismatch.modeMismatch).toBeUndefined()
   })
 })

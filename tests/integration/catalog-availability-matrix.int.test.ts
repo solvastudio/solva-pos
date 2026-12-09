@@ -113,7 +113,7 @@ async function setupAvailMatrixFixture(prefix: string) {
     'Umum,KAOS,Kaos Polos,RETAIL,pcs,KAOS-M,M,,,Y,Y,N,Y',
     'Umum,DEAD,Item Nonaktif,RETAIL,pcs,DEAD,,,,Y,Y,N,N',
   ].join('\n')
-  const seedPrev = await previewCatalogImport(owner, seedCsv, 'seed.csv')
+  const seedPrev = await previewCatalogImport(owner, seedCsv, 'seed.csv', 'add')
   expect(seedPrev.valid).toBe(true)
   await commitCatalogImport(owner, seedPrev.token!)
 

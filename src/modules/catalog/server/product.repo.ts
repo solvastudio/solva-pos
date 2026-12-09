@@ -211,6 +211,55 @@ export async function listProductsByCodes(
   return out
 }
 
+/** Codes of products that are not deleted and start with one of the prefixes before the first dash. */
+export async function listProductCodesByPrefixes(
+  tx: TenantTx,
+  tenantId: string,
+  prefixes: readonly string[],
+): Promise<string[]> {
+  const lowered = Array.from(new Set(prefixes.map((p) => p.toLowerCase())))
+  const out: string[] = []
+  for (const batch of chunkArray(lowered)) {
+    const rows = await tx
+      .select({ code: product.code })
+      .from(product)
+      .where(
+        and(
+          eq(product.tenantId, tenantId),
+          inArray(sql`split_part(lower(${product.code}), '-', 1)`, batch),
+          isNull(product.deletedAt),
+        ),
+      )
+    out.push(...rows.map((r) => r.code))
+  }
+  return out
+}
+
+/** Trimmed, case-insensitive name match over every product that is not deleted, active or not (BR-CAT-050). */
+export async function listProductsByNames(
+  tx: TenantTx,
+  tenantId: string,
+  names: readonly string[],
+): Promise<ProductRow[]> {
+  if (names.length === 0) return []
+  const normalized = Array.from(new Set(names.map((n) => n.trim().toLowerCase())))
+  const out: ProductRow[] = []
+  for (const batch of chunkArray(normalized)) {
+    const rows = await tx
+      .select(productSelect)
+      .from(product)
+      .where(
+        and(
+          eq(product.tenantId, tenantId),
+          inArray(sql`lower(btrim(${product.name}))`, batch),
+          isNull(product.deletedAt),
+        ),
+      )
+    out.push(...rows.map(toProductRow))
+  }
+  return out
+}
+
 export async function listProductsByIds(
   tx: TenantTx,
   tenantId: string,

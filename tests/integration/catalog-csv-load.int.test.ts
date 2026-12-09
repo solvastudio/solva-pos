@@ -74,7 +74,7 @@ describe('Catalog CSV 50,000-row load benchmark (NFR-PERF-008)', () => {
 
       // 1. Catalog preview + commit (50,000 rows)
       const tCatPrev = performance.now()
-      const catPrev = await previewCatalogImport(fx.owner, catalogCsv, 'catalog-50k.csv')
+      const catPrev = await previewCatalogImport(fx.owner, catalogCsv, 'catalog-50k.csv', 'add')
       const catPrevMs = logTiming('catalog.preview', tCatPrev, CSV_IMPORT_MAX_DATA_ROWS)
       expect(catPrev.valid).toBe(true)
       expect(catPrev.summary.sku).toEqual({ create: 50_000, update: 0, unchanged: 0 })
@@ -142,7 +142,7 @@ describe('Catalog CSV 50,000-row load benchmark (NFR-PERF-008)', () => {
       // 5. 50,001 rows rejected with LIMIT_EXCEEDED
       const overLimitCsv = `${catalogCsv}\nCat,P99999,Extra,RETAIL,pcs,P99999,,8999999999999,10000,Y,Y,N,Y`
       await expect(
-        previewCatalogImport(fx.owner, overLimitCsv, 'over-limit.csv'),
+        previewCatalogImport(fx.owner, overLimitCsv, 'over-limit.csv', 'add'),
       ).rejects.toThrow(/LIMIT_EXCEEDED/)
 
       // Generous regression guard: <= 3x NFR-PERF-008 targets (60s preview/export, 120s commit)

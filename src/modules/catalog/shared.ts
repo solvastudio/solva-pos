@@ -13,12 +13,13 @@ export * from './domain/csv-columns'
 export * from './domain/ean-encode'
 export * from './domain/price'
 export * from './domain/price-adjust'
+export * from './domain/product-code'
 export * from './domain/recipe'
 export * from './domain/search-tokens'
 export * from './domain/sku-code'
 export * from './domain/uom-factor'
 export * from './domain/variants'
-import type { CsvKind } from './domain/csv-columns'
+import type { CsvKind, ImportMode } from './domain/csv-columns'
 import type { AttributeValueRenamePlan, SkuCodeRenamePlan } from './domain/sku-code'
 import { BARCODE_MAX_LENGTH } from './domain/barcode'
 
@@ -112,6 +113,8 @@ export const createProductSchema = z.object({
     .string()
     .trim()
     .regex(/^[A-Za-z0-9\-_.]{1,30}$/),
+  /** `auto` = the code is still the generated suggestion (BR-CAT-049); only then does saving raise the counter. */
+  codeSource: z.enum(['auto', 'manual']).default('manual'),
   name: z.string().trim().min(1).max(160),
   productType: z.enum(PRODUCT_TYPES).default('RETAIL'),
   hasVariants: z.boolean().default(false),
@@ -138,6 +141,26 @@ export const previewProductCodeChangeSchema = z.object({
 export interface ProductCodeChangePreview {
   hasVariants: boolean
   plan: SkuCodeRenamePlan
+}
+
+export const suggestProductCodeSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+})
+
+export interface ProductCodeSuggestion {
+  code: string
+}
+
+export const findProductsByNameSchema = z.object({
+  name: z.string().trim().min(1).max(160),
+  /** The product being edited; it never counts as its own duplicate. */
+  excludeProductId: z.string().uuid().optional(),
+})
+
+/** Products (not deleted, active or not) sharing a name; `firstCode` is the smallest matching code (BR-CAT-050). */
+export interface ProductNameMatches {
+  total: number
+  firstCode: string | null
 }
 
 export const previewAttributeValueRenameSchema = z.object({
@@ -384,6 +407,9 @@ export type ImportRowErrorCode =
   | 'TYPE_CHANGE_BLOCKED'
   | 'FNB_NOT_ALLOWED'
   | 'SELLABLE_RETAIL_ONLY'
+  | 'PRODUCT_EXISTS'
+  | 'SKU_UOM_EXISTS'
+  | 'PRODUCT_NAME_EXISTS'
 
 export interface RowError {
   /** 1-based CSV line; 1 = header row (file-level problems such as an unknown outlet column). */
@@ -425,6 +451,12 @@ export interface ImportSyncWarning {
   activeDeviceCount: number
 }
 
+/** Rows rejected only because they do not fit the chosen import mode (BR-CAT-037 item 2). */
+export interface ImportModeMismatch {
+  mode: ImportMode
+  rowCount: number
+}
+
 export interface ImportReport {
   valid: boolean
   token?: string
@@ -435,6 +467,9 @@ export interface ImportReport {
   barcodeRemovals?: ImportBarcodeRemoval[]
   errorFile?: ImportErrorFile
   syncWarning?: ImportSyncWarning
+  modeMismatch?: ImportModeMismatch
+  /** Number of products that will get an automatic code at commit (BR-CAT-051); absent when none. */
+  autoCodeCount?: number
 }
 
 export interface CommitImportResult {
@@ -443,6 +478,8 @@ export interface CommitImportResult {
   created: Record<string, number>
   updated: Record<string, number>
   unchanged: Record<string, number>
+  /** Final codes of the products that were auto-coded by this import (BR-CAT-051); absent when none. */
+  autoCodes?: Array<{ name: string; code: string }>
 }
 
 export type FeatureFlagJson =

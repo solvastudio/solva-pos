@@ -6,6 +6,8 @@ export interface FieldProps {
   label: string
   htmlFor: string
   hint?: string
+  /** Optional node shown to the right of the label (e.g. a status chip); does not change the label/input link. */
+  labelAddon?: ReactNode
   error?: string
   className?: string
   children: ReactNode
@@ -21,15 +23,24 @@ export function FieldError({ id, children }: { id?: string; children: ReactNode 
   )
 }
 
-export function Field({ label, htmlFor, hint, error, className, children }: FieldProps) {
+export function Field({ label, htmlFor, hint, labelAddon, error, className, children }: FieldProps) {
   const hintId = hint ? `${htmlFor}-hint` : undefined
   const errorId = error ? `${htmlFor}-error` : undefined
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={htmlFor} className="text-label font-medium text-ink">
-        {label}
-      </label>
+      {labelAddon ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor={htmlFor} className="text-label font-medium text-ink">
+            {label}
+          </label>
+          {labelAddon}
+        </div>
+      ) : (
+        <label htmlFor={htmlFor} className="text-label font-medium text-ink">
+          {label}
+        </label>
+      )}
       {children}
       {error ? (
         <FieldError id={errorId}>{error}</FieldError>

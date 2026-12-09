@@ -65,6 +65,7 @@ test.describe('F2-K02 4,000-SKU CSV import commits atomically in 1 version and s
           buffer: Buffer.from(csvLines.join('\n'), 'utf8'),
         })
 
+      await adminPage.getByRole('radio', { name: /Add \(new data\)|Tambah \(data baru\)/i }).click()
       await adminPage.getByRole('button', { name: /Validate & preview|Validasi & pratinjau/i }).click()
       const applyBtn = adminPage.getByRole('button', { name: /Apply import|Terapkan impor/i }).first()
       await expect(applyBtn).toBeVisible({ timeout: 30_000 })
