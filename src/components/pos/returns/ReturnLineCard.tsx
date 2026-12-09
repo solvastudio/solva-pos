@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
-import { Input } from '~/components/ui/Input'
+import { QtyInput } from '~/components/ui/QtyInput'
 import { Segmented } from '~/components/ui/Segmented'
 import { Minus, Plus } from '~/components/ui/icons'
 import type { ReturnDisposition } from '~/lib/contracts'
-import { cmpQty, parseQty } from '~/lib/kernel'
+import { cmpQty, formatQtyText, parseQty } from '~/lib/kernel'
 import type { NormalizedLine } from '~/pos/domain/return-source'
 
 export interface ReturnLineCardProps {
@@ -28,7 +28,8 @@ export function ReturnLineCard({
   onQtyChange,
   onDispositionChange,
 }: ReturnLineCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const exhausted = cmpQty(parseQty(line.remainingQty), parseQty('0')) <= 0
   return (
     <Card className="flex flex-col gap-3 p-4">
@@ -37,9 +38,9 @@ export function ReturnLineCard({
           <p className="text-label font-semibold text-ink">{line.itemName}</p>
           <p className="text-caption text-ink-soft">
             {t('pos.return.lineSoldLabel', {
-              sold: `${line.soldQty} ${line.uomCode}`,
-              returned: line.returnedQty,
-              remaining: `${line.remainingQty} ${line.uomCode}`,
+              sold: `${formatQtyText(line.soldQty, locale)} ${line.uomCode}`,
+              returned: formatQtyText(line.returnedQty, locale),
+              remaining: `${formatQtyText(line.remainingQty, locale)} ${line.uomCode}`,
             })}
           </p>
         </div>
@@ -54,12 +55,12 @@ export function ReturnLineCard({
           >
             <Minus className="size-4" />
           </Button>
-          <Input
-            className="w-24 text-center font-mono"
+          <QtyInput
+            className="w-24"
             disabled={exhausted || !eligibilityOk}
             value={qtyDraft}
-            aria-label={`${t('pos.return.qtyReturnLabel')} ${line.itemName}`}
-            onChange={(e) => onQtyChange(e.target.value)}
+            ariaLabel={`${t('pos.return.qtyReturnLabel')} ${line.itemName}`}
+            onChange={(next) => onQtyChange(next)}
           />
           <Button
             type="button"

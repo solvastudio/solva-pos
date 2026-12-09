@@ -1,4 +1,4 @@
-import { allocateLR, percentOf, toMoney, type Money } from '~/lib/kernel'
+import { allocateLR, D, percentOf, ratioRound, toMoney, type Money } from '~/lib/kernel'
 
 /**
  * Goods receipt value chain (BR-STK-034..036, SCHEMA §4.3.5): gross → line discount → document discount
@@ -15,6 +15,7 @@ export type GrCostErrorKey =
   | 'admin.stock.err.allocMismatch'
   | 'admin.stock.err.allocExceedsLine'
   | 'admin.stock.err.ppnNeedsTaxableLine'
+  | 'admin.stock.err.ppnExceedsTaxable'
 
 export class GrCostError extends Error {
   constructor(
@@ -50,11 +51,15 @@ export interface GrCostInput {
   readonly docDiscountInput: Money | null
   readonly chargeAmounts: readonly Money[]
   readonly ppnAmount: Money
+  /** Typed values include PPN (BR-STK-050); results are converted to before-PPN values. Default false. */
+  readonly pricesIncludePpn?: boolean
   readonly lines: readonly GrCostLineInput[]
 }
 
 export interface GrCostLineResult {
   readonly lineNo: number
+  /** Gross line value before PPN (equals the input value unless converted, BR-STK-050). */
+  readonly lineValue: Money
   readonly lineDiscount: Money
   readonly lineNet: Money
   readonly docDiscountAlloc: Money
@@ -181,30 +186,66 @@ export function computeGrCosts(input: GrCostInput): GrCostResult {
   const ppnAlloc = allocate(toMoney(input.ppnAmount), ppnWeights, ranks)
   if (!ppnAlloc) throw new GrCostError('admin.stock.err.ppnNeedsTaxableLine')
 
-  const lines: GrCostLineResult[] = sorted.map((l, i) => ({
-    lineNo: l.lineNo,
-    lineDiscount: lineDiscounts[i]!,
-    lineNet: lineNets[i]!,
-    docDiscountAlloc: docAlloc[i]!,
-    chargeAlloc: chargeAlloc[i]!,
-    ppnAlloc: ppnAlloc[i]!,
-    costValue: toMoney(afterDoc[i]! + chargeAlloc[i]! + (input.isPkp ? 0 : ppnAlloc[i]!)),
-  }))
+  const includePpn = input.pricesIncludePpn === true
+  const converted = sorted.map((l, i) => {
+    const p = ppnAlloc[i]!
+    const n = afterDoc[i]!
+    if (!includePpn || p === 0) {
+      return { lineValue: toMoney(l.lineValue), lineDiscount: lineDiscounts[i]!, docAlloc: docAlloc[i]!, base: n }
+    }
+    if (p > n) throw new GrCostError('admin.stock.err.ppnExceedsTaxable', l.lineNo)
+    const base = toMoney(n - p)
+    const lineDiscount = ratioRound(lineDiscounts[i]!, String(base), String(n))
+    const alloc = ratioRound(docAlloc[i]!, String(base), String(n))
+    return { lineValue: toMoney(base + lineDiscount + alloc), lineDiscount, docAlloc: alloc, base }
+  })
 
-  const grossTotal = toMoney(sorted.reduce((a, l) => a + l.lineValue, 0))
-  const lineDiscountTotal = toMoney(lineDiscounts.reduce((a, v) => a + v, 0))
-  const invoiceTotal = toMoney(subtotal - docDiscountAmount + chargesTotal + input.ppnAmount)
+  const lines: GrCostLineResult[] = sorted.map((l, i) => {
+    const c = converted[i]!
+    return {
+      lineNo: l.lineNo,
+      lineValue: c.lineValue,
+      lineDiscount: c.lineDiscount,
+      lineNet: toMoney(c.lineValue - c.lineDiscount),
+      docDiscountAlloc: c.docAlloc,
+      chargeAlloc: chargeAlloc[i]!,
+      ppnAlloc: ppnAlloc[i]!,
+      costValue: toMoney(c.base + chargeAlloc[i]! + (input.isPkp ? 0 : ppnAlloc[i]!)),
+    }
+  })
+
+  const grossTotal = toMoney(lines.reduce((a, l) => a + l.lineValue, 0))
+  const lineDiscountTotal = toMoney(lines.reduce((a, l) => a + l.lineDiscount, 0))
+  const netSubtotal = toMoney(lines.reduce((a, l) => a + l.lineNet, 0))
+  const docDiscountTotal = toMoney(lines.reduce((a, l) => a + l.docDiscountAlloc, 0))
+  const invoiceTotal = toMoney(netSubtotal - docDiscountTotal + chargesTotal + input.ppnAmount)
   const totalValue = toMoney(lines.reduce((a, l) => a + l.costValue, 0))
 
   return {
     lines,
     grossTotal,
     lineDiscountTotal,
-    subtotal,
-    docDiscountAmount,
+    subtotal: netSubtotal,
+    docDiscountAmount: docDiscountTotal,
     chargesTotal,
     ppnAmount: toMoney(input.ppnAmount),
     invoiceTotal,
     totalValue,
   }
+}
+
+/**
+ * Suggested PPN from a tax rate (BR-STK-049): base = Σ (line net − document discount allocation) of taxable
+ * lines, computed from the typed values; rounded once on the total. Throws `GrCostError` like `computeGrCosts`.
+ */
+export function suggestGrPpn(input: GrCostInput, rate: string): Money {
+  const typed = computeGrCosts({ ...input, ppnAmount: toMoney(0), pricesIncludePpn: false })
+  const taxableByLine = new Map(input.lines.map((l) => [l.lineNo, l.taxable]))
+  const base = toMoney(
+    typed.lines.reduce((a, l) => (taxableByLine.get(l.lineNo) ? a + l.lineNet - l.docDiscountAlloc : a), 0),
+  )
+  if (input.pricesIncludePpn === true) {
+    return ratioRound(base, rate, new D(rate).plus(100).toFixed())
+  }
+  return percentOf(base, rate)
 }

@@ -12,6 +12,7 @@ import {
   previewGrAdjustment,
   saveGrDraft,
   saveGraDraft,
+  saveSupplier,
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
@@ -36,7 +37,7 @@ async function postGrHelper(
   t: InventoryTenant,
   overrides: Partial<GrDraftInput> & Pick<GrDraftInput, 'lines'>,
 ) {
-  const supplierId = await systemSupplierId(t)
+  const supplierId = overrides.supplierId ?? (await systemSupplierId(t))
   refSeq += 1
   const draft = await saveGrDraft(t.actor, {
     outletId: t.outletA,
@@ -265,7 +266,9 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
   it('enforces per-reason sign, qtyMode requirement, same-direction bonus, and taxable PPN rules', async () => {
     const t = await setupInventoryTenant('gra-rules')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const pkpSup = await saveSupplier(t.actor, { name: 'PKP Tax Check', isPkp: true })
     const gr = await postGrHelper(t, {
+      supplierId: pkpSup.id,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: false }],
     })
     const glId = gr.lines[0]!.id
@@ -385,7 +388,9 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
   it('applies KOREKSI_PPN to inventory cost on a non-PKP outlet', async () => {
     const t = await setupInventoryTenant('gra-ppn')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const pkpSup = await saveSupplier(t.actor, { name: 'PKP KOREKSI', isPkp: true })
     const gr = await postGrHelper(t, {
+      supplierId: pkpSup.id,
       ppnAmount: 1100,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
     })
@@ -411,5 +416,20 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
       ).rows[0]!
       expect(line.cost_delta).toBe('-1100')
     })
+  })
+
+  it('rejects KOREKSI_PPN on GR from non-PKP supplier with ppnSupplierNotPkp', async () => {
+    const t = await setupInventoryTenant('gra-non-pkp-sup')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const nonPkpGr = await postGrHelper(t, {
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
+    })
+    await expect(
+      saveGraDraft(t.actor, {
+        goodsReceiptId: nonPkpGr.id,
+        reason: 'KOREKSI_PPN',
+        lines: [{ grLineId: nonPkpGr.lines[0]!.id, ppnDelta: 100 }],
+      }),
+    ).rejects.toThrow(/ppnSupplierNotPkp/)
   })
 })

@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Dialog, Field, Input, MoneyInput, Select, useToast } from '~/components/ui'
+import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID, QtyInput, Select, useToast } from '~/components/ui'
 import { getGrFn, listGrFn, listGrLineNetStatesFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { postGrrFn, previewGrrFn, saveGrrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   emptyGrrForm,
   grrLinesFromNetStates,
@@ -14,10 +14,12 @@ import {
   type GrrFormState,
 } from './grr-form-state'
 import type { GrrPostResultView, GrRow } from './stock-doc-types'
-import { unwrapAction, useSkuOptions, useStockErrorToast, useStockInvalidate } from './stock-shared'
+import { CancelDraftDialog } from './CancelDraftDialog'
+import { unwrapAction, useFormIssues, useSkuOptions, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
 export interface GrrFormProps {
   initial: GrrFormState | null
+  draftDocNo?: string | null
   goodsReceiptId?: string
   canViewCost: boolean
   onDone: () => void
@@ -28,7 +30,7 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
   return amount > 0 ? `+${formatted}` : formatted
 }
 
-export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFormProps) {
+export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GrrFormProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const { slug } = useCurrentTenant()
@@ -83,7 +85,8 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
   const supplierId = grDetailQuery.data?.supplierId ?? selectedGr?.supplierId
   const supplierName =
     (suppliersQuery.data ?? []).find((s) => s.id === supplierId)?.name ?? t('common.dash')
-  const isPkp = grDetailQuery.data?.isPkp ?? false
+  // PPN on a return exists only for a PKP legal entity buying from a PKP supplier (BR-STK-036/048).
+  const isPkp = (grDetailQuery.data?.isPkp ?? false) && (grDetailQuery.data?.supplierIsPkp ?? false)
 
   const updateLine = (grLineId: string, patch: Partial<GrrFormLine>) =>
     setState((cur) => ({
@@ -104,12 +107,21 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
   }
 
   const draftPayload = useMemo(() => toGrrDraftInput(state), [state])
-  const canSubmit = state.goodsReceiptId !== '' && draftPayload.lines.length > 0
+  const badQtyLine = state.lines.find((l) => l.qty === QTY_INPUT_INVALID)
+  const issues: FormIssue<'grRef' | 'lines' | 'qty'>[] = []
+  if (state.goodsReceiptId === '') issues.push({ field: 'grRef', focusId: 'grr-gr-ref' })
+  else if (draftPayload.lines.length === 0) issues.push({ field: 'lines', focusId: `grr-qty-${state.lines[0]?.grLineId ?? ''}` })
+  if (badQtyLine) issues.push({ field: 'qty', focusId: `grr-qty-${badQtyLine.grLineId}` })
+  const form = useFormIssues(issues)
+
+  const [docNo, setDocNo] = useState<string | null>(draftDocNo)
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   const saveMut = useMutation({
     mutationFn: async () => unwrapAction(await saveGrrDraftFn({ data: toGrrDraftInput(state) })),
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id, ppnAmount: res.ppnAmount }))
+      setDocNo(res.docNo)
       toast.show({ tone: 'success', message: t('admin.stock.grr.draftSaved', { docNo: res.docNo }) })
       await invalidate()
     },
@@ -124,6 +136,7 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
     },
     onSuccess: ({ saved, preview }) => {
       setState((cur) => ({ ...cur, id: saved.id, ppnAmount: saved.ppnAmount }))
+      setDocNo(saved.docNo)
       setPreviewResult(preview)
     },
     onError: showStockError,
@@ -180,10 +193,16 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
-        <Field label={t('admin.stock.gra.grRef')} htmlFor="grr-gr-ref" className="min-w-0 md:col-span-6">
+        <Field
+          label={t('admin.stock.gra.grRef')}
+          htmlFor="grr-gr-ref"
+          className="min-w-0 md:col-span-6"
+          error={form.has('grRef') ? t('validation.selectRequired', { field: t('admin.stock.gra.grRef') }) : undefined}
+        >
           <Select
             id="grr-gr-ref"
             size="md"
+            invalid={form.has('grRef')}
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseItem') },
@@ -224,7 +243,7 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
               <div className="flex items-center justify-between text-body-sm text-ink-soft md:justify-end">
                 <span className="md:hidden">{`${t('admin.stock.grr.colRemaining')}:`}</span>
                 <span className="font-mono tabular-nums text-ink">
-                  {line.baseUomCode ? `${line.netQtyBase} ${line.baseUomCode}` : line.netQtyBase}
+                  {line.baseUomCode ? `${formatQtyText(line.netQtyBase, locale)} ${line.baseUomCode}` : formatQtyText(line.netQtyBase, locale)}
                 </span>
               </div>
               <div className="flex min-w-0 flex-col gap-1">
@@ -234,14 +253,11 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
                 >
                   {t('admin.stock.grr.colQty')}
                 </label>
-                <Input
+                <QtyInput
                   id={`grr-qty-${line.grLineId}`}
-                  controlSize="md"
-                  className="w-full"
-                  aria-label={t('admin.stock.grr.colQty')}
-                  inputMode="decimal"
+                  ariaLabel={t('admin.stock.grr.colQty')}
                   value={line.qty}
-                  onChange={(e) => updateLine(line.grLineId, { qty: e.target.value })}
+                  onChange={(next) => updateLine(line.grLineId, { qty: next })}
                 />
               </div>
             </div>
@@ -270,6 +286,8 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
         </div>
       ) : null}
 
+      {form.has('lines') ? <FieldError>{t('admin.stock.err.docNeedsLine')}</FieldError> : null}
+
       <Field label={t('admin.stock.gr.note')} htmlFor="grr-note">
         <Input
           id="grr-note"
@@ -285,24 +303,30 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>
+        {state.id ? (
+          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
+            {t('admin.stock.cancel.button')}
+          </Button>
+        ) : null}
         <Button
           variant="secondary"
           size="md"
-          disabled={!canSubmit}
           loading={saveMut.isPending}
-          onClick={() => saveMut.mutate()}
+          onClick={() => form.guard() && saveMut.mutate()}
         >
           {t('admin.stock.gr.saveDraft')}
         </Button>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={!canSubmit}
-          loading={preparePostMut.isPending || postMut.isPending}
-          onClick={() => preparePostMut.mutate()}
-        >
-          {t('admin.stock.grr.postAction')}
-        </Button>
+        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
+        {state.id ? (
+          <Button
+            variant="primary"
+            size="md"
+            loading={preparePostMut.isPending || postMut.isPending}
+            onClick={() => form.guard() && preparePostMut.mutate()}
+          >
+            {t('admin.stock.grr.postAction')}
+          </Button>
+        ) : null}
       </div>
 
       <Dialog
@@ -343,6 +367,19 @@ export function GrrForm({ initial, goodsReceiptId, canViewCost, onDone }: GrrFor
           ) : null}
         </div>
       </Dialog>
+      {state.id ? (
+        <CancelDraftDialog
+          open={cancelOpen}
+          kind="GRR"
+          id={state.id}
+          docNo={docNo ?? ''}
+          onClose={() => setCancelOpen(false)}
+          onCanceled={() => {
+            setCancelOpen(false)
+            onDone()
+          }}
+        />
+      ) : null}
     </section>
   )
 }

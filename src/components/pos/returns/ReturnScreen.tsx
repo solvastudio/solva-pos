@@ -10,6 +10,7 @@ import { Card } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
+import { QTY_INPUT_INVALID } from '~/components/ui/QtyInput'
 import { Segmented } from '~/components/ui/Segmented'
 import { Select } from '~/components/ui/Select'
 import { Search, WifiOff } from '~/components/ui/icons'
@@ -501,7 +502,12 @@ export function ReturnScreen({
                   preview={preview}
                   previewTotal={previewTotal}
                   locale={locale}
-                  submitDisabled={!eligibility?.ok || !preview || !activeRefundMethod}
+                  submitDisabled={
+                    !eligibility?.ok ||
+                    !preview ||
+                    !activeRefundMethod ||
+                    Object.values(qtyDrafts).some((v) => v === QTY_INPUT_INVALID)
+                  }
                   onSubmit={() => setApprovalOpen(true)}
                 />
               </>

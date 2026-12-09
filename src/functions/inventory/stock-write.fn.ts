@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import {
-  cancelStocktake,
-  cancelTransferDraft,
+  cancelStockDocDraft,
   createStocktake,
   deleteSupplier,
   enableOutletTracking,
@@ -33,6 +32,7 @@ import {
 } from '~/modules/inventory/public'
 import {
   adjDraftSchema,
+  cancelStockDocSchema,
   grDraftSchema,
   grHeaderCorrectionSchema,
   graDraftSchema,
@@ -46,7 +46,7 @@ import {
   transferDraftSchema,
   transferReceiveSchema,
 } from '~/lib/contracts/inventory'
-import { requirePermission } from '~/server/auth/auth-middleware'
+import { requireAnyPermission, requirePermission } from '~/server/auth/auth-middleware'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
@@ -80,11 +80,11 @@ export const saveTransferDraftFn = createServerFn({ method: 'POST' })
     runValidatedAction(() => saveTransferDraft(context.auth, data)),
   )
 
-export const cancelTransferDraftFn = createServerFn({ method: 'POST' })
-  .validator((raw: unknown) => idSchema.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
-  .handler(async ({ data, context }): Promise<MutationActionResult<void>> =>
-    runValidatedAction(() => cancelTransferDraft(context.auth, data.id)),
+export const cancelStockDocDraftFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => cancelStockDocSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requireAnyPermission('inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ docNo: string }>> =>
+    runValidatedAction(() => cancelStockDocDraft(context.auth, data.kind, data.id, data.reason)),
   )
 
 export const sendTransferFn = createServerFn({ method: 'POST' })
@@ -126,13 +126,6 @@ export const postStocktakeFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
   .handler(async ({ data, context }): Promise<MutationActionResult<{ docNo: string }>> =>
     runValidatedAction(() => postStocktake(context.auth, data.id)),
-  )
-
-export const cancelStocktakeFn = createServerFn({ method: 'POST' })
-  .validator((raw: unknown) => idSchema.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
-  .handler(async ({ data, context }): Promise<MutationActionResult<void>> =>
-    runValidatedAction(() => cancelStocktake(context.auth, data.id)),
   )
 
 export const enableOutletTrackingFn = createServerFn({ method: 'POST' })

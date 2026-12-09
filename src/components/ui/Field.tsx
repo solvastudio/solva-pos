@@ -11,6 +11,16 @@ export interface FieldProps {
   children: ReactNode
 }
 
+/** Inline validation message with the danger icon (DESIGN CMP-28); also used for errors not tied to one input. */
+export function FieldError({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p id={id} className="flex items-center gap-1.5 text-body-sm text-danger-ink">
+      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  )
+}
+
 export function Field({ label, htmlFor, hint, error, className, children }: FieldProps) {
   const hintId = hint ? `${htmlFor}-hint` : undefined
   const errorId = error ? `${htmlFor}-error` : undefined
@@ -22,10 +32,7 @@ export function Field({ label, htmlFor, hint, error, className, children }: Fiel
       </label>
       {children}
       {error ? (
-        <p id={errorId} className="flex items-center gap-1.5 text-body-sm text-danger-ink">
-          <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-          <span>{error}</span>
-        </p>
+        <FieldError id={errorId}>{error}</FieldError>
       ) : hint ? (
         <p id={hintId} className="text-caption text-ink-muted">
           {hint}

@@ -122,8 +122,13 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
     expect(foundPosted.lines.map((l) => l.valueDelta)).toEqual([2000, 0])
 
     // Stock card has STOCK_ADJUSTMENT with ADJ-... docNo
-    const today = new Date().toISOString().slice(0, 10)
-    const card = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA, from: today, to: today })
+    const postedDetail = await getStockAdjustment(t.actor, draft.id)
+    const card = await getStockCard(t.actor, {
+      outletId: t.outletA,
+      skuId: t.skuA,
+      from: postedDetail.businessDate,
+      to: postedDetail.businessDate,
+    })
     const adjRow = card.rows.find((r) => r.movementType === 'STOCK_ADJUSTMENT')
     expect(adjRow?.docNo).toBe(posted.docNo)
     expect(adjRow?.qtyDelta).toBe('-3')

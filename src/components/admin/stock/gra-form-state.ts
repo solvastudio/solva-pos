@@ -129,6 +129,17 @@ export function fromGraDetail(detail: GraDetailView, views: readonly GrLineNetVi
   }
 }
 
+/** Copy of a canceled GRA as a new unsaved draft (BR-STK-047). */
+export function copyGraToDraft(
+  detail: GraDetailView,
+  views: readonly GrLineNetViewRow[],
+): { state: GraFormState; skippedLines: number } {
+  return {
+    state: { ...fromGraDetail(detail, views), id: null, note: '' },
+    skippedLines: 0,
+  }
+}
+
 function isZeroQtyText(raw: string): boolean {
   const t = raw.trim()
   if (t === '') return true

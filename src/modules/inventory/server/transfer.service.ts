@@ -6,6 +6,7 @@ import { requireActorPermission, type IdentityAuthActor } from '~/modules/identi
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
+import { cancelStockDocDraft } from './doc-cancel.service'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { assertNoMenuSkus } from './menu-sku-guard'
@@ -193,18 +194,8 @@ export async function saveTransferDraft(
   })
 }
 
-export async function cancelTransferDraft(actor: IdentityAuthActor, id: string): Promise<void> {
-  return withTenant(actor.tenantId, async (tx) => {
-    const cur = await lockTransfer(tx, actor.tenantId, id)
-    requireActorPermission(actor, 'inventory.manage', { outletId: cur.fromOutletId })
-    if (cur.status !== 'DRAFT') {
-      throw new AppError('VALIDATION_FAILED', 'admin.stock.err.onlyDraftCancelable')
-    }
-    await tx
-      .update(transferTable)
-      .set({ status: 'CANCELED', updatedAt: new Date().toISOString() })
-      .where(and(eq(transferTable.tenantId, actor.tenantId), eq(transferTable.id, id)))
-  })
+export async function cancelTransferDraft(actor: IdentityAuthActor, id: string, reason: string): Promise<void> {
+  await cancelStockDocDraft(actor, 'TRANSFER', id, reason)
 }
 
 /**

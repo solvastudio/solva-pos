@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
-import { Button, Card, Field, Input, Select } from '~/components/ui'
+import { Button, Card, DateInput, Field, Select } from '~/components/ui'
 import type { ReportGroupBy } from '~/modules/reporting/shared'
 
 export interface ReportOutletOption {
@@ -72,20 +72,18 @@ export function ReportFilters({
           </Field>
 
           <Field label={t('admin.report.filterFromLabel')} htmlFor={`${idPrefix}-from`}>
-            <Input
+            <DateInput
               id={`${idPrefix}-from`}
-              type="date"
               value={from}
-              onChange={(e) => onFromChange(e.target.value)}
+              onChange={onFromChange}
             />
           </Field>
 
           <Field label={t('admin.report.filterToLabel')} htmlFor={`${idPrefix}-to`}>
-            <Input
+            <DateInput
               id={`${idPrefix}-to`}
-              type="date"
               value={to}
-              onChange={(e) => onToChange(e.target.value)}
+              onChange={onToChange}
             />
           </Field>
 

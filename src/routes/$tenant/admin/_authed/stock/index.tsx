@@ -19,7 +19,7 @@ import { enableOutletTrackingFn } from '~/functions/inventory/stock-write.fn'
 import { getStockReportFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { stockOverviewGuard } from '~/lib/admin-nav/guard'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { R02Row } from '~/modules/inventory/public'
 import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
@@ -97,7 +97,7 @@ function AdminStockPage() {
         </SpaLink>
       ),
     },
-    { id: 'qty', header: t('admin.stock.colQty'), align: 'right', numeric: true, cell: (r) => <span className="font-mono tabular-nums">{r.qty}</span> },
+    { id: 'qty', header: t('admin.stock.colQty'), align: 'right', numeric: true, cell: (r) => <span className="font-mono tabular-nums">{formatQtyText(r.qty, locale)}</span> },
     ...(canViewCost
       ? [
           {
@@ -131,8 +131,8 @@ function AdminStockPage() {
         Number(r.qtyInTransit) > 0 ? (
           <span className="font-mono tabular-nums">
             {canViewCost && r.valueInTransit !== null
-              ? `${r.qtyInTransit} · ${formatMoney(toMoney(r.valueInTransit), locale)}`
-              : r.qtyInTransit}
+              ? `${formatQtyText(r.qtyInTransit, locale)} · ${formatMoney(toMoney(r.valueInTransit), locale)}`
+              : formatQtyText(r.qtyInTransit, locale)}
           </span>
         ) : (
           t('common.dash')

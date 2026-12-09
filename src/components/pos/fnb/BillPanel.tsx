@@ -9,7 +9,7 @@ import {
   Send,
   User,
 } from '~/components/ui/icons'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { EditBillDeniedReason, HandoverCheck } from '~/pos/domain/bill-guards'
 import type { BillTotalsView } from '~/pos/domain/bill-totals'
 import { BillItemRow, type BillPanelItemView } from './BillItemRow'
@@ -245,7 +245,7 @@ export function BillPanel({
                 {voidedItems.map((v) => (
                   <li key={v.id} className="flex justify-between gap-2 line-through">
                     <span className="truncate">
-                      {`${v.qty}x ${v.itemName}`}
+                      {`${formatQtyText(v.qty, locale)}x ${v.itemName}`}
                     </span>
                     {v.voidReasonText ? <span className="shrink-0">{v.voidReasonText}</span> : null}
                   </li>

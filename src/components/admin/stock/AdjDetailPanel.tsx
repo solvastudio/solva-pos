@@ -1,14 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { SidePanel } from '~/components/ui'
+import { Button, Chip, SidePanel } from '~/components/ui'
 import { getAdjFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
-import { formatOutletName, useOutletOptions, useSkuOptions } from './stock-shared'
+import { formatBusinessDate, formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
+import {
+  formatOutletName,
+  stockDocStatusChip,
+  stockDocStatusLabel,
+  useOutletOptions,
+  useSkuOptions,
+} from './stock-shared'
 
 export interface AdjDetailPanelProps {
   adjId: string | null
   canViewCost: boolean
+  onCopy?: (detail: NonNullable<Awaited<ReturnType<typeof getAdjFn>>>) => void
   onClose: () => void
 }
 
@@ -17,9 +24,10 @@ function formatSigned(n: number, locale: LocaleId): string {
   return n > 0 ? `+${formatted}` : formatted
 }
 
-export function AdjDetailPanel({ adjId, canViewCost, onClose }: AdjDetailPanelProps) {
+export function AdjDetailPanel({ adjId, canViewCost, onCopy, onClose }: AdjDetailPanelProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
   const skus = useSkuOptions()
@@ -43,9 +51,26 @@ export function AdjDetailPanel({ adjId, canViewCost, onClose }: AdjDetailPanelPr
       onOpenChange={(open) => !open && onClose()}
       title={d ? t('admin.stock.adj.detailTitle', { docNo: d.docNo }) : t('common.loading')}
       description={d ? formatOutletName(outlets, d.outletId, t('admin.stock.otherOutlet')) : undefined}
+      footer={
+        onCopy && d && (d.status === 'POSTED' || d.status === 'CANCELED') ? (
+          <div className="flex justify-end">
+            <Button variant="secondary" size="md" onClick={() => onCopy(d)}>
+              {t('admin.stock.copy.button')}
+            </Button>
+          </div>
+        ) : undefined
+      }
     >
       {d ? (
         <div className="flex flex-col gap-4 text-body-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip status={stockDocStatusChip(d.status)} label={stockDocStatusLabel(translate, d.status)} size="sm" />
+            {d.cancelReason ? (
+              <span className="text-body-sm text-ink-soft">
+                {t('admin.stock.cancel.reasonShown', { reason: d.cancelReason })}
+              </span>
+            ) : null}
+          </div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-control border border-line p-3">
             <div>
               <dt className="text-caption text-ink-soft">{t('admin.stock.colDocNo')}</dt>
@@ -53,7 +78,7 @@ export function AdjDetailPanel({ adjId, canViewCost, onClose }: AdjDetailPanelPr
             </div>
             <div>
               <dt className="text-caption text-ink-soft">{t('admin.stock.colDate')}</dt>
-              <dd>{d.businessDate}</dd>
+              <dd>{formatBusinessDate(d.businessDate, locale)}</dd>
             </div>
             <div>
               <dt className="text-caption text-ink-soft">{t('admin.stock.adj.reasonLabel')}</dt>
@@ -79,7 +104,7 @@ export function AdjDetailPanel({ adjId, canViewCost, onClose }: AdjDetailPanelPr
                 {d.lines.map((l) => (
                   <tr key={l.id} className="border-b border-line last:border-b-0">
                     <td className="p-2">{skuLabel(l.skuId)}</td>
-                    <td className="p-2 text-right font-mono tabular-nums">{`${l.qty} ${l.uomCode}`}</td>
+                    <td className="p-2 text-right font-mono tabular-nums">{`${formatQtyText(l.qty, locale)} ${l.uomCode}`}</td>
                     <td className="p-2">
                       {l.direction === 'IN' ? t('admin.stock.adj.dirIn') : t('admin.stock.adj.dirOut')}
                     </td>

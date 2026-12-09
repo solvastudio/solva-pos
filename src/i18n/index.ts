@@ -18,6 +18,11 @@ if (!i18next.isInitialized) {
     returnNull: false,
     initAsync: false,
   })
+  // `{{field, lowerFirst}}`: a field label inside a sentence ("Pilih outlet …"); acronyms such as "UOM" stay intact.
+  i18next.services.formatter?.add('lowerFirst', (value: unknown) => {
+    const s = String(value)
+    return /^.[A-Z]/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)
+  })
 }
 
 /** Back-office surfaces (`/<slug>/admin/**`, `/platform/**`) need the admin dictionary. */

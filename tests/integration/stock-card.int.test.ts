@@ -58,7 +58,7 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
           sourceType: 'SALE_LINE',
           sourceId: idGen.newId(),
           occurredAt: new Date().toISOString(),
-          businessDate: todayIso(),
+          businessDate: grA.businessDate,
           order: 1,
         },
       ]),
@@ -79,7 +79,7 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
     })
     const graPosted = await postGrAdjustment(t.actor, graDraft.id)
 
-    const today = todayIso()
+    const today = grA.businessDate
     const card = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA, from: today, to: today })
     expect(card.hasNext).toBe(false)
     expect(card.rows.map((r) => (r.kind === 'COGS' ? 'COGS' : r.movementType))).toEqual([

@@ -107,15 +107,80 @@ export function formatQty(q: Qty, locale: LocaleId): string {
   return fracPart.length > 0 ? `${prefix}${intFormatted}${decimal}${fracPart}` : `${prefix}${intFormatted}`
 }
 
-export function parseQtyInput(s: string, locale: LocaleId): Qty | null {
-  const cleaned = cleanLocalizedNumberString(s, locale)
-  if (!cleaned) {
-    return null
-  }
+export type QtyParseError = 'DOT_DECIMAL' | 'INVALID'
+
+export type QtyParseResult = { readonly ok: true; readonly qty: Qty } | { readonly ok: false; readonly error: QtyParseError }
+
+const QTY_LOCALE_PATTERN: Record<LocaleId, RegExp> = {
+  // id-ID: dot groups thousands in blocks of three, comma is the decimal separator.
+  'id-ID': /^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?$/,
+  // en-US: comma groups thousands, dot is the decimal separator.
+  'en-US': /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/,
+}
+
+function strictQtyBody(body: string, locale: LocaleId): Qty | null {
+  if (!QTY_LOCALE_PATTERN[locale].test(body)) return null
+  const canonical = locale === 'id-ID' ? body.replace(/\./g, '').replace(',', '.') : body.replace(/,/g, '')
   try {
-    return parseQty(cleaned)
+    return parseQty(canonical)
   } catch {
     return null
+  }
+}
+
+/**
+ * Strict locale-aware quantity parsing (BR-I18N-006, V-72). `DOT_DECIMAL` means the user typed the
+ * other locale's decimal separator (e.g. `1.5` in id-ID, `1,5` in en-US).
+ */
+export function parseQtyLocale(text: string, locale: LocaleId): QtyParseResult {
+  let body = text.trim()
+  let sign = ''
+  if (body.startsWith('-') || body.startsWith(MINUS_SIGN)) {
+    sign = '-'
+    body = body.slice(1).trim()
+  }
+  if (body.length === 0) return { ok: false, error: 'INVALID' }
+  const qty = strictQtyBody(body, locale)
+  if (qty !== null) return { ok: true, qty: sign ? parseQty(`-${qty}`) : qty }
+  const [wrong, right] = locale === 'id-ID' ? ['.', ','] : [',', '.']
+  const single = body.split(wrong).length === 2 && !body.includes(right)
+  if (single && strictQtyBody(body.replace(wrong, right), locale) !== null) return { ok: false, error: 'DOT_DECIMAL' }
+  return { ok: false, error: 'INVALID' }
+}
+
+const YMD_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** Formats a calendar date `YYYY-MM-DD` as `dd/mm/yyyy` (id-ID) or `mm/dd/yyyy` (en-US); no time zone math. */
+export function formatBusinessDate(ymd: string, locale: LocaleId): string {
+  const m = YMD_PATTERN.exec(ymd)
+  if (!m) throw new RangeError(`Invalid calendar date: "${ymd}"`)
+  const [, y, mo, d] = m
+  return locale === 'en-US' ? `${mo}/${d}/${y}` : `${d}/${mo}/${y}`
+}
+
+/**
+ * Parses a typed date in the UI locale order (id-ID d/m/yyyy, en-US m/d/yyyy; `/`, `-` or `.` separators)
+ * into `YYYY-MM-DD`. Returns null when the text is not a real calendar date.
+ */
+export function parseDateInput(text: string, locale: LocaleId): string | null {
+  const m = /^\s*(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})\s*$/.exec(text)
+  if (!m) return null
+  const a = Number(m[1])
+  const b = Number(m[2])
+  const year = Number(m[3])
+  const [day, month] = locale === 'en-US' ? [b, a] : [a, b]
+  if (month < 1 || month > 12 || day < 1) return null
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  if (day > daysInMonth) return null
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+/** Formats a canonical quantity string from the server for display; returns the input unchanged when it is not a quantity. */
+export function formatQtyText(text: string, locale: LocaleId): string {
+  try {
+    return formatQty(parseQty(text), locale)
+  } catch {
+    return text
   }
 }
 

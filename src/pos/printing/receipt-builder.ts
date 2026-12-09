@@ -1,7 +1,7 @@
 import { i18next } from '~/i18n'
 import {
   formatNumberPlain,
-  normalizeQty,
+  formatQty,
   parseQty,
   type LocaleId,
   type OutletTimezone,
@@ -157,7 +157,7 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
 
   for (const line of input.lines) {
     nodes.push({ t: 'text', text: line.item_name, align: 'left' })
-    const qtyText = normalizeQty(parseQty(line.qty))
+    const qtyText = formatQty(parseQty(line.qty), locale)
     const leftDetail = ` ${qtyText} x ${formatNumberPlain(line.unit_price, locale)}`
     nodes.push({
       t: 'row',
@@ -322,7 +322,7 @@ export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): Rece
 
   for (const line of input.lines) {
     nodes.push({ t: 'text', text: line.item_name, align: 'left' })
-    const qtyStr = normalizeQty(parseQty(line.qty_returned))
+    const qtyStr = formatQty(parseQty(line.qty_returned), locale)
     nodes.push({
       t: 'row',
       left: ` ${qtyStr} ${line.uom_code}`,

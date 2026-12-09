@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Minus, Percent, Plus, Trash2 } from '~/components/ui/icons'
-import { formatMoney, toMoney, type Money } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney, type Money } from '~/lib/kernel'
 
 export interface BillPanelItemView {
   readonly id: string
@@ -102,7 +102,7 @@ export function BillItemRow({
                 <Minus className="size-4" aria-hidden="true" />
               </button>
               <span className="min-w-8 text-center font-mono text-label font-semibold text-ink tabular-nums">
-                {item.qty}
+                {formatQtyText(item.qty, locale)}
               </span>
               <button
                 type="button"
@@ -118,7 +118,7 @@ export function BillItemRow({
             </>
           ) : (
             <span className="font-mono text-caption text-ink-soft tabular-nums">
-              {item.qty} {item.uomCode}
+              {formatQtyText(item.qty, locale)} {item.uomCode}
             </span>
           )}
         </div>

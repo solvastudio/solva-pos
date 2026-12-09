@@ -9,7 +9,7 @@ import { Field } from '~/components/ui/Field'
 import { Select } from '~/components/ui/Select'
 import { useToast } from '~/components/ui/Toast'
 import { Ban, Printer, Undo2 } from '~/components/ui/icons'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import { getSaleWithDetails } from '~/pos/data/sale.repo'
 import type { SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
@@ -232,7 +232,7 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                     <div>
                       <p className="text-label font-medium text-ink">{line.item_name}</p>
                       <p className="text-caption text-ink-soft">
-                        {`${line.qty} ${line.uom_code} \u00d7 ${formatMoney(toMoney(line.unit_price), locale)}`}
+                        {`${formatQtyText(line.qty, locale)} ${line.uom_code} \u00d7 ${formatMoney(toMoney(line.unit_price), locale)}`}
                       </p>
                     </div>
                     <span className="font-mono text-label font-medium text-ink">

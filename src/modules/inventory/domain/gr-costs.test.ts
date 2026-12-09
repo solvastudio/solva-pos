@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { toMoney } from '~/lib/kernel'
-import { computeGrCosts, GrCostError, type GrCostInput } from './gr-costs'
+import { computeGrCosts, GrCostError, suggestGrPpn, type GrCostInput } from './gr-costs'
 
 const V55_INPUT: GrCostInput = {
   isPkp: false,
@@ -40,6 +40,7 @@ describe('inventory/domain/gr-costs (V-55, V-56, properties)', () => {
     const res = computeGrCosts(V55_INPUT)
     expect(res.lines[0]).toEqual({
       lineNo: 1,
+      lineValue: 480000,
       lineDiscount: 48000,
       lineNet: 432000,
       docDiscountAlloc: 21600,
@@ -49,6 +50,7 @@ describe('inventory/domain/gr-costs (V-55, V-56, properties)', () => {
     })
     expect(res.lines[1]).toEqual({
       lineNo: 2,
+      lineValue: 150000,
       lineDiscount: 0,
       lineNet: 150000,
       docDiscountAlloc: 7500,
@@ -293,6 +295,116 @@ describe('inventory/domain/gr-costs (V-55, V-56, properties)', () => {
           }
         },
       ),
+    )
+  })
+
+  it('property: pricesIncludePpn preserves invoiceTotal and converts lineNet = v - p', () => {
+    fc.assert(
+      fc.property(
+        fc
+          .integer({ min: 1, max: 1_000_000_000 })
+          .chain((v) =>
+            fc.record({
+              v: fc.constant(v),
+              w: fc.integer({ min: 0, max: 1_000_000_000 }),
+              c: fc.integer({ min: 0, max: 1_000_000 }),
+              p: fc.integer({ min: 0, max: v }),
+              isPkp: fc.boolean(),
+            }),
+          ),
+        ({ v, w, c, p, isPkp }) => {
+          const res = computeGrCosts({
+            isPkp,
+            allocMode: 'AUTO',
+            docDiscountType: null,
+            docDiscountPct: null,
+            docDiscountInput: null,
+            chargeAmounts: c > 0 ? [toMoney(c)] : [],
+            ppnAmount: toMoney(p),
+            pricesIncludePpn: true,
+            lines: [
+              {
+                lineNo: 1,
+                lineValue: toMoney(v),
+                discountType: null,
+                discountPct: null,
+                discountInput: null,
+                taxable: true,
+                manualDocDiscountAlloc: null,
+                manualChargeAlloc: null,
+              },
+              {
+                lineNo: 2,
+                lineValue: toMoney(w),
+                discountType: null,
+                discountPct: null,
+                discountInput: null,
+                taxable: false,
+                manualDocDiscountAlloc: null,
+                manualChargeAlloc: null,
+              },
+            ],
+          })
+          expect(res.invoiceTotal).toBe(v + w + c)
+          expect(res.lines[0]!.lineNet).toBe(v - p)
+          expect(res.invoiceTotal).toBe(res.subtotal - res.docDiscountAmount + res.chargesTotal + res.ppnAmount)
+        },
+      ),
+    )
+  })
+})
+
+const V68_INPUT: GrCostInput = {
+  isPkp: true,
+  allocMode: 'AUTO',
+  docDiscountType: null,
+  docDiscountPct: null,
+  docDiscountInput: null,
+  chargeAmounts: [],
+  ppnAmount: toMoney(9900),
+  pricesIncludePpn: true,
+  lines: [
+    { lineNo: 1, lineValue: toMoney(111000), discountType: 'PERCENT', discountPct: '10.0000', discountInput: null, taxable: true, manualDocDiscountAlloc: null, manualChargeAlloc: null },
+    { lineNo: 2, lineValue: toMoney(75000), discountType: null, discountPct: null, discountInput: null, taxable: false, manualDocDiscountAlloc: null, manualChargeAlloc: null },
+  ],
+}
+
+describe('prices include PPN (V-68, V-69) and PPN suggestion (V-70)', () => {
+  it('V-68: suggestion and conversion', () => {
+    expect(suggestGrPpn(V68_INPUT, '11.0000')).toBe(9900)
+    const res = computeGrCosts(V68_INPUT)
+    expect(res.lines[0]).toMatchObject({ lineValue: 100000, lineDiscount: 10000, lineNet: 90000, ppnAlloc: 9900, costValue: 90000 })
+    expect(res.lines[1]).toMatchObject({ lineValue: 75000, lineDiscount: 0, lineNet: 75000, ppnAlloc: 0, costValue: 75000 })
+    expect(res).toMatchObject({ grossTotal: 175000, lineDiscountTotal: 10000, subtotal: 165000, ppnAmount: 9900, invoiceTotal: 174900 })
+  })
+
+  it('V-68: non-PKP legal entity keeps PPN in cost', () => {
+    const res = computeGrCosts({ ...V68_INPUT, isPkp: false })
+    expect(res.lines[0]!.costValue).toBe(99900)
+  })
+
+  it('V-69: manual PPN 9.901 keeps the invoice total', () => {
+    const res = computeGrCosts({ ...V68_INPUT, ppnAmount: toMoney(9901) })
+    expect(res.lines[0]).toMatchObject({ lineValue: 99999, lineDiscount: 10000, lineNet: 89999 })
+    expect(res.invoiceTotal).toBe(174900)
+  })
+
+  it('V-70: suggestion rounds once on the total', () => {
+    const line = (lineNo: number, value: number, taxable: boolean) => ({
+      lineNo, lineValue: toMoney(value), discountType: null, discountPct: null, discountInput: null,
+      taxable, manualDocDiscountAlloc: null, manualChargeAlloc: null,
+    })
+    const input: GrCostInput = {
+      isPkp: true, allocMode: 'AUTO', docDiscountType: null, docDiscountPct: null, docDiscountInput: null,
+      chargeAmounts: [toMoney(5000)], ppnAmount: toMoney(0),
+      lines: [line(1, 50005, true), line(2, 50005, true), line(3, 20000, false)],
+    }
+    expect(suggestGrPpn(input, '11.0000')).toBe(11001)
+  })
+
+  it('PPN above the taxable line value is rejected in include mode', () => {
+    expect(() => computeGrCosts({ ...V68_INPUT, ppnAmount: toMoney(100000) })).toThrowError(
+      expect.objectContaining({ key: 'admin.stock.err.ppnExceedsTaxable', lineNo: 1 }),
     )
   })
 })

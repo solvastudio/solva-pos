@@ -6,6 +6,7 @@ import {
   Chip,
   CircleAlert,
   DataTable,
+  DateInput,
   Dialog,
   Field,
   Input,
@@ -300,13 +301,10 @@ export function LegalEntitiesSection({
               htmlFor={pkpSinceId}
               error={fieldErrors.pkpSince}
             >
-              <Input
+              <DateInput
                 id={pkpSinceId}
-                controlSize="md"
-                type="date"
                 value={pkpSince}
-                invalid={Boolean(fieldErrors.pkpSince)}
-                onChange={(e) => setPkpSince(e.target.value)}
+                onChange={setPkpSince}
               />
             </Field>
           ) : null}

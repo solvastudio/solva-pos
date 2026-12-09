@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Spesifikasi UI/UX + Design Token + Pola Layar (bukan kode, bukan file konfigurasi) |
-| Status dokumen | **Draft 0.13 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
-| Riwayat revisi | **0.13** (2026-12-07): HPP/COGS (PRD KEP-32) — SCR-A06 ditulis ulang (form GR dengan diskon baris/dokumen, biaya tambahan, PPN, bonus, faktur pemasok, peringatan deviasi harga; tab dokumen baru; tanpa reversal); layar baru SCR-A15 (Penyesuaian GR), SCR-A16 (Retur pembelian), SCR-A17 (Penyesuaian stok), SCR-A18 (Kartu stok), SCR-A19 (Ringkasan pembelian R-05); kolom nilai disembunyikan tanpa izin `inventory.view_cost`; item nav "Pembelian" di kelompok Laporan; pesan error/peringatan stok baru (§6.5). **0.12** (2026-12-05): tipe produk dapat diubah dan "Dijual di kasir" (PRD KEP-31, BR-CAT-042..048) — SCR-A03 petunjuk tipe, dialog konfirmasi ubah tipe, sakelar "Dijual di kasir", chip dan filter "Tidak dijual", tab Resep/Modifier baca-saja; SCR-P04 pesan scan produk tidak dijual; SCR-P06 tanpa modifier untuk Retail; SCR-P11 disposisi default dari snapshot baris; SCR-A06 SKU Menu F&B tidak tampil di Penerimaan/Transfer; SCR-A02 seksi R-04 "Penjualan menu tanpa resep". **0.11** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — SCR-A03 tombol "Export CSV" dengan dialog pilihan berkas, halaman Impor (jenis UOM, mode impor, templat, berkas error, peringatan impor besar, panduan spreadsheet), dialog ubah faktor satuan dengan usulan harga (BR-UOM-006). **0.10** (2026-12-03): kode dan multi-barcode (PRD KEP-29) — SCR-A03 (satu field Kode, daftar barcode per satuan, konversi varian, rename nilai atribut, dialog ganti kode SKU), CMP-04 (ketik barcode + Enter, cari kode SKU dan awalan barcode), SCR-A06 (scan di dokumen stok), layar baru SCR-A13 (cetak label) dan SCR-A14 (barcode tak dikenal) · **0.9** (2026-11-29): halaman Audit tersendiri (SCR-A12), komponen panel samping (CMP-38), pengecualian zona waktu tampilan audit (§6.3), SCR-A09 tanpa tab Audit · **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
-| Tanggal | 2026-12-07 (revisi terakhir; draf awal 2026-11-18) |
+| Status dokumen | **Draft 0.15 — siap direview** (seluruh open question desain DOQ-01…26 sudah dijawab user; Bab 9.1) |
+| Riwayat revisi | **0.15** (2026-12-09): istilah UI **"Supplier"** dipakai di bahasa Indonesia (tidak diterjemahkan menjadi "Pemasok"; keputusan user); CMP-28 ditegakkan di semua formulir dokumen stok (tombol simpan tidak dinonaktifkan karena isian belum valid, error per bidang), CMP-40 ikut; teks bantu `admin.stock.gr.ppnNeedsOutlet`; dokumen stok baru wajib **Simpan draft** dulu sebelum tombol **Posting**/**Kirim** tampil (keputusan user); form Transfer mendapat tombol Simpan draft. **0.14** (2026-12-08): formulir & daftar dokumen stok (PRD KEP-33) — komponen baru CMP-39 Input tanggal (format bahasa UI) dan CMP-40 Dialog batal draft; CMP-03 kuantitas diurai ketat per locale; SCR-A06: satuan per baris, peringatan SKU ganda, tanggal faktur default, saran PPN, sakelar "Harga termasuk PPN", bar cari/filter + paginasi semua daftar dokumen stok, label status i18n, batal draft, salin jadi draft baru, status PKP pemasok; SCR-A15/A16 mengikuti snapshot PKP pemasok; mikrocopy §6.5 ditambah. **0.13** (2026-12-07): HPP/COGS (PRD KEP-32) — SCR-A06 ditulis ulang (form GR dengan diskon baris/dokumen, biaya tambahan, PPN, bonus, faktur pemasok, peringatan deviasi harga; tab dokumen baru; tanpa reversal); layar baru SCR-A15 (Penyesuaian GR), SCR-A16 (Retur pembelian), SCR-A17 (Penyesuaian stok), SCR-A18 (Kartu stok), SCR-A19 (Ringkasan pembelian R-05); kolom nilai disembunyikan tanpa izin `inventory.view_cost`; item nav "Pembelian" di kelompok Laporan; pesan error/peringatan stok baru (§6.5). **0.12** (2026-12-05): tipe produk dapat diubah dan "Dijual di kasir" (PRD KEP-31, BR-CAT-042..048) — SCR-A03 petunjuk tipe, dialog konfirmasi ubah tipe, sakelar "Dijual di kasir", chip dan filter "Tidak dijual", tab Resep/Modifier baca-saja; SCR-P04 pesan scan produk tidak dijual; SCR-P06 tanpa modifier untuk Retail; SCR-P11 disposisi default dari snapshot baris; SCR-A06 SKU Menu F&B tidak tampil di Penerimaan/Transfer; SCR-A02 seksi R-04 "Penjualan menu tanpa resep". **0.11** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — SCR-A03 tombol "Export CSV" dengan dialog pilihan berkas, halaman Impor (jenis UOM, mode impor, templat, berkas error, peringatan impor besar, panduan spreadsheet), dialog ubah faktor satuan dengan usulan harga (BR-UOM-006). **0.10** (2026-12-03): kode dan multi-barcode (PRD KEP-29) — SCR-A03 (satu field Kode, daftar barcode per satuan, konversi varian, rename nilai atribut, dialog ganti kode SKU), CMP-04 (ketik barcode + Enter, cari kode SKU dan awalan barcode), SCR-A06 (scan di dokumen stok), layar baru SCR-A13 (cetak label) dan SCR-A14 (barcode tak dikenal) · **0.9** (2026-11-29): halaman Audit tersendiri (SCR-A12), komponen panel samping (CMP-38), pengecualian zona waktu tampilan audit (§6.3), SCR-A09 tanpa tab Audit · **0.8** (2026-11-19): DOQ-26 dijawab (halaman `/join` dan `/reset` terpisah; daftar Undangan tertunda dengan Batalkan/Terbitkan ulang, kedaluwarsa tampil 7 hari) · **0.7**: identitas global + keanggotaan per tenant, **kode sekali pakai** (undangan 72 jam, atur ulang 24 jam), cookie sesi per slug, SCR-S06/S07/A11, tanpa kata sandi sementara · **0.6**: rate limit (perkiraan menit, PIN tanpa jam dinding, `server_busy`, laporan berat) · **0.5**: warna tenant dihapus, pemilih `/<slug>` (SCR-S05), QR pairing dengan kode di fragmen, 22 kode error ARCHITECTURE §9.7.1 · **0.4**: error management tiga tingkat (CMP-36/37, SCR-P17, SCR-S04) · **0.3**: tenant via URL sub-path (SCR-S01..S03, CMP-35) · **0.2**: sinkron dengan PRD (serah-terima bill, `PREBILL_PRINTED`, idle-lock) dan jawaban DOQ-01…18 · **0.1** (2026-11-18): draf awal |
+| Tanggal | 2026-12-08 (revisi terakhir; draf awal 2026-11-18) |
 | Pemilik | Solo developer (Product Owner = Engineer) |
 | Peran penyusun | Senior Product Designer + Design Systems Engineer |
 | Bahasa | Indonesia (istilah teknis dalam bahasa Inggris dipertahankan) |
@@ -594,7 +594,7 @@ Aturan:
 | Ikon tombol sentuh | Ikon 20–24 px di dalam area 44–48 px (§2.3.2) |
 | Ikon nav (sidebar) | 20 px, garis `ink-soft`; aktif `ink-brand` + bar penanda |
 
-Ikon yang dipakai (nama Lucide; agar konsisten): beranda `house`, produk `package`, kategori `layers`, harga `tag`, stok `boxes`, laporan `chart-column`, pengguna `users`, perangkat `tablet-smartphone`, outlet `store`, pengaturan `settings`, cari `search`, scan `scan-barcode`, keranjang `shopping-cart`, bayar `banknote`, kartu `credit-card`, QRIS `qr-code`, transfer `landmark`, diskon `percent`, catatan `message-square-text`, hapus `trash-2`, tambah `plus`, kurang `minus`, tutup `x`, cetak `printer`, laci `archive`, waktu `clock`, meja `layout-grid`, bill `receipt-text`, split `split`, gabung `merge`, retur `undo-2`, PIN `key-round`, bahasa `languages`, notifikasi `bell`, profil `circle-user`, lainnya `ellipsis-vertical`, ciutkan sidebar `panel-left-close`, perluas sidebar `panel-left-open`.
+Ikon yang dipakai (nama Lucide; agar konsisten): beranda `house`, produk `package`, kategori `layers`, harga `tag`, stok `boxes`, laporan `chart-column`, pengguna `users`, perangkat `tablet-smartphone`, outlet `store`, pengaturan `settings`, cari `search`, scan `scan-barcode`, keranjang `shopping-cart`, bayar `banknote`, kartu `credit-card`, QRIS `qr-code`, transfer `landmark`, diskon `percent`, catatan `message-square-text`, hapus `trash-2`, tambah `plus`, kurang `minus`, tutup `x`, cetak `printer`, laci `archive`, waktu `clock`, meja `layout-grid`, bill `receipt-text`, split `split`, gabung `merge`, retur `undo-2`, PIN `key-round`, bahasa `languages`, notifikasi `bell`, profil `circle-user`, lainnya `ellipsis-vertical`, ciutkan sidebar `panel-left-close`, perluas sidebar `panel-left-open`, pilih tanggal `calendar-days` (CMP-39, rev. 0.14).
 
 ### 2.8 Grid, Breakpoint, dan Dimensi Layout
 
@@ -765,7 +765,7 @@ Tombol/input/tab/select: `control-sm` 36 · `control-md` 44 · `control-lg` 48 �
 | Error | Border 2 px `danger-solid` + ikon + pesan; `aria-invalid="true"` |
 | Disabled/readonly | Disabled: `surface-sunken`; readonly: `surface-subtle` + `ink-soft` dan tetap dapat difokus |
 | **Uang** | Prefix `Rp` tetap; `inputmode="numeric"`; angka tabular **rata kanan** `num-lg`; pemisah ribuan otomatis per locale saat mengetik; hanya integer rupiah (BR-MNY-001) |
-| **Kuantitas** | `inputmode="decimal"`; menerima pecahan hanya bila `allow_fraction` UOM; **hasil urai ditampilkan sebelum konfirmasi** ("1.500 pcs" / "1.5 pcs") (BR-I18N-006, EC-028); pesan bila tak sah: "Kuantitas 0,35 dus tidak valid untuk satuan pcs" |
+| **Kuantitas** | `inputmode="decimal"`; angka tabular **rata kanan**, ukuran huruf sama dengan input Uang; menerima pecahan hanya bila `allow_fraction` UOM; **urai ketat per locale** (rev. 0.14): `id-ID` titik = ribuan, koma = desimal, `1.5` ditolak dengan pesan `common.qty.dotDecimal`; `en-US` koma = ribuan, titik = desimal; saat fokus hilang nilai ditampilkan ulang dalam format locale sebagai **hasil urai** ("1.500" / "1,5") (BR-I18N-006, EC-028, EC-183); teks yang tidak sah tetap di field dengan pesan error dan tidak mengubah nilai tersimpan; pesan bila tak sah untuk satuan: "Kuantitas 0,35 dus tidak valid untuk satuan pcs" |
 | **PIN** | `inputmode="numeric"`, `type="password"`, `autocomplete="off"`, 4–6 digit; ditampilkan sebagai titik; tidak ada "lihat PIN"; tidak disimpan di riwayat/penyimpan sandi (BR-AUT-004); biasanya diisi lewat numpad (CMP-21) |
 | Responsif | HP: lebar penuh, label di atas. Tablet/desktop: grid form 2 kolom (CMP-28) |
 | Aksesibilitas | `<label for>` selalu; wajib diisi: teks "(wajib)" + `aria-required`; error via `aria-describedby`; jangan menonaktifkan zoom (`font-size ≥ 16 px` pada input HP agar tidak memicu zoom otomatis) |
@@ -1193,6 +1193,31 @@ Panel yang meluncur dari tepi kanan untuk melihat rincian satu baris tanpa menin
 | Z-index | `z-modal` |
 | Pemakaian | Hanya konten baca-saja atau form ringan; aksi destruktif tetap memakai dialog CMP-15 |
 
+### CMP-39 Input Tanggal (`/admin`)
+
+Pengganti `<input type="date">` bawaan peramban di seluruh `/admin` agar format selalu mengikuti **bahasa UI**, bukan bahasa peramban (rev. 0.14, PRD KEP-33).
+
+| Aspek | Spesifikasi |
+|---|---|
+| Anatomi | Field teks CMP-03 (tinggi dan gaya sama) · tombol ikon kalender di kanan (IconButton, label `common.date.pick`) yang membuka pemilih tanggal bawaan peramban |
+| Format | `id-ID` **`dd/mm/yyyy`**, `en-US` **`mm/dd/yyyy`** (§6.3); placeholder `common.date.placeholder` |
+| Nilai | Masuk dan keluar sebagai `YYYY-MM-DD` (atau kosong); nilai berubah saat fokus hilang atau saat tanggal dipilih dari pemilih |
+| Urai | Hari/bulan satu atau dua digit diterima (`5/12/2026`); tahun wajib empat digit; tanggal yang tidak ada (`31/02/2026`) = error `common.date.invalid` dan nilai tidak berubah |
+| Batas | Mendukung `min`/`max` (`YYYY-MM-DD`); di luar batas = error `common.date.invalid` |
+| Aksesibilitas | `<label for>` sama seperti CMP-03; error via `aria-describedby`; tombol kalender dapat difokus dengan Tab |
+
+### CMP-40 Dialog Batal Draft (`/admin`)
+
+Satu dialog yang sama untuk membatalkan draft GR, Penyesuaian GR, retur pembelian, penyesuaian stok, transfer, dan opname (PRD BR-STK-045).
+
+| Aspek | Spesifikasi |
+|---|---|
+| Pemicu | Tombol `secondary`/`danger-ghost` **"Batalkan draft"** di formulir/detail draft, di samping Simpan dan Posting; tidak ada di menu baris daftar |
+| Isi | Judul `admin.stock.cancel.title` (memuat nomor `DRAFT-…`) · teks `admin.stock.cancel.body` · textarea **Alasan pembatalan** (wajib, maks. 200 karakter, penghitung karakter) |
+| Tombol | `admin.stock.cancel.keep` (kembali, fokus awal) dan `admin.stock.cancel.confirm` (`danger`); tombol konfirmasi tetap aktif (CMP-28): alasan kosong setelah dipangkas menampilkan error bidang `admin.stock.err.cancelReasonRequired` |
+| Sesudah berhasil | Dialog dan formulir tertutup, toast `admin.stock.cancel.done`, daftar dimuat ulang |
+| Detail draft batal | Baca-saja; chip status **Dibatalkan** + teks `admin.stock.cancel.reasonShown`; hanya tombol "Salin jadi draft baru" (bila diizinkan, BR-STK-047) |
+
 ---
 
 ## 4. Pola Layar dan Wireframe Teks
@@ -1239,7 +1264,7 @@ Panel yang meluncur dari tepi kanan untuk melihat rincian satu baris tanpa menin
 | SCR-A03 | Master produk / varian / UOM / barcode (banyak barcode, konversi varian) | `/admin` | F2 |
 | SCR-A04 | Harga per outlet | `/admin` | F2 |
 | SCR-A05 | Ketersediaan item per outlet (matriks) | `/admin` | F2 |
-| SCR-A06 | Stok: saldo dan dokumen stok (penerimaan barang, Penyesuaian GR, retur pembelian, penyesuaian stok, transfer, opname, pemasok) | `/admin` | F4 |
+| SCR-A06 | Stok: saldo dan dokumen stok (penerimaan barang, Penyesuaian GR, retur pembelian, penyesuaian stok, transfer, opname, supplier) | `/admin` | F4 |
 | SCR-A07 | Pengaturan outlet, pajak, struk, metode bayar | `/admin` | F1–F3 |
 | SCR-A08 | Pengguna, role, register (termasuk prefiks nomor invoice) & device | `/admin` | F1–F3 |
 | SCR-A09 | Perlu perhatian dan gap invoice | `/admin` | F3 |
@@ -1866,11 +1891,11 @@ Legenda:  (v) Tersedia   (x) Tidak tersedia   (~) Sebagian (override SKU)
 
 #### SCR-A06 — Stok: Saldo dan Dokumen Stok (FR-INV-001..011, FR-INV-013, FR-INV-019..023; FLOW-11/12/13; R-02)
 
-Dua halaman: **Saldo** (`/admin/stock`, R-02) dan **Dokumen stok** (`/admin/stock/documents`). Tab pill Dokumen stok, berurutan: **Penerimaan barang** · **Penyesuaian GR** (SCR-A15) · **Retur pembelian** (SCR-A16) · **Penyesuaian stok** (SCR-A17) · **Transfer** · **Opname** · **Pemasok**. Tab yang izinnya tidak dimiliki disembunyikan (Penerimaan/Transfer/Opname/Pemasok: `inventory.manage`; Penyesuaian GR dan Retur pembelian: `inventory.cost_adjust`; Penyesuaian stok: `inventory.stock_adjust`).
+Dua halaman: **Saldo** (`/admin/stock`, R-02) dan **Dokumen stok** (`/admin/stock/documents`). Tab pill Dokumen stok, berurutan: **Penerimaan barang** · **Penyesuaian GR** (SCR-A15) · **Retur pembelian** (SCR-A16) · **Penyesuaian stok** (SCR-A17) · **Transfer** · **Opname** · **Supplier**. Tab yang izinnya tidak dimiliki disembunyikan (Penerimaan/Transfer/Opname/Supplier: `inventory.manage`; Penyesuaian GR dan Retur pembelian: `inventory.cost_adjust`; Penyesuaian stok: `inventory.stock_adjust`).
 
 ```
 Penerimaan barang (GR) — form (desktop)
-Outlet [OUT01 v]  Pemasok [Umum v]  No. faktur [INV-88123]  [ ] Tanpa faktur   Tgl faktur [05/12/2026]   (Draft)
+Outlet [OUT01 v]  Supplier [CV Sumber (PKP) v]  No. faktur [INV-88123]  [ ] Tanpa faktur   Tgl faktur [08/12/2026][#]   (Draft)
 +-------------+-----+-----+-------+-----------+----------+-------------+-----------+------+------------+
 | SKU         |Sat. | Qty | Bonus | Harga sat.| Bruto    | Diskon      | Neto      | PPN? | Biaya baris|
 | Susu UHT 1L | dus |  5  |   1   | Rp96.000  | Rp480.000| [10 %]      | Rp432.000 | [x]  | Rp470.389  |
@@ -1878,29 +1903,35 @@ Outlet [OUT01 v]  Pemasok [Umum v]  No. faktur [INV-88123]  [ ] Tanpa faktur   T
 | [+ Tambah baris]   [Scan atau ketik barcode]                                                         |
 +-------------+-----+-----+-------+-----------+----------+-------------+-----------+------+------------+
 Diskon dokumen [5 %|Rp]  Rp29.100        Biaya tambahan: [Ongkir   ][Rp20.000] [+ Tambah biaya]
-PPN dari faktur [Rp45.144]               Alokasi: (o) Otomatis  ( ) Manual
+PPN dari faktur [Rp45.144]  Saran dari tarif PPN 11%.   [ ] Harga termasuk PPN     Alokasi: (o) Otomatis  ( ) Manual
 Bruto Rp630.000 · Diskon Rp77.100 · Biaya Rp20.000 · PPN Rp45.144 · Total faktur Rp618.044
 (!) Susu UHT 1L: harga neto 46,2% berbeda dari GR terakhir (Rp6.840/pcs).
-                                                    [Simpan draft]  [Posting]
+                                  [Batalkan draft]  [Simpan draft]  [Posting]
 ```
 
-- **Pemasok wajib** (BR-STK-021); pilihan pertama pemasok sistem **"Umum"**. **No. faktur** wajib kecuali **Tanpa faktur** dicentang; saat dicentang, field alasan (wajib, maks. 200 karakter) menggantikan field nomor faktur. Nomor faktur yang sudah dipakai pada GR lain dari pemasok yang sama menampilkan peringatan `warning` non-blokir (BR-STK-037).
-- **Tanggal bisnis** tidak dapat dipilih: GR tercatat pada hari posting (BR-STK-037); **Tgl faktur** hanya informasi.
-- **Baris**: Qty (berbayar) dan **Bonus** dalam satuan baris; **Harga sat.** atau **Bruto** diketik (salah satu, yang lain dihitung); **Diskon** baris berupa input dengan sakelar `%`/`Rp` (CMP-07); **PPN?** checkbox (CMP-30) dengan default dari pengaturan pajak produk (BR-STK-036); **Neto** dan **Biaya baris** baca-saja.
+- **Supplier wajib** (BR-STK-021); pilihan pertama supplier sistem **"Umum"**. **No. faktur** wajib kecuali **Tanpa faktur** dicentang; saat dicentang, field alasan (wajib, maks. 200 karakter) menggantikan field nomor faktur. Nomor faktur yang sudah dipakai pada GR lain dari supplier yang sama menampilkan peringatan `warning` non-blokir (BR-STK-037).
+- **Tanggal bisnis** tidak dapat dipilih: GR tercatat pada hari posting (BR-STK-037); **Tgl faktur** hanya informasi, memakai CMP-39, terisi otomatis **tanggal hari ini di outlet** (draft baru dan salinan) dan tetap tampil walau "Tanpa faktur" dicentang; tanggal di masa depan menampilkan teks `warning` `admin.stock.gr.invoiceDateFuture` di bawah field (non-blokir) (BR-STK-051).
+- **Baris**: kolom **Sat.** berupa Select (CMP-05) berisi satuan SKU (satuan dasar lebih dulu); mengganti satuan mengosongkan harga satuan dan bruto baris itu. Baris yang SKU + satuannya sama dengan baris sebelumnya menampilkan teks `warning` `admin.stock.gr.duplicateLine` di bawah baris (non-blokir) (BR-STK-051). Qty (berbayar) dan **Bonus** dalam satuan baris, memakai input kuantitas CMP-03 (rata kanan, ukuran huruf sama dengan input uang, kolom lebih lebar); **Harga sat.** atau **Bruto** diketik (salah satu, yang lain dihitung); **Diskon** baris berupa input dengan sakelar `%`/`Rp` (CMP-07; input kosong = tanpa diskon, mengganti sakelar mengosongkan nilai; diskon dokumen memakai input yang sama dan menampilkan hasil rupiahnya di samping input); **PPN?** checkbox (CMP-30) dengan default dari pengaturan pajak produk (BR-STK-036); **Neto** dan **Biaya baris** baca-saja.
 - **Biaya tambahan**: daftar baris label + nominal, tombol "Tambah biaya" dan ikon hapus per baris.
 - **Alokasi**: "Otomatis" (proporsional nilai baris) atau "Manual". Mode Manual menampilkan dua kolom tambahan per baris, **Alok. diskon** dan **Alok. biaya**, plus teks status "Sisa dialokasikan: Rp…" (`danger` bila tidak nol). Bila semua baris bernilai 0 dan ada diskon/biaya, mode otomatis menampilkan error inline dan mengarahkan ke mode Manual (BR-STK-034).
+- **PPN dan supplier** (BR-STK-048..050): field **PPN dari faktur** dan sakelar **Harga termasuk PPN** (CMP-30 Switch) hanya tampil bila supplier terpilih PKP, **atau** bila nilainya bukan default (PPN ≠ 0 / sakelar aktif) agar dapat dikosongkan. Untuk supplier PKP, setiap perubahan pemicu (baris, diskon dokumen, alokasi, sakelar, outlet, supplier) mengisi ulang PPN dengan saran dari tarif dan teks bantu `admin.stock.gr.ppnSuggested`; PPN tetap dapat diketik. Tarif diambil per outlet: selama outlet belum dipilih, sakelar nonaktif dengan teks bantu `admin.stock.gr.ppnNeedsOutlet`; outlet terpilih tanpa tarif PPN: tanpa saran, sakelar nonaktif dengan teks bantu `admin.stock.gr.noPpnRate`. Sakelar aktif menampilkan teks bantu `admin.stock.gr.pricesIncludePpnHelp`; label kolom Harga sat./Bruto/Diskon tidak berubah, tetapi ringkasan menampilkan nilai **sebelum PPN** hasil konversi. Supplier non-PKP dengan PPN ≠ 0: simpan/posting ditolak dengan `admin.stock.err.ppnSupplierNotPkp`.
 - **PKP** (BR-STK-036): bila badan hukum outlet PKP, di atas ringkasan tampil teks `info` "Badan hukum outlet ini PKP: PPN dicatat terpisah, tidak masuk biaya persediaan."; label status PKP pada detail dokumen: "Badan hukum PKP" (status saat posting); kolom Biaya baris tidak memuat PPN.
 - **Ringkasan** selalu tampil: Bruto · Diskon (baris + dokumen) · Biaya · PPN · **Total faktur**. Pratinjau dihitung di browser dengan fungsi yang sama dengan server; angka final dihitung ulang server saat posting.
 - **Peringatan deviasi harga** (BR-STK-038, flag `inventory.gr_price_warning`): setelah **Simpan draft**, server mengembalikan daftar peringatan; tampil sebagai daftar `warning` (CMP-16 banner dalam form) di atas tombol, **tidak memblokir posting**. Tanpa izin `inventory.view_cost` peringatan tampil tanpa angka pembanding ("harga neto jauh berbeda dari harga pembelian sebelumnya"). Ambang diatur pemilik di halaman **Fitur** (`/admin/features`): flag "Peringatan deviasi harga GR" memiliki input angka **Ambang (%)** 1–100 (CMP-03 angka) di bawah sakelarnya, disimpan bersama tombol Simpan flag.
 - **Posting** membuka dialog konfirmasi: "Posting penerimaan? Dokumen yang sudah diposting tidak dapat diubah. Koreksi nilai atau qty memakai Penyesuaian GR; barang yang dikembalikan memakai Retur pembelian." (BR-STK-022).
-- **Detail GR POSTED** (klik baris daftar): tampil baca-saja seluruh field + tombol **Koreksi header** (hanya pemegang `inventory.cost_adjust`) yang membuka dialog berisi Pemasok, No. faktur/Tanpa faktur + alasan, Tgl faktur, Catatan (FR-INV-022); kolom keuangan tidak dapat diubah. Tombol **Buat Penyesuaian GR** dan **Buat retur pembelian** (sesuai izin) membuka form SCR-A15/SCR-A16 dengan GR terpilih.
-- **Daftar GR**: kolom No. dokumen · Tanggal · Outlet · Pemasok · No. faktur · Total faktur · Status. Tidak ada jenis "Koreksi" lagi.
+- **Detail GR POSTED** (klik baris daftar): tampil baca-saja seluruh field + tombol **Koreksi header** (hanya pemegang `inventory.cost_adjust`) yang membuka dialog berisi Supplier, No. faktur/Tanpa faktur + alasan, Tgl faktur, Catatan (FR-INV-022); kolom keuangan tidak dapat diubah. Tombol **Buat Penyesuaian GR** dan **Buat retur pembelian** (sesuai izin) membuka form SCR-A15/SCR-A16 dengan GR terpilih.
+- **Daftar GR**: kolom No. dokumen · Tanggal · Outlet · Supplier · No. faktur · Total faktur · Status. Tidak ada jenis "Koreksi" lagi.
+- **Daftar semua dokumen stok** (GR, Penyesuaian GR, retur pembelian, penyesuaian stok, transfer, opname; BR-STK-046): di atas tabel ada bar filter satu baris (membungkus di HP): **Cari** (CMP-04 tanpa tombol kamera, placeholder `admin.stock.filter.search`, debounce 300 ms) · **Status** (Select, "Semua status") · **Outlet** (Select, "Semua outlet") · **Supplier** (Select, hanya GR/Penyesuaian GR/retur pembelian) · **Dari tanggal** dan **Sampai tanggal** (CMP-39; default 30 hari terakhir, hari ini di zona peramban) · tombol tautan **Atur ulang filter**. Di bawah tabel: paginasi sisi server 50 baris (CMP-29) dengan teks "1–50 dari 312". Tanggal tampil dalam format §6.3 dan status sebagai chip berlabel i18n (`admin.stock.status.*`; chip warna: Draf `open_price`, Diposting/Diterima `active`, Dikirim `in_transit`, Dibatalkan `void`). Tanpa hasil: empty state `admin.stock.filter.empty` + tombol Atur ulang filter.
+- **Batal draft** (BR-STK-045): formulir/detail draft semua jenis dokumen memiliki tombol **Batalkan draft** yang membuka CMP-40.
+- **Salin jadi draft baru** (BR-STK-047): tombol `secondary` di detail dokumen (GR, penyesuaian stok, transfer: status Dibatalkan, Diposting, Dikirim, Diterima; Penyesuaian GR, retur pembelian, opname: hanya Dibatalkan). Membuka formulir draft baru berisi salinan (belum tersimpan); baris SKU nonaktif dilewati dengan toast `info` `admin.stock.copy.skippedLines`; supplier nonaktif dikosongkan dengan teks `warning` `admin.stock.copy.supplierCleared` di bawah field Supplier. Transfer hanya dapat disalin bila dokumen sumbernya satu baris (formulir transfer satu baris).
+- **Tab Supplier**: form supplier punya Checkbox **Supplier PKP** (`admin.stock.supplierIsPkp`, teks bantu `admin.stock.supplierIsPkpHelp`); supplier sistem "Umum" menampilkan checkbox nonaktif dengan teks `admin.stock.supplierSystemNotPkp`. Daftar supplier menambah kolom **PKP** (chip "PKP" atau "—"). Setiap baris punya aksi **Ubah** yang mengisi form (judul "Ubah supplier"); supplier sistem boleh diganti namanya.
 - **Saldo**: kolom qty (satuan dasar), nilai persediaan, biaya rata-rata, **stok minus** (chip `stock_negative` + `−`), **in-transit** (chip `in_transit`, terpisah dari saldo), status ketersediaan di outlet (item tidak tersedia **tetap tampil** dengan chip, FR-INV-011). **Tanpa izin `inventory.view_cost`** kolom Nilai, Biaya rata-rata, dan Nilai in-transit **tidak ditampilkan** (bukan "—"; kolomnya tidak ada) (FR-INV-019). Klik baris SKU membuka **Kartu stok** (SCR-A18).
-- **Transfer**: stepper status DRAFT → SENT (`in_transit`) → RECEIVED; outlet tujuan hanya outlet dengan **badan hukum yang sama** dengan outlet asal (BR-TRF-005); saat menerima: input qty diterima; **selisih** (mis. 40 dikirim, 38 diterima → "Selisih 2 pcs · Rp16.417", nilai hanya bila berizin `inventory.view_cost`) tampil dengan ikon + teks (BR-TRF; FLOW-12).
+- **Transfer**: stepper status DRAFT → SENT (`in_transit`) → RECEIVED (atau DRAFT → Dibatalkan); draft transfer dapat dibuka lagi dari daftar untuk dikirim atau dibatalkan; outlet tujuan hanya outlet dengan **badan hukum yang sama** dengan outlet asal (BR-TRF-005); saat menerima: input qty diterima; **selisih** (mis. 40 dikirim, 38 diterima → "Selisih 2 pcs · Rp16.417", nilai hanya bila berizin `inventory.view_cost`) tampil dengan ikon + teks (BR-TRF; FLOW-12).
 - **Opname**: tabel SKU · qty snapshot · input terhitung · **delta** (divergen biru–jingga + tanda); progres bersegmen "24/40 dihitung"; "Posting" menampilkan ringkasan dampak nilai (FLOW-13). Selama opname `DRAFT`, dokumen lain yang mengubah qty SKU yang diopname di outlet yang sama ditolak dengan pesan yang menyebut nomor opname dan tautan ke opname tersebut (BR-STK-043).
 - **Scan barcode** (BR-CAT-034, FR-INV-012): di form Penerimaan, Transfer, Penyesuaian stok, serta di dialog hitung Opname ada input "Scan atau ketik barcode" (CMP-04 tanpa tombol kamera). Ditemukan → baris SKU ditambah (atau qty baris dengan SKU dan satuan yang sama dinaikkan 1) dengan satuan dari barcode, dan satuan baris ditampilkan di bawah input qty; pada Opname hanya memfokuskan input hitung baris SKU itu (satuan dasar). Tidak ditemukan → pesan inline `danger` "Barcode tidak dikenal"; barcode yang belum terdaftar sama sekali dicatat ke laporan barcode tak dikenal (BR-CAT-031) bila outlet dokumen sudah dipilih.
 - **SKU Menu F&B** (BR-CAT-045): pemilih SKU dan scan barcode di form **Penerimaan**, **Transfer**, dan **Penyesuaian stok** (baris biasa) tidak menampilkan SKU produk Menu F&B (scan → pesan "Produk Menu F&B tidak memiliki stok sendiri; terima atau transfer bahan/produk Retail-nya."). **Opname** tetap menampilkan SKU Menu F&B yang masih bersaldo agar saldo lama dapat dinolkan.
 - Semua dokumen stok: posting lewat dialog konfirmasi; dokumen `POSTED` tidak dapat diubah (kecuali Koreksi header GR).
+- **Simpan draft dulu** (keputusan user 2026-12-09): formulir dokumen stok yang **belum pernah disimpan** (baru atau hasil salin) hanya menampilkan **Simpan draft**; tombol **Posting** (GR, Penyesuaian GR, retur pembelian, penyesuaian stok) atau **Kirim** (transfer) baru tampil setelah draft pertama tersimpan. Sesudah itu Posting/Kirim menyimpan perubahan yang belum tersimpan ke draft yang sama lalu membuka konfirmasi. Opname sudah tersimpan saat dibuat. Form transfer punya tombol **Simpan draft** (`secondary`) di sebelah Kirim.
 - Responsif: tabel baris → kartu; form baris GR di HP berupa daftar kartu dengan "Tambah baris" sheet; ringkasan biaya menjadi panel lipat di bawah daftar.
 
 #### SCR-A07 — Pengaturan Outlet, Pajak, Struk, Metode Bayar (FR-TNT-003, FR-PRN-006, FR-ADM-003, FR-PAY-002; BR-TAX-*, BR-PRN-005, BR-I18N-007)
@@ -2081,13 +2112,15 @@ GR rujukan [GR-OUT01-1226-0003 v]   Alasan [Biaya susulan v]   (Draft)
 Catatan [..............]                          [Simpan draft]  [Posting]
 ```
 
-- **GR rujukan**: pencarian GR `POSTED` (nomor, pemasok, nomor faktur); satu dokumen = satu GR. Pilih GR → semua baris GR tampil dengan qty neto saat ini (setelah GRA/GRR yang sudah diposting).
+- **GR rujukan**: pencarian GR `POSTED` (nomor, supplier, nomor faktur); satu dokumen = satu GR. Pilih GR → semua baris GR tampil dengan qty neto saat ini (setelah GRA/GRR yang sudah diposting).
 - **Alasan** (satu per dokumen): **Biaya susulan** (Δ Nilai ≥ 0), **Rebate** (Δ Nilai ≤ 0), **Koreksi harga** (Δ Nilai ±), **Koreksi PPN** (kolom Δ Nilai diganti **Δ PPN**; hanya baris kena pajak dapat diisi), **Koreksi qty** (kolom Δ Qty, Δ Bonus, dan Mode qty aktif; Δ Nilai tetap dapat diisi). Kolom yang tidak relevan untuk alasan terpilih tidak ditampilkan.
 - **Mode qty** (wajib bila Δ Qty ≠ 0; BR-STK-040): segmented **Harga satuan tetap** / **Total faktur tetap** dengan teks bantuan satu kalimat di bawahnya. Δ Bonus selalu "total tetap".
 - Baris tanpa perubahan diabaikan saat simpan.
 - **Posting** membuka dialog ringkasan dampak per baris: "Masuk ke nilai stok: Rp…" dan "Penyesuaian HPP: Rp…" (pratinjau server; hanya angka bila berizin `inventory.view_cost`), lalu tombol **Posting**. Teks bantuan: "Bagian untuk barang yang sudah terjual atau keluar dicatat sebagai penyesuaian HPP pada tanggal dokumen ini; laporan periode lalu tidak berubah."
 - Penolakan saat posting (stok tidak cukup untuk Δ qty negatif, hasil neto baris negatif, opname terbuka) tampil sebagai pesan error di form (§6.5 tabel Stok dan pembelian).
 - **PKP**: alasan Koreksi PPN pada GR PKP menampilkan teks `info` "GR PKP: koreksi PPN hanya mengubah catatan PPN, tidak mengubah nilai stok atau HPP."
+- **Supplier non-PKP** (BR-STK-048): bila snapshot supplier GR rujukan non-PKP, pilihan alasan **Koreksi PPN** tidak ditampilkan. Nilai selalu diketik sebelum PPN, juga untuk GR bermode harga termasuk PPN (BR-STK-050).
+- Draft: tombol **Batalkan draft** (CMP-40); detail draft batal: tombol **Salin jadi draft baru**.
 - Daftar: No. dokumen · Tanggal · Outlet · GR rujukan · Alasan · Total perubahan biaya · Status.
 
 #### SCR-A16 — Retur Pembelian (`GRR`) (FR-INV-016; FLOW-31; BR-STK-041)
@@ -2096,7 +2129,7 @@ Tab **Retur pembelian**. Izin `inventory.cost_adjust`.
 
 ```
 Retur pembelian — form
-GR rujukan [GR-OUT01-1226-0007 v]   Pemasok: PT Sumber   (Draft)
+GR rujukan [GR-OUT01-1226-0007 v]   Supplier: PT Sumber   (Draft)
 +-------------+-----+----------------+-------------+
 | SKU         |Sat. | Sisa dapat diretur | Qty retur |
 | Susu UHT 1L | pcs | 60             | [20]        |
@@ -2106,9 +2139,10 @@ Catatan [Barang rusak saat diterima]               [Simpan draft]  [Posting]
 ```
 
 - Qty retur ≤ sisa baris GR (qty neto) dan ≤ saldo outlet; tidak membedakan barang bonus.
-- **PPN retur** hanya tampil untuk GR PKP: terisi otomatis proporsional, dapat diubah; GR non-PKP tidak menampilkan field ini.
+- **PPN retur** hanya tampil untuk GR PKP **dengan snapshot supplier PKP** (BR-STK-048): terisi otomatis proporsional, dapat diubah; selain itu field ini tidak ditampilkan dan PPN retur = 0.
+- Draft: tombol **Batalkan draft** (CMP-40); detail draft batal: tombol **Salin jadi draft baru**.
 - Posting: dialog ringkasan "Nilai keluar dari stok: Rp…" (berizin `inventory.view_cost`).
-- Daftar: No. dokumen · Tanggal · Outlet · GR rujukan · Pemasok · Status.
+- Daftar: No. dokumen · Tanggal · Outlet · GR rujukan · Supplier · Status.
 
 #### SCR-A17 — Penyesuaian Stok (`ADJ`) (FR-INV-017; FLOW-32; BR-STK-042/043)
 
@@ -2129,6 +2163,7 @@ Catatan [..............]                          [Simpan draft]  [Posting]
 - **Buang menu** (tenant F&B/BOTH): dialog pilih menu + jumlah porsi → baris bahan dari resep saat ini (tanpa modifier) ditambahkan dengan keterangan kecil "dari {menu} × {porsi}"; baris bahan dapat dihapus satu per satu tetapi qty-nya tidak diubah.
 - Posting: dialog ringkasan dampak nilai (berizin `inventory.view_cost`); ditolak bila stok tidak cukup atau SKU sedang diopname.
 - Daftar: No. dokumen · Tanggal · Outlet · Alasan · Jumlah baris · Status.
+- Draft: tombol **Batalkan draft** (CMP-40). **Salin jadi draft baru** dari dokumen Dibatalkan atau Diposting; baris "buang menu" diurai ulang dari resep saat ini (BR-STK-047).
 
 #### SCR-A18 — Kartu Stok (FR-INV-018)
 
@@ -2155,8 +2190,8 @@ Kartu stok — Susu UHT 1L · OUT01            [01/12/2026 - 07/12/2026 v]  [Exp
 
 Rute `/admin/reports/purchases`; item nav **Pembelian** di kelompok Laporan. Butuh `report.view` dan `inventory.view_cost`.
 
-- Filter: Outlet (Semua/per outlet), rentang tanggal bisnis, Kelompokkan: **Per pemasok** / **Per SKU** (segmented).
-- Tabel (CMP-10): Nama (pemasok/SKU) · Bruto · Diskon · Biaya · Penyesuaian · PPN · Retur · **Neto**; baris total di bawah. Angka uang rata kanan, angka tabular.
+- Filter: Outlet (Semua/per outlet), rentang tanggal bisnis, Kelompokkan: **Per supplier** / **Per SKU** (segmented).
+- Tabel (CMP-10): Nama (supplier/SKU) · Bruto · Diskon · Biaya · Penyesuaian · PPN · Retur · **Neto**; baris total di bawah. Angka uang rata kanan, angka tabular.
 - Tombol **Export CSV** (pola sama dengan laporan lain).
 - Teks bantuan di bawah judul: "Biaya susulan, koreksi, dan retur masuk periode tanggal dokumennya sendiri."
 
@@ -2820,8 +2855,8 @@ Kode enum status **tidak** diterjemahkan di penyimpanan (BR-I18N-004); hanya tam
 |---|---|---|
 | `admin.stock.err.transferCrossEntity` | Transfer hanya dapat dikirim ke outlet dengan badan hukum yang sama. | Transfers can only go to outlets of the same legal entity. |
 | `admin.stock.err.blockedByStocktake` | Ada barang yang sedang diopname di {{docNo}}. Posting atau batalkan opname itu dulu. | Some items are being counted in {{docNo}}. Post or cancel that stocktake first. |
-| `admin.stock.err.supplierRequired` | Pemasok wajib dipilih. | Choose a supplier. |
-| `admin.stock.err.invoiceRefRequired` | Isi nomor faktur pemasok, atau centang "Tanpa faktur" dan isi alasannya. | Enter the supplier invoice number, or tick "No invoice" and give a reason. |
+| `admin.stock.err.supplierRequired` | Supplier wajib dipilih. | Choose a supplier. |
+| `admin.stock.err.invoiceRefRequired` | Isi nomor faktur supplier, atau centang "Tanpa faktur" dan isi alasannya. | Enter the supplier invoice number, or tick "No invoice" and give a reason. |
 | `admin.stock.err.discountExceedsValue` | Diskon tidak boleh melebihi nilai yang didiskon. | The discount can't exceed the discounted amount. |
 | `admin.stock.err.manualAllocRequired` | Semua baris bernilai 0. Alokasikan diskon dan biaya secara manual. | All lines are zero. Allocate the discount and charges manually. |
 | `admin.stock.err.allocMismatch` | Jumlah alokasi manual harus sama dengan totalnya. | Manual allocations must add up to the total. |
@@ -2840,12 +2875,67 @@ Kode enum status **tidak** diterjemahkan di penyimpanan (BR-I18N-004); hanya tam
 | `admin.stock.err.menuNoRecipe` | Menu ini belum punya resep. | This menu item has no recipe. |
 | `admin.stock.err.menuRecipeChanged` | Resep menu berubah. Hapus baris menu itu, lalu tambahkan lagi. | The menu recipe has changed. Remove that menu's lines and add them again. |
 | `admin.stock.trackingNotEnabled` | Pelacakan stok outlet ini belum diaktifkan. Aktifkan dulu di halaman Stok. | Stock tracking is not enabled for this outlet yet. Enable it on the Stock page first. |
-| `admin.stock.warn.duplicateInvoice` | Nomor faktur ini sudah dipakai di {{docNo}} untuk pemasok yang sama. | This invoice number is already used on {{docNo}} for the same supplier. |
+| `admin.stock.warn.duplicateInvoice` | Nomor faktur ini sudah dipakai di {{docNo}} untuk supplier yang sama. | This invoice number is already used on {{docNo}} for the same supplier. |
 | `admin.stock.warn.priceVsLast` | {{item}}: harga neto berbeda {{pct}}% dari GR terakhir ({{price}} per satuan dasar). | {{item}}: net price differs {{pct}}% from the last receipt ({{price}} per base unit). |
 | `admin.stock.warn.priceVsAvg` | {{item}}: harga neto berbeda {{pct}}% dari rata-rata outlet ({{price}} per satuan dasar). | {{item}}: net price differs {{pct}}% from the outlet average ({{price}} per base unit). |
 | `admin.stock.warn.priceDeviationHidden` | {{item}}: harga neto jauh berbeda dari harga pembelian sebelumnya. | {{item}}: net price is far from previous purchase prices. |
+| `admin.stock.status.DRAFT` | Draf | Draft |
+| `admin.stock.status.POSTED` | Diposting | Posted |
+| `admin.stock.status.CANCELED` | Dibatalkan | Canceled |
+| `admin.stock.status.SENT` | Dikirim | Sent |
+| `admin.stock.status.RECEIVED` | Diterima | Received |
+| `admin.stock.cancel.button` | Batalkan draft | Cancel draft |
+| `admin.stock.cancel.title` | Batalkan draft {{docNo}}? | Cancel draft {{docNo}}? |
+| `admin.stock.cancel.body` | Draft yang dibatalkan tetap tersimpan dan tidak dapat diubah lagi. Anda dapat menyalinnya jadi draft baru. | A canceled draft stays on record and can't be edited again. You can copy it into a new draft. |
+| `admin.stock.cancel.reasonLabel` | Alasan pembatalan | Reason for canceling |
+| `admin.stock.cancel.confirm` | Batalkan draft | Cancel draft |
+| `admin.stock.cancel.keep` | Kembali | Go back |
+| `admin.stock.cancel.done` | Draft {{docNo}} dibatalkan. | Draft {{docNo}} canceled. |
+| `admin.stock.cancel.reasonShown` | Dibatalkan: {{reason}} | Canceled: {{reason}} |
+| `admin.stock.err.cancelReasonRequired` | Isi alasan pembatalan (maks. 200 karakter). | Enter a reason for canceling (max. 200 characters). |
+| `admin.stock.filter.search` | Cari nomor dokumen, faktur, atau produk | Search document no., invoice, or product |
+| `admin.stock.filter.status` | Status | Status |
+| `admin.stock.filter.allStatuses` | Semua status | All statuses |
+| `admin.stock.filter.supplier` | Supplier | Supplier |
+| `admin.stock.filter.allSuppliers` | Semua supplier | All suppliers |
+| `admin.stock.filter.dateFrom` | Dari tanggal | From |
+| `admin.stock.filter.dateTo` | Sampai tanggal | To |
+| `admin.stock.filter.reset` | Atur ulang filter | Reset filters |
+| `admin.stock.filter.empty` | Tidak ada dokumen yang cocok dengan filter. | No documents match the filters. |
+| `admin.stock.copy.button` | Salin jadi draft baru | Copy to new draft |
+| `admin.stock.copy.skippedLines` | {{count}} baris dilewati karena produknya nonaktif. | {{count}} line(s) skipped because the product is inactive. |
+| `admin.stock.copy.supplierCleared` | Supplier dokumen asal sudah nonaktif. Pilih supplier lagi. | The original supplier is inactive. Choose a supplier again. |
+| `admin.stock.copy.multiLineTransfer` | Transfer ini punya lebih dari satu baris dan tidak dapat disalin dari formulir satu baris. | This transfer has more than one line and can't be copied into the single-line form. |
+| `admin.stock.gr.colUnit` | Sat. | Unit |
+| `admin.stock.gr.duplicateLine` | SKU dan satuan ini sudah ada di baris {{lineNo}}. | This SKU and unit are already on line {{lineNo}}. |
+| `admin.stock.gr.invoiceDateFuture` | Tanggal faktur ada di masa depan. | The invoice date is in the future. |
+| `admin.stock.gr.ppnSuggested` | Saran dari tarif PPN {{rate}}%. Ubah bila berbeda dengan faktur. | Suggested from the {{rate}}% VAT rate. Change it if the invoice differs. |
+| `admin.stock.gr.pricesIncludePpn` | Harga termasuk PPN | Prices include VAT |
+| `admin.stock.gr.pricesIncludePpnHelp` | Harga dan diskon nominal yang diketik sudah termasuk PPN. Nilai tersimpan dan laporan tetap sebelum PPN. | Typed prices and fixed discounts already include VAT. Stored values and reports stay before VAT. |
+| `admin.stock.gr.noPpnRate` | Atur tarif PPN di Outlet & Pengaturan untuk memakai saran PPN dan harga termasuk PPN. | Set a VAT rate in Outlets & Settings to use the VAT suggestion and VAT-inclusive prices. |
+| `admin.stock.gr.ppnNeedsOutlet` | Pilih outlet untuk memakai saran PPN dan harga termasuk PPN. | Choose an outlet to use the VAT suggestion and VAT-inclusive prices. |
+| `admin.stock.err.ppnSupplierNotPkp` | Supplier ini bukan PKP. Kosongkan PPN dan matikan "Harga termasuk PPN". | This supplier isn't VAT-registered. Clear the VAT and turn off "Prices include VAT". |
+| `admin.stock.err.ppnExceedsTaxable` | PPN melebihi nilai baris kena pajak. | The VAT exceeds the value of the taxable lines. |
+| `admin.stock.supplierIsPkp` | Supplier PKP | VAT-registered supplier |
+| `admin.stock.supplierIsPkpHelp` | Centang bila supplier memungut PPN di fakturnya. | Tick if the supplier charges VAT on its invoices. |
+| `admin.stock.supplierSystemNotPkp` | Supplier sistem selalu non-PKP. | The system supplier is never VAT-registered. |
+| `admin.stock.colPkp` | PKP | VAT reg. |
+| `admin.stock.supplierEditTitle` | Ubah supplier | Edit supplier |
+| `admin.stock.openDraft` | Buka draft | Open draft |
+| `admin.audit.field.supplier.isPkp` | Supplier PKP | VAT-registered supplier |
+| `admin.audit.action.gr_canceled` | Draft penerimaan barang dibatalkan | Goods receipt draft canceled |
+| `admin.audit.action.gr_adjustment_canceled` | Draft penyesuaian GR dibatalkan | GR adjustment draft canceled |
+| `admin.audit.action.purchase_return_canceled` | Draft retur pembelian dibatalkan | Purchase return draft canceled |
+| `admin.audit.action.stock_adjustment_canceled` | Draft penyesuaian stok dibatalkan | Stock adjustment draft canceled |
+| `admin.audit.action.transfer_canceled` | Draft transfer dibatalkan | Transfer draft canceled |
+| `admin.audit.action.stocktake_canceled` | Draft opname dibatalkan | Stocktake draft canceled |
+| `common.qty.dotDecimal` | Gunakan koma untuk desimal (mis. 1,5). | Use a dot for decimals (e.g. 1.5). |
+| `common.qty.invalid` | Kuantitas tidak valid. | Invalid quantity. |
+| `common.date.placeholder` | dd/mm/yyyy | mm/dd/yyyy |
+| `common.date.invalid` | Tanggal tidak valid. | Invalid date. |
+| `common.date.pick` | Pilih tanggal | Pick a date |
 
-`{{pct}}` diformat satu desimal sesuai lokal (`46,2` / `46.2`); `{{price}}` diformat sebagai uang.
+`{{pct}}` diformat satu desimal sesuai lokal (`46,2` / `46.2`); `{{price}}` diformat sebagai uang; `{{rate}}` diformat seperti persen §6.3 tanpa tanda `%`. Kunci `common.*` berada di `id.json`/`en.json`, bukan berkas admin.
 
 ---
 
@@ -3134,7 +3224,7 @@ Kolom: **FR** (fungsional) · **BR/KEP/AP/EC** (aturan) · **FLOW** · **NFR**. 
 | SCR-A03 Master produk | FR-CAT-001..007, FR-CAT-014 | BR-CAT-001..008, BR-SYN-010 | — | — |
 | SCR-A04 Harga | FR-PRC-001, FR-PRC-002, FR-PRC-004 | BR-PRC-001/002/004 | — | — |
 | SCR-A05 Ketersediaan | FR-CAT-008..013 | BR-CAT-009..022 | — | — |
-| SCR-A06 Stok | FR-INV-001..011, FR-INV-013, FR-INV-019..023, FR-RPT-003 | BR-STK-*, BR-HPP-*, BR-TRF-*, BR-AUT-016 (10), KEP-32 | FLOW-11/12/13 | — |
+| SCR-A06 Stok | FR-INV-001..011, FR-INV-013, FR-INV-019..030, FR-RPT-003 | BR-STK-*, BR-HPP-*, BR-TRF-*, BR-AUT-016 (10), BR-I18N-006, KEP-32, KEP-33 | FLOW-11/12/13 | — |
 | SCR-A07 Pengaturan outlet | FR-TNT-002, FR-TNT-003, FR-TNT-005, FR-PRN-006, FR-ADM-003, FR-PAY-002, FR-I18N-005 | BR-TAX-*, BR-TIM-*, BR-PRN-005, BR-I18N-007/008, EC-025/026 | FLOW-01 (1) | — |
 | SCR-A08 Pengguna & device | FR-AUT-002, FR-AUT-007, FR-AUT-008, FR-DEV-001..004, FR-DEV-006 | BR-AUT-009/012, BR-INV-003/008, BR-SHF-009, BR-FNB-011, KEP tenant-via-URL (QR pairing), keanggotaan per tenant (belum bernomor di PRD), kode undangan/atur ulang (belum bernomor di PRD) | FLOW-01, FLOW-16 | — |
 | SCR-A09 Perlu perhatian/gap | FR-ADM-001, FR-ADM-002 | BR-INV-007/009, BR-AUD-001..003 | FLOW-18 | NFR-AUD-001 |
@@ -3146,9 +3236,9 @@ Kolom: **FR** (fungsional) · **BR/KEP/AP/EC** (aturan) · **FLOW** · **NFR**. 
 | SCR-A10 Meja & bill F&B | FR-FNB-001, FR-FNB-011 | BR-FNB-001/004/007, EC-014/015 | — | — |
 | SCR-A11 Akun saya | FR-AUT-001 | BR-AUT-001, identitas global (belum bernomor di PRD) | — | NFR-SEC-005 |
 | SCR-A12 Audit log | FR-AUD-003, FR-AUD-005..010 | BR-AUD-001..009 | — | NFR-AUD-001 |
-| SCR-A15 Penyesuaian GR | FR-INV-014, FR-INV-015 | BR-STK-039/040/043/044, BR-HPP-009..012, KEP-32 | FLOW-30 | — |
-| SCR-A16 Retur pembelian | FR-INV-016 | BR-STK-041/043/044, BR-HPP-011/012, KEP-32 | FLOW-31 | — |
-| SCR-A17 Penyesuaian stok | FR-INV-017 | BR-STK-042/043/044, KEP-32 | FLOW-32 | — |
+| SCR-A15 Penyesuaian GR | FR-INV-014, FR-INV-015 | BR-STK-039/040/043/044, BR-HPP-009..012, KEP-32, KEP-33, BR-STK-045/047 | FLOW-30 | — |
+| SCR-A16 Retur pembelian | FR-INV-016 | BR-STK-041/043/044, BR-HPP-011/012, KEP-32, KEP-33, BR-STK-045/047 | FLOW-31 | — |
+| SCR-A17 Penyesuaian stok | FR-INV-017 | BR-STK-042/043/044, KEP-32, KEP-33, BR-STK-045/047 | FLOW-32 | — |
 | SCR-A18 Kartu stok | FR-INV-018, FR-INV-019 | BR-HPP-010, BR-AUT-016 (10) | — | — |
 | SCR-A19 Ringkasan pembelian | FR-RPT-005 | BR-AUT-016 (10), KEP-32 | — | — |
 | Komponen lintas layar | FR-I18N-001, FR-LOG-005, FR-SYN-013 | BR-I18N-001, BR-LOG-008, BR-SYN-003, BR-LOG-008, BR-LOG-010 | FLOW-17 | NFR-OBS-002, NFR-I18N-002 |

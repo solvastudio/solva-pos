@@ -48,6 +48,7 @@ export const grDraftSchema = z.object({
   docDiscountInput: moneyInt.nullable().optional(),
   charges: z.array(grChargeSchema).max(20).optional(),
   ppnAmount: moneyInt.optional(),
+  pricesIncludePpn: z.boolean().optional(),
   allocMode: z.enum(['AUTO', 'MANUAL']).optional(),
   lines: z.array(grLineSchema).min(1).max(200),
 })
@@ -85,6 +86,16 @@ export const graListSchema = z.object({ outletId: uuid.optional(), goodsReceiptI
 export const goodsReceiptIdSchema = z.object({ goodsReceiptId: uuid })
 
 export const idSchema = z.object({ id: uuid })
+
+export const STOCK_DOC_KINDS = ['GR', 'GRA', 'GRR', 'ADJ', 'TRANSFER', 'STOCKTAKE'] as const
+export type StockDocKind = (typeof STOCK_DOC_KINDS)[number]
+
+export const cancelStockDocSchema = z.object({
+  kind: z.enum(STOCK_DOC_KINDS),
+  id: uuid,
+  reason: z.string().max(400),
+})
+export type CancelStockDocInput = z.infer<typeof cancelStockDocSchema>
 
 export const transferDraftSchema = z.object({
   id: uuid.optional(),
@@ -126,6 +137,7 @@ export const supplierSchema = z.object({
   id: uuid.optional(),
   name: z.string().trim().min(1).max(120),
   contact: z.string().trim().max(200).nullable().optional(),
+  isPkp: z.boolean().optional(),
 })
 
 export const outletIdSchema = z.object({ outletId: uuid })
@@ -187,3 +199,16 @@ export const adjDraftSchema = z.object({
 export const adjListSchema = z.object({ outletId: uuid.optional() })
 
 export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString })
+
+export const STOCK_DOC_PAGE_SIZE = 50
+
+export const stockDocListQuerySchema = z.object({
+  outletId: uuid.optional(),
+  q: z.string().max(100).optional(),
+  status: z.enum(['DRAFT', 'POSTED', 'CANCELED', 'SENT', 'RECEIVED']).optional(),
+  supplierId: uuid.optional(),
+  dateFrom: businessDate.optional(),
+  dateTo: businessDate.optional(),
+  page: z.number().int().min(1).max(100000).default(1),
+})
+export type StockDocListQuery = z.infer<typeof stockDocListQuerySchema>

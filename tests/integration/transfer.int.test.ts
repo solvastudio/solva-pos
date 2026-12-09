@@ -176,7 +176,7 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
       businessDate: '2026-11-20',
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '1' }],
     })
-    await cancelTransferDraft(t.actor, draft.id)
+    await cancelTransferDraft(t.actor, draft.id, 'batal uji coba')
     await expect(sendTransfer(t.actor, draft.id)).rejects.toThrow(/transferSentOrCanceled/)
   })
 

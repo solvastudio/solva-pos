@@ -1,5 +1,7 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
+import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
+import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
 import {
   absQty,
   addMoney,
@@ -74,7 +76,7 @@ export interface GraPostResult {
 export interface GraListRow {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -102,7 +104,8 @@ export interface GraDetailLine {
 export interface GraDetail {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -222,6 +225,7 @@ export async function saveGraDraft(
   return withTenant(actor.tenantId, async (tx) => {
     const gr = await lockPostedGr(tx, actor.tenantId, input.goodsReceiptId)
     requireActorPermission(actor, 'inventory.cost_adjust', { outletId: gr.outletId })
+    if (input.reason === 'KOREKSI_PPN' && !gr.supplierIsPkp) fail('admin.stock.err.ppnSupplierNotPkp')
 
     const grLines = await loadGrLineStates(tx, actor.tenantId, gr.id)
     const lines = normalizeGraLines(input.reason, input.lines, grLines)
@@ -442,6 +446,7 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
   }
 
   const gr = await lockPostedGr(tx, actor.tenantId, head.goods_receipt_id)
+  if (head.reason === 'KOREKSI_PPN' && !gr.supplierIsPkp) fail('admin.stock.err.ppnSupplierNotPkp')
   if (storedRows.length === 0) fail('admin.stock.err.emptyDocNotPostable')
 
   const grLines = await loadGrLineStates(tx, actor.tenantId, gr.id)
@@ -654,7 +659,7 @@ export async function listGrAdjustments(
     return rows.map((r) => ({
       id: r.id,
       docNo: r.docNo,
-      status: r.status as 'DRAFT' | 'POSTED',
+      status: r.status as GraListRow['status'],
       outletId: r.outletId,
       businessDate: r.businessDate,
       goodsReceiptId: r.goodsReceiptId,
@@ -662,6 +667,67 @@ export async function listGrAdjustments(
       reason: r.reason as GrAdjustmentReason,
       totalCostDelta: canViewCost ? r.totalCostDelta : null,
     }))
+  })
+}
+
+export async function listGraPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<GraListRow>> {
+  requireActorPermission(actor, 'inventory.cost_adjust')
+  const scope = scopeOf(actor)
+  if (query.outletId) assertOutletInScope(scope, query.outletId)
+  if (scope !== null && scope.length === 0) return { rows: [], total: 0 }
+  const canViewCost = actor.permissions.has('inventory.view_cost')
+  const pattern = searchPattern(query.q)
+  const page = query.page ?? 1
+  return withTenant(actor.tenantId, async (tx) => {
+    const rows = await tx
+      .select({
+        id: graTable.id,
+        docNo: graTable.docNo,
+        status: graTable.status,
+        outletId: graTable.outletId,
+        businessDate: graTable.businessDate,
+        goodsReceiptId: graTable.goodsReceiptId,
+        grDocNo: grTable.docNo,
+        reason: graTable.reason,
+        totalCostDelta: graTable.totalCostDelta,
+        total: sql<number>`count(*) OVER ()`.mapWith(Number),
+      })
+      .from(graTable)
+      .innerJoin(grTable, and(eq(grTable.tenantId, graTable.tenantId), eq(grTable.id, graTable.goodsReceiptId)))
+      .where(
+        and(
+          eq(graTable.tenantId, actor.tenantId),
+          scope === null ? sql`true` : inArray(graTable.outletId, [...scope]),
+          query.outletId ? eq(graTable.outletId, query.outletId) : sql`true`,
+          query.status ? eq(graTable.status, query.status) : sql`true`,
+          query.supplierId ? eq(grTable.supplierId, query.supplierId) : sql`true`,
+          query.dateFrom ? gte(graTable.businessDate, query.dateFrom) : sql`true`,
+          query.dateTo ? lte(graTable.businessDate, query.dateTo) : sql`true`,
+          pattern
+            ? or(
+                sql`${graTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
+                lineSkuMatch('gr_adjustment_line', 'gr_adjustment_id', sql`${graTable.id}`, sql`${graTable.tenantId}`, pattern),
+              )
+            : sql`true`,
+        ),
+      )
+      .orderBy(desc(graTable.businessDate), desc(graTable.docNo), desc(graTable.id))
+      .limit(STOCK_DOC_PAGE_SIZE)
+      .offset((page - 1) * STOCK_DOC_PAGE_SIZE)
+    return {
+      rows: rows.map(({ total: _total, ...r }) => ({
+        id: r.id,
+        docNo: r.docNo,
+        status: r.status as GraListRow['status'],
+        outletId: r.outletId,
+        businessDate: r.businessDate,
+        goodsReceiptId: r.goodsReceiptId,
+        grDocNo: r.grDocNo,
+        reason: r.reason as GrAdjustmentReason,
+        totalCostDelta: canViewCost ? r.totalCostDelta : null,
+      })),
+      total: rows[0]?.total ?? 0,
+    }
   })
 }
 
@@ -673,6 +739,7 @@ export async function getGrAdjustment(actor: IdentityAuthActor, id: string): Pro
         id: graTable.id,
         docNo: graTable.docNo,
         status: graTable.status,
+        cancelReason: graTable.cancelReason,
         outletId: graTable.outletId,
         businessDate: graTable.businessDate,
         goodsReceiptId: graTable.goodsReceiptId,
@@ -699,7 +766,8 @@ export async function getGrAdjustment(actor: IdentityAuthActor, id: string): Pro
     return {
       id: h.id,
       docNo: h.docNo,
-      status: h.status as 'DRAFT' | 'POSTED',
+      status: h.status as GraDetail['status'],
+      cancelReason: h.cancelReason,
       outletId: h.outletId,
       businessDate: h.businessDate,
       goodsReceiptId: h.goodsReceiptId,

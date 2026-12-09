@@ -128,6 +128,8 @@ export const supplier = pgTable(
     contact: text('contact'),
     /** System supplier "Umum" (BR-STK-021): one per tenant, renamable, never deleted. */
     isSystem: boolean('is_system').notNull().default(false),
+    /** Supplier is a PKP (VAT-registered) seller (BR-STK-048); the system supplier is never PKP. */
+    isPkp: boolean('is_pkp').notNull().default(false),
   },
   (t) => [
     uniqueIndex('uq_supplier__tenant_name')
@@ -137,6 +139,7 @@ export const supplier = pgTable(
     check('ck_supplier__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 120`),
     check('ck_supplier__contact_len', sql`${t.contact} IS NULL OR char_length(${t.contact}) <= 200`),
     check('ck_supplier__system_not_deleted', sql`NOT ${t.isSystem} OR ${t.deletedAt} IS NULL`),
+    check('ck_supplier__system_not_pkp', sql`NOT ${t.isSystem} OR NOT ${t.isPkp}`),
   ],
 )
 
@@ -150,6 +153,10 @@ export const goodsReceipt = pgTable(
     noInvoiceReason: text('no_invoice_reason'),
     supplierInvoiceDate: date('supplier_invoice_date', { mode: 'string' }),
     isPkp: boolean('is_pkp'),
+    /** Snapshot of the supplier PKP status at posting (BR-STK-048). */
+    supplierIsPkp: boolean('supplier_is_pkp'),
+    /** Typed prices include PPN; stored results stay before PPN (BR-STK-050). */
+    pricesIncludePpn: boolean('prices_include_ppn').notNull().default(false),
     grossTotal: moneyBigint('gross_total').notNull().default(sql`0`),
     lineDiscountTotal: moneyBigint('line_discount_total').notNull().default(sql`0`),
     docDiscountType: text('doc_discount_type'),
@@ -165,6 +172,11 @@ export const goodsReceipt = pgTable(
   (t) => [
     unique('uq_goods_receipt__doc_no').on(t.tenantId, t.docNo),
     check('ck_goods_receipt__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_goods_receipt__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_goods_receipt__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_goods_receipt__total_value', sql`${t.totalValue} >= 0`),
     check('ck_goods_receipt__supplier_ref_len', sql`${t.supplierRef} IS NULL OR char_length(${t.supplierRef}) <= 60`),
     check(
@@ -176,6 +188,11 @@ export const goodsReceipt = pgTable(
       sql`${t.status} <> 'POSTED' OR ((${t.supplierRef} IS NULL) <> (${t.noInvoiceReason} IS NULL))`,
     ),
     check('ck_goods_receipt__pkp_posted', sql`${t.status} <> 'POSTED' OR ${t.isPkp} IS NOT NULL`),
+    check('ck_goods_receipt__supplier_pkp_posted', sql`${t.status} <> 'POSTED' OR ${t.supplierIsPkp} IS NOT NULL`),
+    check(
+      'ck_goods_receipt__supplier_pkp_ppn',
+      sql`${t.supplierIsPkp} IS NULL OR ${t.supplierIsPkp} OR (${t.ppnAmount} = 0 AND NOT ${t.pricesIncludePpn})`,
+    ),
     check(
       'ck_goods_receipt__doc_discount_type',
       sql.raw(`doc_discount_type IS NULL OR doc_discount_type IN (${sqlInList(DISCOUNT_TYPE)})`),
@@ -212,6 +229,8 @@ export const goodsReceiptLine = pgTable(
     qtyBase: qtyNumeric('qty_base').notNull(),
     qtyBonusBase: qtyNumeric('qty_bonus_base').notNull().default(sql`0`),
     unitCost: moneyBigint('unit_cost'),
+    /** Typed gross value (NULL when a unit cost was typed); includes PPN when the header says so. */
+    lineValueInput: moneyBigint('line_value_input'),
     lineValue: moneyBigint('line_value').notNull(),
     discountType: text('discount_type'),
     discountPct: percentNumeric('discount_pct'),
@@ -219,6 +238,8 @@ export const goodsReceiptLine = pgTable(
     lineDiscount: moneyBigint('line_discount').notNull().default(sql`0`),
     lineNet: moneyBigint('line_net').notNull().default(sql`0`),
     docDiscountAlloc: moneyBigint('doc_discount_alloc').notNull().default(sql`0`),
+    /** Typed manual document-discount allocation (NULL in AUTO mode); includes PPN when the header says so. */
+    docDiscountAllocInput: moneyBigint('doc_discount_alloc_input'),
     chargeAlloc: moneyBigint('charge_alloc').notNull().default(sql`0`),
     taxable: boolean('taxable').notNull().default(true),
     ppnAlloc: moneyBigint('ppn_alloc').notNull().default(sql`0`),
@@ -234,6 +255,11 @@ export const goodsReceiptLine = pgTable(
     check('ck_goods_receipt_line__qty_bonus_base', sql`${t.qtyBonusBase} >= 0`),
     check('ck_goods_receipt_line__unit_cost', sql`${t.unitCost} IS NULL OR ${t.unitCost} >= 0`),
     check('ck_goods_receipt_line__line_value', sql`${t.lineValue} >= 0`),
+    check('ck_goods_receipt_line__line_value_input', sql`${t.lineValueInput} IS NULL OR ${t.lineValueInput} >= 0`),
+    check(
+      'ck_goods_receipt_line__doc_discount_alloc_input',
+      sql`${t.docDiscountAllocInput} IS NULL OR ${t.docDiscountAllocInput} >= 0`,
+    ),
     check(
       'ck_goods_receipt_line__discount_type',
       sql.raw(`discount_type IS NULL OR discount_type IN (${sqlInList(DISCOUNT_TYPE)})`),
@@ -298,6 +324,11 @@ export const grAdjustment = pgTable(
     index('ix_gr_adjustment__receipt').on(t.tenantId, t.goodsReceiptId),
     index('ix_gr_adjustment__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
     check('ck_gr_adjustment__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_gr_adjustment__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_gr_adjustment__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_gr_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(GR_ADJUSTMENT_REASONS))})`),
   ],
 )
@@ -362,6 +393,11 @@ export const purchaseReturn = pgTable(
     index('ix_purchase_return__receipt').on(t.tenantId, t.goodsReceiptId),
     index('ix_purchase_return__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
     check('ck_purchase_return__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_purchase_return__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_purchase_return__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_purchase_return__ppn_amount', sql`${t.ppnAmount} >= 0`),
     check('ck_purchase_return__ppn_pkp', sql`${t.isPkp} OR ${t.ppnAmount} = 0`),
     check('ck_purchase_return__total_value', sql`${t.totalValue} >= 0`),
@@ -416,6 +452,11 @@ export const stockAdjustment = pgTable(
     unique('uq_stock_adjustment__doc_no').on(t.tenantId, t.docNo),
     index('ix_stock_adjustment__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
     check('ck_stock_adjustment__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_stock_adjustment__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_stock_adjustment__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_stock_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(STOCK_ADJUSTMENT_REASONS))})`),
   ],
 )
@@ -471,6 +512,11 @@ export const transfer = pgTable(
     unique('uq_transfer__doc_no').on(t.tenantId, t.docNo),
     check('ck_transfer__outlets', sql`${t.toOutletId} <> ${t.outletId}`),
     check('ck_transfer__status', sql`${t.status} IN (${sql.raw(sqlInList(TRANSFER_STATUSES))})`),
+    check('ck_transfer__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_transfer__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_transfer__sent', sql`${t.status} <> 'SENT' OR (${t.sentAt} IS NOT NULL AND ${t.sentBy} IS NOT NULL)`),
     check('ck_transfer__received', sql`${t.status} <> 'RECEIVED' OR ${t.receivedAt} IS NOT NULL`),
     index('ix_transfer__in_transit')
@@ -520,6 +566,11 @@ export const stocktake = pgTable(
   (t) => [
     unique('uq_stocktake__doc_no').on(t.tenantId, t.docNo),
     check('ck_stocktake__status', sql`${t.status} IN (${sql.raw(sqlInList(STOCKTAKE_STATUSES))})`),
+    check('ck_stocktake__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_stocktake__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
     check('ck_stocktake__scope', sql`${t.scope} IN (${sql.raw(sqlInList(STOCKTAKE_SCOPES))})`),
   ],
 )

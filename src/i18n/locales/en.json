@@ -21,12 +21,21 @@
     "none": "None",
     "all": "All",
     "dash": "-",
-    "currencyPrefix": "Rp"
+    "currencyPrefix": "Rp",
+    "date": {
+      "placeholder": "mm/dd/yyyy",
+      "invalid": "Invalid date.",
+      "pick": "Pick a date"
+    },
+    "qty": {
+      "dotDecimal": "Use a dot for decimals (e.g. 1.5).",
+      "invalid": "Invalid quantity."
+    }
   },
   "validation": {
     "required": "Required.",
     "fieldRequired": "{{field}} is required.",
-    "selectRequired": "Select {{field}} first.",
+    "selectRequired": "Select {{field, lowerFirst}} first.",
     "emailInvalid": "Enter a valid email address.",
     "timeHhMm": "Time must use HH:MM format (00:00–23:59).",
     "dateIso": "Date must use YYYY-MM-DD format.",

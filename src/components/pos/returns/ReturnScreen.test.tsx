@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -227,5 +227,32 @@ describe('ReturnScreen (SCR-P11)', () => {
     await waitFor(() => {
       expect(screen.getByText('Needs online connection')).toBeTruthy()
     })
+  })
+
+  it('parses comma-decimal qty in id-ID and disables Proses Retur when dot-decimal is entered', async () => {
+    await changeLocale('id-ID')
+    const { bootResult, saleId } = await seedReturnDb()
+
+    render(
+      <ToastProvider>
+        <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Susu UHT 1L')).toBeTruthy()
+    })
+
+    const qtyInput = screen.getByLabelText('Jumlah retur Susu UHT 1L') as HTMLInputElement
+    fireEvent.change(qtyInput, { target: { value: '0,5' } })
+
+    const submitBtn = screen.getByRole('button', { name: 'Proses Retur' }) as HTMLButtonElement
+    await waitFor(() => {
+      expect(submitBtn.disabled).toBe(false)
+    })
+
+    fireEvent.change(qtyInput, { target: { value: '0.5' } })
+    expect(await screen.findByText('Gunakan koma untuk desimal (mis. 1,5).')).toBeTruthy()
+    expect(submitBtn.disabled).toBe(true)
   })
 })

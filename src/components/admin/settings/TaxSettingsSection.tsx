@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   DataTable,
+  DateInput,
   Dialog,
   Field,
   Input,
@@ -355,13 +356,11 @@ export function TaxSettingsSection({
             htmlFor={`${idPrefix}-new-effective`}
             error={rateFieldErrors.effectiveFrom}
           >
-            <Input
+            <DateInput
               id={`${idPrefix}-new-effective`}
-              type="date"
               value={newEffectiveFrom}
-              invalid={Boolean(rateFieldErrors.effectiveFrom)}
-              onChange={(e) => {
-                setNewEffectiveFrom(e.target.value)
+              onChange={(v) => {
+                setNewEffectiveFrom(v)
                 setRateFieldErrors((prev) =>
                   prev.effectiveFrom ? { ...prev, effectiveFrom: '' } : prev,
                 )

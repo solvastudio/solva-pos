@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast, type ChipStatus } from '~/components/ui'
 import { addQty, parseQty } from '~/lib/kernel'
@@ -26,6 +26,30 @@ export function unwrapAction<T>(res: MutationActionResult<T>): T {
 }
 
 /** Toast handler for stock mutations: shows the server message when known, else the generic one. */
+/** A failing form field and the element to focus for it. */
+export interface FormIssue<F extends string> {
+  readonly field: F
+  readonly focusId: string
+}
+
+/**
+ * Submit-time validation (DESIGN CMP-28): buttons stay enabled; the first click reveals per-field errors,
+ * which then follow the form live, and focuses the first failing field. `guard()` is true when the form may submit.
+ */
+export function useFormIssues<F extends string>(issues: readonly FormIssue<F>[]) {
+  const [shown, setShown] = useState(false)
+  return {
+    has: (field: F) => shown && issues.some((i) => i.field === field),
+    guard: (): boolean => {
+      setShown(true)
+      const first = issues[0]
+      if (first) document.getElementById(first.focusId)?.focus()
+      return first === undefined
+    },
+    reset: () => setShown(false),
+  }
+}
+
 export function useStockErrorToast(): (err: unknown) => void {
   const { t } = useTranslation()
   const toast = useToast()
@@ -135,4 +159,57 @@ export function stockDocStatusChip(status: string): ChipStatus {
     default:
       return 'open_price'
   }
+}
+
+const STOCK_DOC_STATUSES = ['DRAFT', 'POSTED', 'CANCELED', 'SENT', 'RECEIVED'] as const
+
+/** i18n label for a stock document status; unknown codes fall back to the raw code. */
+export function stockDocStatusLabel(t: (key: string) => string, status: string): string {
+  return (STOCK_DOC_STATUSES as readonly string[]).includes(status) ? t(`admin.stock.status.${status}`) : status
+}
+
+/** Adds `days` to a `YYYY-MM-DD` calendar date (UTC arithmetic, no time zone shift). */
+export function addDaysIso(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split('-').map(Number)
+  const dt = new Date(Date.UTC(y!, m! - 1, d! + days))
+  return dt.toISOString().slice(0, 10)
+}
+
+export interface StockDocFilterState {
+  q: string
+  status: string
+  outletId: string
+  supplierId: string
+  dateFrom: string
+  dateTo: string
+  page: number
+}
+
+/** Default list filter: last 30 days including today (browser date), first page (BR-STK-046). */
+export function defaultStockDocFilter(today: string = todayIso()): StockDocFilterState {
+  return { q: '', status: '', outletId: '', supplierId: '', dateFrom: addDaysIso(today, -29), dateTo: today, page: 1 }
+}
+
+/** Converts UI filter state to the server query (empty strings dropped). */
+export function toStockDocListQuery(f: StockDocFilterState) {
+  return {
+    ...(f.q.trim() ? { q: f.q.trim() } : {}),
+    ...(f.status ? { status: f.status as 'DRAFT' | 'POSTED' | 'CANCELED' | 'SENT' | 'RECEIVED' } : {}),
+    ...(f.outletId ? { outletId: f.outletId } : {}),
+    ...(f.supplierId ? { supplierId: f.supplierId } : {}),
+    ...(f.dateFrom ? { dateFrom: f.dateFrom } : {}),
+    ...(f.dateTo ? { dateTo: f.dateTo } : {}),
+    page: f.page,
+  }
+}
+
+export function isStockDocFilterActive(f: StockDocFilterState, base: StockDocFilterState): boolean {
+  return (
+    f.q.trim() !== '' ||
+    f.status !== '' ||
+    f.outletId !== '' ||
+    f.supplierId !== '' ||
+    f.dateFrom !== base.dateFrom ||
+    f.dateTo !== base.dateTo
+  )
 }

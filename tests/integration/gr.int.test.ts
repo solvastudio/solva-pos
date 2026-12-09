@@ -4,9 +4,12 @@ import { normalizeQty, type Qty } from '~/lib/kernel'
 import { createLegalEntity, createOutlet } from '~/modules/identity/public'
 import {
   getGr,
+  getGrOutletContext,
+  listSkuOptions,
   listSuppliers,
   postGr,
   saveGrDraft,
+  saveSupplier,
   updateGrHeader,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
@@ -70,7 +73,7 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
     const t = await setupInventoryTenant('gr-v55')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
-    const supId = await systemSupplierId(t)
+    const supId = (await saveSupplier(t.actor, { name: 'PKP V55', isPkp: true })).id
 
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -131,7 +134,7 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
     })
     await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
-    const supId = await systemSupplierId(t)
+    const supId = (await saveSupplier(t.actor, { name: 'PKP V56', isPkp: true })).id
 
     const draft = await saveGrDraft(t.actor, {
       outletId: outletPkp.id,
@@ -234,6 +237,24 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
     const detail = await getGr(t.actor, draft.id)
     expect(detail.supplierRef).toBe('INV-NEW')
+
+    // Labels come from the catalog even after the SKU is deactivated, so old documents stay readable.
+    await masterTx(t.tenantId, (c, v) =>
+      c.query('UPDATE sku SET is_active = false, version = $1 WHERE tenant_id = $2 AND id = $3', [v, t.tenantId, t.skuA]),
+    )
+    const labels = await withTenant(t.tenantId, (tx) =>
+      tx.execute<{ sku_code: string; name: string; uom_code: string }>(sql`
+        SELECT s.sku_code, p.name, u.code AS uom_code FROM sku s
+        JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+        JOIN uom u ON u.tenant_id = s.tenant_id AND u.id = ${t.pcsUomId}::uuid
+        WHERE s.tenant_id = ${t.tenantId}::uuid AND s.id = ${t.skuA}::uuid`),
+    )
+    const expected = labels.rows[0]!
+    expect((await getGr(t.actor, draft.id)).lines[0]).toMatchObject({
+      skuCode: expected.sku_code,
+      productName: expected.name,
+      uomCode: expected.uom_code,
+    })
 
     await withTenant(t.tenantId, async (tx) => {
       const aud = await tx.execute<{ before_data: { supplierRef: string } }>(
@@ -341,5 +362,156 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
       )
     })
     await expect(postGr(t.actor, draft.id)).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
+  })
+
+  it('listSkuOptions returns active units with base unit first (BR-STK-051)', async () => {
+    const t = await setupInventoryTenant('gr-sku-uoms')
+    const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
+    const opts = await listSkuOptions(t.actor)
+    const skuA = opts.find((o) => o.skuId === t.skuA)!
+    expect(skuA.uoms[0]).toEqual({ uomId: t.pcsUomId, uomCode: 'pcs', factor: '1', isBase: true })
+    expect(skuA.uoms.find((u) => u.uomId === dusId)).toEqual({ uomId: dusId, uomCode: 'dus', factor: '12', isBase: false })
+  })
+
+  it('getGrOutletContext returns outlet local calendar date today', async () => {
+    const t = await setupInventoryTenant('gr-ctx-today')
+    const ctx = await getGrOutletContext(t.actor, t.outletA)
+    expect(ctx.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(ctx.ppnRate).toBeNull()
+
+    await masterTx(t.tenantId, async (c, v) => {
+      await c.query(
+        `INSERT INTO tax_rate_history (tenant_id, version, tax_code, outlet_id, effective_from, rate) VALUES ($1, $2, 'PPN', $3, '2024-01-01', 11)`,
+        [t.tenantId, v, t.outletA],
+      )
+    })
+    const withRate = await getGrOutletContext(t.actor, t.outletA)
+    expect(Number(withRate.ppnRate)).toBe(11)
+  })
+
+  it('V-68 end-to-end: saves and posts VAT-inclusive GR before PPN while preserving typed input columns', async () => {
+    const t = await setupInventoryTenant('gr-v68')
+    const lePkp = await createLegalEntity(t.actor, { name: 'PT PKP V68', isPkp: true, npwp: '0123456789012345' })
+    const outletPkp = await createOutlet(t.actor, {
+      legalEntityId: lePkp.id,
+      code: 'OUT68',
+      name: 'Outlet 68',
+      timezone: 'Asia/Jakarta',
+      dayCutoffTime: '00:00',
+      priceTaxMode: 'EXCLUSIVE',
+    })
+    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
+    const pkpSup = await saveSupplier(t.actor, { name: 'Supplier PKP V68', isPkp: true })
+
+    const draft = await saveGrDraft(t.actor, {
+      outletId: outletPkp.id,
+      supplierId: pkpSup.id,
+      supplierRef: 'FAK-V68',
+      ppnAmount: 9900,
+      pricesIncludePpn: true,
+      lines: [
+        { skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 11100, discountType: 'PERCENT', discountPct: '10.0000', taxable: true },
+        { skuId: t.skuB, uomId: t.pcsUomId, qty: '1', lineValue: 75000, taxable: false },
+      ],
+    })
+    await postGr(t.actor, draft.id)
+
+    const detail = await getGr(t.actor, draft.id)
+    expect(detail.grossTotal).toBe(175000)
+    expect(detail.lineDiscountTotal).toBe(10000)
+    expect(detail.invoiceTotal).toBe(174900)
+    expect(detail.supplierIsPkp).toBe(true)
+    expect(detail.pricesIncludePpn).toBe(true)
+    expect(detail.lines[0]).toMatchObject({
+      lineValue: 100000,
+      lineValueInput: null,
+      unitCost: 11100,
+      lineDiscount: 10000,
+      lineNet: 90000,
+    })
+    expect(detail.lines[1]).toMatchObject({
+      lineValue: 75000,
+      lineValueInput: 75000,
+      unitCost: null,
+    })
+  })
+
+  it('V-71 & PKP gate: rejects PPN or pricesIncludePpn for non-PKP supplier, snapshots supplier_is_pkp, and recomputes MANUAL alloc', async () => {
+    const t = await setupInventoryTenant('gr-pkp-gate')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const sysSupId = await systemSupplierId(t)
+
+    await expect(
+      saveGrDraft(t.actor, {
+        outletId: t.outletA,
+        supplierId: sysSupId,
+        supplierRef: 'NON-PKP-1',
+        ppnAmount: 1000,
+        lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', lineValue: 10000 }],
+      }),
+    ).rejects.toThrow(/ppnSupplierNotPkp/)
+
+    await expect(
+      saveGrDraft(t.actor, {
+        outletId: t.outletA,
+        supplierId: sysSupId,
+        supplierRef: 'NON-PKP-2',
+        ppnAmount: 0,
+        pricesIncludePpn: true,
+        lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', lineValue: 10000 }],
+      }),
+    ).rejects.toThrow(/ppnSupplierNotPkp/)
+
+    const okZero = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: sysSupId,
+      supplierRef: 'NON-PKP-OK',
+      ppnAmount: 0,
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', lineValue: 10000 }],
+    })
+    expect(okZero.id).toBeTruthy()
+
+    // Draft saved when supplier is PKP -> supplier toggled to non-PKP -> postGr rejected
+    const togSup = await saveSupplier(t.actor, { name: 'Toggle Sup', isPkp: true })
+    const toggleDraft = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: togSup.id,
+      supplierRef: 'TOG-1',
+      ppnAmount: 1000,
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', lineValue: 10000, taxable: true }],
+    })
+    await saveSupplier(t.actor, { id: togSup.id, name: 'Toggle Sup', isPkp: false })
+    await expect(postGr(t.actor, toggleDraft.id)).rejects.toThrow(/ppnSupplierNotPkp/)
+
+    // Posted GR snapshots supplier_is_pkp = true permanently even if supplier is later marked non-PKP
+    const snapSup = await saveSupplier(t.actor, { name: 'Snap Sup', isPkp: true })
+    const manualDraft = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: snapSup.id,
+      supplierRef: 'SNAP-MAN-1',
+      allocMode: 'MANUAL',
+      docDiscountType: 'NOMINAL',
+      docDiscountInput: 10000,
+      ppnAmount: 9900,
+      pricesIncludePpn: true,
+      lines: [
+        {
+          skuId: t.skuA,
+          uomId: t.pcsUomId,
+          qty: '1',
+          lineValue: 110000,
+          taxable: true,
+          manualDocDiscountAlloc: 10000,
+          manualChargeAlloc: 0,
+        },
+      ],
+    })
+    await postGr(t.actor, manualDraft.id)
+    await saveSupplier(t.actor, { id: snapSup.id, name: 'Snap Sup', isPkp: false })
+
+    const posted = await getGr(t.actor, manualDraft.id)
+    expect(posted.supplierIsPkp).toBe(true)
+    expect(posted.lines[0]?.docDiscountAllocInput).toBe(10000)
+    expect(posted.lines[0]?.docDiscountAlloc).toBe(9010)
   })
 })

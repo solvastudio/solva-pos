@@ -114,6 +114,7 @@ const AUDIT_COLUMN_MAP: Readonly<
     columns: {
       name: 'name',
       contact: 'contact',
+      is_pkp: 'isPkp',
       is_system: { skip: 'immutable system supplier flag, not edited by users' },
     },
   },

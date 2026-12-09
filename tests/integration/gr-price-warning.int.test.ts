@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { setFeatureFlag } from '~/modules/identity/public'
-import { listSuppliers, postGr, saveGrDraft } from '~/modules/inventory/public'
+import { postGr, saveGrDraft, saveSupplier } from '~/modules/inventory/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools } from '~/server/db'
 import { addSkuUom, enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
@@ -20,7 +20,7 @@ describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
     const t = await setupInventoryTenant('gr-v57')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
-    const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
+    const supId = (await saveSupplier(t.actor, { name: 'PKP V57', isPkp: true })).id
 
     // Seed V-55 GR (60 paid + 12 bonus skuA = 470,389 net inventory value)
     const v55 = await saveGrDraft(t.actor, {

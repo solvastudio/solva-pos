@@ -55,6 +55,7 @@ export {
   getGr,
   getGrOutletContext,
   listGr,
+  listGrPage,
   updateGrHeader,
   type GrDraftInput,
   type GrLineInput,
@@ -72,6 +73,7 @@ export {
   postGrAdjustment,
   previewGrAdjustment,
   listGrAdjustments,
+  listGraPage,
   getGrAdjustment,
   listGrLineNetStates,
   type GraDraftInput,
@@ -88,6 +90,7 @@ export {
   postPurchaseReturn,
   previewPurchaseReturn,
   listPurchaseReturns,
+  listGrrPage,
   getPurchaseReturn,
   type GrrDraftInput,
   type GrrLineInput,
@@ -103,6 +106,7 @@ export {
   postStockAdjustment,
   previewStockAdjustment,
   listStockAdjustments,
+  listAdjPage,
   getStockAdjustment,
   previewMenuWaste,
   type AdjDraftInput,
@@ -132,6 +136,7 @@ export {
   type StocktakeCreateInput,
 } from './server/stocktake.service'
 export { enableOutletTracking } from './server/activation.service'
+export { cancelStockDocDraft } from './server/doc-cancel.service'
 export { nextDocNo, type DocKind } from './server/doc-no'
 export { reportR02, type R02Filter, type R02Result, type R02Row, type R02OutletTotal, type AvailabilityFilter } from './server/report-r02.service'
 export {
@@ -147,14 +152,17 @@ export {
   lookupStockBarcode,
   readTenantSkuAverageCosts,
   type SkuOption,
+  type SkuUomOption,
   type StockBarcodeMatch,
 } from './server/sku-options.service'
 export { listNonZeroStockBySkus, listPendingStockDocsWithSkus } from './server/sku-stock.repo'
 export {
   listTransferDestinations,
   listTransfers,
+  listTransfersPage,
   getTransfer,
   listStocktakes,
+  listStocktakesPage,
   getStocktake,
   type TransferDestinationView,
   type TransferListRow,
@@ -164,3 +172,4 @@ export {
   type StocktakeDetail,
   type StocktakeLineView,
 } from './server/stock-lists.service'
+export type { PagedRows } from './server/stock-doc-list'

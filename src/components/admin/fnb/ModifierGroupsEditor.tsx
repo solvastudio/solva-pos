@@ -28,7 +28,7 @@ import {
   updateModifierGroupFn,
 } from '~/functions/catalog/modifier.fn'
 import type { ModifierSelectionType } from '~/lib/contracts'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
 import {
   ingredientOptionsQueryOptions,
@@ -417,7 +417,7 @@ export function ModifierGroupsEditor({
                                 .map((ing) =>
                                   ing.adjustType === 'REMOVE'
                                     ? `REMOVE ${ing.ingredientProductName}`
-                                    : `${ing.adjustType} ${ing.qty ?? ''} ${ing.uomCode} ${ing.ingredientProductName}`,
+                                    : `${ing.adjustType} ${ing.qty === null ? '' : formatQtyText(ing.qty, locale)} ${ing.uomCode} ${ing.ingredientProductName}`,
                                 )
                                 .join(' · ')}
                             </p>

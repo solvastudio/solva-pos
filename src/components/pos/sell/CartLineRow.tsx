@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '~/lib/cn'
-import { formatMoney, type Money } from '~/lib/kernel'
+import { formatMoney, formatQtyText, parseQtyLocale, type Money } from '~/lib/kernel'
 import { Minus, PencilLine, Percent, Plus, Trash2 } from '~/components/ui/icons'
 import type { CartLine, CartMutationErrorCode } from '~/pos/domain/cart'
 import type { SellSkuUomOption } from './types'
@@ -41,13 +41,13 @@ export function CartLineRow({
   const { t, i18n } = useTranslation()
   const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const rowRef = useRef<HTMLDivElement | null>(null)
-  const [qtyDraft, setQtyDraft] = useState<string>(line.qty)
+  const [qtyDraft, setQtyDraft] = useState<string>(() => formatQtyText(line.qty, locale))
   const [qtyError, setQtyError] = useState<string | null>(null)
 
   useEffect(() => {
-    setQtyDraft(line.qty)
+    setQtyDraft(formatQtyText(line.qty, locale))
     setQtyError(null)
-  }, [line.qty])
+  }, [line.qty, locale])
 
   useEffect(() => {
     if (selected && typeof rowRef.current?.scrollIntoView === 'function') {
@@ -57,15 +57,21 @@ export function CartLineRow({
 
   function commitQty() {
     const trimmed = qtyDraft.trim()
-    if (trimmed === line.qty) return
-    const err = onSetQty(trimmed)
+    if (trimmed === formatQtyText(line.qty, locale)) return
+    const parsed = parseQtyLocale(trimmed, locale)
+    if (!parsed.ok) {
+      // Keep the typed text so the cashier can fix it (DESIGN CMP-03 Kuantitas).
+      setQtyError(parsed.error === 'DOT_DECIMAL' ? t('common.qty.dotDecimal') : t('pos.cart.qtyErrorInvalid'))
+      return
+    }
+    const err = onSetQty(parsed.qty)
     if (err) {
       setQtyError(
         err === 'FRACTION_NOT_ALLOWED'
           ? t('pos.cart.qtyErrorFraction')
           : t('pos.cart.qtyErrorInvalid'),
       )
-      setQtyDraft(line.qty)
+      setQtyDraft(formatQtyText(line.qty, locale))
     } else {
       setQtyError(null)
     }
@@ -177,7 +183,9 @@ export function CartLineRow({
 
           <input
             type="text"
+            inputMode="decimal"
             aria-label={t('pos.cart.qtyLabel')}
+            aria-invalid={qtyError !== null || undefined}
             value={qtyDraft}
             onChange={(e) => setQtyDraft(e.target.value)}
             onBlur={commitQty}

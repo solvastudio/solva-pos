@@ -533,6 +533,41 @@
       "when": 1796706501843,
       "tag": "0075_stock_adjustment_constraints_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796739051251,
+      "tag": "0076_stock_doc_cancel",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796739059612,
+      "tag": "0077_stock_doc_cancel_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796739237248,
+      "tag": "0078_stock_doc_cancel_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796742108568,
+      "tag": "0079_gr_ppn_supplier_pkp",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796742114013,
+      "tag": "0080_gr_ppn_guards",
+      "breakpoints": true
     }
   ]
 }

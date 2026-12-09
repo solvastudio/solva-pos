@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { D } from '~/lib/kernel'
+import { D, normalizeQty, parseQty } from '~/lib/kernel'
 import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
 import { BARCODE_MAX_LENGTH, barcodeKey, type ProductType } from '~/modules/catalog/shared'
 import { requireActorAnyPermission, type IdentityAuthActor } from '~/modules/identity/public'
@@ -10,6 +10,14 @@ import { stockBalance } from './schema'
 
 /** Active SKU options for stock document forms (GR, transfer, stocktake). UOM = the product's base UOM. */
 
+export interface SkuUomOption {
+  readonly uomId: string
+  readonly uomCode: string
+  /** Canonical decimal string, e.g. "12". */
+  readonly factor: string
+  readonly isBase: boolean
+}
+
 export interface SkuOption {
   readonly skuId: string
   readonly skuCode: string
@@ -18,6 +26,8 @@ export interface SkuOption {
   readonly baseUomId: string
   readonly baseUomCode: string
   readonly taxable: boolean
+  /** Active units of the SKU, base unit first. */
+  readonly uoms: readonly SkuUomOption[]
 }
 
 export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOption[]> {
@@ -42,6 +52,29 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       ORDER BY p.name, s.sku_code
       LIMIT 1000
     `)
+    const skuIds = res.rows.map((r) => r.sku_id)
+    const uomsBySku = new Map<string, SkuUomOption[]>()
+    if (skuIds.length > 0) {
+      const uomRes = await tx.execute<{ sku_id: string; uom_id: string; uom_code: string; factor: string; is_base: boolean }>(sql`
+        SELECT su.sku_id, su.uom_id, u.code AS uom_code, su.conversion_factor::text AS factor, su.is_base
+        FROM sku_uom su
+        JOIN uom u ON u.tenant_id = su.tenant_id AND u.id = su.uom_id
+        WHERE su.tenant_id = ${actor.tenantId}::uuid
+          AND su.deleted_at IS NULL
+          AND su.sku_id = ANY(ARRAY[${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)}])
+        ORDER BY su.is_base DESC, u.code
+      `)
+      for (const u of uomRes.rows) {
+        const list = uomsBySku.get(u.sku_id) ?? []
+        list.push({
+          uomId: u.uom_id,
+          uomCode: u.uom_code,
+          factor: normalizeQty(parseQty(u.factor)),
+          isBase: u.is_base,
+        })
+        uomsBySku.set(u.sku_id, list)
+      }
+    }
     return res.rows.map((r) => ({
       skuId: r.sku_id,
       skuCode: r.sku_code,
@@ -50,6 +83,9 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
       baseUomId: r.base_uom_id,
       baseUomCode: r.base_uom_code,
       taxable: r.taxable,
+      uoms: uomsBySku.get(r.sku_id) ?? [
+        { uomId: r.base_uom_id, uomCode: r.base_uom_code, factor: '1', isBase: true },
+      ],
     }))
   })
 }

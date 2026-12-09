@@ -24,6 +24,13 @@ export async function outletBusinessDateNow(tx: TenantTx, tenantId: string, outl
   return businessDate(nowIso, cfg.timezone as OutletTimezone, cfg.dayCutoffTime.slice(0, 5))
 }
 
+/** Outlet-local calendar date for `nowIso` (cutoff 00:00; not the business date). */
+export async function outletCalendarDateNow(tx: TenantTx, tenantId: string, outletId: string, nowIso: string): Promise<string> {
+  const cfg = await getOutletBusinessDateConfig(tx, tenantId, outletId)
+  if (!cfg) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.outletNotFound')
+  return businessDate(nowIso, cfg.timezone as OutletTimezone, '00:00')
+}
+
 /** Product `taxable` flag per SKU (default for GR lines, BR-STK-036 / BR-TAX-008). */
 export async function loadSkuTaxable(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<Map<string, boolean>> {
   const out = new Map<string, boolean>()
@@ -37,10 +44,19 @@ export async function loadSkuTaxable(tx: TenantTx, tenantId: string, skuIds: rea
   return out
 }
 
-/** Supplier must exist and be active. */
-export async function assertActiveSupplier(tx: TenantTx, tenantId: string, supplierId: string): Promise<void> {
-  const res = await tx.execute<{ id: string }>(sql`
-    SELECT id FROM supplier
+/** Asserts the supplier is active and returns its PKP flag (BR-STK-048). */
+export async function assertActiveSupplier(tx: TenantTx, tenantId: string, supplierId: string): Promise<{ isPkp: boolean }> {
+  const res = await tx.execute<{ is_pkp: boolean }>(sql`
+    SELECT is_pkp FROM supplier
     WHERE tenant_id = ${tenantId}::uuid AND id = ${supplierId}::uuid AND deleted_at IS NULL`)
-  if (!res.rows[0]) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierRequired')
+  const row = res.rows[0]
+  if (!row) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierRequired')
+  return { isPkp: row.is_pkp }
+}
+
+/** BR-STK-048: a non-PKP supplier cannot carry PPN or VAT-inclusive prices. */
+export function assertSupplierPpnAllowed(supplierIsPkp: boolean, ppnAmount: number, pricesIncludePpn: boolean): void {
+  if (!supplierIsPkp && (ppnAmount !== 0 || pricesIncludePpn)) {
+    throw new AppError('VALIDATION_FAILED', 'admin.stock.err.ppnSupplierNotPkp')
+  }
 }

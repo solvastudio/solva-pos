@@ -1,7 +1,7 @@
 import { i18next } from '~/i18n'
 import {
   formatNumberPlain,
-  normalizeQty,
+  formatQty,
   parseQty,
   toMoney,
   type LocaleId,
@@ -89,7 +89,7 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
     const lineCalc = input.totals.calc.lines[idx]
     const gross = lineCalc?.lineGross ?? calcLineGross(toMoney(item.unit_price), parseQty(item.qty))
     nodes.push({ t: 'text', text: item.item_name, align: 'left' })
-    const qtyText = normalizeQty(parseQty(item.qty))
+    const qtyText = formatQty(parseQty(item.qty), locale)
     nodes.push({
       t: 'row',
       left: ` ${qtyText} x ${formatNumberPlain(item.unit_price, locale)}`,

@@ -424,4 +424,23 @@ describe('pos/printing/receipt-builder', () => {
     )
     expect(openRecap).not.toContain('Kas Ekspektasi')
   })
+
+  it('formats fractional and >=1000 quantities using locale separators', () => {
+    const sample = createContoh1Sample()
+    sample.lines[0]!.qty = '1500.5000'
+    const doc = buildReceipt({
+      kind: 'RECEIPT',
+      sale: sample.sale,
+      lines: [sample.lines[0]!],
+      payments: sample.payments,
+      outlet: sample.outlet,
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+      locale: 'id-ID',
+      columns: 32,
+      registerCode: 'POS02',
+    })
+    const txt = renderReceiptDocText(doc, 32)
+    expect(txt).toContain('1.500,5 x ')
+  })
 })

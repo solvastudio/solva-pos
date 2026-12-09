@@ -3,10 +3,11 @@ import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Chip, Field, Input, Plus, Select, Trash2, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
+import { formatQtyText, type LocaleId } from '~/lib/kernel'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import { SkuUomBarcodeList } from './SkuUomBarcodeList'
-import { formatFactor, UomFactorDialog } from './UomFactorDialog'
+import { UomFactorDialog } from './UomFactorDialog'
 
 export interface UomBarcodeTabProps {
   tenantSlug: string
@@ -23,7 +24,8 @@ export function UomBarcodeTab({
   canEditMaster,
   canManageTenantWide = true,
 }: UomBarcodeTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const toast = useToast()
   const queryClient = useQueryClient()
   const idPrefix = useId()
@@ -122,7 +124,7 @@ export function UomBarcodeTab({
                   {su.isBase ? (
                     <Chip status="base_unit" label={t('admin.catalog.baseUomRowBadge')} />
                   ) : (
-                    <Chip status="tag" label={`× ${formatFactor(su.conversionFactor)}`} />
+                    <Chip status="tag" label={`× ${formatQtyText(su.conversionFactor, locale)}`} />
                   )}
                   {u?.allowFraction ? (
                     <Chip status="synced" label={t('admin.catalog.allowFractionLabel')} />

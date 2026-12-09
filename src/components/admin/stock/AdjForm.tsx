@@ -5,9 +5,12 @@ import {
   Button,
   Dialog,
   Field,
+  FieldError,
   IconButton,
   Input,
   Plus,
+  QTY_INPUT_INVALID,
+  QtyInput,
   Segmented,
   Select,
   Trash2,
@@ -33,19 +36,23 @@ import {
   type AdjFormState,
 } from './adj-form-state'
 import { BarcodeScanInput } from './BarcodeScanInput'
+import { CancelDraftDialog } from './CancelDraftDialog'
 import type { AdjPostResultView } from './stock-doc-types'
 import {
   addOneScanQty,
   scanMatchesUnit,
   unwrapAction,
+  useFormIssues,
   useOutletOptions,
   useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
+  type FormIssue,
 } from './stock-shared'
 
 export interface AdjFormProps {
   initial: AdjFormState | null
+  draftDocNo?: string | null
   canViewCost: boolean
   businessType: BusinessType
   onDone: () => void
@@ -56,7 +63,7 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
   return amount > 0 ? `+${formatted}` : formatted
 }
 
-export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormProps) {
+export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType, onDone }: AdjFormProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
@@ -75,6 +82,8 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
   const [wasteMenuSkuId, setWasteMenuSkuId] = useState('')
   const [wastePortions, setWastePortions] = useState('1')
   const [wasteError, setWasteError] = useState<string | null>(null)
+  const [docNo, setDocNo] = useState<string | null>(draftDocNo)
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   const updateLine = (key: string, patch: Partial<AdjFormLine>) =>
     setState((cur) => ({
@@ -118,17 +127,24 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
   }
 
   const draftPayload = useMemo(() => toAdjDraftInput(state, stockableSkus), [state, stockableSkus])
-  const canSave =
-    state.outletId !== '' &&
-    draftPayload.lines.length > 0 &&
-    draftPayload.lines.every(
-      (l) => l.qty !== '' && (state.reason !== 'LAINNYA' || l.direction !== null || l.fromMenuSkuId !== null),
-    )
+  const skuLines = state.lines.filter((l) => l.skuId !== '')
+  const emptyQtyLine = skuLines.find((l) => l.qty.trim() === '')
+  const badQtyLine = state.lines.find((l) => l.qty === QTY_INPUT_INVALID)
+  const needsDirection =
+    state.reason === 'LAINNYA' && skuLines.some((l) => l.direction === null && l.fromMenuSkuId === null)
+  const issues: FormIssue<'outlet' | 'lines' | 'qtyEmpty' | 'qty' | 'direction'>[] = []
+  if (state.outletId === '') issues.push({ field: 'outlet', focusId: 'adj-outlet' })
+  if (draftPayload.lines.length === 0) issues.push({ field: 'lines', focusId: `adj-sku-${state.lines[0]?.key ?? ''}` })
+  if (emptyQtyLine) issues.push({ field: 'qtyEmpty', focusId: `adj-qty-${emptyQtyLine.key}` })
+  if (badQtyLine) issues.push({ field: 'qty', focusId: `adj-qty-${badQtyLine.key}` })
+  if (needsDirection) issues.push({ field: 'direction', focusId: '' })
+  const form = useFormIssues(issues)
 
   const saveMut = useMutation({
     mutationFn: async () => unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, stockableSkus) })),
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id }))
+      setDocNo(res.docNo)
       toast.show({ tone: 'success', message: t('admin.stock.adj.draftSaved', { docNo: res.docNo }) })
       await invalidate()
     },
@@ -139,10 +155,11 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
     mutationFn: async () => {
       const saved = unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, stockableSkus) }))
       const preview = unwrapAction(await previewAdjFn({ data: { id: saved.id } }))
-      return { savedId: saved.id, preview }
+      return { savedId: saved.id, docNo: saved.docNo, preview }
     },
-    onSuccess: ({ savedId, preview }) => {
+    onSuccess: ({ savedId, docNo: savedDocNo, preview }) => {
       setState((cur) => ({ ...cur, id: savedId }))
+      setDocNo(savedDocNo)
       setPreviewResult(preview)
     },
     onError: showStockError,
@@ -176,6 +193,13 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
     onError: showStockError,
   })
 
+  const wasteIssues: FormIssue<'menu' | 'portions'>[] = []
+  if (!wasteMenuSkuId) wasteIssues.push({ field: 'menu', focusId: 'adj-waste-menu' })
+  if (!wastePortions.trim() || wastePortions === QTY_INPUT_INVALID) {
+    wasteIssues.push({ field: 'portions', focusId: 'adj-waste-portions' })
+  }
+  const wasteForm = useFormIssues(wasteIssues)
+
   const fixedDir = directionForReason(state.reason)
   const allowWaste = businessTypeAllowsFnb(businessType) && fixedDir !== 'IN'
   const dash = t('common.dash')
@@ -192,10 +216,16 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label={t('admin.stock.colOutlet')} htmlFor="adj-outlet" className="min-w-0">
+        <Field
+          label={t('admin.stock.colOutlet')}
+          htmlFor="adj-outlet"
+          className="min-w-0"
+          error={form.has('outlet') ? t('validation.selectRequired', { field: t('admin.stock.colOutlet') }) : undefined}
+        >
           <Select
             id="adj-outlet"
             size="md"
+            invalid={form.has('outlet')}
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
@@ -288,15 +318,13 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                   <label htmlFor={`adj-qty-${line.key}`} className="text-label-sm font-medium text-ink-soft md:hidden">
                     {t('admin.stock.gr.colQty')}
                   </label>
-                  <Input
+                  <QtyInput
                     id={`adj-qty-${line.key}`}
-                    controlSize="md"
-                    className="w-full"
-                    aria-label={t('admin.stock.gr.colQty')}
-                    inputMode="decimal"
+                    ariaLabel={t('admin.stock.gr.colQty')}
                     readOnly={line.fromMenuSkuId !== null}
+                    invalid={form.has('qtyEmpty') && line.skuId !== '' && line.qty.trim() === ''}
                     value={line.qty}
-                    onChange={(e) => updateLine(line.key, { qty: e.target.value })}
+                    onChange={(next) => updateLine(line.key, { qty: next })}
                   />
                 </div>
 
@@ -340,6 +368,13 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
           })}
         </div>
 
+        {form.has('lines') ? <FieldError>{t('admin.stock.err.docNeedsLine')}</FieldError> : null}
+        {form.has('qtyEmpty') ? (
+          <FieldError>{t('validation.fieldRequired', { field: t('admin.stock.gr.colQty') })}</FieldError>
+        ) : null}
+        {form.has('direction') ? (
+          <FieldError>{t('validation.selectRequired', { field: t('admin.stock.adj.colDirection') })}</FieldError>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
@@ -357,6 +392,7 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
                 setWasteMenuSkuId(menuSkus[0]?.skuId ?? '')
                 setWastePortions('1')
                 setWasteError(null)
+                wasteForm.reset()
                 setWasteOpen(true)
               }}
             >
@@ -381,24 +417,30 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>
+        {state.id ? (
+          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
+            {t('admin.stock.cancel.button')}
+          </Button>
+        ) : null}
         <Button
           variant="secondary"
           size="md"
-          disabled={!canSave}
           loading={saveMut.isPending}
-          onClick={() => saveMut.mutate()}
+          onClick={() => form.guard() && saveMut.mutate()}
         >
           {t('admin.stock.gr.saveDraft')}
         </Button>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={!canSave}
-          loading={preparePostMut.isPending || postMut.isPending}
-          onClick={() => preparePostMut.mutate()}
-        >
-          {t('admin.stock.adj.postAction')}
-        </Button>
+        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
+        {state.id ? (
+          <Button
+            variant="primary"
+            size="md"
+            loading={preparePostMut.isPending || postMut.isPending}
+            onClick={() => form.guard() && preparePostMut.mutate()}
+          >
+            {t('admin.stock.adj.postAction')}
+          </Button>
+        ) : null}
       </div>
 
       <Dialog
@@ -414,9 +456,8 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
             <Button
               variant="primary"
               size="md"
-              disabled={!wasteMenuSkuId || !wastePortions.trim()}
               loading={wasteMut.isPending}
-              onClick={() => wasteMut.mutate()}
+              onClick={() => wasteForm.guard() && wasteMut.mutate()}
             >
               {t('admin.stock.adj.wasteAdd')}
             </Button>
@@ -424,9 +465,14 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
         }
       >
         <div className="flex flex-col gap-3">
-          <Field label={t('admin.stock.adj.wasteMenuLabel')} htmlFor="adj-waste-menu">
+          <Field
+            label={t('admin.stock.adj.wasteMenuLabel')}
+            htmlFor="adj-waste-menu"
+            error={wasteForm.has('menu') ? t('validation.selectRequired', { field: t('admin.stock.adj.wasteMenuLabel') }) : undefined}
+          >
             <Select
               id="adj-waste-menu"
+              invalid={wasteForm.has('menu')}
               options={[
                 { value: '', label: t('admin.stock.chooseItem') },
                 ...menuSkus.map((m) => ({ value: m.skuId, label: `${m.skuCode} — ${m.productName}` })),
@@ -435,12 +481,20 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
               onValueChange={setWasteMenuSkuId}
             />
           </Field>
-          <Field label={t('admin.stock.adj.wastePortions')} htmlFor="adj-waste-portions">
-            <Input
+          <Field
+            label={t('admin.stock.adj.wastePortions')}
+            htmlFor="adj-waste-portions"
+            error={
+              wasteForm.has('portions') && wastePortions !== QTY_INPUT_INVALID
+                ? t('validation.fieldRequired', { field: t('admin.stock.adj.wastePortions') })
+                : undefined
+            }
+          >
+            <QtyInput
               id="adj-waste-portions"
-              inputMode="decimal"
+              invalid={wasteForm.has('portions')}
               value={wastePortions}
-              onChange={(e) => setWastePortions(e.target.value)}
+              onChange={setWastePortions}
             />
           </Field>
           {wasteError ? (
@@ -483,6 +537,19 @@ export function AdjForm({ initial, canViewCost, businessType, onDone }: AdjFormP
           ) : null}
         </div>
       </Dialog>
+      {state.id ? (
+        <CancelDraftDialog
+          open={cancelOpen}
+          kind="ADJ"
+          id={state.id}
+          docNo={docNo ?? ''}
+          onClose={() => setCancelOpen(false)}
+          onCanceled={() => {
+            setCancelOpen(false)
+            onDone()
+          }}
+        />
+      ) : null}
     </section>
   )
 }

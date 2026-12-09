@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { grDraftSchema } from '~/lib/contracts/inventory'
 import {
+  grLinePricePair,
+  copyGrToDraft,
+  duplicateLineNumbers,
   emptyGrCharge,
   emptyGrForm,
   emptyGrLine,
   fromGrDetail,
+  grPpnTriggerKey,
   previewGrCosts,
+  suggestGrFormPpn,
   toGrDraftInput,
   toPercentString,
+  unitChangePatch,
   type GrDetailLike,
 } from './gr-form-state'
 
@@ -100,6 +106,7 @@ describe('gr-form-state', () => {
       docDiscountPct: null,
       docDiscountInput: 5000,
       ppnAmount: 0,
+      pricesIncludePpn: false,
       allocMode: 'MANUAL',
       charges: [{ label: 'Kuli', amount: 10000 }],
       lines: [
@@ -109,11 +116,13 @@ describe('gr-form-state', () => {
           qty: '4',
           qtyBonus: '0',
           unitCost: null,
+          lineValueInput: null,
           lineValue: 80000,
           discountType: 'PERCENT',
           discountPct: '12.5000',
           discountInput: null,
           taxable: true,
+          docDiscountAllocInput: null,
           docDiscountAlloc: 5000,
           chargeAlloc: 10000,
         },
@@ -134,6 +143,7 @@ describe('gr-form-state', () => {
       docDiscountInput: 5000,
       charges: [{ label: 'Kuli', amount: 10000 }],
       ppnAmount: 0,
+      pricesIncludePpn: false,
       allocMode: 'MANUAL',
       lines: [
         {
@@ -152,5 +162,205 @@ describe('gr-form-state', () => {
         },
       ],
     })
+  })
+
+  it('unitChangePatch clears typed unit price and gross value', () => {
+    expect(unitChangePatch('u2', 'dus')).toEqual({ uomId: 'u2', uomCode: 'dus', unitCost: null, lineValue: null })
+  })
+
+  it('duplicateLineNumbers detects duplicate SKU+unit and ignores blank lines', () => {
+    const base = new Map([
+      ['sku1', 'uBase'],
+      ['sku2', 'u2'],
+    ])
+    const lines = [
+      { key: 'a', skuId: 'sku1', uomId: '' },
+      { key: 'b', skuId: 'sku1', uomId: 'uBase' },
+      { key: 'c', skuId: 'sku1', uomId: 'uDus' },
+      { key: 'd', skuId: 'sku2', uomId: '' },
+      { key: 'e', skuId: '', uomId: '' },
+    ]
+    const dup = duplicateLineNumbers(lines, base)
+    expect([...dup.entries()]).toEqual([['b', 1]])
+  })
+
+  it('copyGrToDraft clears id, invoice fields, note, PPN, skips inactive SKUs and clears inactive supplier', () => {
+    const detail: GrDetailLike = {
+      id: '00000000-0000-4000-8000-000000000099',
+      outletId: OUTLET_ID,
+      supplierId: SUPPLIER_ID,
+      supplierRef: 'INV-OLD',
+      noInvoiceReason: null,
+      supplierInvoiceDate: '2026-11-20',
+      note: 'Catatan lama',
+      docDiscountType: null,
+      docDiscountPct: null,
+      docDiscountInput: null,
+      ppnAmount: 1100,
+      pricesIncludePpn: false,
+      allocMode: 'MANUAL',
+      charges: [],
+      lines: [
+        {
+          skuId: SKUS[0].skuId,
+          uomId: SKUS[0].baseUomId,
+          qty: '4',
+          qtyBonus: '0',
+          unitCost: 10000,
+          lineValueInput: null,
+          lineValue: 40000,
+          discountType: null,
+          discountPct: null,
+          discountInput: null,
+          taxable: true,
+          docDiscountAllocInput: null,
+          docDiscountAlloc: 500,
+          chargeAlloc: 200,
+        },
+        {
+          skuId: 'sku-inactive',
+          uomId: SKUS[1].baseUomId,
+          qty: '1',
+          qtyBonus: '0',
+          unitCost: 5000,
+          lineValueInput: null,
+          lineValue: 5000,
+          discountType: null,
+          discountPct: null,
+          discountInput: null,
+          taxable: false,
+          docDiscountAllocInput: null,
+          docDiscountAlloc: 100,
+          chargeAlloc: 50,
+        },
+      ],
+    }
+    const res = copyGrToDraft(detail, {
+      activeSkuIds: new Set([SKUS[0].skuId]),
+      activeSupplierIds: new Set(['other-sup']),
+    })
+    expect(res.skippedLines).toBe(1)
+    expect(res.supplierCleared).toBe(true)
+    expect(res.state.id).toBeNull()
+    expect(res.state.supplierId).toBe('')
+    expect(res.state.supplierRef).toBe('')
+    expect(res.state.supplierInvoiceDate).toBe('')
+    expect(res.state.note).toBe('')
+    expect(res.state.ppnAmount).toBeNull()
+    expect(res.state.allocMode).toBe('AUTO')
+    expect(res.state.lines).toHaveLength(1)
+    expect(res.state.lines[0]?.manualDocDiscountAlloc).toBeNull()
+  })
+
+  it('computes PPN suggestion, trigger key stability, and hydrates typed lineValueInput from detail', () => {
+    const taxableBySku = new Map(SKUS.map((s) => [s.skuId, s.taxable]))
+    const s = emptyGrForm()
+    s.outletId = OUTLET_ID
+    s.supplierId = SUPPLIER_ID
+    s.pricesIncludePpn = true
+    s.lines = [
+      {
+        ...emptyGrLine(),
+        skuId: SKUS[0].skuId,
+        uomId: SKUS[0].baseUomId,
+        uomCode: 'pcs',
+        qty: '10',
+        priceMode: 'UNIT',
+        unitCost: 11100,
+        discountKind: 'PERCENT',
+        discountPct: '10',
+        taxable: true,
+      },
+      {
+        ...emptyGrLine(),
+        skuId: SKUS[1].skuId,
+        uomId: SKUS[1].baseUomId,
+        uomCode: 'pcs',
+        qty: '1',
+        priceMode: 'TOTAL',
+        lineValue: 75000,
+        taxable: false,
+      },
+    ]
+
+    expect(suggestGrFormPpn(s, { isPkp: true, taxableBySku, rate: '11' })).toBe(9900)
+    expect(suggestGrFormPpn({ ...s, pricesIncludePpn: false }, { isPkp: true, taxableBySku, rate: '11' })).toBe(10989)
+    expect(suggestGrFormPpn(s, { isPkp: true, taxableBySku, rate: null })).toBeNull()
+    expect(
+      suggestGrFormPpn(
+        { ...s, lines: [{ ...s.lines[0]!, qty: '' }] },
+        { isPkp: true, taxableBySku, rate: '11' },
+      ),
+    ).toBeNull()
+
+    const k0 = grPpnTriggerKey(s, SUPPLIER_ID)
+    const kChangedQty = grPpnTriggerKey({ ...s, lines: [{ ...s.lines[0]!, qty: '11' }, s.lines[1]!] }, SUPPLIER_ID)
+    const kUnchanged = grPpnTriggerKey(
+      {
+        ...s,
+        note: 'updated',
+        supplierRef: 'INV-99',
+        charges: [{ ...emptyGrCharge(), label: 'Ongkir', amount: 5000 }],
+        ppnAmount: 1234,
+      },
+      SUPPLIER_ID,
+    )
+    expect(kChangedQty).not.toBe(k0)
+    expect(kUnchanged).toBe(k0)
+
+    const detail: GrDetailLike = {
+      id: '00000000-0000-4000-8000-000000000099',
+      outletId: OUTLET_ID,
+      supplierId: SUPPLIER_ID,
+      supplierRef: 'FAK-1',
+      noInvoiceReason: null,
+      supplierInvoiceDate: null,
+      note: null,
+      docDiscountType: null,
+      docDiscountPct: null,
+      docDiscountInput: null,
+      ppnAmount: 9900,
+      pricesIncludePpn: true,
+      allocMode: 'AUTO',
+      charges: [],
+      lines: [
+        {
+          skuId: SKUS[0].skuId,
+          uomId: SKUS[0].baseUomId,
+          qty: '1',
+          qtyBonus: '0',
+          unitCost: null,
+          lineValueInput: 111000,
+          lineValue: 100000,
+          discountType: null,
+          discountPct: null,
+          discountInput: null,
+          taxable: true,
+          docDiscountAllocInput: null,
+          docDiscountAlloc: 0,
+          chargeAlloc: 0,
+        },
+      ],
+    }
+    expect(fromGrDetail(detail).lines[0]?.lineValue).toBe(111000)
+  })
+})
+
+describe('grLinePricePair (DESIGN SCR-A06)', () => {
+  it('derives gross from a typed unit price and unit price from a typed gross', () => {
+    expect(grLinePricePair({ priceMode: 'UNIT', qty: '2.5', unitCost: 1001, lineValue: null })).toEqual({
+      unitCost: 1001,
+      lineValue: 2503,
+    })
+    expect(grLinePricePair({ priceMode: 'TOTAL', qty: '3', unitCost: null, lineValue: 1000 })).toEqual({
+      unitCost: 333,
+      lineValue: 1000,
+    })
+  })
+
+  it('leaves the derived value empty while the quantity cannot be used', () => {
+    expect(grLinePricePair({ priceMode: 'UNIT', qty: '', unitCost: 1000, lineValue: null }).lineValue).toBeNull()
+    expect(grLinePricePair({ priceMode: 'UNIT', qty: 'invalid', unitCost: 1000, lineValue: null }).lineValue).toBeNull()
+    expect(grLinePricePair({ priceMode: 'TOTAL', qty: '0', unitCost: null, lineValue: 1000 }).unitCost).toBeNull()
   })
 })

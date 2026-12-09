@@ -1,7 +1,10 @@
-import { cmpQty, mulRound, parseQty, toMoney, type Qty } from '~/lib/kernel'
+import { QTY_INPUT_INVALID } from '~/components/ui/QtyInput'
+import { cmpQty, mulRound, parseQty, ratioRound, toMoney, type Qty } from '~/lib/kernel'
 import {
   computeGrCosts,
   GrCostError,
+  suggestGrPpn,
+  type GrCostInput,
   type GrCostLineInput,
   type GrCostResult,
 } from '~/modules/inventory/shared'
@@ -46,6 +49,7 @@ export interface GrFormState {
   docDiscountInput: number | null
   charges: GrFormCharge[]
   ppnAmount: number | null
+  pricesIncludePpn: boolean
   allocMode: 'AUTO' | 'MANUAL'
   lines: GrFormLine[]
 }
@@ -63,6 +67,7 @@ export interface GrDetailLike {
   readonly docDiscountPct: string | null
   readonly docDiscountInput: number | null
   readonly ppnAmount: number
+  readonly pricesIncludePpn: boolean
   readonly allocMode: 'AUTO' | 'MANUAL'
   readonly charges: ReadonlyArray<{ readonly label: string; readonly amount: number }>
   readonly lines: ReadonlyArray<{
@@ -71,11 +76,13 @@ export interface GrDetailLike {
     readonly qty: string
     readonly qtyBonus: string
     readonly unitCost: number | null
+    readonly lineValueInput: number | null
     readonly lineValue: number
     readonly discountType: 'PERCENT' | 'NOMINAL' | null
     readonly discountPct: string | null
     readonly discountInput: number | null
     readonly taxable: boolean
+    readonly docDiscountAllocInput: number | null
     readonly docDiscountAlloc: number | null
     readonly chargeAlloc: number | null
   }>
@@ -124,6 +131,32 @@ export function emptyGrLine(): GrFormLine {
   }
 }
 
+/** Line patch for a unit change: clears the typed unit price and gross value (BR-STK-051). */
+export function unitChangePatch(uomId: string, uomCode: string): Partial<GrFormLine> {
+  return { uomId, uomCode, unitCost: null, lineValue: null }
+}
+
+/**
+ * Maps a line key to the 1-based number of the earlier line with the same SKU and unit (BR-STK-051).
+ * An empty `uomId` means the SKU base unit.
+ */
+export function duplicateLineNumbers(
+  lines: readonly Pick<GrFormLine, 'key' | 'skuId' | 'uomId'>[],
+  baseUomBySku: ReadonlyMap<string, string>,
+): Map<string, number> {
+  const firstSeen = new Map<string, number>()
+  const out = new Map<string, number>()
+  lines.forEach((l, i) => {
+    if (!l.skuId) return
+    const unit = l.uomId || baseUomBySku.get(l.skuId) || ''
+    const k = `${l.skuId}|${unit}`
+    const prev = firstSeen.get(k)
+    if (prev === undefined) firstSeen.set(k, i + 1)
+    else out.set(l.key, prev)
+  })
+  return out
+}
+
 /** Creates a blank charge row. */
 export function emptyGrCharge(): GrFormCharge {
   return { key: newKey(), label: '', amount: null }
@@ -145,6 +178,7 @@ export function emptyGrForm(): GrFormState {
     docDiscountInput: null,
     charges: [],
     ppnAmount: null,
+    pricesIncludePpn: false,
     allocMode: 'AUTO',
     lines: [emptyGrLine()],
   }
@@ -177,13 +211,13 @@ export function lineGrossValue(
   return line.unitCost === null ? null : mulRound(toMoney(line.unitCost), q)
 }
 
-/** Runs live `computeGrCosts` preview over complete lines; `errorKey: null` when form inputs are incomplete. */
-export function previewGrCosts(
+/** Builds the value-chain input from the form; `null` while any active line or discount is incomplete. */
+export function buildGrCostInput(
   state: GrFormState,
   opts: { isPkp: boolean; taxableBySku: ReadonlyMap<string, boolean> },
-): { ok: true; result: GrCostResult } | { ok: false; errorKey: string | null } {
+): GrCostInput | null {
   const activeLines = state.lines.filter((l) => l.skuId !== '')
-  if (activeLines.length === 0) return { ok: false, errorKey: null }
+  if (activeLines.length === 0) return null
 
   const costLines: GrCostLineInput[] = []
   for (let i = 0; i < activeLines.length; i += 1) {
@@ -191,18 +225,18 @@ export function previewGrCosts(
     const qty = tryParseNonNegQty(l.qty)
     const bonus = tryParseNonNegQty(l.qtyBonus)
     if (qty === null || bonus === null || cmpQty(qty, ZERO_QTY) + cmpQty(bonus, ZERO_QTY) <= 0) {
-      return { ok: false, errorKey: null }
+      return null
     }
     const gross = lineGrossValue(l, true)
-    if (gross === null || gross < 0) return { ok: false, errorKey: null }
+    if (gross === null || gross < 0) return null
 
     let discountPct: string | null = null
     let discountInput = null as ReturnType<typeof toMoney> | null
     if (l.discountKind === 'PERCENT') {
       discountPct = toPercentString(l.discountPct)
-      if (discountPct === null) return { ok: false, errorKey: null }
+      if (discountPct === null) return null
     } else if (l.discountKind === 'NOMINAL') {
-      if (l.discountInput === null) return { ok: false, errorKey: null }
+      if (l.discountInput === null) return null
       discountInput = toMoney(l.discountInput)
     }
 
@@ -224,9 +258,9 @@ export function previewGrCosts(
   let docDiscountInput = null as ReturnType<typeof toMoney> | null
   if (state.docDiscountKind === 'PERCENT') {
     docDiscountPct = toPercentString(state.docDiscountPct)
-    if (docDiscountPct === null) return { ok: false, errorKey: null }
+    if (docDiscountPct === null) return null
   } else if (state.docDiscountKind === 'NOMINAL') {
-    if (state.docDiscountInput === null) return { ok: false, errorKey: null }
+    if (state.docDiscountInput === null) return null
     docDiscountInput = toMoney(state.docDiscountInput)
   }
 
@@ -234,22 +268,119 @@ export function previewGrCosts(
     .filter((c) => c.label.trim() !== '' || c.amount !== null)
     .map((c) => toMoney(c.amount ?? 0))
 
+  return {
+    isPkp: opts.isPkp,
+    allocMode: state.allocMode,
+    docDiscountType: state.docDiscountKind === 'NONE' ? null : state.docDiscountKind,
+    docDiscountPct,
+    docDiscountInput,
+    chargeAmounts,
+    ppnAmount: toMoney(state.ppnAmount ?? 0),
+    pricesIncludePpn: state.pricesIncludePpn,
+    lines: costLines,
+  }
+}
+
+/** Runs live `computeGrCosts` preview over complete lines; `errorKey: null` when form inputs are incomplete. */
+export function previewGrCosts(
+  state: GrFormState,
+  opts: { isPkp: boolean; taxableBySku: ReadonlyMap<string, boolean> },
+):
+  | { ok: true; result: GrCostResult; typedDocDiscountAmount: number }
+  | { ok: false; errorKey: string | null } {
+  const input = buildGrCostInput(state, opts)
+  if (input === null) return { ok: false, errorKey: null }
   try {
-    const result = computeGrCosts({
-      isPkp: opts.isPkp,
-      allocMode: state.allocMode,
-      docDiscountType: state.docDiscountKind === 'NONE' ? null : state.docDiscountKind,
-      docDiscountPct,
-      docDiscountInput,
-      chargeAmounts,
-      ppnAmount: toMoney(state.ppnAmount ?? 0),
-      lines: costLines,
-    })
-    return { ok: true, result }
+    const result = computeGrCosts(input)
+    // Manual allocations are typed in the same terms as the prices, so compare them with the unconverted discount.
+    const typedDocDiscountAmount = state.pricesIncludePpn
+      ? computeGrCosts({ ...input, ppnAmount: toMoney(0), pricesIncludePpn: false }).docDiscountAmount
+      : result.docDiscountAmount
+    return { ok: true, result, typedDocDiscountAmount }
   } catch (e) {
     if (e instanceof GrCostError) return { ok: false, errorKey: e.key }
     throw e
   }
+}
+
+/** PPN suggestion for the form (BR-STK-049); `null` when there is no rate or the lines are incomplete. */
+export function suggestGrFormPpn(
+  state: GrFormState,
+  opts: { isPkp: boolean; taxableBySku: ReadonlyMap<string, boolean>; rate: string | null },
+): number | null {
+  if (opts.rate === null) return null
+  const input = buildGrCostInput(state, opts)
+  if (input === null) return null
+  try {
+    return suggestGrPpn(input, opts.rate)
+  } catch (e) {
+    if (e instanceof GrCostError) return null
+    throw e
+  }
+}
+
+/** Fingerprint of the fields whose change re-applies the PPN suggestion (BR-STK-049); excludes invoice data, note, charges and PPN itself. */
+export function grPpnTriggerKey(state: GrFormState, supplierId: string): string {
+  return JSON.stringify([
+    state.outletId,
+    supplierId,
+    state.pricesIncludePpn,
+    state.allocMode,
+    state.docDiscountKind,
+    state.docDiscountPct,
+    state.docDiscountInput,
+    state.lines.map((l) => [
+      l.skuId, l.uomId, l.qty, l.qtyBonus, l.priceMode, l.unitCost, l.lineValue,
+      l.discountKind, l.discountPct, l.discountInput, l.taxable, l.manualDocDiscountAlloc, l.manualChargeAlloc,
+    ]),
+  ])
+}
+
+/**
+ * Unit price and gross value shown side by side (DESIGN SCR-A06): the typed one as is, the other derived
+ * from the quantity (`null` while it cannot be derived). The derived unit price is for display only.
+ */
+export function grLinePricePair(
+  line: Pick<GrFormLine, 'priceMode' | 'qty' | 'unitCost' | 'lineValue'>,
+): { unitCost: number | null; lineValue: number | null } {
+  const qty = line.qty.trim() === '' ? null : tryParseNonNegQty(line.qty)
+  if (line.priceMode === 'UNIT') {
+    const gross = line.unitCost !== null && qty !== null ? mulRound(toMoney(line.unitCost), qty) : null
+    return { unitCost: line.unitCost, lineValue: gross }
+  }
+  const unit =
+    line.lineValue !== null && qty !== null && cmpQty(qty, ZERO_QTY) > 0
+      ? ratioRound(toMoney(line.lineValue), '1', qty)
+      : null
+  return { unitCost: unit, lineValue: line.lineValue }
+}
+
+export type GrFormErrorField = 'outlet' | 'supplier' | 'supplierRef' | 'noInvoiceReason' | 'lines' | 'qty'
+
+/**
+ * Client-side checks run on Save/Post (DESIGN CMP-28), in form order so the first entry is focused.
+ * `qty` points at the first line whose quantity text the locale parser rejected.
+ */
+export function validateGrForm(
+  state: GrFormState,
+  supplierId: string,
+  mode: 'draft' | 'post',
+): { field: GrFormErrorField; focusId: string }[] {
+  const out: { field: GrFormErrorField; focusId: string }[] = []
+  if (state.outletId === '') out.push({ field: 'outlet', focusId: 'gr-outlet' })
+  if (supplierId === '') out.push({ field: 'supplier', focusId: 'gr-supplier' })
+  if (mode === 'post' && state.noInvoice && state.noInvoiceReason.trim() === '') {
+    out.push({ field: 'noInvoiceReason', focusId: 'gr-no-inv-reason' })
+  }
+  if (mode === 'post' && !state.noInvoice && state.supplierRef.trim() === '') {
+    out.push({ field: 'supplierRef', focusId: 'gr-inv-no' })
+  }
+  if (!state.lines.some((l) => l.skuId !== '')) out.push({ field: 'lines', focusId: `gr-sku-${state.lines[0]?.key ?? ''}` })
+  const badQty = state.lines.find((l) => l.qty === QTY_INPUT_INVALID || l.qtyBonus === QTY_INPUT_INVALID)
+  if (badQty) {
+    out.push({ field: 'qty', focusId: badQty.qty === QTY_INPUT_INVALID ? `gr-qty-${badQty.key}` : `gr-bonus-${badQty.key}` })
+  }
+  return out
 }
 
 /** Converts form state to the `grDraftSchema` payload expected by `saveGrDraftFn`. */
@@ -274,6 +405,7 @@ export function toGrDraftInput(
       .filter((c) => c.label.trim() !== '' || c.amount !== null)
       .map((c) => ({ label: c.label.trim(), amount: c.amount ?? 0 })),
     ppnAmount: state.ppnAmount ?? 0,
+    pricesIncludePpn: state.pricesIncludePpn,
     allocMode: state.allocMode,
     lines: state.lines
       .filter((l) => l.skuId !== '')
@@ -316,6 +448,7 @@ export function fromGrDetail(detail: GrDetailLike): GrFormState {
     docDiscountInput: detail.docDiscountInput,
     charges: detail.charges.map((c) => ({ key: newKey(), label: c.label, amount: c.amount })),
     ppnAmount: detail.ppnAmount || null,
+    pricesIncludePpn: detail.pricesIncludePpn,
     allocMode: detail.allocMode,
     lines: detail.lines.map((l) => {
       const priceMode = l.unitCost !== null ? 'UNIT' : 'TOTAL'
@@ -328,14 +461,46 @@ export function fromGrDetail(detail: GrDetailLike): GrFormState {
         qtyBonus: Number(l.qtyBonus) === 0 ? '' : l.qtyBonus,
         priceMode,
         unitCost: priceMode === 'UNIT' ? l.unitCost : null,
-        lineValue: priceMode === 'TOTAL' ? l.lineValue : null,
+        lineValue: priceMode === 'TOTAL' ? (l.lineValueInput ?? l.lineValue) : null,
         discountKind: l.discountType ?? 'NONE',
         discountPct: formatPctDisplay(l.discountPct),
         discountInput: l.discountInput,
         taxable: l.taxable,
-        manualDocDiscountAlloc: l.docDiscountAlloc,
+        manualDocDiscountAlloc: l.docDiscountAllocInput ?? l.docDiscountAlloc,
         manualChargeAlloc: l.chargeAlloc,
       }
     }),
+  }
+}
+
+/** Copy of a GR as a new unsaved draft (BR-STK-047): no invoice data, PPN and note cleared, inactive SKUs skipped. */
+export function copyGrToDraft(
+  detail: GrDetailLike,
+  opts: { activeSkuIds: ReadonlySet<string>; activeSupplierIds: ReadonlySet<string> },
+): { state: GrFormState; skippedLines: number; supplierCleared: boolean } {
+  const base = fromGrDetail(detail)
+  const kept = base.lines.filter((l) => opts.activeSkuIds.has(l.skuId))
+  const skippedLines = base.lines.length - kept.length
+  const supplierCleared = !opts.activeSupplierIds.has(base.supplierId)
+  const resetManual = base.allocMode === 'MANUAL' && skippedLines > 0
+  const finalLines = (kept.length > 0 ? kept : [emptyGrLine()]).map((l) =>
+    resetManual ? { ...l, manualDocDiscountAlloc: null, manualChargeAlloc: null } : l,
+  )
+  return {
+    state: {
+      ...base,
+      id: null,
+      supplierId: supplierCleared ? '' : base.supplierId,
+      supplierRef: '',
+      noInvoice: false,
+      noInvoiceReason: '',
+      supplierInvoiceDate: '',
+      note: '',
+      ppnAmount: null,
+      allocMode: resetManual ? 'AUTO' : base.allocMode,
+      lines: finalLines,
+    },
+    skippedLines,
+    supplierCleared,
   }
 }

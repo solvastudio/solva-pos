@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
-import { Button, Card, Checkbox, Field, Input, Select } from '~/components/ui'
+import { Button, Card, Checkbox, DateInput, Field, Input, Select } from '~/components/ui'
 import { AUDIT_GROUPS, type AuditFilterOptions } from '~/modules/audit/shared'
 import { EMPTY_AUDIT_FILTERS, type AuditFiltersState } from './audit-filters'
 
@@ -67,19 +67,17 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
             />
           </Field>
           <Field label={t('admin.audit.filter.from')} htmlFor={`${id}-from`}>
-            <Input
+            <DateInput
               id={`${id}-from`}
-              type="date"
               value={value.from}
-              onChange={(e) => onChange({ ...value, from: e.target.value })}
+              onChange={(v) => onChange({ ...value, from: v })}
             />
           </Field>
           <Field label={t('admin.audit.filter.to')} htmlFor={`${id}-to`}>
-            <Input
+            <DateInput
               id={`${id}-to`}
-              type="date"
               value={value.to}
-              onChange={(e) => onChange({ ...value, to: e.target.value })}
+              onChange={(v) => onChange({ ...value, to: v })}
             />
           </Field>
           <Field label={t('admin.audit.filter.search')} htmlFor={`${id}-search`}>

@@ -8,11 +8,11 @@ import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { downloadReportCsvFile, getDefaultReportDateRange } from '~/components/admin/reports/report-download'
 import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
 import { SpaLink } from '~/components/layout/SpaLink'
-import { Button, buttonVariants, DataTable, Field, Input, type DataTableColumn } from '~/components/ui'
+import { Button, buttonVariants, DataTable, DateInput, Field, type DataTableColumn } from '~/components/ui'
 import { exportStockCardCsvFn, getStockCardFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { StockCardRow } from '~/modules/inventory/public'
 
@@ -30,8 +30,9 @@ export const Route = createFileRoute('/$tenant/admin/_authed/stock/card')({
   component: AdminStockCardPage,
 })
 
-function formatSignedQty(q: string): string {
-  return q.startsWith('-') || q === '0' ? q : `+${q}`
+export function formatSignedQty(q: string, locale: LocaleId): string {
+  const f = formatQtyText(q, locale)
+  return q.startsWith('-') || Number(q) === 0 ? f : `+${f}`
 }
 
 function formatSignedMoney(n: number, locale: LocaleId): string {
@@ -126,7 +127,7 @@ function AdminStockCardPage() {
       numeric: true,
       cell: (r) => (
         <span className="font-mono tabular-nums">
-          {r.kind === 'COGS' || r.qtyDelta === null ? dash : formatSignedQty(r.qtyDelta)}
+          {r.kind === 'COGS' || r.qtyDelta === null ? dash : formatSignedQty(r.qtyDelta, locale)}
         </span>
       ),
     },
@@ -156,7 +157,7 @@ function AdminStockCardPage() {
             {t('admin.stock.card.noBalanceChange')}
           </span>
         ) : (
-          <span className="font-mono tabular-nums">{r.qtyAfter ?? dash}</span>
+          <span className="font-mono tabular-nums">{r.qtyAfter === null ? dash : formatQtyText(r.qtyAfter, locale)}</span>
         ),
     },
     ...(canViewCost
@@ -206,19 +207,17 @@ function AdminStockCardPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t('admin.stock.card.from')} htmlFor="card-from">
-          <Input
+          <DateInput
             id="card-from"
-            type="date"
             value={draftFrom}
-            onChange={(e) => setDraftFrom(e.target.value)}
+            onChange={setDraftFrom}
           />
         </Field>
         <Field label={t('admin.stock.card.to')} htmlFor="card-to">
-          <Input
+          <DateInput
             id="card-to"
-            type="date"
             value={draftTo}
-            onChange={(e) => setDraftTo(e.target.value)}
+            onChange={setDraftTo}
           />
         </Field>
         <Button

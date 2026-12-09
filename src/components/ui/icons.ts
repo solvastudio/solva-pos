@@ -8,6 +8,7 @@ export {
   Banknote,
   Bell,
   Boxes,
+  CalendarDays,
   Check,
   ChevronDown,
   ChevronUp,

@@ -6,6 +6,7 @@ import { requireActorPermission, type IdentityAuthActor } from '~/modules/identi
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
+import { cancelStockDocDraft } from './doc-cancel.service'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { stocktake as stocktakeTable, stocktakeLine as stocktakeLineTable } from './schema'
@@ -280,14 +281,6 @@ export async function postStocktake(actor: IdentityAuthActor, id: string): Promi
   })
 }
 
-export async function cancelStocktake(actor: IdentityAuthActor, id: string): Promise<void> {
-  return withTenant(actor.tenantId, async (tx) => {
-    const cur = await lockStocktake(tx, actor.tenantId, id)
-    requireActorPermission(actor, 'inventory.manage', { outletId: cur.outletId })
-    if (cur.status !== 'DRAFT') throw new AppError('VALIDATION_FAILED', 'admin.stock.err.onlyDraftCancelable')
-    await tx
-      .update(stocktakeTable)
-      .set({ status: 'CANCELED', updatedAt: new Date().toISOString() })
-      .where(and(eq(stocktakeTable.tenantId, actor.tenantId), eq(stocktakeTable.id, id)))
-  })
+export async function cancelStocktake(actor: IdentityAuthActor, id: string, reason: string): Promise<void> {
+  await cancelStockDocDraft(actor, 'STOCKTAKE', id, reason)
 }

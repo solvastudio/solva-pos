@@ -1,5 +1,7 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
+import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
+import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
 import {
   addMoney,
   allocateLR,
@@ -77,7 +79,7 @@ export interface GrrPostResult {
 export interface GrrListRow {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -104,7 +106,8 @@ export interface GrrDetailLine {
 export interface GrrDetail {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -164,12 +167,14 @@ export async function saveGrrDraft(actor: IdentityAuthActor, input: GrrDraftInpu
   return withTenant(actor.tenantId, async (tx) => {
     const gr = await lockPostedGr(tx, actor.tenantId, input.goodsReceiptId)
     requireActorPermission(actor, 'inventory.cost_adjust', { outletId: gr.outletId })
+    const ppnAllowed = gr.isPkp && gr.supplierIsPkp
+    if (!gr.supplierIsPkp && (input.ppnAmount ?? 0) !== 0) fail('admin.stock.err.ppnSupplierNotPkp')
 
     const grLines = await loadGrLineStates(tx, actor.tenantId, gr.id)
     const lines = normalizeGrrLines(input.lines, grLines)
-    const weights = ppnPrefillWeights(lines, gr.isPkp)
+    const weights = ppnPrefillWeights(lines, ppnAllowed)
     const prefillTotal = toMoney(weights.reduce((a, b) => a + b, 0))
-    const ppnAmount = gr.isPkp ? toMoney(input.ppnAmount ?? prefillTotal) : toMoney(0)
+    const ppnAmount = ppnAllowed ? toMoney(input.ppnAmount ?? prefillTotal) : toMoney(0)
     if (ppnAmount < 0) fail('admin.stock.err.lineValueNegative')
     const ppnAllocs = allocateReturnPpn(ppnAmount, weights)
 
@@ -305,7 +310,8 @@ async function postGrrCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
   const labels = await loadSkuLabels(tx, actor.tenantId, uniqueSkuIds)
 
   const headerPpn = toMoney(Number(header.ppn_amount))
-  const ppnAllocs = allocateReturnPpn(headerPpn, ppnPrefillWeights(norm, gr.isPkp))
+  if (!gr.supplierIsPkp && headerPpn !== 0) fail('admin.stock.err.ppnSupplierNotPkp')
+  const ppnAllocs = allocateReturnPpn(headerPpn, ppnPrefillWeights(norm, gr.isPkp && gr.supplierIsPkp))
 
   const nowIso = new Date().toISOString()
   const bd = await outletBusinessDateNow(tx, actor.tenantId, gr.outletId, nowIso)
@@ -498,7 +504,7 @@ export async function listPurchaseReturns(
     return rows.map((r) => ({
       id: r.id,
       docNo: r.docNo,
-      status: r.status as 'DRAFT' | 'POSTED',
+      status: r.status as GrrListRow['status'],
       outletId: r.outletId,
       businessDate: r.businessDate,
       goodsReceiptId: r.goodsReceiptId,
@@ -506,6 +512,69 @@ export async function listPurchaseReturns(
       supplierId: r.supplierId,
       totalValue: canViewCost ? r.totalValue : null,
     }))
+  })
+}
+
+export async function listGrrPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<GrrListRow>> {
+  requireActorPermission(actor, 'inventory.cost_adjust', query.outletId ? { outletId: query.outletId } : undefined)
+  const canViewCost = actor.permissions.has('inventory.view_cost')
+  const scope = scopeOf(actor)
+  if (query.outletId) assertOutletInScope(scope, query.outletId)
+  if (scope !== null && scope.length === 0) return { rows: [], total: 0 }
+  const pattern = searchPattern(query.q)
+  const page = query.page ?? 1
+
+  return withTenant(actor.tenantId, async (tx) => {
+    const rows = await tx
+      .select({
+        id: grrTable.id,
+        docNo: grrTable.docNo,
+        status: grrTable.status,
+        outletId: grrTable.outletId,
+        businessDate: grrTable.businessDate,
+        goodsReceiptId: grrTable.goodsReceiptId,
+        grDocNo: grTable.docNo,
+        supplierId: grrTable.supplierId,
+        totalValue: grrTable.totalValue,
+        total: sql<number>`count(*) OVER ()`.mapWith(Number),
+      })
+      .from(grrTable)
+      .innerJoin(grTable, and(eq(grTable.tenantId, grrTable.tenantId), eq(grTable.id, grrTable.goodsReceiptId)))
+      .where(
+        and(
+          eq(grrTable.tenantId, actor.tenantId),
+          scope === null ? sql`true` : inArray(grrTable.outletId, [...scope]),
+          query.outletId ? eq(grrTable.outletId, query.outletId) : sql`true`,
+          query.status ? eq(grrTable.status, query.status) : sql`true`,
+          query.supplierId ? eq(grrTable.supplierId, query.supplierId) : sql`true`,
+          query.dateFrom ? gte(grrTable.businessDate, query.dateFrom) : sql`true`,
+          query.dateTo ? lte(grrTable.businessDate, query.dateTo) : sql`true`,
+          pattern
+            ? or(
+                sql`${grrTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
+                lineSkuMatch('purchase_return_line', 'purchase_return_id', sql`${grrTable.id}`, sql`${grrTable.tenantId}`, pattern),
+              )
+            : sql`true`,
+        ),
+      )
+      .orderBy(desc(grrTable.businessDate), desc(grrTable.docNo), desc(grrTable.id))
+      .limit(STOCK_DOC_PAGE_SIZE)
+      .offset((page - 1) * STOCK_DOC_PAGE_SIZE)
+
+    return {
+      rows: rows.map(({ total: _total, ...r }) => ({
+        id: r.id,
+        docNo: r.docNo,
+        status: r.status as GrrListRow['status'],
+        outletId: r.outletId,
+        businessDate: r.businessDate,
+        goodsReceiptId: r.goodsReceiptId,
+        grDocNo: r.grDocNo,
+        supplierId: r.supplierId,
+        totalValue: canViewCost ? r.totalValue : null,
+      })),
+      total: rows[0]?.total ?? 0,
+    }
   })
 }
 
@@ -517,6 +586,7 @@ export async function getPurchaseReturn(actor: IdentityAuthActor, id: string): P
         id: grrTable.id,
         docNo: grrTable.docNo,
         status: grrTable.status,
+        cancelReason: grrTable.cancelReason,
         outletId: grrTable.outletId,
         businessDate: grrTable.businessDate,
         goodsReceiptId: grrTable.goodsReceiptId,
@@ -543,7 +613,8 @@ export async function getPurchaseReturn(actor: IdentityAuthActor, id: string): P
     return {
       id: h.id,
       docNo: h.docNo,
-      status: h.status as 'DRAFT' | 'POSTED',
+      status: h.status as GrrDetail['status'],
+      cancelReason: h.cancelReason,
       outletId: h.outletId,
       businessDate: h.businessDate,
       goodsReceiptId: h.goodsReceiptId,

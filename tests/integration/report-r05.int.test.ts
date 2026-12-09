@@ -2,7 +2,6 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { createLegalEntity, createOutlet } from '~/modules/identity/public'
 import {
   getGr,
-  listSuppliers,
   postGr,
   postGrAdjustment,
   postPurchaseReturn,
@@ -49,7 +48,7 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
     const t = await setupInventoryTenant('r05-v55')
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
-    const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
+    const supId = (await saveSupplier(t.actor, { name: 'PKP R05 V55', isPkp: true })).id
 
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -191,7 +190,7 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
       priceTaxMode: 'EXCLUSIVE',
     })
     await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
-    const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
+    const supId = (await saveSupplier(t.actor, { name: 'PKP R05 V61', isPkp: true })).id
 
     const grDraft = await saveGrDraft(t.actor, {
       outletId: outletPkp.id,
@@ -254,5 +253,50 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
         by: 'SUPPLIER',
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
+  it('reports V-68 VAT-inclusive GR in R-05 with before-PPN gross and discount totals', async () => {
+    const t = await setupInventoryTenant('r05-v68')
+    const lePkp = await createLegalEntity(t.actor, {
+      name: 'PT PKP R05 V68',
+      isPkp: true,
+      npwp: '0123456789012345',
+    })
+    const outletPkp = await createOutlet(t.actor, {
+      legalEntityId: lePkp.id,
+      code: 'OUT68',
+      name: 'Outlet 68',
+      timezone: 'Asia/Jakarta',
+      dayCutoffTime: '00:00',
+      priceTaxMode: 'EXCLUSIVE',
+    })
+    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
+    const pkpSup = await saveSupplier(t.actor, { name: 'PKP Sup V68', isPkp: true })
+
+    const draft = await saveGrDraft(t.actor, {
+      outletId: outletPkp.id,
+      supplierId: pkpSup.id,
+      supplierRef: 'R05-V68',
+      ppnAmount: 9900,
+      pricesIncludePpn: true,
+      lines: [
+        { skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 11100, discountType: 'PERCENT', discountPct: '10.0000', taxable: true },
+        { skuId: t.skuB, uomId: t.pcsUomId, qty: '1', lineValue: 75000, taxable: false },
+      ],
+    })
+    await postGr(t.actor, draft.id)
+    const gr = await getGr(t.actor, draft.id)
+
+    const summary = await getPurchaseSummary(asReportActor(t), {
+      filter: { outletIds: [outletPkp.id], from: gr.businessDate, to: gr.businessDate, groupBy: 'DAY' },
+      by: 'SUPPLIER',
+    })
+    expect(summary.rows).toHaveLength(1)
+    expect(summary.rows[0]).toMatchObject({
+      key: pkpSup.id,
+      gross: 175000,
+      discount: 10000,
+      ppn: 9900,
+    })
   })
 })

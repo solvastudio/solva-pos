@@ -1,38 +1,41 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Checkbox, Dialog, Field, Input, Select, SidePanel, useToast } from '~/components/ui'
+import { Button, Checkbox, Chip, DateInput, Dialog, Field, Input, Select, SidePanel, useToast } from '~/components/ui'
 import { getGrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { updateGrHeaderFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate, formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   formatOutletName,
+  stockDocStatusChip,
+  stockDocStatusLabel,
   unwrapAction,
   useOutletOptions,
-  useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
 } from './stock-shared'
+import { grLinePricePair } from './gr-form-state'
 import { useStockDocsNav } from './stock-docs-context'
 
 export interface GrDetailPanelProps {
   grId: string | null
   canViewCost: boolean
   canCostAdjust: boolean
+  onCopy?: (detail: NonNullable<Awaited<ReturnType<typeof getGrFn>>>) => void
   onClose: () => void
 }
 
-export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrDetailPanelProps) {
+export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onCopy, onClose }: GrDetailPanelProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const docsNav = useStockDocsNav()
   const outlets = useOutletOptions()
-  const skus = useSkuOptions({ stockableOnly: true })
   const suppliersQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'suppliers', true],
     queryFn: () => listSuppliersFn({ data: { includeInactive: true } }),
@@ -57,10 +60,6 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
   const dash = t('common.dash')
   const fmt = (n: number) => formatMoney(toMoney(n), locale)
   const supplierName = d ? (suppliers.find((s) => s.id === d.supplierId)?.name ?? dash) : dash
-  const skuLabel = (skuId: string) => {
-    const sku = skus.find((s) => s.skuId === skuId)
-    return sku ? `${sku.skuCode} — ${sku.productName}` : skuId
-  }
 
   const openCorrectHeader = () => {
     if (!d) return
@@ -104,41 +103,60 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
         title={d ? t('admin.stock.gr.detailTitle', { docNo: d.docNo }) : t('common.loading')}
         description={d ? formatOutletName(outlets, d.outletId, t('admin.stock.otherOutlet')) : undefined}
         footer={
-          canCostAdjust && d?.status === 'POSTED' ? (
+          d &&
+          ((onCopy && (d.status === 'POSTED' || d.status === 'CANCELED')) ||
+            (canCostAdjust && d.status === 'POSTED')) ? (
             <div className="flex flex-wrap justify-end gap-2">
-              {docsNav ? (
+              {onCopy && (d.status === 'POSTED' || d.status === 'CANCELED') ? (
+                <Button variant="secondary" size="md" onClick={() => onCopy(d)}>
+                  {t('admin.stock.copy.button')}
+                </Button>
+              ) : null}
+              {canCostAdjust && d.status === 'POSTED' ? (
                 <>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => {
-                      docsNav.openGrAdjustment(d.id)
-                      onClose()
-                    }}
-                  >
-                    {t('admin.stock.gra.createFromGr')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="md"
-                    onClick={() => {
-                      docsNav.openPurchaseReturn(d.id)
-                      onClose()
-                    }}
-                  >
-                    {t('admin.stock.grr.createFromGr')}
+                  {docsNav ? (
+                    <>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={() => {
+                          docsNav.openGrAdjustment(d.id)
+                          onClose()
+                        }}
+                      >
+                        {t('admin.stock.gra.createFromGr')}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="md"
+                        onClick={() => {
+                          docsNav.openPurchaseReturn(d.id)
+                          onClose()
+                        }}
+                      >
+                        {t('admin.stock.grr.createFromGr')}
+                      </Button>
+                    </>
+                  ) : null}
+                  <Button variant="secondary" size="md" onClick={openCorrectHeader}>
+                    {t('admin.stock.gr.correctHeader')}
                   </Button>
                 </>
               ) : null}
-              <Button variant="secondary" size="md" onClick={openCorrectHeader}>
-                {t('admin.stock.gr.correctHeader')}
-              </Button>
             </div>
           ) : undefined
         }
       >
         {d ? (
           <div className="flex flex-col gap-4 text-body-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip status={stockDocStatusChip(d.status)} label={stockDocStatusLabel(translate, d.status)} size="sm" />
+              {d.cancelReason ? (
+                <span className="text-body-sm text-ink-soft">
+                  {t('admin.stock.cancel.reasonShown', { reason: d.cancelReason })}
+                </span>
+              ) : null}
+            </div>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 rounded-control border border-line p-3">
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.gr.supplier')}</dt>
@@ -146,17 +164,15 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
               </div>
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.colDate')}</dt>
-                <dd>{d.businessDate}</dd>
+                <dd>{formatBusinessDate(d.businessDate, locale)}</dd>
               </div>
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.gr.invoiceNo')}</dt>
-                <dd>
-                  {d.supplierRef ?? `${t('admin.stock.gr.noInvoiceShort')}: ${d.noInvoiceReason ?? dash}`}
-                </dd>
+                <dd>{d.supplierRef ?? `${t('admin.stock.gr.noInvoiceShort')}: ${d.noInvoiceReason ?? dash}`}</dd>
               </div>
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.gr.invoiceDate')}</dt>
-                <dd>{d.supplierInvoiceDate ?? dash}</dd>
+                <dd>{d.supplierInvoiceDate ? formatBusinessDate(d.supplierInvoiceDate, locale) : dash}</dd>
               </div>
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.gr.isPkp')}</dt>
@@ -168,6 +184,12 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
                       : t('admin.settings.legalEntity.pkpNo')}
                 </dd>
               </div>
+              {d.pricesIncludePpn ? (
+                <div className="col-span-full">
+                  <dt className="text-caption text-ink-soft">{t('admin.stock.gr.pricesIncludePpn')}</dt>
+                  <dd className="text-body-sm">{t('admin.stock.gr.pricesIncludePpnHelp')}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt className="text-caption text-ink-soft">{t('admin.stock.gr.note')}</dt>
                 <dd>{d.note ?? dash}</dd>
@@ -175,30 +197,60 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
             </dl>
 
             <div className="overflow-x-auto rounded-control border border-line">
-              <table className="w-full text-left text-body-sm">
+              <table className="w-full whitespace-nowrap text-left text-body-sm">
                 <thead className="border-b border-line bg-surface-sunken text-caption text-ink-soft">
                   <tr>
                     <th className="p-2">{t('admin.stock.colItem')}</th>
+                    <th className="p-2">{t('admin.stock.gr.colUnit')}</th>
                     <th className="p-2 text-right">{t('admin.stock.gr.colQty')}</th>
                     <th className="p-2 text-right">{t('admin.stock.gr.colBonus')}</th>
+                    <th className="p-2 text-right">{t('admin.stock.gr.priceUnit')}</th>
+                    <th className="p-2 text-right">{t('admin.stock.gr.colGross')}</th>
+                    <th className="p-2 text-right">{t('admin.stock.gr.colDiscount')}</th>
                     <th className="p-2 text-right">{t('admin.stock.gr.colNet')}</th>
+                    <th className="p-2 text-center">{t('admin.stock.gr.colTaxable')}</th>
                     {canViewCost ? <th className="p-2 text-right">{t('admin.stock.gr.colCost')}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
-                  {d.lines.map((l) => (
-                    <tr key={l.id} className="border-b border-line last:border-b-0">
-                      <td className="p-2">{skuLabel(l.skuId)}</td>
-                      <td className="p-2 text-right font-mono tabular-nums">{l.qty}</td>
-                      <td className="p-2 text-right font-mono tabular-nums">{l.qtyBonus}</td>
-                      <td className="p-2 text-right font-mono tabular-nums">{fmt(l.lineNet)}</td>
-                      {canViewCost ? (
+                  {d.lines.map((l) => {
+                    // A line typed by gross has no stored unit price; show the derived one, as the form does.
+                    const unitCost =
+                      l.unitCost ??
+                      grLinePricePair({
+                        priceMode: 'TOTAL',
+                        qty: l.qty,
+                        unitCost: null,
+                        lineValue: l.lineValue,
+                      }).unitCost
+                    return (
+                      <tr key={l.id} className="border-b border-line last:border-b-0">
+                        <td className="p-2">{`${l.skuCode} — ${l.productName}`}</td>
+                        <td className="p-2">{l.uomCode}</td>
+                        <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qty, locale)}</td>
+                        <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qtyBonus, locale)}</td>
                         <td className="p-2 text-right font-mono tabular-nums">
-                          {l.costValue !== null ? fmt(l.costValue) : dash}
+                          {unitCost !== null ? fmt(unitCost) : dash}
                         </td>
-                      ) : null}
-                    </tr>
-                  ))}
+                        <td className="p-2 text-right font-mono tabular-nums">{fmt(l.lineValue)}</td>
+                        <td className="p-2 text-right font-mono tabular-nums">
+                          {fmt(l.lineDiscount)}
+                          {l.discountType === 'PERCENT' && l.discountPct !== null ? (
+                            <span className="block text-caption text-ink-soft">{`${formatQtyText(l.discountPct, locale)}%`}</span>
+                          ) : null}
+                        </td>
+                        <td className="p-2 text-right font-mono tabular-nums">{fmt(l.lineNet)}</td>
+                        <td className="p-2 text-center">
+                          {l.taxable ? t('admin.stock.gr.taxableYes') : t('admin.stock.gr.taxableNo')}
+                        </td>
+                        {canViewCost ? (
+                          <td className="p-2 text-right font-mono tabular-nums">
+                            {l.costValue !== null ? fmt(l.costValue) : dash}
+                          </td>
+                        ) : null}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -298,12 +350,7 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onClose }: GrD
             </Field>
           )}
           <Field label={t('admin.stock.gr.invoiceDate')} htmlFor="gr-corr-date">
-            <Input
-              id="gr-corr-date"
-              type="date"
-              value={supplierInvoiceDate}
-              onChange={(e) => setSupplierInvoiceDate(e.target.value)}
-            />
+            <DateInput id="gr-corr-date" value={supplierInvoiceDate} onChange={setSupplierInvoiceDate} />
           </Field>
           <Field label={t('admin.stock.gr.note')} htmlFor="gr-corr-note">
             <Input id="gr-corr-note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />

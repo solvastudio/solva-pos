@@ -10,12 +10,18 @@ export async function auditInventoryEvent(
     action:
       | 'gr.posted'
       | 'gr.header_corrected'
+      | 'gr.canceled'
       | 'gr_adjustment.posted'
+      | 'gr_adjustment.canceled'
       | 'purchase_return.posted'
+      | 'purchase_return.canceled'
       | 'stock_adjustment.posted'
+      | 'stock_adjustment.canceled'
       | 'transfer.sent'
       | 'transfer.received'
+      | 'transfer.canceled'
       | 'stocktake.posted'
+      | 'stocktake.canceled'
       | 'outlet.changed'
     entityType: string
     entityId: string

@@ -1,11 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Dialog, Field, Input, MoneyInput, Segmented, Select, useToast } from '~/components/ui'
+import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID, QtyInput, Segmented, Select, useToast } from '~/components/ui'
 import { getGrFn, listGrFn, listGrLineNetStatesFn } from '~/functions/inventory/stock-read.fn'
 import { postGraFn, previewGraFn, saveGraDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   GR_ADJUSTMENT_REASONS,
   type GrAdjustmentQtyMode,
@@ -21,10 +21,12 @@ import {
   type GraFormState,
 } from './gra-form-state'
 import type { GraPostResultView, GrRow } from './stock-doc-types'
-import { unwrapAction, useSkuOptions, useStockErrorToast, useStockInvalidate } from './stock-shared'
+import { CancelDraftDialog } from './CancelDraftDialog'
+import { unwrapAction, useFormIssues, useSkuOptions, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
 export interface GraFormProps {
   initial: GraFormState | null
+  draftDocNo?: string | null
   /** Preselected goods receipt for a new draft (from the GR detail panel). */
   goodsReceiptId?: string
   canViewCost: boolean
@@ -43,7 +45,7 @@ function isNonZeroQtyText(raw: string): boolean {
   return Number.isNaN(n) || n !== 0
 }
 
-export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFormProps) {
+export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GraFormProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
   const { slug } = useCurrentTenant()
@@ -82,6 +84,11 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
     queryFn: () => getGrFn({ data: { id: state.goodsReceiptId } }),
     enabled: state.goodsReceiptId !== '',
   })
+  // BR-STK-048: a GR from a non-PKP supplier has no PPN to correct (unknown while loading -> keep the option).
+  const supplierIsPkp = grDetailQuery.data?.supplierIsPkp ?? true
+  const reasonOptions = GR_ADJUSTMENT_REASONS.filter(
+    (r) => r !== 'KOREKSI_PPN' || supplierIsPkp || state.reason === 'KOREKSI_PPN',
+  )
 
   useEffect(() => {
     if (!state.goodsReceiptId || !netStatesQuery.data || syncedGrId === state.goodsReceiptId) return
@@ -165,12 +172,26 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
   }
 
   const draftPayload = useMemo(() => toGraDraftInput(state), [state])
-  const canSubmit = state.goodsReceiptId !== '' && draftPayload.lines.length > 0
+  const firstLineId = state.lines[0]?.grLineId ?? ''
+  const linePrefix = state.reason === 'KOREKSI_QTY' ? 'gra-qd-' : state.reason === 'KOREKSI_PPN' ? 'gra-ppn-' : 'gra-val-'
+  const badQtyLine = state.lines.find((l) => l.qtyDelta === QTY_INPUT_INVALID || l.qtyBonusDelta === QTY_INPUT_INVALID)
+  const issues: FormIssue<'grRef' | 'lines' | 'qty'>[] = []
+  if (state.goodsReceiptId === '') issues.push({ field: 'grRef', focusId: 'gra-gr-ref' })
+  else if (draftPayload.lines.length === 0) issues.push({ field: 'lines', focusId: `${linePrefix}${firstLineId}` })
+  if (badQtyLine) {
+    const prefix = badQtyLine.qtyDelta === QTY_INPUT_INVALID ? 'gra-qd-' : 'gra-qb-'
+    issues.push({ field: 'qty', focusId: `${prefix}${badQtyLine.grLineId}` })
+  }
+  const form = useFormIssues(issues)
+
+  const [docNo, setDocNo] = useState<string | null>(draftDocNo)
+  const [cancelOpen, setCancelOpen] = useState(false)
 
   const saveMut = useMutation({
     mutationFn: async () => unwrapAction(await saveGraDraftFn({ data: toGraDraftInput(state) })),
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id }))
+      setDocNo(res.docNo)
       toast.show({ tone: 'success', message: t('admin.stock.gra.draftSaved', { docNo: res.docNo }) })
       await invalidate()
     },
@@ -181,10 +202,11 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
     mutationFn: async () => {
       const saved = unwrapAction(await saveGraDraftFn({ data: toGraDraftInput(state) }))
       const preview = unwrapAction(await previewGraFn({ data: { id: saved.id } }))
-      return { savedId: saved.id, preview }
+      return { savedId: saved.id, docNo: saved.docNo, preview }
     },
-    onSuccess: ({ savedId, preview }) => {
+    onSuccess: ({ savedId, docNo: savedDocNo, preview }) => {
       setState((cur) => ({ ...cur, id: savedId }))
+      setDocNo(savedDocNo)
       setPreviewResult(preview)
     },
     onError: showStockError,
@@ -238,10 +260,16 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field label={t('admin.stock.gra.grRef')} htmlFor="gra-gr-ref" className="min-w-0">
+        <Field
+          label={t('admin.stock.gra.grRef')}
+          htmlFor="gra-gr-ref"
+          className="min-w-0"
+          error={form.has('grRef') ? t('validation.selectRequired', { field: t('admin.stock.gra.grRef') }) : undefined}
+        >
           <Select
             id="gra-gr-ref"
             size="md"
+            invalid={form.has('grRef')}
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseItem') },
@@ -258,7 +286,7 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
           <Select
             id="gra-reason"
             size="md"
-            options={GR_ADJUSTMENT_REASONS.map((r) => ({
+            options={reasonOptions.map((r) => ({
               value: r,
               label: t(`admin.stock.gra.reason.${r}`),
             }))}
@@ -330,7 +358,8 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
             const paidBaseZero = Number(line.qtyBase) <= 0
             const showSign = state.reason === 'KOREKSI_HARGA' || state.reason === 'KOREKSI_QTY'
             const unitCode = line.baseUomCode || info.uomCode
-            const netQtyText = unitCode ? `${line.netQtyBase} ${unitCode}` : line.netQtyBase
+            const netFormatted = formatQtyText(line.netQtyBase, locale)
+            const netQtyText = unitCode ? `${netFormatted} ${unitCode}` : netFormatted
 
             if (state.reason === 'KOREKSI_QTY') {
               return (
@@ -350,20 +379,16 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                     >
                       {t('admin.stock.gra.colQtyDelta')}
                     </label>
-                    <Input
+                    <QtyInput
                       id={`gra-qd-${line.grLineId}`}
-                      controlSize="md"
-                      className="w-full"
-                      aria-label={t('admin.stock.gra.colQtyDelta')}
-                      inputMode="decimal"
+                      ariaLabel={t('admin.stock.gra.colQtyDelta')}
                       value={line.qtyDelta}
-                      onChange={(e) => {
-                        const next = e.target.value
+                      onChange={(next) =>
                         updateLine(line.grLineId, {
                           qtyDelta: next,
                           qtyMode: isNonZeroQtyText(next) ? line.qtyMode : null,
                         })
-                      }}
+                      }
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1">
@@ -373,14 +398,11 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
                     >
                       {t('admin.stock.gra.colBonusDelta')}
                     </label>
-                    <Input
+                    <QtyInput
                       id={`gra-qb-${line.grLineId}`}
-                      controlSize="md"
-                      className="w-full"
-                      aria-label={t('admin.stock.gra.colBonusDelta')}
-                      inputMode="decimal"
+                      ariaLabel={t('admin.stock.gra.colBonusDelta')}
                       value={line.qtyBonusDelta}
-                      onChange={(e) => updateLine(line.grLineId, { qtyBonusDelta: e.target.value })}
+                      onChange={(next) => updateLine(line.grLineId, { qtyBonusDelta: next })}
                     />
                   </div>
                   <div className="flex min-w-0 flex-col gap-1">
@@ -503,6 +525,8 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
         </div>
       ) : null}
 
+      {form.has('lines') ? <FieldError>{t('admin.stock.err.docNeedsLine')}</FieldError> : null}
+
       <Field label={t('admin.stock.gr.note')} htmlFor="gra-note">
         <Input
           id="gra-note"
@@ -518,24 +542,30 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
         <Button variant="secondary" size="md" onClick={onDone}>
           {t('common.cancel')}
         </Button>
+        {state.id ? (
+          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
+            {t('admin.stock.cancel.button')}
+          </Button>
+        ) : null}
         <Button
           variant="secondary"
           size="md"
-          disabled={!canSubmit}
           loading={saveMut.isPending}
-          onClick={() => saveMut.mutate()}
+          onClick={() => form.guard() && saveMut.mutate()}
         >
           {t('admin.stock.gr.saveDraft')}
         </Button>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={!canSubmit}
-          loading={preparePostMut.isPending || postMut.isPending}
-          onClick={() => preparePostMut.mutate()}
-        >
-          {t('admin.stock.gra.postAction')}
-        </Button>
+        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
+        {state.id ? (
+          <Button
+            variant="primary"
+            size="md"
+            loading={preparePostMut.isPending || postMut.isPending}
+            onClick={() => form.guard() && preparePostMut.mutate()}
+          >
+            {t('admin.stock.gra.postAction')}
+          </Button>
+        ) : null}
       </div>
 
       <Dialog
@@ -593,6 +623,19 @@ export function GraForm({ initial, goodsReceiptId, canViewCost, onDone }: GraFor
           <p className="text-ink-soft">{t('admin.stock.gra.postHelp')}</p>
         </div>
       </Dialog>
+      {state.id ? (
+        <CancelDraftDialog
+          open={cancelOpen}
+          kind="GRA"
+          id={state.id}
+          docNo={docNo ?? ''}
+          onClose={() => setCancelOpen(false)}
+          onCanceled={() => {
+            setCancelOpen(false)
+            onDone()
+          }}
+        />
+      ) : null}
     </section>
   )
 }

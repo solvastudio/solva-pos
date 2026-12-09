@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emptyGrrForm, grrLinesFromNetStates, toGrrDraftInput } from './grr-form-state'
-import type { GrLineNetViewRow } from './stock-doc-types'
+import { copyGrrToDraft, emptyGrrForm, grrLinesFromNetStates, toGrrDraftInput } from './grr-form-state'
+import type { GrLineNetViewRow, GrrDetailView } from './stock-doc-types'
 
 const LINE_1: GrLineNetViewRow = {
   grLineId: 'grl-1',
@@ -51,5 +51,44 @@ describe('grr-form-state', () => {
     state.ppnAmount = 2000
     const second = toGrrDraftInput(state)
     expect(second.ppnAmount).toBe(2000)
+  })
+
+  it('copyGrrToDraft clears id, note, and resets ppnEdited for automatic recalculation', () => {
+    const detail: GrrDetailView = {
+      id: 'grr-1',
+      docNo: 'DRAFT-1',
+      status: 'CANCELED',
+      cancelReason: 'salah',
+      outletId: 'out-1',
+      businessDate: '2026-12-01',
+      goodsReceiptId: 'gr-1',
+      grDocNo: 'GR-1',
+      supplierId: 'sup-1',
+      isPkp: true,
+      ppnAmount: 1100,
+      note: 'retur lama',
+      totalValue: 0,
+      lines: [
+        {
+          id: 'l1',
+          lineNo: 1,
+          grLineId: 'grl-1',
+          skuId: 'sku-1',
+          uomId: 'uom-1',
+          qty: '2',
+          qtyBase: '24',
+          ppnAlloc: 1100,
+          costValue: null,
+          stockValueDelta: null,
+          cogsDelta: null,
+        },
+      ],
+    }
+    const res = copyGrrToDraft(detail, [LINE_1, LINE_2])
+    expect(res.skippedLines).toBe(0)
+    expect(res.state.id).toBeNull()
+    expect(res.state.note).toBe('')
+    expect(res.state.ppnEdited).toBe(false)
+    expect(res.state.lines[0]?.qty).toBe('2')
   })
 })

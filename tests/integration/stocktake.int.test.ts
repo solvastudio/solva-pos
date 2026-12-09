@@ -153,7 +153,7 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
     await seed(t, t.skuA, '10', 10000)
     const s = await createStocktake(t.actor, { outletId: t.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t.skuA] })
     await expect(postStocktake(t.actor, s.id)).rejects.toThrow(/allLinesCounted/)
-    await cancelStocktake(t.actor, s.id)
+    await cancelStocktake(t.actor, s.id, 'batal uji coba')
     await expect(postStocktake(t.actor, s.id)).rejects.toThrow(/stocktakeClosed/)
   })
 

@@ -140,3 +140,27 @@ export function toAdjDraftInput(
     lines,
   }
 }
+
+/** Copy of a stock adjustment (BR-STK-047). Menu-waste lines are returned as groups to re-expand from the current recipe. */
+export function copyAdjToDraft(
+  detail: AdjDetailView,
+  activeSkuIds: ReadonlySet<string>,
+): { state: AdjFormState; skippedLines: number; menuGroups: Array<{ menuSkuId: string; portions: string }> } {
+  const base = fromAdjDetail(detail)
+  const plain = base.lines.filter((l) => !l.fromMenuSkuId)
+  const kept = plain.filter((l) => activeSkuIds.has(l.skuId))
+  const groups = new Map<string, { menuSkuId: string; portions: string }>()
+  for (const l of base.lines) {
+    if (l.fromMenuSkuId && l.fromMenuPortions) {
+      groups.set(`${l.fromMenuSkuId}|${l.fromMenuPortions}`, {
+        menuSkuId: l.fromMenuSkuId,
+        portions: l.fromMenuPortions,
+      })
+    }
+  }
+  return {
+    state: { ...base, id: null, note: '', lines: kept.length > 0 ? kept : [emptyAdjLine()] },
+    skippedLines: plain.length - kept.length,
+    menuGroups: [...groups.values()],
+  }
+}

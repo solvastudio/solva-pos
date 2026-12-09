@@ -12,6 +12,7 @@ import {
   businessDate,
   cmpQty,
   formatMoney,
+  formatQtyText,
   parseQty,
   subQty,
   toMoney,
@@ -342,7 +343,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
                 <div>
                   <div className="text-body font-semibold text-ink">{it.item_name}</div>
                   <div className="text-caption text-ink-soft">
-                    {`${it.qty} ${it.uom_code} × ${formatMoney(toMoney(it.unit_price), locale)}`}
+                    {`${formatQtyText(it.qty, locale)} ${it.uom_code} × ${formatMoney(toMoney(it.unit_price), locale)}`}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -378,7 +379,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-body font-semibold text-ink">{it.item_name}</span>
                     <span className="font-mono text-caption text-ink-soft">
-                      {t('pos.split.totalQtyHint', { qty: it.qty })}
+                      {t('pos.split.totalQtyHint', { qty: formatQtyText(it.qty, locale) })}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-3">
@@ -397,7 +398,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
                           <Minus className="size-3.5" aria-hidden="true" />
                         </Button>
                         <span className="min-w-6 text-center font-mono text-body font-semibold tabular-nums">
-                          {val}
+                          {formatQtyText(val, locale)}
                         </span>
                         <Button
                           type="button"

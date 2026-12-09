@@ -1,5 +1,7 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
+import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
+import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
 import { addMoney, addQty, cmpQty, isUuid, mulQty, negQty, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
@@ -68,7 +70,7 @@ export interface AdjPostResult {
 export interface AdjListRow {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason
@@ -92,7 +94,8 @@ export interface AdjDetailLine {
 export interface AdjDetail {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason
@@ -550,12 +553,68 @@ export async function listStockAdjustments(
     return rows.map((r) => ({
       id: r.id,
       docNo: r.docNo,
-      status: r.status as 'DRAFT' | 'POSTED',
+      status: r.status as AdjListRow['status'],
       outletId: r.outletId,
       businessDate: r.businessDate,
       reason: r.reason as StockAdjustmentReason,
       lineCount: Number(r.lineCount),
     }))
+  })
+}
+
+export async function listAdjPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<AdjListRow>> {
+  requireActorPermission(actor, 'inventory.stock_adjust', query.outletId ? { outletId: query.outletId } : undefined)
+  const scope = scopeOf(actor)
+  if (query.outletId) assertOutletInScope(scope, query.outletId)
+  if (scope !== null && scope.length === 0) return { rows: [], total: 0 }
+  const pattern = searchPattern(query.q)
+  const page = query.page ?? 1
+
+  return withTenant(actor.tenantId, async (tx) => {
+    const rows = await tx
+      .select({
+        id: adjTable.id,
+        docNo: adjTable.docNo,
+        status: adjTable.status,
+        outletId: adjTable.outletId,
+        businessDate: adjTable.businessDate,
+        reason: adjTable.reason,
+        lineCount: sql<number>`(SELECT count(*)::int FROM stock_adjustment_line l WHERE l.tenant_id = ${adjTable.tenantId} AND l.stock_adjustment_id = ${adjTable.id})`,
+        total: sql<number>`count(*) OVER ()`.mapWith(Number),
+      })
+      .from(adjTable)
+      .where(
+        and(
+          eq(adjTable.tenantId, actor.tenantId),
+          scope === null ? sql`true` : inArray(adjTable.outletId, [...scope]),
+          query.outletId ? eq(adjTable.outletId, query.outletId) : sql`true`,
+          query.status ? eq(adjTable.status, query.status) : sql`true`,
+          query.dateFrom ? gte(adjTable.businessDate, query.dateFrom) : sql`true`,
+          query.dateTo ? lte(adjTable.businessDate, query.dateTo) : sql`true`,
+          pattern
+            ? or(
+                sql`${adjTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
+                lineSkuMatch('stock_adjustment_line', 'stock_adjustment_id', sql`${adjTable.id}`, sql`${adjTable.tenantId}`, pattern),
+              )
+            : sql`true`,
+        ),
+      )
+      .orderBy(desc(adjTable.businessDate), desc(adjTable.docNo), desc(adjTable.id))
+      .limit(STOCK_DOC_PAGE_SIZE)
+      .offset((page - 1) * STOCK_DOC_PAGE_SIZE)
+
+    return {
+      rows: rows.map(({ total: _total, ...r }) => ({
+        id: r.id,
+        docNo: r.docNo,
+        status: r.status as AdjListRow['status'],
+        outletId: r.outletId,
+        businessDate: r.businessDate,
+        reason: r.reason as StockAdjustmentReason,
+        lineCount: Number(r.lineCount),
+      })),
+      total: rows[0]?.total ?? 0,
+    }
   })
 }
 
@@ -567,6 +626,7 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
         id: adjTable.id,
         docNo: adjTable.docNo,
         status: adjTable.status,
+        cancelReason: adjTable.cancelReason,
         outletId: adjTable.outletId,
         businessDate: adjTable.businessDate,
         reason: adjTable.reason,
@@ -603,7 +663,8 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
     return {
       id: h.id,
       docNo: h.docNo,
-      status: h.status as 'DRAFT' | 'POSTED',
+      status: h.status as AdjDetail['status'],
+      cancelReason: h.cancelReason,
       outletId: h.outletId,
       businessDate: h.businessDate,
       reason: h.reason as StockAdjustmentReason,

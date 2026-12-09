@@ -1,6 +1,7 @@
+import { sql } from 'drizzle-orm'
 import { afterAll, describe, expect, it } from 'vitest'
 import { deleteSupplier, listSuppliers, saveSupplier } from '~/modules/inventory/public'
-import { closePools } from '~/server/db'
+import { closePools, withTenant } from '~/server/db'
 import { setupInventoryTenant } from './helpers/inventory'
 
 describe('suppliers (CRUD, soft-delete)', () => {
@@ -15,8 +16,8 @@ describe('suppliers (CRUD, soft-delete)', () => {
     await saveSupplier(t.actor, { id: a.id, name: 'PT Susu Murni Jaya', contact: null })
     const list = await listSuppliers(t.actor)
     expect(list).toEqual([
-      { id: expect.any(String), name: 'Umum', contact: null, active: true, isSystem: true },
-      { id: a.id, name: 'PT Susu Murni Jaya', contact: null, active: true, isSystem: false },
+      { id: expect.any(String), name: 'Umum', contact: null, active: true, isSystem: true, isPkp: false },
+      { id: a.id, name: 'PT Susu Murni Jaya', contact: null, active: true, isSystem: false, isPkp: false },
     ])
   })
 
@@ -57,5 +58,33 @@ describe('suppliers (CRUD, soft-delete)', () => {
     const a = await saveSupplier(t.actor, { name: 'UMUM' })
     const list = await listSuppliers(t.actor)
     expect(list.filter((s) => s.isSystem).map((s) => s.id)).toEqual([a.id])
+  })
+
+  it('stores isPkp on create/update, audits it, preserves it when omitted, and rejects PKP on system supplier', async () => {
+    const t = await setupInventoryTenant('sup-pkp')
+    const pkpSup = await saveSupplier(t.actor, { name: 'PT PKP Jaya', isPkp: true })
+    const afterCreate = await listSuppliers(t.actor)
+    expect(afterCreate.find((s) => s.id === pkpSup.id)?.isPkp).toBe(true)
+
+    const auditCreated = await withTenant(t.tenantId, (tx) =>
+      tx.execute<{ after_data: { isPkp?: boolean } | null }>(sql`
+        SELECT after_data FROM audit_log
+        WHERE tenant_id = ${t.tenantId}::uuid AND entity_id = ${pkpSup.id}::uuid AND action = 'supplier.created'
+        LIMIT 1
+      `),
+    )
+    expect(auditCreated.rows[0]?.after_data?.isPkp).toBe(true)
+
+    // Omitting isPkp on update preserves existing value
+    await saveSupplier(t.actor, { id: pkpSup.id, name: 'PT PKP Jaya Baru' })
+    const afterRename = await listSuppliers(t.actor)
+    expect(afterRename.find((s) => s.id === pkpSup.id)).toMatchObject({
+      name: 'PT PKP Jaya Baru',
+      isPkp: true,
+    })
+
+    // Marking system supplier PKP throws VALIDATION_FAILED
+    const sys = afterRename.find((s) => s.isSystem)!
+    await expect(saveSupplier(t.actor, { id: sys.id, name: sys.name, isPkp: true })).rejects.toThrow(/supplierSystemNotPkp/)
   })
 })

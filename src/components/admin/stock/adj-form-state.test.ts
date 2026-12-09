@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addMenuLines, emptyAdjForm, setReason, toAdjDraftInput } from './adj-form-state'
+import { addMenuLines, copyAdjToDraft, emptyAdjForm, setReason, toAdjDraftInput } from './adj-form-state'
+import type { AdjDetailView } from './stock-doc-types'
 
 const SKUS = [{ skuId: 'sku-1', baseUomId: 'uom-1' }]
 
@@ -31,5 +32,66 @@ describe('adj-form-state', () => {
       fromMenuPortions: '2',
       qty: '40',
     })
+  })
+
+  it('copyAdjToDraft splits plain lines and deduplicated menu waste groups', () => {
+    const detail: AdjDetailView = {
+      id: 'adj-1',
+      docNo: 'ADJ-1',
+      status: 'CANCELED',
+      cancelReason: 'salah',
+      outletId: 'out-1',
+      businessDate: '2026-12-01',
+      reason: 'RUSAK',
+      note: 'catatan',
+      totalValueDelta: null,
+      lines: [
+        {
+          id: 'l1',
+          lineNo: 1,
+          skuId: 'sku-1',
+          uomId: 'uom-1',
+          uomCode: 'pcs',
+          direction: 'OUT',
+          qty: '2',
+          qtyBase: '2',
+          fromMenuSkuId: null,
+          fromMenuPortions: null,
+          valueDelta: null,
+        },
+        {
+          id: 'l2',
+          lineNo: 2,
+          skuId: 'ing-1',
+          uomId: 'uom-g',
+          uomCode: 'g',
+          direction: 'OUT',
+          qty: '40',
+          qtyBase: '40',
+          fromMenuSkuId: 'menu-1',
+          fromMenuPortions: '2',
+          valueDelta: null,
+        },
+        {
+          id: 'l3',
+          lineNo: 3,
+          skuId: 'ing-2',
+          uomId: 'uom-ml',
+          uomCode: 'ml',
+          direction: 'OUT',
+          qty: '100',
+          qtyBase: '100',
+          fromMenuSkuId: 'menu-1',
+          fromMenuPortions: '2',
+          valueDelta: null,
+        },
+      ],
+    }
+    const res = copyAdjToDraft(detail, new Set(['sku-1']))
+    expect(res.skippedLines).toBe(0)
+    expect(res.state.id).toBeNull()
+    expect(res.state.note).toBe('')
+    expect(res.state.lines.map((l) => l.skuId)).toEqual(['sku-1'])
+    expect(res.menuGroups).toEqual([{ menuSkuId: 'menu-1', portions: '2' }])
   })
 })

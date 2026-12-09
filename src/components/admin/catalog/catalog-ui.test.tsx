@@ -38,6 +38,15 @@ vi.mock('@tanstack/react-router', () => ({
 
 const previewConvertToSingleMock = vi.fn()
 const previewImportMock = vi.fn()
+const saveSkuUomsMock = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, data: {} }))
+
+vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('~/functions/catalog/catalog-write.fn')>()
+  return {
+    ...actual,
+    saveSkuUomsFn: ((...args: unknown[]) => saveSkuUomsMock(...args)) as typeof actual.saveSkuUomsFn,
+  }
+})
 
 vi.mock('~/functions/catalog/catalog-import.fn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/functions/catalog/catalog-import.fn')>()
@@ -888,5 +897,39 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     await user.type(factorInput, '1,5')
     expect(saveBtn.disabled).toBe(true)
     expect(screen.getByText('Enter a number greater than 0, e.g. 12 or 1.5')).toBeTruthy()
+  })
+
+  it('UomFactorDialog parses comma decimal in id-ID and submits canonical dot-decimal factor', async () => {
+    const user = userEvent.setup()
+    saveSkuUomsMock.mockClear()
+    await changeLocale('id-ID')
+    wrap(
+      <UomFactorDialog
+        open={true}
+        onOpenChange={vi.fn()}
+        tenantSlug="acme"
+        productId="p1"
+        skuUom={{ id: 'su-dus', skuId: 's1', uomId: 'u-dus', conversionFactor: '24.0000' }}
+        uomCode="dus"
+        prices={[]}
+        outlets={[]}
+        canEditDefaultPrice={true}
+      />,
+    )
+
+    const factorInput = screen.getByLabelText('Faktor baru') as HTMLInputElement
+    await user.clear(factorInput)
+    await user.type(factorInput, '0,5')
+    await user.click(screen.getByRole('button', { name: 'Simpan faktor & harga' }))
+
+    await vi.waitFor(() =>
+      expect(saveSkuUomsMock).toHaveBeenCalledWith(
+        {
+          data: expect.objectContaining({ conversionFactor: '0.5' }),
+        },
+        expect.anything(),
+      ),
+    )
+    await changeLocale('en-US')
   })
 })

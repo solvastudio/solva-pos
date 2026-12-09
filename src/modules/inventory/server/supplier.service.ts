@@ -24,12 +24,14 @@ export interface SupplierRow {
   readonly contact: string | null
   readonly active: boolean
   readonly isSystem: boolean
+  readonly isPkp: boolean
 }
 
 export interface SupplierInput {
   readonly id?: string
   readonly name: string
   readonly contact?: string | null
+  readonly isPkp?: boolean
 }
 
 function normalize(input: SupplierInput): { name: string; contact: string | null } {
@@ -57,7 +59,7 @@ export async function ensureSystemSupplier(tx: TenantTx, tenantId: string): Prom
   if (existing.rows[0]) return existing.rows[0].id
 
   const adopted = await tx.execute<{ id: string }>(sql`
-    UPDATE supplier SET is_system = true
+    UPDATE supplier SET is_system = true, is_pkp = false
     WHERE tenant_id = ${tenantId}::uuid AND deleted_at IS NULL
       AND lower(name) = lower(${SYSTEM_SUPPLIER_NAME})
     RETURNING id`)
@@ -88,6 +90,7 @@ export async function listSuppliers(actor: IdentityAuthActor, opts: { includeIna
         contact: supplierTable.contact,
         deletedAt: supplierTable.deletedAt,
         isSystem: supplierTable.isSystem,
+        isPkp: supplierTable.isPkp,
       })
       .from(supplierTable)
       .where(
@@ -103,6 +106,7 @@ export async function listSuppliers(actor: IdentityAuthActor, opts: { includeIna
       contact: r.contact,
       active: r.deletedAt === null,
       isSystem: r.isSystem,
+      isPkp: r.isPkp,
     }))
   })
 }
@@ -111,19 +115,23 @@ async function loadSupplierAuditRow(
   tx: TenantTx,
   tenantId: string,
   id: string,
-): Promise<SupplierAuditRow | null> {
+): Promise<(SupplierAuditRow & { readonly isSystem: boolean }) | null> {
   const rows = await tx
     .select({
       id: supplierTable.id,
       name: supplierTable.name,
       contact: supplierTable.contact,
       deletedAt: supplierTable.deletedAt,
+      isPkp: supplierTable.isPkp,
+      isSystem: supplierTable.isSystem,
     })
     .from(supplierTable)
     .where(and(eq(supplierTable.tenantId, tenantId), eq(supplierTable.id, id)))
     .limit(1)
   const r = rows[0]
-  return r ? { id: r.id, name: r.name, contact: r.contact, active: r.deletedAt === null } : null
+  return r
+    ? { id: r.id, name: r.name, contact: r.contact, active: r.deletedAt === null, isPkp: r.isPkp, isSystem: r.isSystem }
+    : null
 }
 
 export async function saveSupplier(actor: IdentityAuthActor, input: SupplierInput): Promise<{ id: string }> {
@@ -143,18 +151,29 @@ export async function saveSupplier(actor: IdentityAuthActor, input: SupplierInpu
     const now = new Date().toISOString()
     if (input.id) {
       const before = await loadSupplierAuditRow(tx, actor.tenantId, input.id)
+      if (before?.isSystem && input.isPkp === true) {
+        throw new AppError('VALIDATION_FAILED', 'admin.stock.supplierSystemNotPkp')
+      }
       const res = await tx
         .update(supplierTable)
-        .set({ name: data.name, contact: data.contact, updatedAt: now, updatedBy: actor.appUserId })
+        .set({
+          name: data.name,
+          contact: data.contact,
+          ...(input.isPkp !== undefined ? { isPkp: input.isPkp } : {}),
+          updatedAt: now,
+          updatedBy: actor.appUserId,
+        })
         .where(and(eq(supplierTable.tenantId, actor.tenantId), eq(supplierTable.id, input.id), isNull(supplierTable.deletedAt)))
         .returning({ id: supplierTable.id })
       if (res.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierNotFound')
       const after = await loadSupplierAuditRow(tx, actor.tenantId, input.id)
       if (before && after) {
+        const { isSystem: _b, ...beforeRow } = before
+        const { isSystem: _a, ...afterRow } = after
         const entry = buildEntityChangeEntry(SUPPLIER_AUDIT_SPEC, {
           verb: 'updated',
-          before,
-          after,
+          before: beforeRow,
+          after: afterRow,
           actorUserId: actor.appUserId,
           occurredAt: now,
         })
@@ -168,15 +187,17 @@ export async function saveSupplier(actor: IdentityAuthActor, input: SupplierInpu
       tenantId: actor.tenantId,
       name: data.name,
       contact: data.contact,
+      isPkp: input.isPkp ?? false,
       createdBy: actor.appUserId,
       updatedBy: actor.appUserId,
     })
     const after = await loadSupplierAuditRow(tx, actor.tenantId, id)
     if (after) {
+      const { isSystem: _a, ...afterRow } = after
       const entry = buildEntityChangeEntry(SUPPLIER_AUDIT_SPEC, {
         verb: 'created',
         before: null,
-        after,
+        after: afterRow,
         actorUserId: actor.appUserId,
         occurredAt: now,
       })
@@ -207,9 +228,10 @@ export async function deleteSupplier(actor: IdentityAuthActor, id: string): Prom
       .returning({ id: supplierTable.id })
     if (res.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.supplierNotFound')
     if (before) {
+      const { isSystem: _b, ...beforeRow } = before
       const entry = buildEntityChangeEntry(SUPPLIER_AUDIT_SPEC, {
         verb: 'deleted',
-        before,
+        before: beforeRow,
         after: null,
         actorUserId: actor.appUserId,
         occurredAt: now,

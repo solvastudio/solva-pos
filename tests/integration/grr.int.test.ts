@@ -17,6 +17,7 @@ import {
   saveGrDraft,
   saveGraDraft,
   saveGrrDraft,
+  saveSupplier,
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
@@ -58,9 +59,9 @@ async function setupPkpOutlet(t: InventoryTenant, code = 'OUT09'): Promise<strin
 async function postGrAt(
   t: InventoryTenant,
   outletId: string,
-  overrides: Omit<GrDraftInput, 'outletId' | 'supplierId'>,
+  overrides: Omit<GrDraftInput, 'outletId' | 'supplierId'> & { supplierId?: string },
 ) {
-  const supplierId = await systemSupplierId(t)
+  const supplierId = overrides.supplierId ?? (await systemSupplierId(t))
   refSeq += 1
   const draft = await saveGrDraft(t.actor, {
     outletId,
@@ -110,7 +111,9 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
   it('V-61 (PKP): prefills VAT 2200, deducts 22000 from stock, updates GR net state, supports GRA follow-up, and appears in stock card', async () => {
     const t = await setupInventoryTenant('grr-v61')
     const pkpOutletId = await setupPkpOutlet(t)
+    const pkpSup = await saveSupplier(t.actor, { name: 'PKP V61', isPkp: true })
     const gr = await postGrAt(t, pkpOutletId, {
+      supplierId: pkpSup.id,
       charges: [{ label: 'Ongkir', amount: 10000 }],
       ppnAmount: 11000,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '100', unitCost: 1000, taxable: true }],
@@ -162,8 +165,12 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
     expect(afterGra).toMatchObject({ netQtyBase: '80', netCostValue: 96000 })
 
     // Step 9: Stock card includes PURCHASE_RETURN row with GRR document number
-    const today = new Date().toISOString().slice(0, 10)
-    const card = await getStockCard(t.actor, { outletId: pkpOutletId, skuId: t.skuA, from: today, to: today })
+    const card = await getStockCard(t.actor, {
+      outletId: pkpOutletId,
+      skuId: t.skuA,
+      from: detail.businessDate,
+      to: detail.businessDate,
+    })
     const returnRow = card.rows.find((r) => r.movementType === 'PURCHASE_RETURN')
     expect(returnRow?.docNo).toBe(posted.docNo)
     expect(returnRow?.qtyDelta).toBe('-20')
@@ -173,7 +180,9 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
   it('stores explicit header ppnAmount on PKP GR and forces 0 on non-PKP GR', async () => {
     const t = await setupInventoryTenant('grr-ppn')
     const pkpOutletId = await setupPkpOutlet(t)
+    const pkpSup = await saveSupplier(t.actor, { name: 'PKP GRR', isPkp: true })
     const pkpGr = await postGrAt(t, pkpOutletId, {
+      supplierId: pkpSup.id,
       ppnAmount: 11000,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '100', unitCost: 1000, taxable: true }],
     })
@@ -187,8 +196,26 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
     const detailPkp = await getPurchaseReturn(t.actor, editedDraft.id)
     expect(detailPkp.lines[0]?.ppnAlloc).toBe(2000)
 
+    // Non-PKP supplier on a PKP outlet: reject explicit ppnAmount, allow default/0 PPN
+    const grNonPkpSupOnPkpOutlet = await postGrAt(t, pkpOutletId, {
+      lines: [{ skuId: t.skuB, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
+    })
+    await expect(
+      saveGrrDraft(t.actor, {
+        goodsReceiptId: grNonPkpSupOnPkpOutlet.id,
+        ppnAmount: 500,
+        lines: [{ grLineId: grNonPkpSupOnPkpOutlet.lines[0]!.id, qty: '2' }],
+      }),
+    ).rejects.toThrow(/ppnSupplierNotPkp/)
+    const zeroDraft = await saveGrrDraft(t.actor, {
+      goodsReceiptId: grNonPkpSupOnPkpOutlet.id,
+      lines: [{ grLineId: grNonPkpSupOnPkpOutlet.lines[0]!.id, qty: '2' }],
+    })
+    expect(zeroDraft.ppnAmount).toBe(0)
+
     await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const nonPkpGr = await postGrAt(t, t.outletA, {
+      supplierId: pkpSup.id,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
     })
     const nonDraft = await saveGrrDraft(t.actor, {

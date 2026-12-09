@@ -58,7 +58,7 @@ describe('inventory open stocktake block (BR-STK-043 / V-64)', () => {
     })
     await expect(sendTransfer(t.actor, trf.id)).rejects.toThrow(/blockedByStocktake/)
 
-    await cancelStocktake(t.actor, stocktake.id)
+    await cancelStocktake(t.actor, stocktake.id, 'batal opname')
     const postedAfterCancel = await postGr(t.actor, blockedGr.id)
     expect(postedAfterCancel.docNo).toBeTruthy()
   })

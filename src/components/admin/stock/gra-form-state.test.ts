@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { autoSplit, emptyGraForm, fromGraDetail, linesFromNetStates, toGraDraftInput } from './gra-form-state'
+import { autoSplit, copyGraToDraft, emptyGraForm, fromGraDetail, linesFromNetStates, toGraDraftInput } from './gra-form-state'
 import type { GraDetailView, GrLineNetViewRow } from './stock-doc-types'
 
 const LINE_1: GrLineNetViewRow = {
@@ -109,5 +109,45 @@ describe('gra-form-state', () => {
     expect(restored.lines[0]?.valueAbs).toBe(7500)
     expect(restored.lines[0]?.valueNegative).toBe(true)
     expect(restored.lines[1]?.valueAbs).toBeNull()
+  })
+
+  it('copyGraToDraft clears id and note while keeping lines', () => {
+    const detail: GraDetailView = {
+      id: 'gra-1',
+      docNo: 'DRAFT-1',
+      status: 'CANCELED',
+      cancelReason: 'err',
+      outletId: 'out-1',
+      businessDate: '2026-12-01',
+      goodsReceiptId: 'gr-1',
+      grDocNo: 'GR-OUT01-1226-0001',
+      reason: 'BIAYA_SUSULAN',
+      isPkp: false,
+      note: 'catatan lama',
+      totalCostDelta: null,
+      totalPpnDelta: 0,
+      lines: [
+        {
+          id: 'gral-1',
+          lineNo: 1,
+          grLineId: 'grl-1',
+          skuId: 'sku-1',
+          uomId: 'uom-1',
+          qtyDelta: '0',
+          qtyBonusDelta: '0',
+          qtyMode: null,
+          valueDelta: 5000,
+          ppnDelta: 0,
+          costDelta: null,
+          stockValueDelta: null,
+          cogsDelta: null,
+        },
+      ],
+    }
+    const res = copyGraToDraft(detail, [LINE_1, LINE_2])
+    expect(res.skippedLines).toBe(0)
+    expect(res.state.id).toBeNull()
+    expect(res.state.note).toBe('')
+    expect(res.state.lines[0]?.valueAbs).toBe(5000)
   })
 })

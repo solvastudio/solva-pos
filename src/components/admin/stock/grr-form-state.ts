@@ -71,6 +71,17 @@ export function fromGrrDetail(detail: GrrDetailView, views: readonly GrLineNetVi
   }
 }
 
+/** Copy of a canceled GRR as a new unsaved draft (BR-STK-047). */
+export function copyGrrToDraft(
+  detail: GrrDetailView,
+  views: readonly GrLineNetViewRow[],
+): { state: GrrFormState; skippedLines: number } {
+  return {
+    state: { ...fromGrrDetail(detail, views), id: null, note: '', ppnEdited: false },
+    skippedLines: 0,
+  }
+}
+
 export function toGrrDraftInput(state: GrrFormState): GrrDraftInputPayload {
   const lines = state.lines
     .map((l) => ({ grLineId: l.grLineId, qty: l.qty.trim() }))

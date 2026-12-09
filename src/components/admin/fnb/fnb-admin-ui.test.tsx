@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import axe from 'axe-core'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
-import '~/i18n'
+import { changeLocale } from '~/i18n'
 import { ModifierGroupsEditor } from './ModifierGroupsEditor'
 import { RecipeEditor } from './RecipeEditor'
 import { TablesTable } from './TablesTable'
@@ -208,5 +208,35 @@ describe('Admin F5 F&B UI components', () => {
 
     const results = await axe.run(container)
     expect(results.violations).toEqual([])
+  })
+
+  it('shows comma guidance and disables Save in RecipeEditor when typing dot-decimal under id-ID', async () => {
+    await changeLocale('id-ID')
+    try {
+      const detail = {
+        product: {
+          id: '77777777-7777-4777-8777-777777777771',
+          name: 'Nasi Goreng',
+          productType: 'MENU_FNB',
+        },
+        skus: [
+          {
+            id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1',
+            skuCode: 'NSG-01',
+            deletedAt: null,
+          },
+        ],
+      } as unknown as AdminProductDetail
+
+      renderWithProviders(<RecipeEditor tenantSlug="acme" detail={detail} canEdit={true} />)
+
+      const input = await screen.findByLabelText(/Takaran .*Beras Putih/)
+      fireEvent.change(input, { target: { value: '1.5' } })
+
+      expect(await screen.findByText('Gunakan koma untuk desimal (mis. 1,5).')).toBeTruthy()
+      expect((screen.getByRole('button', { name: 'Simpan Resep' }) as HTMLButtonElement).disabled).toBe(true)
+    } finally {
+      await changeLocale('en-US')
+    }
   })
 })

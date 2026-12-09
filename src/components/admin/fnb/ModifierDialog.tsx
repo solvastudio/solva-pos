@@ -7,6 +7,8 @@ import {
   Field,
   Input,
   Plus,
+  QTY_INPUT_INVALID,
+  QtyInput,
   Select,
   Switch,
   Trash2,
@@ -261,15 +263,13 @@ export function ModifierDialog({
                 />
               </div>
               <div className="md:col-span-2">
-                <Input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label={t('admin.modifier.qtyLabel')}
+                <QtyInput
+                  ariaLabel={t('admin.modifier.qtyLabel')}
                   disabled={row.adjustType === 'REMOVE'}
                   value={row.adjustType === 'REMOVE' ? '' : row.qty}
-                  onChange={(e) =>
+                  onChange={(next) =>
                     setIngredients((prev) =>
-                      prev.map((item, i) => (i === idx ? { ...item, qty: e.target.value } : item)),
+                      prev.map((item, i) => (i === idx ? { ...item, qty: next } : item)),
                     )
                   }
                 />
@@ -293,7 +293,11 @@ export function ModifierDialog({
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" loading={saveMut.isPending}>
+          <Button
+            type="submit"
+            disabled={saveMut.isPending || ingredients.some((i) => i.adjustType !== 'REMOVE' && i.qty === QTY_INPUT_INVALID)}
+            loading={saveMut.isPending}
+          >
             {t('common.save')}
           </Button>
         </div>

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { SpaLink } from '~/components/layout/SpaLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type {
   OpsAttentionRow,
@@ -32,7 +32,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
       header: t('admin.report.ops.colItem'),
       cell: (r) => `${r.skuCode} — ${r.itemName}`,
     },
-    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => r.qty },
+    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => formatQtyText(r.qty, locale) },
     {
       id: 'unitPrice',
       header: t('admin.report.ops.colUnitPrice'),
@@ -209,7 +209,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
       header: t('admin.report.ops.colItem'),
       cell: (r) => `${r.skuCode} — ${r.itemName}`,
     },
-    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => r.qty },
+    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => formatQtyText(r.qty, locale) },
     {
       id: 'gross',
       header: t('admin.report.ops.colLineGross'),
@@ -237,7 +237,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
       cell: (r) => <span className="font-mono">{r.invoiceNo}</span>,
     },
     { id: 'menu', header: t('admin.report.ops.colMenu'), cell: (r) => `${r.skuCode} — ${r.itemName}` },
-    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => r.qty },
+    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => formatQtyText(r.qty, locale) },
   ]
 
   const fnbOnRetailColumns: readonly DataTableColumn<OpsFnbOnRetailRow>[] = [
@@ -273,7 +273,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
       header: t('admin.report.ops.colItem'),
       cell: (r) => `${r.skuCode} — ${r.itemName}`,
     },
-    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => r.qty },
+    { id: 'qty', header: t('admin.report.ops.colQty'), align: 'right', cell: (r) => formatQtyText(r.qty, locale) },
     {
       id: 'unitPrice',
       header: t('admin.report.ops.colUnitPrice'),

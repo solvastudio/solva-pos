@@ -8,9 +8,10 @@ import {
   Dialog,
   EmptyState,
   Field,
-  Input,
   Package,
   Plus,
+  QTY_INPUT_INVALID,
+  QtyInput,
   Select,
   Trash2,
   TriangleAlert,
@@ -273,15 +274,13 @@ export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: Rec
                   </div>
                 </div>
                 <div className="md:col-span-3">
-                  <Input
-                    type="text"
-                    inputMode="decimal"
-                    aria-label={`${t('admin.recipe.qtyLabel')} ${meta?.productName ?? ''}`}
+                  <QtyInput
+                    ariaLabel={`${t('admin.recipe.qtyLabel')} ${meta?.productName ?? ''}`}
                     value={row.qty}
                     disabled={!effectiveCanEdit}
-                    onChange={(e) =>
+                    onChange={(next) =>
                       setRows((prev) =>
-                        prev.map((item, i) => (i === idx ? { ...item, qty: e.target.value } : item)),
+                        prev.map((item, i) => (i === idx ? { ...item, qty: next } : item)),
                       )
                     }
                   />
@@ -325,7 +324,12 @@ export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: Rec
           ) : null}
         </div>
         {effectiveCanEdit ? (
-          <Button type="button" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
+          <Button
+            type="button"
+            disabled={rows.some((r) => r.qty === QTY_INPUT_INVALID)}
+            loading={saveMut.isPending}
+            onClick={() => saveMut.mutate()}
+          >
             {t('admin.recipe.saveButton')}
           </Button>
         ) : null}

@@ -21,12 +21,21 @@
     "none": "Tidak ada",
     "all": "Semua",
     "dash": "-",
-    "currencyPrefix": "Rp"
+    "currencyPrefix": "Rp",
+    "date": {
+      "placeholder": "dd/mm/yyyy",
+      "invalid": "Tanggal tidak valid.",
+      "pick": "Pilih tanggal"
+    },
+    "qty": {
+      "dotDecimal": "Gunakan koma untuk desimal (mis. 1,5).",
+      "invalid": "Kuantitas tidak valid."
+    }
   },
   "validation": {
     "required": "Wajib diisi.",
     "fieldRequired": "{{field}} wajib diisi.",
-    "selectRequired": "Pilih {{field}} terlebih dahulu.",
+    "selectRequired": "Pilih {{field, lowerFirst}} terlebih dahulu.",
     "emailInvalid": "Masukkan alamat email yang valid.",
     "timeHhMm": "Format waktu harus HH:MM (00:00–23:59).",
     "dateIso": "Format tanggal harus YYYY-MM-DD.",
@@ -250,7 +259,7 @@
       "view_cost": "Lihat nilai dan biaya persediaan"
     },
     "supplier": {
-      "manage": "Kelola pemasok"
+      "manage": "Kelola supplier"
     },
     "user": {
       "manage": "Kelola pengguna, role & register",

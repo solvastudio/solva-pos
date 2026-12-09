@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { cn } from '~/lib/cn'
-import { formatMoney, type Qty } from '~/lib/kernel'
+import { formatMoney, formatQtyText, type Qty } from '~/lib/kernel'
 import { StockChip } from '~/components/pos/StockChip'
 import type { SellCatalogItem } from './types'
 
@@ -61,7 +61,7 @@ export function ProductCard({ item, onSelect }: ProductCardProps) {
             <StockChip estimate={stockQty as Qty} className="shrink-0" />
           ) : (
             <span className="shrink-0 rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium tabular-nums text-ink-soft">
-              {t('pos.sell.stockBadge', { qty: stockQty })}
+              {t('pos.sell.stockBadge', { qty: formatQtyText(stockQty, locale) })}
             </span>
           )
         ) : null}

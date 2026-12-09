@@ -27,6 +27,7 @@ export interface TransferRow {
   readonly fromOutletId: string
   readonly toOutletId: string
   readonly businessDate: string
+  readonly cancelReason?: string | null
 }
 
 export interface StocktakeRow {
@@ -37,6 +38,7 @@ export interface StocktakeRow {
   readonly scope: string
   readonly businessDate: string
   readonly postedAt: string | null
+  readonly cancelReason?: string | null
 }
 
 export interface SupplierView {
@@ -45,12 +47,13 @@ export interface SupplierView {
   readonly contact: string | null
   readonly active: boolean
   readonly isSystem: boolean
+  readonly isPkp: boolean
 }
 
 export interface GraListRowView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -78,7 +81,8 @@ export interface GraDetailLineView {
 export interface GraDetailView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason?: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -151,7 +155,7 @@ export interface GrrPostResultView {
 export interface GrrListRowView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -177,7 +181,8 @@ export interface GrrDetailLineView {
 export interface GrrDetailView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason?: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly goodsReceiptId: string
@@ -214,7 +219,7 @@ export interface AdjPostResultView {
 export interface AdjListRowView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason
@@ -238,7 +243,8 @@ export interface AdjDetailLineView {
 export interface AdjDetailView {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason?: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason

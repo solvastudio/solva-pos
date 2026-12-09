@@ -10,6 +10,7 @@ export interface PostedGrHeader {
   readonly outletId: string
   readonly docNo: string
   readonly isPkp: boolean
+  readonly supplierIsPkp: boolean
   readonly supplierId: string
 }
 
@@ -21,15 +22,23 @@ export async function lockPostedGr(tx: TenantTx, tenantId: string, grId: string)
     doc_no: string
     status: string
     is_pkp: boolean | null
+    supplier_is_pkp: boolean | null
     supplier_id: string
   }>(sql`
-    SELECT id, outlet_id, doc_no, status, is_pkp, supplier_id FROM goods_receipt
+    SELECT id, outlet_id, doc_no, status, is_pkp, supplier_is_pkp, supplier_id FROM goods_receipt
     WHERE tenant_id = ${tenantId}::uuid AND id = ${grId}::uuid
     FOR UPDATE`)
   const r = res.rows[0]
   if (!r) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.docNotFound')
   if (r.status !== 'POSTED' || r.is_pkp === null) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.grNotPosted')
-  return { id: r.id, outletId: r.outlet_id, docNo: r.doc_no, isPkp: r.is_pkp, supplierId: r.supplier_id }
+  return {
+    id: r.id,
+    outletId: r.outlet_id,
+    docNo: r.doc_no,
+    isPkp: r.is_pkp,
+    supplierIsPkp: r.supplier_is_pkp === true,
+    supplierId: r.supplier_id,
+  }
 }
 
 export interface GrLineWithState {

@@ -1,8 +1,11 @@
 import '@tanstack/react-start/server-only'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
+import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
+import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
 import { addQty, cmpQty, isUuid, mulQty, mulRound, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { requireActorAnyPermission, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { selectTaxRate } from '~/lib/sales-calc'
+import { getTaxRateHistory, requireActorAnyPermission, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import {
@@ -15,7 +18,14 @@ import {
 } from '../domain/gr-costs'
 import { auditInventoryEvent } from './audit'
 import { draftDocNo, nextDocNo } from './doc-no'
-import { assertActiveSupplier, loadOutletIsPkp, loadSkuTaxable, outletBusinessDateNow } from './gr-context.repo'
+import {
+  assertActiveSupplier,
+  assertSupplierPpnAllowed,
+  loadOutletIsPkp,
+  loadSkuTaxable,
+  outletBusinessDateNow,
+  outletCalendarDateNow,
+} from './gr-context.repo'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
@@ -59,6 +69,7 @@ export interface GrDraftInput {
   readonly docDiscountInput?: number | null
   readonly charges?: readonly GrChargeInput[]
   readonly ppnAmount?: number
+  readonly pricesIncludePpn?: boolean
   readonly allocMode?: 'AUTO' | 'MANUAL'
   readonly lines: readonly GrLineInput[]
 }
@@ -88,13 +99,19 @@ export interface GrDetailLine {
   readonly id: string
   readonly lineNo: number
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
+  readonly uomCode: string
   readonly qty: string
   readonly qtyBonus: string
   readonly conversionFactor: string
   readonly qtyBase: string
   readonly qtyBonusBase: string
   readonly unitCost: number | null
+  /** Typed gross value (NULL when a unit cost was typed); includes PPN when `pricesIncludePpn`. */
+  readonly lineValueInput: number | null
   readonly lineValue: number
   readonly discountType: 'PERCENT' | 'NOMINAL' | null
   readonly discountPct: string | null
@@ -103,6 +120,7 @@ export interface GrDetailLine {
   readonly lineNet: number
   readonly taxable: boolean
   /** Typed (manual) or computed allocations; visible when MANUAL mode so the form can edit them. */
+  readonly docDiscountAllocInput: number | null
   readonly docDiscountAlloc: number | null
   readonly chargeAlloc: number | null
   readonly ppnAlloc: number | null
@@ -112,7 +130,8 @@ export interface GrDetailLine {
 export interface GrDetail {
   readonly id: string
   readonly docNo: string
-  readonly status: 'DRAFT' | 'POSTED'
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason: string | null
   readonly outletId: string
   readonly businessDate: string
   readonly supplierId: string
@@ -121,6 +140,8 @@ export interface GrDetail {
   readonly supplierInvoiceDate: string | null
   readonly note: string | null
   readonly isPkp: boolean | null
+  readonly supplierIsPkp: boolean | null
+  readonly pricesIncludePpn: boolean
   readonly docDiscountType: 'PERCENT' | 'NOMINAL' | null
   readonly docDiscountPct: string | null
   readonly docDiscountInput: number | null
@@ -201,6 +222,7 @@ interface DerivedGrLine {
   readonly qtyBase: Qty
   readonly qtyBonusBase: Qty
   readonly unitCost: Money | null
+  readonly lineValueInput: Money | null
   readonly lineValue: Money
   readonly discountType: GrDiscountType | null
   readonly discountPct: string | null
@@ -278,6 +300,7 @@ async function deriveLines(tx: TenantTx, tenantId: string, lines: readonly GrLin
       qtyBase,
       qtyBonusBase,
       unitCost,
+      lineValueInput: l.lineValue !== undefined && l.lineValue !== null ? toMoney(l.lineValue) : null,
       lineValue,
       discountType: disc.discountType,
       discountPct: disc.discountPct,
@@ -311,7 +334,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
       actor.tenantId,
       lines.map((l) => l.skuId),
     )
-    await assertActiveSupplier(tx, actor.tenantId, input.supplierId)
+    const supplier = await assertActiveSupplier(tx, actor.tenantId, input.supplierId)
     const inv = normalizeInvoice(input)
     const docDisc = normalizeDiscount(input.docDiscountType, input.docDiscountPct, input.docDiscountInput)
     const charges = (input.charges ?? []).map((c, idx) => ({
@@ -320,6 +343,8 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
       amount: toMoney(c.amount),
     }))
     const ppnAmount = toMoney(input.ppnAmount ?? 0)
+    const pricesIncludePpn = input.pricesIncludePpn === true
+    assertSupplierPpnAllowed(supplier.isPkp, ppnAmount, pricesIncludePpn)
     const allocMode: GrAllocModeInput = input.allocMode ?? 'AUTO'
     const isPkp = await loadOutletIsPkp(tx, actor.tenantId, input.outletId)
 
@@ -331,6 +356,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
       docDiscountInput: docDisc.discountInput,
       chargeAmounts: charges.map((c) => c.amount),
       ppnAmount,
+      pricesIncludePpn,
       lines: lines.map((l) => ({
         lineNo: l.lineNo,
         lineValue: l.lineValue,
@@ -378,6 +404,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
           lineDiscountTotal: costs.lineDiscountTotal,
           chargesTotal: costs.chargesTotal,
           ppnAmount: costs.ppnAmount,
+          pricesIncludePpn,
           invoiceTotal: costs.invoiceTotal,
           allocMode,
           totalValue: costs.totalValue,
@@ -409,6 +436,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
         lineDiscountTotal: costs.lineDiscountTotal,
         chargesTotal: costs.chargesTotal,
         ppnAmount: costs.ppnAmount,
+        pricesIncludePpn,
         invoiceTotal: costs.invoiceTotal,
         allocMode,
         totalValue: costs.totalValue,
@@ -431,12 +459,14 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
           qtyBase: l.qtyBase,
           qtyBonusBase: l.qtyBonusBase,
           unitCost: l.unitCost,
-          lineValue: l.lineValue,
+          lineValueInput: l.lineValueInput,
+          lineValue: c.lineValue,
           discountType: l.discountType,
           discountPct: l.discountPct,
           discountInput: l.discountInput,
           lineDiscount: c.lineDiscount,
           lineNet: c.lineNet,
+          docDiscountAllocInput: allocMode === 'MANUAL' ? (l.manualDocDiscountAlloc ?? toMoney(0)) : null,
           docDiscountAlloc: c.docDiscountAlloc,
           chargeAlloc: c.chargeAlloc,
           taxable: l.taxable,
@@ -600,11 +630,13 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
       cur.outletId,
       lines.map((l) => l.skuId),
     )
-    await assertActiveSupplier(tx, actor.tenantId, cur.supplierId)
+    const supplier = await assertActiveSupplier(tx, actor.tenantId, cur.supplierId)
 
     if ((cur.supplierRef === null) === (cur.noInvoiceReason === null)) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.invoiceRefRequired')
     }
+
+    assertSupplierPpnAllowed(supplier.isPkp, head.ppnAmount, head.pricesIncludePpn)
 
     const isPkp = await loadOutletIsPkp(tx, actor.tenantId, cur.outletId)
     const allocMode = head.allocMode as GrAllocModeInput
@@ -616,14 +648,20 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
       docDiscountInput: head.docDiscountInput === null ? null : toMoney(head.docDiscountInput),
       chargeAmounts: charges.map((c) => toMoney(c.amount)),
       ppnAmount: toMoney(head.ppnAmount),
+      pricesIncludePpn: head.pricesIncludePpn,
       lines: lines.map((l) => ({
         lineNo: l.lineNo,
-        lineValue: toMoney(l.lineValue),
+        lineValue:
+          l.lineValueInput !== null
+            ? toMoney(l.lineValueInput)
+            : l.unitCost !== null
+              ? mulRound(toMoney(l.unitCost), parseQty(l.qty))
+              : toMoney(l.lineValue),
         discountType: l.discountType,
         discountPct: l.discountPct,
         discountInput: l.discountInput === null ? null : toMoney(l.discountInput),
         taxable: l.taxable,
-        manualDocDiscountAlloc: allocMode === 'MANUAL' ? toMoney(l.docDiscountAlloc) : null,
+        manualDocDiscountAlloc: allocMode === 'MANUAL' ? toMoney(l.docDiscountAllocInput ?? l.docDiscountAlloc) : null,
         manualChargeAlloc: allocMode === 'MANUAL' ? toMoney(l.chargeAlloc) : null,
       })),
     })
@@ -638,6 +676,7 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
       await tx
         .update(grLineTable)
         .set({
+          lineValue: c.lineValue,
           lineDiscount: c.lineDiscount,
           lineNet: c.lineNet,
           docDiscountAlloc: c.docDiscountAlloc,
@@ -683,6 +722,7 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
         docNo,
         businessDate: bd,
         isPkp,
+        supplierIsPkp: supplier.isPkp,
         grossTotal: costs.grossTotal,
         lineDiscountTotal: costs.lineDiscountTotal,
         docDiscountAmount: costs.docDiscountAmount,
@@ -712,6 +752,8 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
         supplier_ref: cur.supplierRef,
         no_invoice_reason: cur.noInvoiceReason,
         is_pkp: isPkp,
+        supplier_is_pkp: supplier.isPkp,
+        prices_include_ppn: head.pricesIncludePpn,
         invoice_total: costs.invoiceTotal,
         total_value: costs.totalValue,
         line_count: lines.length,
@@ -738,12 +780,14 @@ interface StoredGrLineRow {
   readonly qtyBase: string
   readonly qtyBonusBase: string
   readonly unitCost: number | null
+  readonly lineValueInput: number | null
   readonly lineValue: number
   readonly discountType: 'PERCENT' | 'NOMINAL' | null
   readonly discountPct: string | null
   readonly discountInput: number | null
   readonly lineDiscount: number
   readonly lineNet: number
+  readonly docDiscountAllocInput: number | null
   readonly docDiscountAlloc: number
   readonly chargeAlloc: number
   readonly taxable: boolean
@@ -768,12 +812,14 @@ async function loadLines(tx: TenantTx, tenantId: string, grId: string): Promise<
     qtyBase: r.qtyBase,
     qtyBonusBase: r.qtyBonusBase,
     unitCost: r.unitCost,
+    lineValueInput: r.lineValueInput,
     lineValue: r.lineValue,
     discountType: (r.discountType as GrDiscountType | null) ?? null,
     discountPct: r.discountPct,
     discountInput: r.discountInput,
     lineDiscount: r.lineDiscount,
     lineNet: r.lineNet,
+    docDiscountAllocInput: r.docDiscountAllocInput,
     docDiscountAlloc: r.docDiscountAlloc,
     chargeAlloc: r.chargeAlloc,
     taxable: r.taxable,
@@ -799,6 +845,21 @@ async function loadCharges(
   return rows
 }
 
+async function loadLineLabels(
+  tx: TenantTx,
+  tenantId: string,
+  grId: string,
+): Promise<Map<string, { skuCode: string; productName: string; uomCode: string }>> {
+  const res = await tx.execute<{ id: string; sku_code: string; product_name: string; uom_code: string }>(sql`
+    SELECT l.id, s.sku_code, p.name AS product_name, u.code AS uom_code
+    FROM goods_receipt_line l
+    JOIN sku s ON s.tenant_id = l.tenant_id AND s.id = l.sku_id
+    JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+    JOIN uom u ON u.tenant_id = l.tenant_id AND u.id = l.uom_id
+    WHERE l.tenant_id = ${tenantId}::uuid AND l.goods_receipt_id = ${grId}::uuid`)
+  return new Map(res.rows.map((r) => [r.id, { skuCode: r.sku_code, productName: r.product_name, uomCode: r.uom_code }]))
+}
+
 /** Reads a single GR document with lines and charges; masks cost totals when `inventory.view_cost` is absent. */
 export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDetail> {
   requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust'])
@@ -813,9 +874,10 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
     if (!head) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.docNotFound')
     assertOutletInScope(scope, head.outletId)
 
-    const [charges, lines] = await Promise.all([
+    const [charges, lines, labels] = await Promise.all([
       loadCharges(tx, actor.tenantId, id),
       loadLines(tx, actor.tenantId, id),
+      loadLineLabels(tx, actor.tenantId, id),
     ])
     const allocMode = head.allocMode as 'AUTO' | 'MANUAL'
     const keepManualAllocs = canViewCost || allocMode === 'MANUAL'
@@ -823,7 +885,8 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
     return {
       id: head.id,
       docNo: head.docNo,
-      status: head.status as 'DRAFT' | 'POSTED',
+      status: head.status as GrDetail['status'],
+      cancelReason: head.cancelReason,
       outletId: head.outletId,
       businessDate: head.businessDate,
       supplierId: head.supplierId,
@@ -832,6 +895,8 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
       supplierInvoiceDate: head.supplierInvoiceDate,
       note: head.note,
       isPkp: head.isPkp,
+      supplierIsPkp: head.supplierIsPkp,
+      pricesIncludePpn: head.pricesIncludePpn,
       docDiscountType: (head.docDiscountType as 'PERCENT' | 'NOMINAL' | null) ?? null,
       docDiscountPct: head.docDiscountPct,
       docDiscountInput: head.docDiscountInput,
@@ -848,13 +913,17 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
         id: l.id,
         lineNo: l.lineNo,
         skuId: l.skuId,
+        skuCode: labels.get(l.id)?.skuCode ?? '',
+        productName: labels.get(l.id)?.productName ?? '',
         uomId: l.uomId,
+        uomCode: labels.get(l.id)?.uomCode ?? '',
         qty: l.qty,
         qtyBonus: l.qtyBonus,
         conversionFactor: l.conversionFactor,
         qtyBase: l.qtyBase,
         qtyBonusBase: l.qtyBonusBase,
         unitCost: l.unitCost,
+        lineValueInput: l.lineValueInput,
         lineValue: l.lineValue,
         discountType: l.discountType,
         discountPct: l.discountPct,
@@ -862,6 +931,7 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
         lineDiscount: l.lineDiscount,
         lineNet: l.lineNet,
         taxable: l.taxable,
+        docDiscountAllocInput: keepManualAllocs ? l.docDiscountAllocInput : null,
         docDiscountAlloc: keepManualAllocs ? l.docDiscountAlloc : null,
         chargeAlloc: keepManualAllocs ? l.chargeAlloc : null,
         ppnAlloc: canViewCost ? l.ppnAlloc : null,
@@ -908,6 +978,58 @@ export async function listGr(actor: IdentityAuthActor, filter?: { outletId?: str
       ...r,
       totalValue: canViewCost ? r.totalValue : null,
     }))
+  })
+}
+
+export async function listGrPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<GrListRow>> {
+  requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust'])
+  const scope = scopeOf(actor)
+  if (query.outletId) assertOutletInScope(scope, query.outletId)
+  if (scope !== null && scope.length === 0) return { rows: [], total: 0 }
+  const canViewCost = actor.permissions.has('inventory.view_cost')
+  const pattern = searchPattern(query.q)
+  const page = query.page ?? 1
+  return withTenant(actor.tenantId, async (tx) => {
+    const rows = await tx
+      .select({
+        id: grTable.id,
+        docNo: grTable.docNo,
+        status: grTable.status,
+        outletId: grTable.outletId,
+        businessDate: grTable.businessDate,
+        supplierId: grTable.supplierId,
+        supplierRef: grTable.supplierRef,
+        noInvoiceReason: grTable.noInvoiceReason,
+        invoiceTotal: grTable.invoiceTotal,
+        totalValue: grTable.totalValue,
+        total: sql<number>`count(*) OVER ()`.mapWith(Number),
+      })
+      .from(grTable)
+      .where(
+        and(
+          eq(grTable.tenantId, actor.tenantId),
+          scope === null ? sql`true` : inArray(grTable.outletId, [...scope]),
+          query.outletId ? eq(grTable.outletId, query.outletId) : sql`true`,
+          query.status ? eq(grTable.status, query.status) : sql`true`,
+          query.supplierId ? eq(grTable.supplierId, query.supplierId) : sql`true`,
+          query.dateFrom ? gte(grTable.businessDate, query.dateFrom) : sql`true`,
+          query.dateTo ? lte(grTable.businessDate, query.dateTo) : sql`true`,
+          pattern
+            ? or(
+                sql`${grTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
+                sql`${grTable.supplierRef} ILIKE ${pattern} ESCAPE '\\'`,
+                lineSkuMatch('goods_receipt_line', 'goods_receipt_id', sql`${grTable.id}`, sql`${grTable.tenantId}`, pattern),
+              )
+            : sql`true`,
+        ),
+      )
+      .orderBy(desc(grTable.businessDate), desc(grTable.docNo), desc(grTable.id))
+      .limit(STOCK_DOC_PAGE_SIZE)
+      .offset((page - 1) * STOCK_DOC_PAGE_SIZE)
+    return {
+      rows: rows.map(({ total: _total, ...r }) => ({ ...r, totalValue: canViewCost ? r.totalValue : null })),
+      total: rows[0]?.total ?? 0,
+    }
   })
 }
 
@@ -978,9 +1100,20 @@ export async function updateGrHeader(
   })
 }
 
-/** Form context for an outlet: PKP status drives the cost preview and the PKP notice (BR-STK-036). */
-export async function getGrOutletContext(actor: IdentityAuthActor, outletId: string): Promise<{ isPkp: boolean }> {
+/** Form context for an outlet: PKP status, outlet calendar date, and the PPN rate for the suggestion (BR-STK-036/049/051). */
+export async function getGrOutletContext(
+  actor: IdentityAuthActor,
+  outletId: string,
+): Promise<{ isPkp: boolean; today: string; ppnRate: string | null }> {
   requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust'])
   assertOutletInScope(scopeOf(actor), outletId)
-  return withTenant(actor.tenantId, async (tx) => ({ isPkp: await loadOutletIsPkp(tx, actor.tenantId, outletId) }))
+  return withTenant(actor.tenantId, async (tx) => {
+    const today = await outletCalendarDateNow(tx, actor.tenantId, outletId, new Date().toISOString())
+    const history = await getTaxRateHistory(tx, outletId)
+    return {
+      isPkp: await loadOutletIsPkp(tx, actor.tenantId, outletId),
+      today,
+      ppnRate: selectTaxRate(history, 'PPN', outletId, today)?.rate ?? null,
+    }
+  })
 }

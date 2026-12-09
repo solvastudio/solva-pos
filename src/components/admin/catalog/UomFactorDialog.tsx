@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Dialog, Field, Input, MoneyInput, useToast } from '~/components/ui'
+import { Button, Dialog, Field, MoneyInput, QTY_INPUT_INVALID, QtyInput, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
 import { cmpQty, formatMoney, parseQty, toMoney, type LocaleId } from '~/lib/kernel'
 import {
@@ -195,12 +195,12 @@ export function UomFactorDialog({
           htmlFor={`${idPrefix}-factor`}
           error={!factorValid ? t('admin.catalog.factorDialog.invalidFactor') : undefined}
         >
-          <Input
+          <QtyInput
             id={`${idPrefix}-factor`}
-            inputMode="decimal"
             value={factorInput}
-            invalid={!factorValid}
-            onChange={(e) => handleFactorChange(e.target.value)}
+            invalid={!factorValid || factorInput === QTY_INPUT_INVALID}
+            hideParseError
+            onChange={(next) => handleFactorChange(next)}
           />
         </Field>
 

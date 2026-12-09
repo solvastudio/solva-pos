@@ -41,7 +41,7 @@ export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number]
 export const COGS_ADJUSTMENT_SOURCE_TYPES = STOCK_SOURCE_TYPES
 export type CogsAdjustmentSourceType = StockSourceType
 
-export const GOODS_RECEIPT_STATUSES = ['DRAFT', 'POSTED'] as const
+export const GOODS_RECEIPT_STATUSES = ['DRAFT', 'POSTED', 'CANCELED'] as const
 export const GR_ALLOC_MODES = ['AUTO', 'MANUAL'] as const
 export type GrAllocMode = (typeof GR_ALLOC_MODES)[number]
 export const GR_ADJUSTMENT_REASONS = ['BIAYA_SUSULAN', 'REBATE', 'KOREKSI_HARGA', 'KOREKSI_PPN', 'KOREKSI_QTY'] as const
