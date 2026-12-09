@@ -34,7 +34,8 @@ export function Field({ label, htmlFor, hint, labelAddon, error, className, chil
           <label htmlFor={htmlFor} className="text-label font-medium text-ink">
             {label}
           </label>
-          {labelAddon}
+          {/* Negative margins keep a taller addon (chip) from pushing the input below its sibling fields. */}
+          <span className="-my-2 flex items-center">{labelAddon}</span>
         </div>
       ) : (
         <label htmlFor={htmlFor} className="text-label font-medium text-ink">
