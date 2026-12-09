@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Chip,
@@ -58,7 +59,7 @@ export function UsersTab({
   actorOutletIds,
   actorDiscountLimitPct,
 }: UsersTabProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const permSet = useMemo(() => new Set(permissions), [permissions])
@@ -124,7 +125,7 @@ export function UsersTab({
   const [pinTarget, setPinTarget] = useState<MemberDirectoryView | null>(null)
 
   const originPrefix = typeof window !== 'undefined' ? window.location.origin : ''
-  const localeForDate = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { locale: localeForDate } = useLang()
 
   function invalidateMemberQueries() {
     void queryClient.invalidateQueries({ queryKey: ['identity', tenantSlug, 'members'] })

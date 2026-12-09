@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { QtyInput } from '~/components/ui/QtyInput'
@@ -28,8 +29,8 @@ export function ReturnLineCard({
   onQtyChange,
   onDispositionChange,
 }: ReturnLineCardProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const exhausted = cmpQty(parseQty(line.remainingQty), parseQty('0')) <= 0
   return (
     <Card className="flex flex-col gap-3 p-4">

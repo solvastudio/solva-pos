@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import {
   ChevronDown,
@@ -97,8 +98,8 @@ export function BillPanel({
   onCancelBill,
   onPayBill,
 }: BillPanelProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const [voidExpanded, setVoidExpanded] = useState(false)
 
   const activeItems = items.filter((it) => it.status === 'ACTIVE')

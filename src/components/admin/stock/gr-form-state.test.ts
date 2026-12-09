@@ -112,7 +112,10 @@ describe('gr-form-state', () => {
       lines: [
         {
           skuId: SKUS[0].skuId,
+          skuCode: 'SUSU',
+          productName: 'Susu UHT',
           uomId: SKUS[0].baseUomId,
+          uomCode: 'pcs',
           qty: '4',
           qtyBonus: '0',
           unitCost: null,
@@ -203,7 +206,10 @@ describe('gr-form-state', () => {
       lines: [
         {
           skuId: SKUS[0].skuId,
+          skuCode: 'SUSU',
+          productName: 'Susu UHT',
           uomId: SKUS[0].baseUomId,
+          uomCode: 'pcs',
           qty: '4',
           qtyBonus: '0',
           unitCost: 10000,
@@ -219,7 +225,10 @@ describe('gr-form-state', () => {
         },
         {
           skuId: 'sku-inactive',
+          skuCode: 'OLD',
+          productName: 'Old Item',
           uomId: SKUS[1].baseUomId,
+          uomCode: 'pcs',
           qty: '1',
           qtyBonus: '0',
           unitCost: 5000,
@@ -326,7 +335,10 @@ describe('gr-form-state', () => {
       lines: [
         {
           skuId: SKUS[0].skuId,
+          skuCode: 'SUSU',
+          productName: 'Susu UHT',
           uomId: SKUS[0].baseUomId,
+          uomCode: 'pcs',
           qty: '1',
           qtyBonus: '0',
           unitCost: null,

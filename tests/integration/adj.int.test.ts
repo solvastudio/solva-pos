@@ -17,7 +17,7 @@ import {
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { setupFnbTenant } from './helpers/fnb'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { catalogNames, enableOutletInventory, masterUpdate, setupInventoryTenant } from './helpers/inventory'
 
 async function seedStockViaGr(
   actor: Parameters<typeof saveGrDraft>[0],
@@ -133,6 +133,19 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
     expect(adjRow?.docNo).toBe(posted.docNo)
     expect(adjRow?.qtyDelta).toBe('-3')
     expect(adjRow?.valueDelta).toBe(-3300)
+
+    // Labels come from the catalog even after the SKU is deactivated, so old documents stay readable.
+    const expectedNames = await Promise.all(postedDetail.lines.map((l) => catalogNames(t.tenantId, l.skuId)))
+    expect(postedDetail.lines.length).toBeGreaterThan(0)
+    postedDetail.lines.forEach((l, i) => expect(l).toMatchObject(expectedNames[i]!))
+    for (const l of postedDetail.lines) {
+      await masterUpdate(t.tenantId, 'UPDATE sku SET is_active = false, version = $3 WHERE tenant_id = $1 AND id = $2', [
+        t.tenantId,
+        l.skuId,
+      ])
+    }
+    const afterDeactivate = await getStockAdjustment(t.actor, draft.id)
+    afterDeactivate.lines.forEach((l, i) => expect(l).toMatchObject(expectedNames[i]!))
   })
 
   it('V-63 part 2: expands menu waste recipe, rolls back whole document on insufficientStock, and rejects changed recipes', async () => {

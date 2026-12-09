@@ -4,9 +4,27 @@ import {
   addOneScanQty,
   defaultStockDocFilter,
   scanMatchesUnit,
+  skuSelectOptions,
   stockDocStatusLabel,
   toStockDocListQuery,
 } from './stock-shared'
+
+describe('skuSelectOptions', () => {
+  const active = [{ skuId: 'a', skuCode: 'A1', productName: 'Apple' }]
+  const saved = { skuId: 'old', skuCode: 'OLD', productName: 'Old Item', uomCode: 'pcs' }
+
+  it('adds the saved SKU of a draft line when it is no longer active', () => {
+    expect(skuSelectOptions(active, { skuId: 'old', savedSku: saved })).toEqual([
+      { value: 'a', label: 'A1 — Apple' },
+      { value: 'old', label: 'OLD — Old Item' },
+    ])
+  })
+  it('does not add the saved SKU once the line points elsewhere or the SKU is still active', () => {
+    expect(skuSelectOptions(active, { skuId: '', savedSku: saved })).toHaveLength(1)
+    expect(skuSelectOptions(active, { skuId: 'a', savedSku: saved })).toHaveLength(1)
+    expect(skuSelectOptions(active, { skuId: 'a', savedSku: { ...saved, skuId: 'a' } })).toHaveLength(1)
+  })
+})
 
 describe('addOneScanQty (BR-CAT-034)', () => {
   it('starts an empty quantity at one', () => {

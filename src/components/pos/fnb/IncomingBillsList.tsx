@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Check, CircleAlert } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
@@ -25,8 +26,8 @@ export function IncomingBillsList({
   onAccept,
   onView,
 }: IncomingBillsListProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
 
   return (
     <section aria-label={t('pos.bill.incomingHeading')} className="flex flex-col gap-2.5">

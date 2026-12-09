@@ -7,6 +7,14 @@ import type {
 
 /** Row shapes for stock document lists (match the inventory service output, used on the client). */
 
+/** Catalog label of the SKU stored on a draft line, kept so the line still shows its item after the SKU is deactivated. */
+export interface SavedSku {
+  readonly skuId: string
+  readonly skuCode: string
+  readonly productName: string
+  readonly uomCode: string
+}
+
 export interface GrRow {
   readonly id: string
   readonly docNo: string
@@ -230,6 +238,8 @@ export interface AdjDetailLineView {
   readonly id: string
   readonly lineNo: number
   readonly skuId: string
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly uomCode: string
   readonly direction: StockAdjustmentDirection

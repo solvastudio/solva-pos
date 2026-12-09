@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Numpad } from '~/components/pos/Numpad'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -66,8 +67,8 @@ export function PaymentScreen({
   onBack,
   onComplete,
 }: PaymentScreenProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const amountId = useId()
   const refId = useId()
 

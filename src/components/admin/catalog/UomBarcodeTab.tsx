@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Chip, Field, Input, Plus, Select, Trash2, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
-import { formatQtyText, type LocaleId } from '~/lib/kernel'
+import { formatQtyText } from '~/lib/kernel'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import { SkuUomBarcodeList } from './SkuUomBarcodeList'
@@ -24,8 +25,8 @@ export function UomBarcodeTab({
   canEditMaster,
   canManageTenantWide = true,
 }: UomBarcodeTabProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const toast = useToast()
   const queryClient = useQueryClient()
   const idPrefix = useId()

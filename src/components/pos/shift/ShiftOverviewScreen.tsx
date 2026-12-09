@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -19,8 +20,8 @@ export interface ShiftOverviewScreenProps {
 }
 
 export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const shell = usePosShellActions(tenant, bootResult)
   const [recap, setRecap] = useState<LocalShiftRecap | null>(null)
 

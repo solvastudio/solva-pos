@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Chip, SidePanel } from '~/components/ui'
 import { useIsClient } from '~/hooks/use-is-client'
-import { formatDateTime, OUTLET_TIMEZONES, type LocaleId, type OutletTimezone } from '~/lib/kernel'
+import { formatDateTime, OUTLET_TIMEZONES, type OutletTimezone } from '~/lib/kernel'
 import type { AuditLogView } from '~/modules/audit/shared'
 import {
   actionLabel,
@@ -32,8 +33,8 @@ function ContextItem({ label, value }: { label: string; value: string | null }) 
 }
 
 export function AuditDetailPanel({ row, onClose, canViewSensitive }: AuditDetailPanelProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const isClient = useIsClient()
 
   const outletZone =

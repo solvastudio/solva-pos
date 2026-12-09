@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Card,
@@ -28,7 +29,7 @@ import {
   updateModifierGroupFn,
 } from '~/functions/catalog/modifier.fn'
 import type { ModifierSelectionType } from '~/lib/contracts'
-import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
 import {
   ingredientOptionsQueryOptions,
@@ -51,11 +52,11 @@ export function ModifierGroupsEditor({
   canEdit,
   mode = 'edit',
 }: ModifierGroupsEditorProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const translate = t as (k: string, p?: Record<string, string | number>) => string
   const effectiveCanEdit = mode === 'edit' && canEdit
   const canUnlinkOnly = mode === 'dormant' && canEdit
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { locale } = useLang()
   const toast = useToast()
   const queryClient = useQueryClient()
 

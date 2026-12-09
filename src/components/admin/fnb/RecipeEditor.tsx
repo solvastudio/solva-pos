@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Card,
@@ -18,7 +19,7 @@ import {
   useToast,
 } from '~/components/ui'
 import { saveRecipeFn } from '~/functions/catalog/recipe.fn'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, toMoney } from '~/lib/kernel'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { ingredientOptionsQueryOptions, recipeForSkuQueryOptions } from '~/queries/catalog.queries'
 import { qk } from '~/queries/keys'
@@ -37,9 +38,9 @@ export interface RecipeEditorProps {
 }
 
 export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: RecipeEditorProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const translate = t as (k: string, p?: Record<string, string | number>) => string
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { locale } = useLang()
   const toast = useToast()
   const queryClient = useQueryClient()
   const effectiveCanEdit = mode === 'edit' && canEdit

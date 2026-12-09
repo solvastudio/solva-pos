@@ -26,7 +26,7 @@ vi.mock('~/functions/inventory/stock-read.fn', () => ({
     docNo: 'STO-DRAFT',
     status: 'DRAFT',
     outletId: 'o-a',
-    lines: [{ lineId: 'l-menu', skuId: 'sku-menu', snapshotQty: '3', countedQty: null }],
+    lines: [{ lineId: 'l-menu', skuId: 'sku-menu', skuCode: 'NASI', productName: 'Nasi Goreng', snapshotQty: '3', countedQty: null }],
   }),
   listSkuOptionsFn: async () => [
     {

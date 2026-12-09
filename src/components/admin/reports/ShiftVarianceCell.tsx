@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Check } from '~/components/ui'
 import { formatMoney, toMoney } from '~/lib/kernel'
 
@@ -11,8 +12,8 @@ export interface ShiftVarianceCellProps {
  * (never red/green) with explicit directional sign (`+` / `−`).
  */
 export function ShiftVarianceCell({ variance }: ShiftVarianceCellProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
 
   if (variance === null) {
     return (

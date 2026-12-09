@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Checkbox,
@@ -21,10 +22,10 @@ import {
 import { getGrOutletContextFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { postGrFn, saveGrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
-import { CancelDraftDialog } from './CancelDraftDialog'
+import { StockDocFooter } from './StockDocFooter'
 import {
   DiscountField,
   GR_TABLE_COLS_NO_COST,
@@ -71,8 +72,8 @@ interface GrWarningItem {
 }
 
 export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewCost = false, onDone }: GrFormProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()
@@ -89,7 +90,6 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
   const [warnings, setWarnings] = useState<readonly GrWarningItem[]>([])
   const [confirmPostId, setConfirmPostId] = useState<string | null>(null)
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
-  const [cancelOpen, setCancelOpen] = useState(false)
   // Set by the first Save/Post click; errors then follow the form live (DESIGN CMP-28).
   const [submitMode, setSubmitMode] = useState<'draft' | 'post' | null>(null)
 
@@ -665,30 +665,18 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
         </div>
       ))}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-        <Button variant="danger" size="md" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        {state.id ? (
-          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
-            {t('admin.stock.cancel.button')}
-          </Button>
-        ) : null}
-        <Button variant="secondary" size="md" loading={saveMut.isPending} onClick={() => submit('draft')}>
-          {t('admin.stock.gr.saveDraft')}
-        </Button>
-        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
-        {state.id ? (
-          <Button
-            variant="primary"
-            size="md"
-            loading={preparePostMut.isPending || postMut.isPending}
-            onClick={() => submit('post')}
-          >
-            {t('admin.stock.postGrAction')}
-          </Button>
-        ) : null}
-      </div>
+      <StockDocFooter
+        kind="GR"
+        draftId={state.id}
+        docNo={docNo}
+        postLabel={t('admin.stock.postGrAction')}
+        saving={saveMut.isPending}
+        posting={preparePostMut.isPending || postMut.isPending}
+        onSaveDraft={() => submit('draft')}
+        onPost={() => submit('post')}
+        onDone={onDone}
+        closeVariant="danger"
+      />
 
       <Dialog
         open={confirmPostId !== null}
@@ -714,19 +702,6 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
       >
         <span />
       </Dialog>
-      {state.id ? (
-        <CancelDraftDialog
-          open={cancelOpen}
-          kind="GR"
-          id={state.id}
-          docNo={docNo ?? ''}
-          onClose={() => setCancelOpen(false)}
-          onCanceled={() => {
-            setCancelOpen(false)
-            onDone()
-          }}
-        />
-      ) : null}
     </section>
   )
 }

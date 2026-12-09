@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Chip, DataTable, Inbox, type DataTableColumn } from '~/components/ui'
 import { formatDateTime } from '~/lib/kernel'
 import type { PendingInviteItem } from '~/modules/identity/public'
@@ -28,8 +29,8 @@ export function PendingInvitesSection({
   onReissue,
   onCancel,
 }: PendingInvitesSectionProps) {
-  const { t, i18n } = useTranslation()
-  const localeForDate = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale: localeForDate } = useLang()
 
   const columns: readonly DataTableColumn<PendingInviteItem>[] = [
     {

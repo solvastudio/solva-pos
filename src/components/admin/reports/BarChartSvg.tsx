@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Card } from '~/components/ui'
 import { formatMoney, toMoney } from '~/lib/kernel'
 
@@ -23,8 +24,8 @@ export function BarChartSvg({
   colLabelHeader,
   colValueHeader,
 }: BarChartSvgProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const [showTable, setShowTable] = useState(false)
 
   const resolvedActiveIndex =

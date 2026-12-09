@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
 import { formatMoney, formatQtyText, type Qty } from '~/lib/kernel'
 import { StockChip } from '~/components/pos/StockChip'
@@ -10,8 +11,8 @@ export interface ProductCardProps {
 }
 
 export function ProductCard({ item, onSelect }: ProductCardProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { product, price, stockQty } = item
 
   const disabled = price.kind === 'NO_PRICE'

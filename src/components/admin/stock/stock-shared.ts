@@ -7,6 +7,7 @@ import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import type { MutationActionResult } from '~/modules/identity/shared'
+import type { SavedSku } from './stock-doc-types'
 import { useStockDocsNav } from './stock-docs-context'
 
 /** Error thrown by `unwrapAction` so react-query `onError` receives the server i18n key. */
@@ -117,6 +118,24 @@ export function useSkuOptions(opts: { stockableOnly?: boolean } = {}) {
     const all = query.data ?? []
     return opts.stockableOnly ? all.filter((s) => s.productType !== 'MENU_FNB') : all
   }, [query.data, opts.stockableOnly])
+}
+
+/** Display label `CODE — Product name` of a SKU in stock forms and panels. */
+export function formatSkuLabel(sku: { readonly skuCode: string; readonly productName: string }): string {
+  return `${sku.skuCode} — ${sku.productName}`
+}
+
+/** Item options of a draft line: active SKUs, plus the line's saved SKU when it is no longer active. */
+export function skuSelectOptions(
+  skus: ReadonlyArray<{ readonly skuId: string; readonly skuCode: string; readonly productName: string }>,
+  line: { readonly skuId: string; readonly savedSku?: SavedSku },
+): Array<{ value: string; label: string }> {
+  const options = skus.map((s) => ({ value: s.skuId, label: formatSkuLabel(s) }))
+  const saved = line.savedSku
+  if (saved && saved.skuId === line.skuId && !skus.some((s) => s.skuId === saved.skuId)) {
+    options.push({ value: saved.skuId, label: formatSkuLabel(saved) })
+  }
+  return options
 }
 
 export interface GrDraftLine {

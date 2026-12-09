@@ -1,5 +1,5 @@
 import type { StockAdjustmentDirection, StockAdjustmentReason } from '~/modules/inventory/shared'
-import type { AdjDetailView, MenuWasteLineView } from './stock-doc-types'
+import type { AdjDetailView, MenuWasteLineView, SavedSku } from './stock-doc-types'
 
 export interface AdjFormLine {
   key: string
@@ -10,6 +10,8 @@ export interface AdjFormLine {
   direction: StockAdjustmentDirection | ''
   fromMenuSkuId: string | null
   fromMenuPortions: string | null
+  /** Label of the SKU saved on the draft; shown when that SKU is no longer active. */
+  savedSku?: SavedSku
 }
 
 export interface AdjFormState {
@@ -79,6 +81,7 @@ export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
       direction: detail.reason === 'LAINNYA' || l.fromMenuSkuId ? l.direction : '',
       fromMenuSkuId: l.fromMenuSkuId,
       fromMenuPortions: l.fromMenuPortions,
+      savedSku: { skuId: l.skuId, skuCode: l.skuCode, productName: l.productName, uomCode: l.uomCode },
     })),
   }
 }

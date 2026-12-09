@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import type { BillItemModifierInput } from '~/lib/contracts'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -64,8 +65,8 @@ export function ModifierSheet({
   onOpenChange,
   onSubmit,
 }: ModifierSheetProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const noteId = useId()
 
   const [selected, setSelected] = useState<Map<string, number>>(new Map())

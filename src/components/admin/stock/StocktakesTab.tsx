@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { AuditPager } from '~/components/admin/audit/AuditPager'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Chip, DateInput, Dialog, Field, QTY_INPUT_INVALID, QtyInput, Select, useToast, type DataTableColumn } from '~/components/ui'
@@ -13,7 +14,7 @@ import {
 import { CancelDraftDialog } from './CancelDraftDialog'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { STOCK_DOC_PAGE_SIZE } from '~/lib/contracts/inventory'
-import { formatBusinessDate, formatQtyText, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate, formatQtyText } from '~/lib/kernel'
 import { BarcodeScanInput } from './BarcodeScanInput'
 import { StockDocFilters } from './StockDocFilters'
 import type { StocktakeRow } from './stock-doc-types'
@@ -28,15 +29,14 @@ import {
   unwrapAction,
   useFormIssues,
   useOutletOptions,
-  useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
   type StockDocFilterState,
 } from './stock-shared'
 
 export function StocktakesTab() {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()
@@ -208,13 +208,12 @@ export function StocktakesTab() {
 }
 
 function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: () => void }) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const skus = useSkuOptions()
   const detailQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'stocktake', stocktakeId],
     queryFn: () => getStocktakeFn({ data: { id: stocktakeId } }),
@@ -281,9 +280,8 @@ function CountDialog({ stocktakeId, onClose }: { stocktakeId: string; onClose: (
         <BarcodeScanInput id="cnt-scan" onScan={handleScan} />
         <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
         {(d?.lines ?? []).map((l) => {
-          const sku = skus.find((s) => s.skuId === l.skuId)
           return (
-            <Field key={l.lineId} label={`${sku?.skuCode ?? l.skuId} — ${t('admin.stock.snapshotQty', { qty: formatQtyText(l.snapshotQty, locale) })}`} htmlFor={`cnt-${l.lineId}`}>
+            <Field key={l.lineId} label={`${l.skuCode} — ${t('admin.stock.snapshotQty', { qty: formatQtyText(l.snapshotQty, locale) })}`} htmlFor={`cnt-${l.lineId}`}>
               <QtyInput
                 id={`cnt-${l.lineId}`}
                 value={counts[l.lineId] ?? l.countedQty ?? ''}

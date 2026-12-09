@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Card,
@@ -31,8 +32,8 @@ export function AttentionSection({
   importResult = null,
   busy = false,
 }: AttentionSectionProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const idPrefix = useId()
 
   const [selectedId, setSelectedId] = useState<string | null>(items[0]?.id ?? null)

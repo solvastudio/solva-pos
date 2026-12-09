@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
@@ -14,7 +15,7 @@ import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportPurchaseSummaryCsvFn, getPurchaseSummaryFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
-import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, toMoney } from '~/lib/kernel'
 import {
   PURCHASE_SUMMARY_GROUP_BY,
   type PurchaseSummaryGroupBy,
@@ -27,8 +28,8 @@ export const Route = createFileRoute('/$tenant/admin/_authed/reports/purchases')
 })
 
 function AdminPurchaseSummaryPage() {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
 

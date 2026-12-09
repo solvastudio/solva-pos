@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Minus, Percent, Plus, Trash2 } from '~/components/ui/icons'
 import { formatMoney, formatQtyText, toMoney, type Money } from '~/lib/kernel'
 
@@ -44,8 +45,8 @@ export function BillItemRow({
   onOpenDiscount,
   onRequestVoid,
 }: BillItemRowProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const numQty = Number(item.qty)
 
   return (

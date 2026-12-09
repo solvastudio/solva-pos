@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Chip,
@@ -48,7 +49,7 @@ function formatOffsetLabel(offsetMs: number | null): string {
 }
 
 export function DevicesTab({ tenantSlug }: DevicesTabProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const formIdPrefix = useId()
@@ -116,7 +117,7 @@ export function DevicesTab({ tenantSlug }: DevicesTabProps) {
     [activeDeviceRegisters, registers],
   )
 
-  const localeForDate = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { locale: localeForDate } = useLang()
 
   const pairMutation = useMutation({
     retry: 0,

@@ -21,7 +21,7 @@ import {
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { catalogNames, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -134,6 +134,7 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
     expect(await balance(t, pkpOutletId)).toEqual({ qty: '40', value: 44000 })
 
     const detail = await getPurchaseReturn(t.actor, draft.id)
+    for (const l of detail.lines) expect(l).toMatchObject(await catalogNames(t.tenantId, l.skuId))
     expect(detail.lines[0]).toMatchObject({
       ppnAlloc: 2200,
       costValue: 22000,
@@ -142,6 +143,7 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
     })
 
     const [netState] = await listGrLineNetStates(t.actor, gr.id)
+    expect(netState).toMatchObject(await catalogNames(t.tenantId, netState!.skuId))
     expect(netState).toMatchObject({
       netQtyBase: '80',
       netCostValue: 88000,

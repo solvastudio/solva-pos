@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
 import { formatMoney, formatQtyText, parseQtyLocale, type Money } from '~/lib/kernel'
 import { Minus, PencilLine, Percent, Plus, Trash2 } from '~/components/ui/icons'
@@ -38,8 +39,8 @@ export function CartLineRow({
   onOpenDiscount,
   onRemove,
 }: CartLineRowProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const rowRef = useRef<HTMLDivElement | null>(null)
   const [qtyDraft, setQtyDraft] = useState<string>(() => formatQtyText(line.qty, locale))
   const [qtyError, setQtyError] = useState<string | null>(null)

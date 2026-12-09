@@ -1,15 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Chip, SidePanel } from '~/components/ui'
 import { getGrrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { formatBusinessDate, formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   formatOutletName,
+  formatSkuLabel,
   stockDocStatusChip,
   stockDocStatusLabel,
   useOutletOptions,
-  useSkuOptions,
 } from './stock-shared'
 
 export interface GrrDetailPanelProps {
@@ -25,12 +26,11 @@ function formatSigned(n: number, locale: LocaleId): string {
 }
 
 export function GrrDetailPanel({ grrId, canViewCost, onCopy, onClose }: GrrDetailPanelProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
-  const skus = useSkuOptions({ stockableOnly: true })
   const suppliersQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'suppliers', true],
     queryFn: () => listSuppliersFn({ data: { includeInactive: true } }),
@@ -46,10 +46,6 @@ export function GrrDetailPanel({ grrId, canViewCost, onCopy, onClose }: GrrDetai
   const dash = t('common.dash')
   const fmt = (n: number) => formatMoney(toMoney(n), locale)
   const supplierName = d ? ((suppliersQuery.data ?? []).find((s) => s.id === d.supplierId)?.name ?? dash) : dash
-  const skuLabel = (skuId: string) => {
-    const sku = skus.find((s) => s.skuId === skuId)
-    return sku ? `${sku.skuCode} — ${sku.productName}` : skuId
-  }
 
   return (
     <SidePanel
@@ -127,7 +123,7 @@ export function GrrDetailPanel({ grrId, canViewCost, onCopy, onClose }: GrrDetai
               <tbody>
                 {d.lines.map((l) => (
                   <tr key={l.id} className="border-b border-line last:border-b-0">
-                    <td className="p-2">{skuLabel(l.skuId)}</td>
+                    <td className="p-2">{formatSkuLabel(l)}</td>
                     <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qty, locale)}</td>
                     <td className="p-2 text-right font-mono tabular-nums">{fmt(l.ppnAlloc)}</td>
                     {canViewCost ? (

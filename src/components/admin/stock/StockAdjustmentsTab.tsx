@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { AuditPager } from '~/components/admin/audit/AuditPager'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Chip, Plus, useToast, type DataTableColumn } from '~/components/ui'
@@ -8,7 +9,7 @@ import { getAdjFn, listAdjPageFn } from '~/functions/inventory/stock-read.fn'
 import { previewMenuWasteFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { STOCK_DOC_PAGE_SIZE } from '~/lib/contracts/inventory'
-import { formatBusinessDate, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate } from '~/lib/kernel'
 import type { BusinessType } from '~/modules/identity/shared'
 import { addMenuLines, copyAdjToDraft, fromAdjDetail, type AdjFormState } from './adj-form-state'
 import { AdjDetailPanel } from './AdjDetailPanel'
@@ -34,8 +35,8 @@ export interface StockAdjustmentsTabProps {
 }
 
 export function StockAdjustmentsTab({ canViewCost, businessType }: StockAdjustmentsTabProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()

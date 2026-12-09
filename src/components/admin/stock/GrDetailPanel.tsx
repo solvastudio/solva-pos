@@ -1,13 +1,15 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Checkbox, Chip, DateInput, Dialog, Field, Input, Select, SidePanel, useToast } from '~/components/ui'
 import { getGrFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { updateGrHeaderFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
-import { formatBusinessDate, formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate, formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import {
   formatOutletName,
+  formatSkuLabel,
   stockDocStatusChip,
   stockDocStatusLabel,
   unwrapAction,
@@ -27,8 +29,8 @@ export interface GrDetailPanelProps {
 }
 
 export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onCopy, onClose }: GrDetailPanelProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()
@@ -225,7 +227,7 @@ export function GrDetailPanel({ grId, canViewCost, canCostAdjust, onCopy, onClos
                       }).unitCost
                     return (
                       <tr key={l.id} className="border-b border-line last:border-b-0">
-                        <td className="p-2">{`${l.skuCode} — ${l.productName}`}</td>
+                        <td className="p-2">{formatSkuLabel(l)}</td>
                         <td className="p-2">{l.uomCode}</td>
                         <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qty, locale)}</td>
                         <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qtyBonus, locale)}</td>

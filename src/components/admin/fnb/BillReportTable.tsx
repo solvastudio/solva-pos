@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Chip, type DataTableColumn } from '~/components/ui'
 import { formatMoney, toMoney } from '~/lib/kernel'
@@ -17,8 +18,8 @@ export function BillReportTable({
   duplicateRows = [],
   loading = false,
 }: BillReportTableProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
 
   const orphanColumns: readonly DataTableColumn<OpsOrphanBillRow>[] = [
     { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },

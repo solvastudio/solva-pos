@@ -197,6 +197,8 @@ describe('StockAdjustmentsTab', () => {
               id: 'l1',
               lineNo: 1,
               skuId: SKU_MILK,
+              skuCode: 'SUSU',
+              productName: 'Susu UHT',
               uomId: UOM_ID,
               uomCode: 'pcs',
               direction: 'OUT',
@@ -244,6 +246,57 @@ describe('StockAdjustmentsTab', () => {
         data: { kind: 'ADJ', id: 'adj-draft', reason: 'miscounted' },
       }),
     )
+  })
+
+  it('keeps the item of a draft line whose SKU was deactivated', async () => {
+    const user = userEvent.setup()
+    listAdjMock.mockResolvedValue({
+      rows: [
+        {
+          id: 'adj-old',
+          docNo: 'DRAFT-ADJ-OLD',
+          status: 'DRAFT',
+          outletId: OUTLET_A.id,
+          businessDate: '2026-12-01',
+          reason: 'RUSAK',
+          lineCount: 1,
+        },
+      ],
+      total: 1,
+    })
+    getAdjMock.mockResolvedValue({
+      id: 'adj-old',
+      docNo: 'DRAFT-ADJ-OLD',
+      status: 'DRAFT',
+      cancelReason: null,
+      outletId: OUTLET_A.id,
+      businessDate: '2026-12-01',
+      reason: 'RUSAK',
+      note: null,
+      totalValueDelta: null,
+      lines: [
+        {
+          id: 'l1',
+          lineNo: 1,
+          // Not in the active SKU options: the SKU was deactivated after the draft was saved.
+          skuId: 'sku-retired',
+          skuCode: 'OLD-MILK',
+          productName: 'Retired Milk',
+          uomId: UOM_ID,
+          uomCode: 'pcs',
+          direction: 'OUT',
+          qty: '2',
+          qtyBase: '2',
+          fromMenuSkuId: null,
+          fromMenuPortions: null,
+          valueDelta: null,
+        },
+      ],
+    })
+
+    renderTab('RETAIL')
+    await user.click((await screen.findAllByRole('button', { name: 'DRAFT-ADJ-OLD' }))[0]!)
+    expect(await screen.findByText('OLD-MILK — Retired Milk')).toBeTruthy()
   })
 
   it('filters and paginates ADJ list', async () => {
@@ -313,6 +366,8 @@ describe('StockAdjustmentsTab', () => {
           id: 'l1',
           lineNo: 1,
           skuId: SKU_MILK,
+          skuCode: 'OLD-MILK',
+          productName: 'Retired Milk',
           uomId: UOM_ID,
           uomCode: 'pcs',
           direction: 'OUT',
@@ -329,6 +384,8 @@ describe('StockAdjustmentsTab', () => {
     await screen.findAllByText('ADJ-C')
 
     await user.click(screen.getAllByRole('button', { name: 'ADJ-C' })[0]!)
+    // The panel labels lines from the server detail, not from the active SKU list.
+    expect((await screen.findAllByText('OLD-MILK — Retired Milk')).length).toBeGreaterThan(0)
     await user.click(await screen.findByRole('button', { name: 'Copy to new draft' }))
 
     await vi.waitFor(() =>

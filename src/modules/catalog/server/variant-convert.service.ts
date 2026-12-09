@@ -45,10 +45,9 @@ import { listActivePriceEntriesBySku, upsertPriceEntryBatch } from './price.repo
 import { findProductById, updateProductRow } from './product.repo'
 import { listSkuUomsBySkuIds, upsertSkuUomBatch, type SkuUomRow } from './sku-uom.repo'
 import {
-  insertAttributeValueRow,
-  insertProductAttributeRow,
+  insertAttributeValueBatch,
+  insertProductAttributeBatch,
   insertSkuAttributeValueBatch,
-  insertSkuAttributeValueRow,
   listAttributeValuesByAttributes,
   listProductAttributes,
   listSkusByIds,
@@ -146,24 +145,20 @@ export async function convertToVariants(
             hasVariants: true,
             nowIso,
           })
-          for (const a of preparedAttrs) {
-            await insertProductAttributeRow(tx, w.tenantId, w.actorUserId, {
-              id: a.id,
-              productId: prod.id,
-              name: a.name,
-              sortOrder: a.sortOrder,
-              nowIso,
-            })
-            for (const v of a.values) {
-              await insertAttributeValueRow(tx, w.tenantId, w.actorUserId, {
-                id: v.id,
-                attributeId: a.id,
-                value: v.value,
-                sortOrder: v.sortOrder,
-                nowIso,
-              })
-            }
-          }
+          await insertProductAttributeBatch(
+            tx,
+            w.tenantId,
+            w.actorUserId,
+            preparedAttrs.map((a) => ({ id: a.id, productId: prod.id, name: a.name, sortOrder: a.sortOrder, nowIso })),
+          )
+          await insertAttributeValueBatch(
+            tx,
+            w.tenantId,
+            w.actorUserId,
+            preparedAttrs.flatMap((a) =>
+              a.values.map((v) => ({ id: v.id, attributeId: a.id, value: v.value, sortOrder: v.sortOrder, nowIso })),
+            ),
+          )
 
           // The existing SKU keeps id, code, stock, cost, prices and barcodes (BR-CAT-028).
           const updatedOldSku = await updateSkuRow(tx, w, {
@@ -172,14 +167,12 @@ export async function convertToVariants(
             isDefault: false,
             nowIso,
           })
-          for (const v of existingCombo) {
-            await insertSkuAttributeValueRow(tx, w.tenantId, w.actorUserId, {
-              id: newIdFrom(deps),
-              skuId: oldSku.id,
-              attributeValueId: v.id,
-              nowIso,
-            })
-          }
+          await insertSkuAttributeValueBatch(
+            tx,
+            w.tenantId,
+            w.actorUserId,
+            existingCombo.map((v) => ({ id: newIdFrom(deps), skuId: oldSku.id, attributeValueId: v.id, nowIso })),
+          )
 
           const skuItems = toCreate.map((spec, idx) => ({
             id: newIdFrom(deps),

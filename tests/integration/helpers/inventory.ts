@@ -1,4 +1,5 @@
 import { webcrypto } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import { createIdGenerator } from '~/lib/kernel'
 import {
   createLegalEntity,
@@ -9,6 +10,7 @@ import {
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
+import { withTenant } from '~/server/db'
 import { masterTx } from './master'
 import { uniqueSlug } from './tenants'
 
@@ -174,5 +176,18 @@ export async function addSkuUom(tenantId: string, skuId: string, code: string, f
       [tenantId, v, skuId, uomId, factor],
     )
     return uomId
+  })
+}
+
+/** Current SKU code and product name of one SKU, read straight from the catalog (expected value for label checks). */
+export async function catalogNames(tenantId: string, skuId: string): Promise<{ skuCode: string; productName: string }> {
+  return withTenant(tenantId, async (tx) => {
+    const res = await tx.execute<{ sku_code: string; product_name: string }>(sql`
+      SELECT s.sku_code, p.name AS product_name FROM sku s
+      JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+      WHERE s.tenant_id = ${tenantId}::uuid AND s.id = ${skuId}::uuid`)
+    const row = res.rows[0]
+    if (!row) throw new Error(`SKU ${skuId} not found`)
+    return { skuCode: row.sku_code, productName: row.product_name }
   })
 }

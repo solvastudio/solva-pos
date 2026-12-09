@@ -20,6 +20,7 @@ import {
 } from '~/modules/inventory/public'
 import { closePools } from '~/server/db'
 import {
+  catalogNames,
   enableOutletInventory,
   masterUpdate,
   setupInventoryTenant,
@@ -78,6 +79,15 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
     expect((await listGr(t.actor)).length).toBeGreaterThan(0)
     expect((await listTransfers(t.actor)).map((r) => r.id)).toEqual([transfer.id])
     expect((await listStocktakes(t.actor)).map((r) => r.id)).toEqual([stocktake.id])
+
+    // Detail lines carry the catalog labels of their SKU.
+    const transferDetail = await getTransfer(t.actor, transfer.id)
+    const stocktakeDetail = await getStocktake(t.actor, stocktake.id)
+    expect(transferDetail.lines).toHaveLength(1)
+    expect(stocktakeDetail.lines).toHaveLength(1)
+    for (const l of [...transferDetail.lines, ...stocktakeDetail.lines]) {
+      expect(l).toMatchObject(await catalogNames(t.tenantId, l.skuId))
+    }
 
     // Outlet A manager sees the A documents.
     const grA = await listGr(managerA)

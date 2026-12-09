@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { z } from 'zod'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
@@ -41,8 +42,8 @@ function formatSignedMoney(n: number, locale: LocaleId): string {
 }
 
 function AdminStockCardPage() {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
   const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false

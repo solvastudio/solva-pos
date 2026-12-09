@@ -188,7 +188,7 @@ describe('TransfersTab', () => {
       businessDate: '2026-11-20',
       note: null,
       cancelReason: null,
-      lines: [{ lineId: 'l1', skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '3', qtySentBase: '3', valueSent: null, qtyReceivedBase: null }],
+      lines: [{ lineId: 'l1', skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '3', qtySentBase: '3', valueSent: null, qtyReceivedBase: null }],
     })
     renderTab()
     await screen.findAllByText('DRAFT-TRF')
@@ -226,7 +226,7 @@ describe('TransfersTab', () => {
       businessDate: '2026-11-20',
       note: null,
       cancelReason: null,
-      lines: [{ lineId: 'l1', skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '2', qtySentBase: '2', valueSent: null, qtyReceivedBase: null }],
+      lines: [{ lineId: 'l1', skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '2', qtySentBase: '2', valueSent: null, qtyReceivedBase: null }],
     })
 
     renderTab()
@@ -305,10 +305,10 @@ describe('TransfersTab', () => {
         lines:
           id === 'trf-2'
             ? [
-                { lineId: 'l1', skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '1', qtySentBase: '1', valueSent: null, qtyReceivedBase: '1' },
-                { lineId: 'l2', skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '2', qtySentBase: '2', valueSent: null, qtyReceivedBase: '2' },
+                { lineId: 'l1', skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '1', qtySentBase: '1', valueSent: null, qtyReceivedBase: '1' },
+                { lineId: 'l2', skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '2', qtySentBase: '2', valueSent: null, qtyReceivedBase: '2' },
               ]
-            : [{ lineId: 'l1', skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '4', qtySentBase: '4', valueSent: null, qtyReceivedBase: '4' }],
+            : [{ lineId: 'l1', skuId: 'sku-1', skuCode: 'SUSU', productName: 'Susu UHT', uomId: 'u-pcs', uomCode: 'pcs', qtyInput: '4', qtySentBase: '4', valueSent: null, qtyReceivedBase: '4' }],
       }
     })
 

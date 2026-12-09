@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID, QtyInput, Select, useToast } from '~/components/ui'
 import { getGrFn, listGrFn, listGrLineNetStatesFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { postGrrFn, previewGrrFn, saveGrrDraftFn } from '~/functions/inventory/stock-write.fn'
@@ -14,8 +15,8 @@ import {
   type GrrFormState,
 } from './grr-form-state'
 import type { GrrPostResultView, GrRow } from './stock-doc-types'
-import { CancelDraftDialog } from './CancelDraftDialog'
-import { unwrapAction, useFormIssues, useSkuOptions, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
+import { StockDocFooter } from './StockDocFooter'
+import { formatSkuLabel, unwrapAction, useFormIssues, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
 export interface GrrFormProps {
   initial: GrrFormState | null
@@ -31,13 +32,12 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
 }
 
 export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GrrFormProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const skus = useSkuOptions({ stockableOnly: true })
 
   const [state, setState] = useState<GrrFormState>(() => initial ?? emptyGrrForm(goodsReceiptId ?? ''))
   const [syncedGrId, setSyncedGrId] = useState<string>(() =>
@@ -115,7 +115,6 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   const form = useFormIssues(issues)
 
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
-  const [cancelOpen, setCancelOpen] = useState(false)
 
   const saveMut = useMutation({
     mutationFn: async () => unwrapAction(await saveGrrDraftFn({ data: toGrrDraftInput(state) })),
@@ -156,9 +155,10 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
     },
   })
 
+  // Labels come from the receipt lines, so a SKU deactivated after the receipt still shows its name.
   const skuLabel = (skuId: string) => {
-    const sku = skus.find((s) => s.skuId === skuId)
-    return sku ? `${sku.skuCode} — ${sku.productName}` : skuId
+    const view = (netStatesQuery.data ?? []).find((v) => v.skuId === skuId)
+    return view ? formatSkuLabel(view) : skuId
   }
 
   const totalOutFromStock = useMemo(() => {
@@ -299,35 +299,17 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-        <Button variant="secondary" size="md" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        {state.id ? (
-          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
-            {t('admin.stock.cancel.button')}
-          </Button>
-        ) : null}
-        <Button
-          variant="secondary"
-          size="md"
-          loading={saveMut.isPending}
-          onClick={() => form.guard() && saveMut.mutate()}
-        >
-          {t('admin.stock.gr.saveDraft')}
-        </Button>
-        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
-        {state.id ? (
-          <Button
-            variant="primary"
-            size="md"
-            loading={preparePostMut.isPending || postMut.isPending}
-            onClick={() => form.guard() && preparePostMut.mutate()}
-          >
-            {t('admin.stock.grr.postAction')}
-          </Button>
-        ) : null}
-      </div>
+      <StockDocFooter
+        kind="GRR"
+        draftId={state.id}
+        docNo={docNo}
+        postLabel={t('admin.stock.grr.postAction')}
+        saving={saveMut.isPending}
+        posting={preparePostMut.isPending || postMut.isPending}
+        onSaveDraft={() => form.guard() && saveMut.mutate()}
+        onPost={() => form.guard() && preparePostMut.mutate()}
+        onDone={onDone}
+      />
 
       <Dialog
         open={previewResult !== null}
@@ -367,19 +349,6 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
           ) : null}
         </div>
       </Dialog>
-      {state.id ? (
-        <CancelDraftDialog
-          open={cancelOpen}
-          kind="GRR"
-          id={state.id}
-          docNo={docNo ?? ''}
-          onClose={() => setCancelOpen(false)}
-          onCanceled={() => {
-            setCancelOpen(false)
-            onDone()
-          }}
-        />
-      ) : null}
     </section>
   )
 }

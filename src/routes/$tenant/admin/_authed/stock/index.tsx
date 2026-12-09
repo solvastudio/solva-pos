@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import {
   Button,
@@ -33,8 +34,8 @@ type Scope = 'ALL' | 'NEGATIVE' | 'IN_TRANSIT'
 
 /** R-02 — Stock & Inventory Value (PRD §12 R-02). Figures come from the service; this page only displays them. */
 function AdminStockPage() {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()

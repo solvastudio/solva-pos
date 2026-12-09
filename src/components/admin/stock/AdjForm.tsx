@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import {
   Button,
   Dialog,
@@ -36,11 +37,13 @@ import {
   type AdjFormState,
 } from './adj-form-state'
 import { BarcodeScanInput } from './BarcodeScanInput'
-import { CancelDraftDialog } from './CancelDraftDialog'
+import { StockDocFooter } from './StockDocFooter'
 import type { AdjPostResultView } from './stock-doc-types'
 import {
   addOneScanQty,
+  formatSkuLabel,
   scanMatchesUnit,
+  skuSelectOptions,
   unwrapAction,
   useFormIssues,
   useOutletOptions,
@@ -64,8 +67,8 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
 }
 
 export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType, onDone }: AdjFormProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
   const toast = useToast()
   const showStockError = useStockErrorToast()
@@ -83,7 +86,6 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
   const [wastePortions, setWastePortions] = useState('1')
   const [wasteError, setWasteError] = useState<string | null>(null)
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
-  const [cancelOpen, setCancelOpen] = useState(false)
 
   const updateLine = (key: string, patch: Partial<AdjFormLine>) =>
     setState((cur) => ({
@@ -291,10 +293,7 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
                     disabled={line.fromMenuSkuId !== null}
                     options={[
                       { value: '', label: t('admin.stock.chooseItem') },
-                      ...stockableSkus.map((s) => ({
-                        value: s.skuId,
-                        label: `${s.skuCode} — ${s.productName}`,
-                      })),
+                      ...skuSelectOptions(stockableSkus, line),
                     ]}
                     value={line.skuId}
                     onValueChange={(v) => updateLine(line.key, { skuId: v, uomId: '', uomCode: '' })}
@@ -413,35 +412,17 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-        <Button variant="secondary" size="md" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        {state.id ? (
-          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
-            {t('admin.stock.cancel.button')}
-          </Button>
-        ) : null}
-        <Button
-          variant="secondary"
-          size="md"
-          loading={saveMut.isPending}
-          onClick={() => form.guard() && saveMut.mutate()}
-        >
-          {t('admin.stock.gr.saveDraft')}
-        </Button>
-        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
-        {state.id ? (
-          <Button
-            variant="primary"
-            size="md"
-            loading={preparePostMut.isPending || postMut.isPending}
-            onClick={() => form.guard() && preparePostMut.mutate()}
-          >
-            {t('admin.stock.adj.postAction')}
-          </Button>
-        ) : null}
-      </div>
+      <StockDocFooter
+        kind="ADJ"
+        draftId={state.id}
+        docNo={docNo}
+        postLabel={t('admin.stock.adj.postAction')}
+        saving={saveMut.isPending}
+        posting={preparePostMut.isPending || postMut.isPending}
+        onSaveDraft={() => form.guard() && saveMut.mutate()}
+        onPost={() => form.guard() && preparePostMut.mutate()}
+        onDone={onDone}
+      />
 
       <Dialog
         open={wasteOpen}
@@ -475,7 +456,7 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
               invalid={wasteForm.has('menu')}
               options={[
                 { value: '', label: t('admin.stock.chooseItem') },
-                ...menuSkus.map((m) => ({ value: m.skuId, label: `${m.skuCode} — ${m.productName}` })),
+                ...menuSkus.map((m) => ({ value: m.skuId, label: formatSkuLabel(m) })),
               ]}
               value={wasteMenuSkuId}
               onValueChange={setWasteMenuSkuId}
@@ -537,19 +518,6 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
           ) : null}
         </div>
       </Dialog>
-      {state.id ? (
-        <CancelDraftDialog
-          open={cancelOpen}
-          kind="ADJ"
-          id={state.id}
-          docNo={docNo ?? ''}
-          onClose={() => setCancelOpen(false)}
-          onCanceled={() => {
-            setCancelOpen(false)
-            onDone()
-          }}
-        />
-      ) : null}
     </section>
   )
 }

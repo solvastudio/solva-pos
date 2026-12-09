@@ -2,7 +2,7 @@ import { webcrypto } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import { createIdGenerator, parseQty, toMoney } from '~/lib/kernel'
 import { applyMovements } from '~/modules/inventory/public'
-import { findGrInBalSeq, sumLaterInQty } from '~/modules/inventory/server/fifo-semu.repo'
+import { findGrInBalSeqs, sumLaterInQty } from '~/modules/inventory/server/fifo-semu.repo'
 import { closePools, withTenant } from '~/server/db'
 import { setupInventoryTenant } from './helpers/inventory'
 
@@ -69,8 +69,16 @@ describe('fifo-semu repo (BR-HPP-009)', () => {
         },
       ])
 
-      const seq = await findGrInBalSeq(tx, t.tenantId, sourceA, t.skuA)
-      expect(seq).toBe(1)
+      const seqs = await findGrInBalSeqs(tx, t.tenantId, t.outletA, [
+        { grLineId: sourceA, skuId: t.skuA },
+        { grLineId: sourceA, skuId: t.skuB },
+        { grLineId: idGen.newId(), skuId: t.skuA },
+      ])
+      // Only the pair with a GR_IN movement is found; a wrong SKU or an unknown line is absent.
+      expect([...seqs.entries()]).toEqual([[sourceA, 1]])
+      // The anchor is only looked up at the receipt's own outlet.
+      expect((await findGrInBalSeqs(tx, t.tenantId, t.outletB, [{ grLineId: sourceA, skuId: t.skuA }])).size).toBe(0)
+      const seq = seqs.get(sourceA)
 
       const later1 = await sumLaterInQty(tx, t.tenantId, {
         outletId: t.outletA,

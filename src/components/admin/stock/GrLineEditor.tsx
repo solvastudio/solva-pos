@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Checkbox, Field, IconButton, Input, MoneyInput, QtyInput, Segmented, Select, Trash2 } from '~/components/ui'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { grLinePricePair, unitChangePatch, type DiscountKind, type GrFormLine } from './gr-form-state'
-import type { useSkuOptions } from './stock-shared'
+import { skuSelectOptions, type useSkuOptions } from './stock-shared'
 
 type SkuOption = ReturnType<typeof useSkuOptions>[number]
 
@@ -127,6 +127,8 @@ export function GrLineEditor({
 }: GrLineEditorProps) {
   const { t } = useTranslation()
   const sku = skus.find((s) => s.skuId === line.skuId)
+  // A deactivated SKU is missing from `skus`; the draft's saved label keeps its item and unit visible.
+  const savedSku = !sku && line.savedSku?.skuId === line.skuId ? line.savedSku : undefined
   const dash = t('common.dash')
   const gridCols = canViewCost ? GR_TABLE_COLS_WITH_COST : GR_TABLE_COLS_NO_COST
   const price = grLinePricePair(line)
@@ -145,7 +147,7 @@ export function GrLineEditor({
           ariaLabel={t('admin.stock.colItem')}
           options={[
             { value: '', label: t('admin.stock.chooseItem') },
-            ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` })),
+            ...skuSelectOptions(skus, line),
           ]}
           value={line.skuId}
           onValueChange={(v) => onChange({ skuId: v, uomId: '', uomCode: '', taxable: null })}
@@ -161,7 +163,13 @@ export function GrLineEditor({
           size="md"
           ariaLabel={t('admin.stock.gr.colUnit')}
           disabled={!sku}
-          options={(sku?.uoms ?? []).map((u) => ({ value: u.uomId, label: u.uomCode }))}
+          options={
+            sku
+              ? sku.uoms.map((u) => ({ value: u.uomId, label: u.uomCode }))
+              : savedSku
+                ? [{ value: line.uomId, label: savedSku.uomCode }]
+                : []
+          }
           value={line.uomId || sku?.baseUomId || ''}
           onValueChange={(v) => {
             const u = sku?.uoms.find((x) => x.uomId === v)

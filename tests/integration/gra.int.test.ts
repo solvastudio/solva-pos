@@ -6,6 +6,7 @@ import {
   applyMovements,
   createStocktake,
   getGr,
+  getGrAdjustment,
   listSuppliers,
   postGr,
   postGrAdjustment,
@@ -16,7 +17,7 @@ import {
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { catalogNames, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -97,6 +98,9 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
     })
     const posted = await postGrAdjustment(t.actor, draft.id)
     expect(posted.docNo).toMatch(/^GRA-OUT01-\d{4}-0001$/)
+    const detail = await getGrAdjustment(t.actor, draft.id)
+    expect(detail.lines).toHaveLength(1)
+    for (const l of detail.lines) expect(l).toMatchObject(await catalogNames(t.tenantId, l.skuId))
     expect(await balance(t)).toEqual({ qty: '110', value: 126000 })
 
     await withTenant(t.tenantId, async (tx) => {

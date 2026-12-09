@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { ReturnDoneCard } from '~/components/pos/returns/ReturnDoneCard'
 import { ReturnLineCard } from '~/components/pos/returns/ReturnLineCard'
@@ -74,8 +75,8 @@ export function ReturnScreen({
   initialInvoiceNo,
   bootResult,
 }: ReturnScreenProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const shell = usePosShellActions(tenant, bootResult)
 
   const [lookupInput, setLookupInput] = useState(initialInvoiceNo ?? '')

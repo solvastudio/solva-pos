@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID, QtyInput, Segmented, Select, useToast } from '~/components/ui'
 import { getGrFn, listGrFn, listGrLineNetStatesFn } from '~/functions/inventory/stock-read.fn'
 import { postGraFn, previewGraFn, saveGraDraftFn } from '~/functions/inventory/stock-write.fn'
@@ -21,8 +22,8 @@ import {
   type GraFormState,
 } from './gra-form-state'
 import type { GraPostResultView, GrRow } from './stock-doc-types'
-import { CancelDraftDialog } from './CancelDraftDialog'
-import { unwrapAction, useFormIssues, useSkuOptions, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
+import { StockDocFooter } from './StockDocFooter'
+import { formatSkuLabel, unwrapAction, useFormIssues, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
 export interface GraFormProps {
   initial: GraFormState | null
@@ -46,13 +47,12 @@ function isNonZeroQtyText(raw: string): boolean {
 }
 
 export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GraFormProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const skus = useSkuOptions({ stockableOnly: true })
 
   const [state, setState] = useState<GraFormState>(
     () => initial ?? emptyGraForm(goodsReceiptId ?? ''),
@@ -185,7 +185,6 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   const form = useFormIssues(issues)
 
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
-  const [cancelOpen, setCancelOpen] = useState(false)
 
   const saveMut = useMutation({
     mutationFn: async () => unwrapAction(await saveGraDraftFn({ data: toGraDraftInput(state) })),
@@ -226,11 +225,12 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
     },
   })
 
+  // Labels come from the receipt lines, so a SKU deactivated after the receipt still shows its name.
   const skuInfo = (skuId: string) => {
-    const sku = skus.find((s) => s.skuId === skuId)
+    const view = (netStatesQuery.data ?? []).find((v) => v.skuId === skuId)
     return {
-      label: sku ? `${sku.skuCode} — ${sku.productName}` : skuId,
-      uomCode: sku?.baseUomCode ?? '',
+      label: view ? formatSkuLabel(view) : skuId,
+      uomCode: view?.baseUomCode ?? '',
     }
   }
 
@@ -538,35 +538,17 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
         />
       </Field>
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-line pt-4">
-        <Button variant="secondary" size="md" onClick={onDone}>
-          {t('common.cancel')}
-        </Button>
-        {state.id ? (
-          <Button variant="secondary" size="md" onClick={() => setCancelOpen(true)}>
-            {t('admin.stock.cancel.button')}
-          </Button>
-        ) : null}
-        <Button
-          variant="secondary"
-          size="md"
-          loading={saveMut.isPending}
-          onClick={() => form.guard() && saveMut.mutate()}
-        >
-          {t('admin.stock.gr.saveDraft')}
-        </Button>
-        {/* A new document is saved as a draft before it can be posted (DESIGN SCR-A06). */}
-        {state.id ? (
-          <Button
-            variant="primary"
-            size="md"
-            loading={preparePostMut.isPending || postMut.isPending}
-            onClick={() => form.guard() && preparePostMut.mutate()}
-          >
-            {t('admin.stock.gra.postAction')}
-          </Button>
-        ) : null}
-      </div>
+      <StockDocFooter
+        kind="GRA"
+        draftId={state.id}
+        docNo={docNo}
+        postLabel={t('admin.stock.gra.postAction')}
+        saving={saveMut.isPending}
+        posting={preparePostMut.isPending || postMut.isPending}
+        onSaveDraft={() => form.guard() && saveMut.mutate()}
+        onPost={() => form.guard() && preparePostMut.mutate()}
+        onDone={onDone}
+      />
 
       <Dialog
         open={previewResult !== null}
@@ -623,19 +605,6 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
           <p className="text-ink-soft">{t('admin.stock.gra.postHelp')}</p>
         </div>
       </Dialog>
-      {state.id ? (
-        <CancelDraftDialog
-          open={cancelOpen}
-          kind="GRA"
-          id={state.id}
-          docNo={docNo ?? ''}
-          onClose={() => setCancelOpen(false)}
-          onCanceled={() => {
-            setCancelOpen(false)
-            onDone()
-          }}
-        />
-      ) : null}
     </section>
   )
 }

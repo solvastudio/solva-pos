@@ -45,6 +45,8 @@ export interface GrLineWithState {
   readonly id: string
   readonly lineNo: number
   readonly skuId: string
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly uomCode: string
   readonly baseUomCode: string
@@ -66,6 +68,8 @@ export async function loadGrLineStates(tx: TenantTx, tenantId: string, grId: str
     id: string
     line_no: number
     sku_id: string
+    sku_code: string
+    product_name: string
     uom_id: string
     uom_code: string
     base_uom_code: string
@@ -86,7 +90,7 @@ export async function loadGrLineStates(tx: TenantTx, tenantId: string, grId: str
     grr_cost: string | number
     grr_ppn: string | number
   }>(sql`
-    SELECT l.id, l.line_no, l.sku_id, l.uom_id, u.code AS uom_code, bu.code AS base_uom_code,
+    SELECT l.id, l.line_no, l.sku_id, s.sku_code, p.name AS product_name, l.uom_id, u.code AS uom_code, bu.code AS base_uom_code,
            l.conversion_factor::text AS conversion_factor,
            l.qty::text AS qty, l.qty_bonus::text AS qty_bonus, l.qty_base::text AS qty_base,
            l.qty_bonus_base::text AS qty_bonus_base, l.line_net, l.doc_discount_alloc, l.taxable,
@@ -118,6 +122,8 @@ export async function loadGrLineStates(tx: TenantTx, tenantId: string, grId: str
       id: r.id,
       lineNo: Number(r.line_no),
       skuId: r.sku_id,
+      skuCode: r.sku_code,
+      productName: r.product_name,
       uomId: r.uom_id,
       uomCode: r.uom_code,
       baseUomCode: r.base_uom_code,
@@ -137,9 +143,23 @@ export async function loadGrLineStates(tx: TenantTx, tenantId: string, grId: str
   })
 }
 
-/** Ids of every GR adjustment line (any status) that references one GR line (pseudo-FIFO exclusion, BR-HPP-009). */
-export async function listGraLineIdsForGrLine(tx: TenantTx, tenantId: string, grLineId: string): Promise<string[]> {
-  const res = await tx.execute<{ id: string }>(sql`
-    SELECT id FROM gr_adjustment_line WHERE tenant_id = ${tenantId}::uuid AND gr_line_id = ${grLineId}::uuid`)
-  return res.rows.map((r) => r.id)
+/** Ids of every GR adjustment line (any status) per referenced GR line (pseudo-FIFO exclusion, BR-HPP-009). */
+export async function listGraLineIdsByGrLine(
+  tx: TenantTx,
+  tenantId: string,
+  grLineIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>()
+  const unique = [...new Set(grLineIds)]
+  if (unique.length === 0) return out
+  const res = await tx.execute<{ gr_line_id: string; id: string }>(sql`
+    SELECT gr_line_id, id FROM gr_adjustment_line
+    WHERE tenant_id = ${tenantId}::uuid
+      AND gr_line_id IN (${sql.join(unique.map((id) => sql`${id}::uuid`), sql`, `)})`)
+  for (const r of res.rows) {
+    const ids = out.get(r.gr_line_id)
+    if (ids) ids.push(r.id)
+    else out.set(r.gr_line_id, [r.id])
+  }
+  return out
 }

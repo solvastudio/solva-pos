@@ -8,6 +8,7 @@ import {
   type GrCostLineInput,
   type GrCostResult,
 } from '~/modules/inventory/shared'
+import type { SavedSku } from './stock-doc-types'
 
 export type DiscountKind = 'NONE' | 'PERCENT' | 'NOMINAL'
 
@@ -27,6 +28,8 @@ export interface GrFormLine {
   taxable: boolean | null
   manualDocDiscountAlloc: number | null
   manualChargeAlloc: number | null
+  /** Label of the SKU saved on the draft; shown when that SKU is no longer active. */
+  savedSku?: SavedSku
 }
 
 export interface GrFormCharge {
@@ -72,7 +75,10 @@ export interface GrDetailLike {
   readonly charges: ReadonlyArray<{ readonly label: string; readonly amount: number }>
   readonly lines: ReadonlyArray<{
     readonly skuId: string
+    readonly skuCode: string
+    readonly productName: string
     readonly uomId: string
+    readonly uomCode: string
     readonly qty: string
     readonly qtyBonus: string
     readonly unitCost: number | null
@@ -468,6 +474,7 @@ export function fromGrDetail(detail: GrDetailLike): GrFormState {
         taxable: l.taxable,
         manualDocDiscountAlloc: l.docDiscountAllocInput ?? l.docDiscountAlloc,
         manualChargeAlloc: l.chargeAlloc,
+        savedSku: { skuId: l.skuId, skuCode: l.skuCode, productName: l.productName, uomCode: l.uomCode },
       }
     }),
   }

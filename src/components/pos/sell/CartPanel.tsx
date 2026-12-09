@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Percent, ShoppingCart, User } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
@@ -46,8 +47,8 @@ export function CartPanel({
   onRemoveLine,
   onPay,
 }: CartPanelProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { calc, cashTotal, roundingDelta, itemCount } = totals
   const canPay = shiftOpen && !configBlocked && cart.lines.length > 0
   const totalDiscount = calc.lineDiscountTotal + calc.billDiscountTotal

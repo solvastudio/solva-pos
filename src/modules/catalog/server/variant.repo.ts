@@ -145,36 +145,6 @@ export async function listSkuAttributeValueLinks(
     )
 }
 
-export async function insertProductAttributeRow(
-  tx: TenantTx,
-  tenantId: string,
-  actorUserId: string | null,
-  params: { id: string; productId: string; name: string; sortOrder: number; nowIso: string },
-): Promise<ProductAttributeRow> {
-  const rows = await tx
-    .insert(productAttribute)
-    .values({
-      id: params.id,
-      tenantId,
-      createdAt: params.nowIso,
-      updatedAt: params.nowIso,
-      createdBy: actorUserId,
-      updatedBy: actorUserId,
-      deletedAt: null,
-      productId: params.productId,
-      name: params.name,
-      sortOrder: params.sortOrder,
-    })
-    .returning({
-      id: productAttribute.id,
-      productId: productAttribute.productId,
-      name: productAttribute.name,
-      sortOrder: productAttribute.sortOrder,
-      deletedAt: productAttribute.deletedAt,
-    })
-  return rows[0]!
-}
-
 export async function insertAttributeValueRow(
   tx: TenantTx,
   tenantId: string,
@@ -354,35 +324,6 @@ export async function updateSkuCodesAndLabels(
     (await listSkusByIds(tx, w.tenantId, items.map((i) => i.id))).map((s) => [s.id, s] as const),
   )
   return items.flatMap((i) => byId.get(i.id) ?? [])
-}
-
-export async function insertSkuAttributeValueRow(
-  tx: TenantTx,
-  tenantId: string,
-  actorUserId: string | null,
-  params: { id: string; skuId: string; attributeValueId: string; nowIso: string },
-): Promise<void> {
-  await tx
-    .insert(skuAttributeValue)
-    .values({
-      id: params.id,
-      tenantId,
-      createdAt: params.nowIso,
-      updatedAt: params.nowIso,
-      createdBy: actorUserId,
-      updatedBy: actorUserId,
-      deletedAt: null,
-      skuId: params.skuId,
-      attributeValueId: params.attributeValueId,
-    })
-    .onConflictDoUpdate({
-      target: [skuAttributeValue.skuId, skuAttributeValue.attributeValueId],
-      set: {
-        deletedAt: null,
-        updatedAt: params.nowIso,
-        updatedBy: actorUserId,
-      },
-    })
 }
 
 export async function tombstoneSkuAttributeValuesForSkus(

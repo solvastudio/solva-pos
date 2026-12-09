@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -46,8 +47,8 @@ function mapPrinterStateChip(state: PrinterState): ChipStatus {
 }
 
 export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
   const { syncState } = useSyncState()

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
 import { formatMoney } from '~/lib/kernel'
 import type { SellSkuUomOption } from './types'
@@ -16,8 +17,8 @@ export function UomChip({
   options,
   onSelectUom,
 }: UomChipProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const selectable = options.filter((o) => o.price.kind !== 'NO_PRICE')
 
   if (selectable.length <= 1) {

@@ -35,7 +35,7 @@ import {
   purchaseReturn as grrTable,
   purchaseReturnLine as grrLineTable,
 } from './schema'
-import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
+import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { assertNoOpenStocktake } from './stocktake-guard'
 
 export interface GrrLineInput {
@@ -93,6 +93,9 @@ export interface GrrDetailLine {
   readonly lineNo: number
   readonly grLineId: string
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly qty: string
   readonly qtyBase: string
@@ -609,6 +612,7 @@ export async function getPurchaseReturn(actor: IdentityAuthActor, id: string): P
       .from(grrLineTable)
       .where(and(eq(grrLineTable.tenantId, actor.tenantId), eq(grrLineTable.purchaseReturnId, id)))
       .orderBy(grrLineTable.lineNo)
+    const names = await loadSkuNames(tx, actor.tenantId, lines.map((l) => l.skuId))
 
     return {
       id: h.id,
@@ -629,6 +633,8 @@ export async function getPurchaseReturn(actor: IdentityAuthActor, id: string): P
         lineNo: l.lineNo,
         grLineId: l.grLineId,
         skuId: l.skuId,
+        skuCode: names.get(l.skuId)?.skuCode ?? '',
+        productName: names.get(l.skuId)?.productName ?? '',
         uomId: l.uomId,
         qty: l.qty,
         qtyBase: l.qtyBase,

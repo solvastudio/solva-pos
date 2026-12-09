@@ -9,6 +9,7 @@ import {
 import { AppError } from '~/server/error-classify'
 import { withTenant } from '~/server/db'
 import { assertOutletInScope, outletInScopeSql, scopeOf } from './outlet-scope'
+import { loadSkuNames } from './stock-doc-common'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
 import {
   stocktake as stocktakeTable,
@@ -232,6 +233,9 @@ export async function listStocktakesPage(
 export interface StocktakeLineView {
   readonly lineId: string
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly snapshotQty: string
   readonly countedQty: string | null
   /** Count difference (counted − snapshot) once counted; `null` until then. */
@@ -269,6 +273,7 @@ export async function getStocktake(actor: IdentityAuthActor, id: string): Promis
       .from(stocktakeLineTable)
       .where(eq(stocktakeLineTable.stocktakeId, id))
       .orderBy(asc(stocktakeLineTable.id))
+    const names = await loadSkuNames(tx, actor.tenantId, lines.map((l) => l.skuId))
     return {
       id: head.id,
       docNo: head.docNo,
@@ -280,6 +285,8 @@ export async function getStocktake(actor: IdentityAuthActor, id: string): Promis
         return {
           lineId: l.lineId,
           skuId: l.skuId,
+          skuCode: names.get(l.skuId)?.skuCode ?? '',
+          productName: names.get(l.skuId)?.productName ?? '',
           snapshotQty: normalizeQty(snapshot),
           countedQty: counted === null ? null : normalizeQty(counted),
           deltaQty: counted === null ? null : normalizeQty(subQty(counted, snapshot)),
@@ -294,6 +301,9 @@ export async function getStocktake(actor: IdentityAuthActor, id: string): Promis
 export interface TransferLineView {
   readonly lineId: string
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly uomCode: string
   readonly qtyInput: string
@@ -360,11 +370,14 @@ export async function getTransfer(actor: IdentityAuthActor, id: string): Promise
       WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.transfer_id = ${id}::uuid
       ORDER BY l.line_no ASC, l.id ASC
     `)
+    const names = await loadSkuNames(tx, actor.tenantId, linesRes.rows.map((l) => l.sku_id))
     return {
       ...head,
       lines: linesRes.rows.map((l) => ({
         lineId: l.line_id,
         skuId: l.sku_id,
+        skuCode: names.get(l.sku_id)?.skuCode ?? '',
+        productName: names.get(l.sku_id)?.productName ?? '',
         uomId: l.uom_id,
         uomCode: l.uom_code,
         qtyInput: normalizeQty(parseQty(l.qty_input)),

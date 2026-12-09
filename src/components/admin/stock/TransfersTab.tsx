@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { AuditPager } from '~/components/admin/audit/AuditPager'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Chip, DateInput, Dialog, Field, Input, QTY_INPUT_INVALID, QtyInput, Select, useToast, type DataTableColumn } from '~/components/ui'
@@ -8,7 +9,7 @@ import { getTransferFn, listTransfersPageFn, lookupStockBarcodeFn } from '~/func
 import { receiveTransferFn, saveTransferDraftFn, sendTransferFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { STOCK_DOC_PAGE_SIZE } from '~/lib/contracts/inventory'
-import { formatBusinessDate, formatQtyText, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate, formatQtyText } from '~/lib/kernel'
 import { BarcodeScanInput } from './BarcodeScanInput'
 import { CancelDraftDialog } from './CancelDraftDialog'
 import { StockDocFilters } from './StockDocFilters'
@@ -19,6 +20,7 @@ import {
   isStockDocFilterActive,
   scanMatchesUnit,
   formatOutletName,
+  formatSkuLabel,
   stockDocStatusChip,
   stockDocStatusLabel,
   toStockDocListQuery,
@@ -35,8 +37,8 @@ import {
 } from './stock-shared'
 
 export function TransfersTab() {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const toast = useToast()
@@ -239,7 +241,7 @@ export function TransfersTab() {
             <DateInput id="tr-date" className="w-full" value={businessDate} onChange={setBusinessDate} />
           </Field>
           <Field label={t('admin.stock.colItem')} htmlFor="tr-sku" error={selectError('sku', t('admin.stock.colItem'))}>
-            <Select id="tr-sku" size="md" invalid={sendForm.has('sku')} options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: `${s.skuCode} — ${s.productName}` }))]} value={skuId} onValueChange={(v) => { setSkuId(v); setUom(null) }} />
+            <Select id="tr-sku" size="md" invalid={sendForm.has('sku')} options={[{ value: '', label: t('admin.stock.chooseItem') }, ...skus.map((s) => ({ value: s.skuId, label: formatSkuLabel(s) }))]} value={skuId} onValueChange={(v) => { setSkuId(v); setUom(null) }} />
           </Field>
         </div>
         <BarcodeScanInput id="tr-scan" onScan={handleScan} />
@@ -335,13 +337,12 @@ function TransferDraftDialog({
   /** Called after the draft was sent or canceled. */
   onFinished: (transferId: string) => void
 }) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const skus = useSkuOptions({ stockableOnly: true })
   const [cancelOpen, setCancelOpen] = useState(false)
 
   const detailQuery = useQuery({
@@ -361,10 +362,6 @@ function TransferDraftDialog({
   })
 
   const d = detailQuery.data
-  const skuLabel = (skuId: string) => {
-    const sku = skus.find((s) => s.skuId === skuId)
-    return sku ? `${sku.skuCode} — ${sku.productName}` : skuId
-  }
 
   return (
     <Dialog
@@ -398,7 +395,7 @@ function TransferDraftDialog({
       <div className="flex flex-col gap-2 text-body-sm">
         {(d?.lines ?? []).map((l) => (
           <div key={l.lineId} className="flex items-center justify-between gap-2 rounded-control border border-line px-3 py-2">
-            <span>{skuLabel(l.skuId)}</span>
+            <span>{formatSkuLabel(l)}</span>
             <span className="font-mono tabular-nums">{`${formatQtyText(l.qtyInput, locale)} ${l.uomCode}`}</span>
           </div>
         ))}
@@ -422,8 +419,8 @@ function TransferDraftDialog({
 }
 
 function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; onClose: () => void }) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()
@@ -432,7 +429,6 @@ function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; on
     queryKey: ['admin', slug, 'stock', 'transfer', transferId],
     queryFn: () => getTransferFn({ data: { id: transferId } }),
   })
-  const skus = useSkuOptions({ stockableOnly: true })
   const [received, setReceived] = useState<Record<string, string>>({})
   const [closeReason, setCloseReason] = useState('')
 
@@ -492,9 +488,8 @@ function ReceiveTransferDialog({ transferId, onClose }: { transferId: string; on
     >
       <div className="flex flex-col gap-3">
         {(d?.lines ?? []).map((l) => {
-          const sku = skus.find((s) => s.skuId === l.skuId)
           return (
-            <Field key={l.lineId} label={`${sku?.skuCode ?? l.skuId} — ${t('admin.stock.sentQty', { qty: formatQtyText(l.qtySentBase, locale) })}`} htmlFor={`rcv-${l.lineId}`}>
+            <Field key={l.lineId} label={`${l.skuCode} — ${t('admin.stock.sentQty', { qty: formatQtyText(l.qtySentBase, locale) })}`} htmlFor={`rcv-${l.lineId}`}>
               <QtyInput
                 id={`rcv-${l.lineId}`}
                 value={received[l.lineId] ?? ''}

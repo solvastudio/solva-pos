@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
-import { formatBusinessDate, parseDateInput, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate, parseDateInput } from '~/lib/kernel'
 import { IconButton } from './IconButton'
 import { CalendarDays } from './icons'
 
@@ -20,8 +21,8 @@ export interface DateInputProps {
 
 /** Text date field in the UI language format with a native picker button (DESIGN CMP-39). */
 export function DateInput({ id, value, onChange, min, max, disabled = false, ariaLabel, ariaDescribedBy, className }: DateInputProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const shown = value ? formatBusinessDate(value, locale) : ''
   const [prevShown, setPrevShown] = useState(shown)
   const [draft, setDraft] = useState(shown)

@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Chip, DataTable, type DataTableColumn } from '~/components/ui'
 import { useIsClient } from '~/hooks/use-is-client'
-import type { LocaleId } from '~/lib/kernel'
 import type { AuditLogView } from '~/modules/audit/shared'
 import { describeAuditEntry } from './audit-sentence'
 import { formatBrowserDateTime } from './audit-time'
@@ -17,8 +17,8 @@ export interface AuditTableProps {
 
 /** Read-only audit list. Never renders edit or delete actions on any entry. */
 export function AuditTable({ rows, loading = false, pageSize, onSelect, emptyTitle }: AuditTableProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const isClient = useIsClient()
 
   const columns: readonly DataTableColumn<AuditLogView>[] = [

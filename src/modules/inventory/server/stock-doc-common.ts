@@ -9,9 +9,13 @@ export function fail(key: string): never {
   throw new AppError('VALIDATION_FAILED', key)
 }
 
-/** Display label `Product name (SKU code)` per SKU for error messages (`{{item}}`). */
-export async function loadSkuLabels(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+/** Current SKU code and product name per SKU id; inactive SKUs are included so old documents stay readable. */
+export async function loadSkuNames(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<Map<string, { skuCode: string; productName: string }>> {
+  const out = new Map<string, { skuCode: string; productName: string }>()
   const unique = [...new Set(skuIds)]
   if (unique.length === 0) return out
   const res = await tx.execute<{ sku_id: string; sku_code: string; product_name: string }>(sql`
@@ -19,8 +23,14 @@ export async function loadSkuLabels(tx: TenantTx, tenantId: string, skuIds: read
     FROM sku s JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
     WHERE s.tenant_id = ${tenantId}::uuid
       AND s.id IN (${sql.join(unique.map((id) => sql`${id}::uuid`), sql`, `)})`)
-  for (const r of res.rows) out.set(r.sku_id, `${r.product_name} (${r.sku_code})`)
+  for (const r of res.rows) out.set(r.sku_id, { skuCode: r.sku_code, productName: r.product_name })
   return out
+}
+
+/** Display label `Product name (SKU code)` per SKU for error messages (`{{item}}`). */
+export async function loadSkuLabels(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<Map<string, string>> {
+  const names = await loadSkuNames(tx, tenantId, skuIds)
+  return new Map([...names].map(([id, n]) => [id, `${n.productName} (${n.skuCode})`]))
 }
 
 /**

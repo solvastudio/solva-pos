@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { BillReportTable } from '~/components/admin/fnb/BillReportTable'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
@@ -24,8 +25,8 @@ export const Route = createFileRoute('/$tenant/admin/_authed/reports/operations'
 })
 
 function AdminOperationsReportPage() {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const { session } = Route.useRouteContext()

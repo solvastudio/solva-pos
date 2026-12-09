@@ -23,7 +23,7 @@ import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { stockAdjustment as adjTable, stockAdjustmentLine as adjLineTable } from './schema'
-import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
+import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { resolveStockMinus } from './stock-flags.service'
 import { assertNoOpenStocktake } from './stocktake-guard'
 
@@ -81,6 +81,9 @@ export interface AdjDetailLine {
   readonly id: string
   readonly lineNo: number
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly uomCode: string
   readonly direction: StockAdjustmentDirection
@@ -659,6 +662,7 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
       JOIN uom u ON u.tenant_id = l.tenant_id AND u.id = l.uom_id
       WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.stock_adjustment_id = ${id}::uuid
       ORDER BY l.line_no`)
+    const names = await loadSkuNames(tx, actor.tenantId, linesRes.rows.map((l) => l.sku_id))
 
     return {
       id: h.id,
@@ -674,6 +678,8 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
         id: l.id,
         lineNo: Number(l.line_no),
         skuId: l.sku_id,
+        skuCode: names.get(l.sku_id)?.skuCode ?? '',
+        productName: names.get(l.sku_id)?.productName ?? '',
         uomId: l.uom_id,
         uomCode: l.uom_code,
         direction: l.direction,

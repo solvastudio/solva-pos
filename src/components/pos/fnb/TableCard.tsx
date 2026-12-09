@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Check, Lock, ReceiptText, Users, Utensils } from '~/components/ui/icons'
 import { cn } from '~/lib/cn'
 import { formatMoney, toMoney } from '~/lib/kernel'
@@ -22,8 +23,8 @@ export interface TableCardProps {
 }
 
 export function TableCard({ table, derived, summaryTotal, onSelect }: TableCardProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const primaryBill = derived.bills[0] ?? null
   const updatedTime = formatTimeHhMm(derived.updatedAt)
 

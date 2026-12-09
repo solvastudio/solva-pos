@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { SyncIndicator } from '~/components/layout/SyncIndicator'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -37,8 +38,8 @@ export function SaleDone({
   onReprint,
   onNewSale,
 }: SaleDoneProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { indicator } = useSyncState()
 
   if (!sale) {

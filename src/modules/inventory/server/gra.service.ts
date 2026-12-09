@@ -27,13 +27,13 @@ import type { GrAdjustmentQtyMode, GrAdjustmentReason } from '../domain/movement
 import { auditInventoryEvent } from './audit'
 import { insertCogsAdjustments, type CogsAdjustmentInsert } from './cogs-adjustment.repo'
 import { draftDocNo, nextDocNo } from './doc-no'
-import { findGrInBalSeq, sumLaterInQty } from './fifo-semu.repo'
+import { findGrInBalSeqs, sumLaterInQty } from './fifo-semu.repo'
 import { outletBusinessDateNow } from './gr-context.repo'
-import { listGraLineIdsForGrLine, loadGrLineStates, lockPostedGr, type GrLineWithState } from './gr-line-state.repo'
+import { listGraLineIdsByGrLine, loadGrLineStates, lockPostedGr, type GrLineWithState } from './gr-line-state.repo'
 import { applyMovements, balanceKeyOf, lockStockBalances, type ApplyContext, type MovementIntent } from './ledger.service'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { grAdjustment as graTable, grAdjustmentLine as graLineTable, goodsReceipt as grTable } from './schema'
-import { fail, loadSkuLabels, previewInRollback, updateLineMoney } from './stock-doc-common'
+import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { assertNoOpenStocktake } from './stocktake-guard'
 import { resolveStockMinus } from './stock-flags.service'
 
@@ -90,6 +90,9 @@ export interface GraDetailLine {
   readonly lineNo: number
   readonly grLineId: string
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old documents stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly qtyDelta: string
   readonly qtyBonusDelta: string
@@ -123,6 +126,9 @@ export interface GrLineNetView {
   readonly grLineId: string
   readonly lineNo: number
   readonly skuId: string
+  /** Current catalog labels, read regardless of SKU status so old receipts stay readable. */
+  readonly skuCode: string
+  readonly productName: string
   readonly uomId: string
   readonly uomCode: string
   readonly baseUomCode: string
@@ -325,9 +331,13 @@ async function applyGraLineLedger(
     readonly lineId: string
     readonly plan: GraLinePlan
     readonly label: string
+    /** `bal_seq` of the GR line's GR_IN movement; `null` when it is missing. */
+    readonly anchor: number | null
+    /** GRA line ids of the same GR line, excluded from the later inbound sum. */
+    readonly excludeSourceIds: readonly string[]
   },
 ): Promise<{ stockPart: Money; cogsPart: Money }> {
-  const { tenantId, ctx, base, line: l, lineId, plan } = args
+  const { tenantId, ctx, base, line: l, lineId, plan, anchor, excludeSourceIds } = args
   const skuId = l.grLine.skuId
   const outletId = base.outletId
   const currentBalance = async () =>
@@ -375,9 +385,7 @@ async function applyGraLineLedger(
   const v = subMoney(plan.costDelta, plan.movementValue)
   if (v === 0) return { stockPart, cogsPart }
 
-  const anchor = await findGrInBalSeq(tx, tenantId, l.grLine.id, skuId)
   if (anchor === null) throw new Error(`GR_IN movement missing for goods receipt line ${l.grLine.id}`)
-  const excludeSourceIds = await listGraLineIdsForGrLine(tx, tenantId, l.grLine.id)
   const laterIn = await sumLaterInQty(tx, tenantId, { outletId, skuId, afterBalSeq: anchor, excludeSourceIds })
   const remaining = remainingOfGrLine((await currentBalance()).qty, laterIn, plan.next.netQtyBase)
   const { inStock, gone } = splitFifoSemu(v, remaining, plan.next.netQtyBase)
@@ -489,6 +497,19 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
   const ctx = { tenantId: actor.tenantId, actorId: actor.appUserId, processedAt: nowIso, inboundResidualByCaller: true }
   const base = { outletId: gr.outletId, sourceType: 'GRA_LINE' as const, occurredAt: nowIso, businessDate: bd, order: 1 }
 
+  // Neither the GR_IN anchors nor the GRA line ids change while lines are posted, so they are read once.
+  const anchors = await findGrInBalSeqs(
+    tx,
+    actor.tenantId,
+    gr.outletId,
+    paired.map((p) => ({ grLineId: p.l.grLine.id, skuId: p.l.grLine.skuId })),
+  )
+  const graLineIdsByGrLine = await listGraLineIdsByGrLine(
+    tx,
+    actor.tenantId,
+    paired.map((p) => p.l.grLine.id),
+  )
+
   const outcomes: GraLineOutcome[] = []
   const cogsRows: CogsAdjustmentInsert[] = []
   // Lines stay sequential: the pseudo-FIFO split of one line depends on the ledger after the previous line.
@@ -519,6 +540,8 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
       lineId: stored.id,
       plan,
       label: labels.get(l.grLine.skuId) ?? l.grLine.skuId,
+      anchor: anchors.get(l.grLine.id) ?? null,
+      excludeSourceIds: graLineIdsByGrLine.get(l.grLine.id) ?? [],
     })
     if (addMoney(stockPart, cogsPart) !== plan.costDelta) throw new Error('GRA invariant violated')
 
@@ -762,6 +785,7 @@ export async function getGrAdjustment(actor: IdentityAuthActor, id: string): Pro
       .from(graLineTable)
       .where(and(eq(graLineTable.tenantId, actor.tenantId), eq(graLineTable.grAdjustmentId, id)))
       .orderBy(graLineTable.lineNo)
+    const names = await loadSkuNames(tx, actor.tenantId, lines.map((l) => l.skuId))
 
     return {
       id: h.id,
@@ -782,6 +806,8 @@ export async function getGrAdjustment(actor: IdentityAuthActor, id: string): Pro
         lineNo: l.lineNo,
         grLineId: l.grLineId,
         skuId: l.skuId,
+        skuCode: names.get(l.skuId)?.skuCode ?? '',
+        productName: names.get(l.skuId)?.productName ?? '',
         uomId: l.uomId,
         qtyDelta: l.qtyDelta,
         qtyBonusDelta: l.qtyBonusDelta,
@@ -812,6 +838,8 @@ export async function listGrLineNetStates(actor: IdentityAuthActor, goodsReceipt
       grLineId: l.id,
       lineNo: l.lineNo,
       skuId: l.skuId,
+      skuCode: l.skuCode,
+      productName: l.productName,
       uomId: l.uomId,
       uomCode: l.uomCode,
       baseUomCode: l.baseUomCode,

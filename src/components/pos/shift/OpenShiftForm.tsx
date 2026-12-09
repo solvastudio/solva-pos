@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { Field } from '~/components/ui/Field'
@@ -27,8 +28,8 @@ export function OpenShiftForm({
   errorMessage = null,
   onSubmit,
 }: OpenShiftFormProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const inputId = useId()
   const [amount, setAmount] = useState<number | null>(0)
   const [localError, setLocalError] = useState<string | null>(null)

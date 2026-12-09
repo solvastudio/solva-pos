@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -27,8 +28,8 @@ const QUICK_AMOUNTS = [10_000, 50_000, 100_000, 500_000] as const
 const REASON_CODES = ['TOPUP', 'PETTY', 'SUPPLIER', 'DROP', 'OTHER'] as const
 
 export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
 

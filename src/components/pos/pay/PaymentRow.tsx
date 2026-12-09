@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Trash2 } from '~/components/ui/icons'
 import { formatMoney } from '~/lib/kernel'
 import type { DetailedPaymentEntry } from '~/pos/domain/build-finalize-payload'
@@ -9,8 +10,8 @@ export interface PaymentRowProps {
 }
 
 export function PaymentRow({ entry, onRemove }: PaymentRowProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
 
   return (
     <div

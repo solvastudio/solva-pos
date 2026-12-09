@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { AuditPager } from '~/components/admin/audit/AuditPager'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { Button, Chip, Plus, type DataTableColumn } from '~/components/ui'
 import { getGrrFn, listGrLineNetStatesFn, listGrrPageFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { STOCK_DOC_PAGE_SIZE } from '~/lib/contracts/inventory'
-import { formatBusinessDate, type LocaleId } from '~/lib/kernel'
+import { formatBusinessDate } from '~/lib/kernel'
 import { copyGrrToDraft, fromGrrDetail, type GrrFormState } from './grr-form-state'
 import { GrrDetailPanel } from './GrrDetailPanel'
 import { GrrForm } from './GrrForm'
@@ -36,8 +37,8 @@ export function PurchaseReturnsTab({
   prefillGoodsReceiptId,
   onPrefillConsumed,
 }: PurchaseReturnsTabProps) {
-  const { t, i18n } = useTranslation()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
   const translate = t as (k: string) => string
   const { slug } = useCurrentTenant()
   const invalidate = useStockInvalidate()

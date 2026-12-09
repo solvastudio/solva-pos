@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
 import { cn } from '~/lib/cn'
@@ -26,8 +27,8 @@ export function VariantPickerDialog({
   onOpenChange,
   onSelectSku,
 }: VariantPickerDialogProps) {
-  const { t, i18n } = useTranslation()
-  const locale = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { t } = useTranslation()
+  const { locale } = useLang()
 
   if (!product) return null
 

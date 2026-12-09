@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
 import {
   Button,
@@ -16,7 +17,6 @@ import { listUnknownBarcodesFn } from '~/functions/catalog/catalog-read.fn'
 import { unknownBarcodeActionFn } from '~/functions/catalog/catalog-write.fn'
 import { useIsClient } from '~/hooks/use-is-client'
 import { UNKNOWN_BARCODE_STATUS, type UnknownBarcodeStatus } from '~/lib/contracts'
-import type { LocaleId } from '~/lib/kernel'
 import type { UnknownBarcodeActionInput, UnknownBarcodeView } from '~/modules/catalog/shared'
 import { ingredientOptionsQueryOptions } from '~/queries/catalog.queries'
 import { outletOptionsQueryOptions } from '~/queries/identity.queries'
@@ -27,11 +27,11 @@ export interface UnknownBarcodesPanelProps {
 }
 
 export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
   const isClient = useIsClient()
-  const locale: LocaleId = i18n.language === 'en-US' ? 'en-US' : 'id-ID'
+  const { locale } = useLang()
   const filterId = useId()
   const translate = t as (k: string, p?: Record<string, string>) => string
 
