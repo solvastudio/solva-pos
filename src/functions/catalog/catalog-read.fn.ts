@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
   checkBarcode,
+  findProductsByName,
   getAdminProductDetail,
   getAvailabilityMatrix,
   getPriceMatrix,
@@ -13,6 +14,7 @@ import {
   previewAttributeValueRename,
   previewConvertToSingle,
   previewProductCodeChange,
+  suggestProductCode,
   type AdminProductDetail,
   type AdminProductListResult,
   type AvailabilityMatrixResult,
@@ -28,12 +30,16 @@ import {
   previewAttributeValueRenameSchema,
   convertToSingleSchema,
   previewProductCodeChangeSchema,
+  findProductsByNameSchema,
+  suggestProductCodeSchema,
   type AttributeValueRenamePreview,
   type ConvertToSinglePreview,
   type FeatureFlagJson,
   type FeatureFlagView,
   type LabelRowView,
   type ProductCodeChangePreview,
+  type ProductCodeSuggestion,
+  type ProductNameMatches,
   type UnknownBarcodeView,
 } from '~/modules/catalog/shared'
 import { listFeatureFlags } from '~/modules/identity/public'
@@ -126,6 +132,20 @@ export const previewProductCodeChangeFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
   .handler(async ({ data, context }): Promise<ProductCodeChangePreview> => {
     return previewProductCodeChange(context.auth, data)
+  })
+
+export const suggestProductCodeFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => suggestProductCodeSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<ProductCodeSuggestion> => {
+    return suggestProductCode(context.auth, data)
+  })
+
+export const findProductsByNameFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => findProductsByNameSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<ProductNameMatches> => {
+    return findProductsByName(context.auth, data)
   })
 
 export const previewConvertToSingleFn = createServerFn({ method: 'GET' })

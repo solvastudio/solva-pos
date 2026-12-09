@@ -47,6 +47,8 @@ import {
 import { ProductPricesTab } from './ProductPricesTab'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
+import { ProductNameWarning } from './ProductNameWarning'
+import { useProductCodeSuggestion, useProductNameMatches } from './use-product-code-suggestion'
 import { parseDraftAttributes, useProductFormFields } from './use-product-form-fields'
 
 export interface ProductFormProps {
@@ -116,6 +118,8 @@ export function ProductForm({
     draftAttrs,
     setDraftAttrs,
   } = useProductFormFields(prod)
+  // New product only: true once the user typed a code, which stops the generated suggestion (BR-CAT-049).
+  const [codeTouched, setCodeTouched] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState(false)
@@ -123,6 +127,21 @@ export function ProductForm({
   const [pendingSave, setPendingSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
   const [pendingTypeSave, setPendingTypeSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
   const [codePreview, setCodePreview] = useState<ProductCodeChangePreview | null>(null)
+
+  const codeSuggestion = useProductCodeSuggestion({
+    tenantSlug,
+    enabled: !isEditing && canEditMaster,
+    name,
+    codeTouched,
+    setCode,
+  })
+  const nameMatches = useProductNameMatches({
+    tenantSlug,
+    name,
+    productId: prod?.id ?? null,
+    storedName: prod?.name ?? null,
+  })
+  const codeIsAuto = !isEditing && !codeTouched
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const categoryOptions = categories.map((c) => {
@@ -184,6 +203,7 @@ export function ProductForm({
         data: {
           categoryId,
           code: code.trim(),
+          codeSource: codeIsAuto ? 'auto' : 'manual',
           name: name.trim(),
           productType,
           hasVariants,
@@ -201,6 +221,8 @@ export function ProductForm({
     onSuccess: (res) => {
       if (!res.ok) {
         setFormError(translate(res.errorKey, res.errorParams))
+        // A generated code may have been taken meanwhile; fetch the next free one.
+        if (codeIsAuto) codeSuggestion.refresh()
         return
       }
       setFormError(null)
@@ -316,22 +338,25 @@ export function ProductForm({
     >
       <div className="flex flex-col gap-4 lg:col-span-2">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field
-            label={t('admin.catalog.nameLabel')}
-            htmlFor={`${idPrefix}-name`}
-            error={fieldErrors.name}
-          >
-            <Input
-              id={`${idPrefix}-name`}
-              value={name}
-              invalid={Boolean(fieldErrors.name)}
-              onChange={(e) => {
-                setName(e.target.value)
-                clearFieldError('name')
-              }}
-              disabled={!canEditMaster || saveMut.isPending}
-            />
-          </Field>
+          <div className="flex flex-col gap-2">
+            <Field
+              label={t('admin.catalog.nameLabel')}
+              htmlFor={`${idPrefix}-name`}
+              error={fieldErrors.name}
+            >
+              <Input
+                id={`${idPrefix}-name`}
+                value={name}
+                invalid={Boolean(fieldErrors.name)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  clearFieldError('name')
+                }}
+                disabled={!canEditMaster || saveMut.isPending}
+              />
+            </Field>
+            <ProductNameWarning matches={nameMatches} />
+          </div>
           <Field
             label={t('admin.catalog.codeLabel')}
             htmlFor={`${idPrefix}-code`}
@@ -340,6 +365,11 @@ export function ProductForm({
                 ? 'admin.catalog.codeHintVariant'
                 : 'admin.catalog.codeHintSingle',
             )}
+            labelAddon={
+              codeIsAuto && code.trim() ? (
+                <Chip status="tag" label={t('admin.catalog.codeAutoChip')} />
+              ) : undefined
+            }
             error={fieldErrors.code}
           >
             <Input
@@ -348,6 +378,8 @@ export function ProductForm({
               invalid={Boolean(fieldErrors.code)}
               onChange={(e) => {
                 setCode(e.target.value)
+                // Typing takes over from the suggestion; clearing the field hands control back to it.
+                if (!isEditing) setCodeTouched(e.target.value.length > 0)
                 clearFieldError('code')
               }}
               disabled={!canEditMaster || saveMut.isPending}

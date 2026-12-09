@@ -22,6 +22,7 @@ import {
 } from '~/modules/catalog/public'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { requirePermission } from '~/server/auth/auth-middleware'
+import { AppError } from '~/server/error-classify'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
 const importKindSchema = z.enum(CSV_KINDS)
@@ -34,7 +35,7 @@ const previewImportInputSchema = z.object({
       message: 'CSV file size exceeds 10 MB limit',
     }),
   fileName: z.string().trim().min(1).max(160),
-  mode: z.enum(IMPORT_MODES).default('upsert'),
+  mode: z.enum(IMPORT_MODES).optional(),
 })
 
 const commitImportInputSchema = z.object({
@@ -51,9 +52,11 @@ export const previewImportFn = createServerFn({ method: 'POST' })
       let report: ImportReport
       switch (data.kind) {
         case 'catalog':
+          if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
           report = await previewCatalogImport(context.auth, data.csvText, data.fileName, data.mode)
           break
         case 'uom':
+          if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
           report = await previewUomImport(context.auth, data.csvText, data.fileName, data.mode)
           break
         case 'price':

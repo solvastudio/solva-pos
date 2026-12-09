@@ -132,7 +132,7 @@ describe('UOM & Barcode CSV export/import', () => {
     expect(csv).toContain('KOPI-01,pcs,1,Y,8991000000011,Kopi Sachet,')
     expect(csv).toContain('KOPI-01,dus,12,N,8991000000127,Kopi Sachet,')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(true)
     expect(preview.summary.sku_uom).toMatchObject({ create: 0, update: 0, unchanged: 2 })
 
@@ -148,7 +148,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,pak,6,N,8991009990001|8991009990002',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'add')
     expect(preview.valid).toBe(true)
     expect(preview.summary.sku_uom).toMatchObject({ create: 1, update: 0, unchanged: 0 })
     expect(preview.summary.sku_uom_barcode).toMatchObject({ create: 2 })
@@ -183,7 +183,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,pcs,2,',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(false)
     expect(preview.errors).toHaveLength(2)
     expect(preview.errors[0]).toMatchObject({
@@ -207,7 +207,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,dus,12,8991000000998|8991000000999',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(true)
     expect(preview.summary.sku_uom_barcode).toMatchObject({
       create: 2,
@@ -241,7 +241,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,pcs,1,Y,8991000000777',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(true)
     expect(preview.warnings.some((w) => w.includes('Base UOM rows are read-only'))).toBe(true)
 
@@ -249,11 +249,11 @@ describe('UOM & Barcode CSV export/import', () => {
     expect(committed.versionBumped).toBe(false)
   })
 
-  it('7. rejects new derived UOM in update_only mode with import.error.newUomNotAllowed', async () => {
+  it('7. rejects new derived UOM in update mode with import.error.newUomNotAllowed', async () => {
     const fx = await setupUomFixture('uom-update-only')
     const csv = ['sku_code,uom,factor', 'KOPI-01,pak,6'].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update_only')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(false)
     expect(preview.errors[0]).toMatchObject({
       row: 2,
@@ -263,11 +263,40 @@ describe('UOM & Barcode CSV export/import', () => {
     })
   })
 
+  it('7b. Add rejects an existing derived UOM and the base UOM with SKU_UOM_EXISTS, and counts the rows', async () => {
+    const fx = await setupUomFixture('uom-add-exists')
+    const csv = [
+      'sku_code,uom,factor',
+      'KOPI-01,dus,12',
+      'KOPI-01,pcs,1',
+      'KOPI-01,pak,6',
+    ].join('\n')
+
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'add')
+    expect(preview.valid).toBe(false)
+    expect(preview.errors).toHaveLength(2)
+    expect(preview.errors.map((e) => [e.row, e.code, e.column])).toEqual([
+      [2, 'SKU_UOM_EXISTS', 'uom'],
+      [3, 'SKU_UOM_EXISTS', 'uom'],
+    ])
+    expect(preview.errors[0]!.messageKey).toBe('import.error.skuUomExists')
+    expect(preview.modeMismatch).toEqual({ mode: 'add', rowCount: 2 })
+  })
+
+  it('7c. Update reports rows that do not exist yet with a mismatch count', async () => {
+    const fx = await setupUomFixture('uom-update-mismatch')
+    const csv = ['sku_code,uom,factor', 'KOPI-01,pak,6'].join('\n')
+
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
+    expect(preview.valid).toBe(false)
+    expect(preview.modeMismatch).toEqual({ mode: 'update', rowCount: 1 })
+  })
+
   it('8. rejects unknown master UOM code with UNKNOWN_UOM', async () => {
     const fx = await setupUomFixture('uom-unknown')
     const csv = ['sku_code,uom,factor', 'KOPI-01,bal,20'].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'add')
     expect(preview.valid).toBe(false)
     expect(preview.errors[0]).toMatchObject({
       row: 2,
@@ -285,7 +314,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,dus,12',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
     expect(preview.valid).toBe(false)
     expect(preview.errors).toHaveLength(2)
     expect(preview.errors.map((e) => e.row)).toEqual([2, 3])
@@ -308,7 +337,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'TEH-01,dus,12,8991000000127',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'add')
     expect(preview.valid).toBe(false)
     expect(preview.errors[0]).toMatchObject({
       row: 2,
@@ -327,7 +356,7 @@ describe('UOM & Barcode CSV export/import', () => {
       'KOPI-01,dus,10,8991000000555',
     ].join('\n')
 
-    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'add')
     expect(preview.valid).toBe(true)
     expect(preview.summary.sku_uom).toMatchObject({ create: 1 })
 
@@ -348,7 +377,7 @@ describe('UOM & Barcode CSV export/import', () => {
     }
 
     await expect(
-      previewUomImport(managerNoImport, 'sku_code,uom,factor\nKOPI-01,pak,6', 'uoms.csv'),
+      previewUomImport(managerNoImport, 'sku_code,uom,factor\nKOPI-01,pak,6', 'uoms.csv', 'add'),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await expect(commitUomImport(managerNoImport, 'tok')).rejects.toMatchObject({
       code: 'FORBIDDEN',

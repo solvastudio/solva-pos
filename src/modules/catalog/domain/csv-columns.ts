@@ -56,8 +56,8 @@ export type AvailabilityCsvColumn = (typeof AVAILABILITY_CSV_FIXED_COLUMNS)[numb
 /** Extra columns appended to the downloadable error file (BR-CAT-037 item 9). */
 export const ERROR_FILE_EXTRA_COLUMNS = ['error_column', 'error_message'] as const
 
-/** `upsert` = "Tambah & ubah", `update_only` = "Ubah saja" (BR-CAT-037 item 2). */
-export const IMPORT_MODES = ['upsert', 'update_only'] as const
+/** `add` = "Tambah", `update` = "Ubah"; there is no default and no combined mode (BR-CAT-037 item 2). */
+export const IMPORT_MODES = ['add', 'update'] as const
 export type ImportMode = (typeof IMPORT_MODES)[number]
 
 /** Kinds that offer the import mode choice; price and availability are always update-only. */

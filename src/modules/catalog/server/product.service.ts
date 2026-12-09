@@ -18,6 +18,8 @@ import { barcodeKey } from '../domain/barcode'
 import {
   createProductSchema,
   generateSkus,
+  PRODUCT_CODE_SUGGESTION_WINDOW,
+  parseAutoProductCode,
   planSkuPrefixRename,
   previewProductCodeChangeSchema,
   updateProductSchema,
@@ -46,6 +48,7 @@ import {
 import { getSkuProductTypes } from './catalog-read.repo'
 import { findCategoryById } from './category.repo'
 import { getHasTransactionsPort } from './ports'
+import { getProductCodeSequence, raiseProductCodeSequence } from './product-code-sequence.repo'
 import { findTypeChangeBlock } from './product-type-change.service'
 import { tombstonePriceEntriesForSkus } from './price.repo'
 import {
@@ -270,6 +273,19 @@ export async function createProduct(
           sortOrder: parsed.sortOrder,
           nowIso,
         })
+        // Saving a still-generated code raises the counter in the same transaction; a rollback leaves it untouched.
+        if (parsed.codeSource === 'auto') {
+          const auto = parseAutoProductCode(parsed.code)
+          // The flag comes from the client: a number far above the counter is ignored, not trusted.
+          if (
+            auto &&
+            auto.n <=
+              (await getProductCodeSequence(tx, actor.tenantId, auto.prefix)) +
+                PRODUCT_CODE_SUGGESTION_WINDOW
+          ) {
+            await raiseProductCodeSequence(tx, actor.tenantId, auto.prefix, auto.n)
+          }
+        }
 
         let defaultBaseSkuUomId: string | null = null
         const skuItems: Parameters<typeof upsertSkuBatch>[2][number][] = []

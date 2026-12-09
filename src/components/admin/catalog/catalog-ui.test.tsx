@@ -840,6 +840,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     await user.click(screen.getByRole('option', { name: 'Catalog (Products & SKUs)' }))
     expect(screen.getAllByRole('radio')).toHaveLength(2)
     await user.type(screen.getByLabelText('Or paste CSV content'), 'product_code\nKP-1')
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
     await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
     expect(
       await screen.findByText(

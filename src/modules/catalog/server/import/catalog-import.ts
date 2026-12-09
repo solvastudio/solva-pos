@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { createLogger } from '~/server/log'
 import {
   newIdFrom,
@@ -39,11 +39,13 @@ import { invalidImportReport } from './import-report'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import { type CommitImportResult, type EntityDiffCounts, type ImportReport } from './types'
 import { createErrorCollector, parseAndValidateCatalogCsvRows } from './catalog-csv'
+import { assignAutoCodes, findProductNamesTaken } from './auto-code-db'
+import { applyAutoCodes, resolveRowCodes } from './catalog-auto-code'
 import {
   groupRowsByProduct,
   loadImportSnapshot,
   planProductWrites,
-  rejectNewEntitiesInUpdateOnlyMode,
+  rejectNewEntitiesInUpdateMode,
   resolveImportCategories,
   type CatalogImportPlan,
 } from './catalog-import-plan'
@@ -60,16 +62,31 @@ export async function previewCatalogImport(
   actor: CatalogActor,
   csvText: string,
   fileName: string,
-  mode: ImportMode = 'upsert',
+  mode: ImportMode,
   deps?: CatalogServiceDeps,
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
   requireCatalogImport(actor)
-  const structural = parseAndValidateCatalogCsvRows(csvText)
+  const parsed = parseAndValidateCatalogCsvRows(csvText, mode)
 
   const col = createErrorCollector()
-  for (const e of structural.errors) {
+  for (const e of parsed.errors) {
     col.push(e.row, e.column, e.code, e.messageKey)
+  }
+  // Rows without a product code join one group per product name and get placeholder codes (BR-CAT-051).
+  const resolved = resolveRowCodes(parsed.rows, col)
+  const structural = { ...parsed, rows: resolved.rows }
+  if (mode === 'add' && resolved.groups.length > 0) {
+    const takenNames = await findProductNamesTaken(
+      actor,
+      resolved.groups.map((g) => g.name),
+    )
+    for (const group of resolved.groups) {
+      if (!takenNames.has(group.nameKey)) continue
+      for (const rowNumber of group.rowNumbers) {
+        col.push(rowNumber, 'product_name', 'PRODUCT_NAME_EXISTS', 'import.error.productNameExists')
+      }
+    }
   }
 
   const { seenSkuCodes, seenBarcodes, rowsByProduct } = groupRowsByProduct(structural, col)
@@ -120,8 +137,9 @@ export async function previewCatalogImport(
     newProductIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+    autoCodeGroups,
     typeChanges,
-  } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps })
+  } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps, mode })
 
   if (typeChanges.length > 0) {
     await withTenantReadOnly(
@@ -149,8 +167,8 @@ export async function previewCatalogImport(
     )
   }
 
-  if (mode === 'update_only') {
-    rejectNewEntitiesInUpdateOnlyMode({
+  if (mode === 'update') {
+    rejectNewEntitiesInUpdateMode({
       col,
       rows: structural.rows,
       newCategoryIds: new Set(Array.from(plannedNewCats.values()).map((c) => c.id)),
@@ -167,6 +185,7 @@ export async function previewCatalogImport(
       summary,
       headers: structural.headers,
       rows: structural.rawRows,
+      mode,
     })
   }
 
@@ -191,6 +210,7 @@ export async function previewCatalogImport(
     activeOutletIds: dbSnapshot.activeOutletIds,
     expectedNewProductCodes,
     expectedNewSkuCodes,
+    autoCodeGroups,
     typeChanges,
     summary,
   }
@@ -212,6 +232,7 @@ export async function previewCatalogImport(
     totalErrors: 0,
     summary,
     barcodeRemovals,
+    ...(autoCodeGroups.length > 0 ? { autoCodeCount: autoCodeGroups.length } : {}),
   }
 }
 
@@ -228,7 +249,7 @@ export async function commitCatalogImport(
   }
 
   const nowIso = nowIsoFrom(deps)
-  const plan = consumeImportPlan<CatalogImportPlan>({
+  const consumed = consumeImportPlan<CatalogImportPlan>({
     token: tokenRes.data,
     tenantId: actor.tenantId,
     userId: actor.appUserId,
@@ -237,31 +258,38 @@ export async function commitCatalogImport(
   })
 
   const created = Object.fromEntries(
-    Object.entries(plan.summary).map(([k, v]) => [k, v.create]),
+    Object.entries(consumed.summary).map(([k, v]) => [k, v.create]),
   )
   const updated = Object.fromEntries(
-    Object.entries(plan.summary).map(([k, v]) => [k, v.update]),
+    Object.entries(consumed.summary).map(([k, v]) => [k, v.update]),
   )
   const unchanged = Object.fromEntries(
-    Object.entries(plan.summary).map(([k, v]) => [k, v.unchanged]),
+    Object.entries(consumed.summary).map(([k, v]) => [k, v.unchanged]),
   )
 
   const totalMutations =
-    plan.categoriesToWrite.length +
-    plan.productsToWrite.length +
-    plan.skusToWrite.length +
-    plan.skuUomsToWrite.length +
-    plan.barcodesToAdd.length +
-    plan.barcodesToRemove.length +
-    plan.barcodePrimaryOn.length +
-    plan.barcodePrimaryOff.length +
-    plan.pricesToWrite.length
+    consumed.categoriesToWrite.length +
+    consumed.productsToWrite.length +
+    consumed.skusToWrite.length +
+    consumed.skuUomsToWrite.length +
+    consumed.barcodesToAdd.length +
+    consumed.barcodesToRemove.length +
+    consumed.barcodePrimaryOn.length +
+    consumed.barcodePrimaryOff.length +
+    consumed.pricesToWrite.length
 
   if (totalMutations === 0) {
     return { version: null, versionBumped: false, created, updated, unchanged }
   }
 
-  const version = await withTenant(actor.tenantId, async (tx) => {
+  const { version, autoCodes } = await withTenant(actor.tenantId, async (tx) => {
+    // Auto-coded products get their numbers here, inside the commit transaction (BR-CAT-049, BR-CAT-051).
+    const explicitCodes = new Set(
+      [...consumed.expectedNewProductCodes, ...consumed.expectedNewSkuCodes].map((c) => c.toLowerCase()),
+    )
+    const assignments = await assignAutoCodes(tx, actor.tenantId, consumed.autoCodeGroups, explicitCodes)
+    const plan = applyAutoCodes(consumed, new Map(assignments.map((a) => [a.placeholder, a.code])))
+
     // Fast re-validation against concurrent changes between preview and commit
     const concurrentProds = await listProductsByCodes(tx, actor.tenantId, plan.expectedNewProductCodes)
     const concurrentSkus = await listSkusByCodes(tx, actor.tenantId, plan.expectedNewSkuCodes)
@@ -443,8 +471,24 @@ export async function commitCatalogImport(
       'Committed bulk catalog CSV import',
     )
 
-    return nextVersion
-  }, IMPORT_TX_OPTIONS)
+    return {
+      version: nextVersion,
+      autoCodes: assignments.map((a) => ({ name: a.name, code: a.code })),
+    }
+  }, IMPORT_TX_OPTIONS).catch((err: unknown) => {
+    // A concurrent writer took a code between preview and commit; the whole import is rolled back.
+    if (isPgUniqueViolation(err)) {
+      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+    }
+    throw err
+  })
 
-  return { version, versionBumped: true, created, updated, unchanged }
+  return {
+    version,
+    versionBumped: true,
+    created,
+    updated,
+    unchanged,
+    ...(autoCodes.length > 0 ? { autoCodes } : {}),
+  }
 }

@@ -90,7 +90,7 @@ export async function previewUomImport(
   actor: CatalogActor,
   csvText: string,
   fileName: string,
-  mode: ImportMode = 'upsert',
+  mode: ImportMode,
   deps?: CatalogServiceDeps,
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
@@ -223,6 +223,12 @@ export async function previewUomImport(
     const prod = prodById.get(skuRow.productId)
     const isBase = prod?.baseUomId === uomRow.id
 
+    // "Add" mode never touches an existing (SKU, unit) pair, base unit included (BR-CAT-038).
+    if (mode === 'add' && (isBase || suByKey.has(`${skuRow.id}:${uomRow.id}`))) {
+      col.push(row.rowNumber, 'uom', 'SKU_UOM_EXISTS', 'import.error.skuUomExists')
+      continue
+    }
+
     if (row.rawIsBase !== '' && row.rawIsBase.toUpperCase() !== (isBase ? 'Y' : 'N')) {
       isBaseIgnored += 1
     }
@@ -319,7 +325,7 @@ export async function previewUomImport(
     }
 
     // New derived UOM on SKU
-    if (mode === 'update_only') {
+    if (mode === 'update') {
       col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.newUomNotAllowed')
       continue
     }
@@ -384,6 +390,7 @@ export async function previewUomImport(
       summary,
       headers: parsed.headers,
       rows: parsed.rows,
+      mode,
     })
   }
 

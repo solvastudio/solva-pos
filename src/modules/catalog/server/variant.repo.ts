@@ -408,6 +408,30 @@ export async function tombstoneProductAttributeRows(
   }
 }
 
+/** Codes of SKUs that are not deleted and start with one of the prefixes before the first dash. */
+export async function listSkuCodesByPrefixes(
+  tx: TenantTx,
+  tenantId: string,
+  prefixes: readonly string[],
+): Promise<string[]> {
+  const lowered = Array.from(new Set(prefixes.map((p) => p.toLowerCase())))
+  const out: string[] = []
+  for (const batch of chunkArray(lowered)) {
+    const rows = await tx
+      .select({ skuCode: sku.skuCode })
+      .from(sku)
+      .where(
+        and(
+          eq(sku.tenantId, tenantId),
+          inArray(sql`split_part(lower(${sku.skuCode}), '-', 1)`, batch),
+          isNull(sku.deletedAt),
+        ),
+      )
+    out.push(...rows.map((r) => r.skuCode))
+  }
+  return out
+}
+
 /** Case-insensitive code match (BR-CAT-024); uses the lower() unique index. */
 export async function listSkusByCodes(
   tx: TenantTx,

@@ -11,7 +11,7 @@ describe('catalog-import row validation', () => {
       'A > B > C,KP-2,Depth 3,RETAIL,pcs,KP-2,,, -5,Y,Y,N,Y',
     ].join('\n')
 
-    const res = parseAndValidateCatalogCsvRows(csv)
+    const res = parseAndValidateCatalogCsvRows(csv, 'update')
     expect(res.rows).toHaveLength(1)
     expect(res.rows[0]!.categorySegments).toEqual(['Minuman', 'Kopi'])
     expect(res.totalErrors).toBeGreaterThanOrEqual(8)
@@ -34,6 +34,7 @@ describe('catalog-import row validation', () => {
         'Minuman,KP-3,Susu,RETAIL,pcs,KP-3X,,,15000,Y,Y,N,Y',
         'Minuman,KP-4,Air,RETAIL,pcs,KP-4,,036000291452|0036000291452,15000,Y,Y,N,Y',
       ].join('\n'),
+      'update',
     )
     expect(res.rows.find((r) => r.productCode === 'KP-1')!.barcodes).toEqual([
       '8991001000002',
@@ -54,6 +55,7 @@ describe('catalog-import row validation', () => {
         'category,product_code,product_name,base_uom,barcode',
         `Minuman,KP-9,Kopi,pcs,${many}`,
       ].join('\n'),
+      'update',
     )
     expect(res.errors.map((e) => e.code)).toContain('BARCODE_LIMIT')
   })
@@ -62,6 +64,7 @@ describe('catalog-import row validation', () => {
     expect(() =>
       parseAndValidateCatalogCsvRows(
         ['kategori,kode_produk,nama_produk,uom_dasar', 'Minuman,KP-1,Kopi,pcs'].join('\n'),
+        'update',
       ),
     ).toThrow(/MISSING_HEADER.*category/)
   })
@@ -76,6 +79,7 @@ describe('catalog-import row validation', () => {
         'Minuman,RET-BAD,Teh,RETAIL,pcs,RET-BAD,,,5000,Y,Y,N,Y,X',
         'Minuman,MENU-BAD,Latte,MENU_FNB,pcs,MENU-BAD,,,15000,Y,N,N,Y,N',
       ].join('\n'),
+      'update',
     )
     expect(res.rows.map((r) => r.productCode)).toEqual(['RET-1'])
     expect(res.rows[0]!.isSellable).toBe(false)

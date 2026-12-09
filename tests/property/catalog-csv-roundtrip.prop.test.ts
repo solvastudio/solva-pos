@@ -282,7 +282,7 @@ describe('Catalog CSV 4-kind export -> import round-trip property (BR-CAT-036..0
 
           for (const kind of CSV_KINDS) {
             const exported = await exportCsv(fx.owner, kind)
-            const report = await previewCsvByKind(fx.owner, kind, exported, 'upsert')
+            const report = await previewCsvByKind(fx.owner, kind, exported, 'update')
             expect(report.valid, `${kind} preview errors: ${JSON.stringify(report.errors)}`).toBe(
               true,
             )

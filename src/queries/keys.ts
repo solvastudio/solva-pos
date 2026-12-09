@@ -44,6 +44,10 @@ export const qk = {
   devices: (tenantSlug: string) => ['identity', tenantSlug, 'devices'] as const,
   products: (tenantSlug: string, filter?: ProductListQueryFilter) =>
     ['catalog', tenantSlug, 'products', filter ?? {}] as const,
+  productCodeSuggestion: (tenantSlug: string, name: string) =>
+    ['catalog', tenantSlug, 'product-code-suggestion', name] as const,
+  productNameMatches: (tenantSlug: string, name: string, excludeProductId: string | null) =>
+    ['catalog', tenantSlug, 'product-name-matches', name, excludeProductId] as const,
   productDetail: (tenantSlug: string, productId: string) =>
     ['catalog', tenantSlug, 'product', productId] as const,
   categories: (tenantSlug: string) => ['catalog', tenantSlug, 'categories'] as const,

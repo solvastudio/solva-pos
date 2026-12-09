@@ -53,7 +53,7 @@ describe('catalog.csv active column round-trip (BR-CAT-036)', () => {
     }
 
     const csv = await exportCsv(fx.owner, 'catalog')
-    const report = await previewCsvByKind(fx.owner, 'catalog', csv)
+    const report = await previewCsvByKind(fx.owner, 'catalog', csv, 'update')
     expect(report.valid).toBe(true)
     for (const counts of Object.values(report.summary)) {
       expect(counts.create).toBe(0)
@@ -73,6 +73,7 @@ describe('catalog.csv active column round-trip (BR-CAT-036)', () => {
       fx.owner,
       'catalog',
       `${header}\nMinuman,P1,Teh,RETAIL,pcs,P1,,,1000,Y,Y,N,N`,
+      'update',
     )
     expect(result.updated.product).toBe(1)
     expect(result.updated.sku).toBe(0)

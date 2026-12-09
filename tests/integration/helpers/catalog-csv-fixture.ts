@@ -115,7 +115,7 @@ export async function previewCsvByKind(
   actor: CatalogActor,
   kind: CsvKind,
   csvText: string,
-  mode: ImportMode = 'upsert',
+  mode: ImportMode = 'add',
 ): Promise<ImportReport> {
   switch (kind) {
     case 'catalog':
@@ -151,7 +151,7 @@ export async function importCsv(
   actor: CatalogActor,
   kind: CsvKind,
   csvText: string,
-  mode: ImportMode = 'upsert',
+  mode: ImportMode = 'add',
 ): Promise<{ report: ImportReport; result: CommitImportResult }> {
   const report = await previewCsvByKind(actor, kind, csvText, mode)
   if (!report.valid || !report.token) {

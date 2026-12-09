@@ -120,6 +120,7 @@ export {
   type SetPricesAcrossOutletsInput,
   type SetPricesBulkInput,
 } from './server/price.service'
+export { findProductsByName, suggestProductCode } from './server/product-code.service'
 export { type ProductRow } from './server/product.repo'
 export {
   createProduct,
