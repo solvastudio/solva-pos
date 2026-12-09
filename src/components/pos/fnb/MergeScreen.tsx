@@ -94,7 +94,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
         staffId: staff.staffId,
       })
       showToast({ tone: 'success', message: t('pos.merge.success') })
-      await shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}` })
+      await shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('pos.merge.failed'))
     } finally {
@@ -128,7 +128,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
           >
             {t('common.back')}
           </Button>

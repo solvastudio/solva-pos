@@ -9,15 +9,26 @@ import {
   type AdminNavId,
   type AdminPath,
 } from './access'
+import {
+  STOCK_DOC_TYPES,
+  parseStockDocPath,
+  stockDocDetailPath,
+  stockDocListPath,
+  type ParsedStockDocPath,
+  type StockDocType,
+} from './stock-docs'
 
 export type AdminCrumbLabelKey =
   | `admin.nav.${AdminNavId}`
   | `admin.nav.group.${Exclude<AdminNavGroupId, 'home'>}`
+  | StockDocType['labelKey']
   | 'admin.breadcrumb.catalogNew'
   | 'admin.breadcrumb.catalogImport'
   | 'admin.breadcrumb.catalogUnknownBarcodes'
   | 'admin.breadcrumb.catalogLabels'
   | 'admin.breadcrumb.stockDocuments'
+  | 'admin.breadcrumb.stockDocNew'
+  | 'admin.breadcrumb.stockDocEdit'
   | 'admin.breadcrumb.detail'
   | 'admin.forbidden.title'
   | 'admin.unavailable.title'
@@ -80,6 +91,40 @@ function parentCrumbs(
   return [...(group ? [group] : []), pageCrumb(`admin.nav.${def.id}`, path, false)]
 }
 
+/**
+ * Crumbs of a stock document page: group, Stock, Documents (plain text), the document type, and then the
+ * page itself. A supplier has no detail page, so its entity crumb stays plain text.
+ */
+function stockDocCrumbs(parsed: ParsedStockDocPath, input: AdminCrumbInput): readonly AdminCrumb[] {
+  const type = STOCK_DOC_TYPES.find((t) => t.id === parsed.type)!
+  const head = [
+    ...parentCrumbs('stock', input.permissions),
+    pageCrumb('admin.breadcrumb.stockDocuments', null, false),
+  ]
+  if (parsed.page === 'list') return [...head, pageCrumb(type.labelKey, null, true)]
+
+  const typeCrumb = pageCrumb(type.labelKey, stockDocListPath(parsed.type), false)
+  if (parsed.page === 'new') {
+    return [...head, typeCrumb, pageCrumb('admin.breadcrumb.stockDocNew', null, true)]
+  }
+
+  const entity = input.entityLabel?.trim()
+  const entityCrumb = (path: AdminPath | null, current: boolean): AdminCrumb =>
+    entity
+      ? { kind: 'page', labelKey: null, label: entity, path, current }
+      : pageCrumb('admin.breadcrumb.detail', path, current)
+
+  if (parsed.page === 'detail') return [...head, typeCrumb, entityCrumb(null, true)]
+
+  const detailPath = parsed.type === 'suppliers' ? null : stockDocDetailPath(parsed.type, parsed.id!)
+  return [
+    ...head,
+    typeCrumb,
+    entityCrumb(detailPath, false),
+    pageCrumb('admin.breadcrumb.stockDocEdit', null, true),
+  ]
+}
+
 export interface AdminCrumbInput {
   pathname: string
   slug: string
@@ -103,6 +148,9 @@ export function buildAdminCrumbs(input: AdminCrumbInput): readonly AdminCrumb[] 
   if (sub) {
     return [...parentCrumbs(sub.parent, input.permissions), pageCrumb(sub.labelKey, null, true)]
   }
+
+  const stockDoc = parseStockDocPath(input.pathname, input.slug)
+  if (stockDoc) return stockDocCrumbs(stockDoc, input)
 
   const detail = CATALOG_DETAIL.exec(rest)
   if (detail && !CATALOG_STATIC_SEGMENTS.has(detail[1]!)) {
@@ -128,6 +176,8 @@ export interface AdminTitleInput {
   crumbs: readonly AdminCrumb[]
   translate: AdminTranslate
   tenantName?: string | null
+  /** Translated name of the active tab; placed first in the title. */
+  tabLabel?: string | null
 }
 
 /** `{Entity} · {Page} · {Tenant} · Admin`; falls back to the legacy title when no crumb is known. */
@@ -137,6 +187,8 @@ export function buildAdminTitle(input: AdminTitleInput): string {
     .map((c) => adminCrumbText(c, input.translate))
     .filter((text) => text !== '')
     .reverse()
+  const tab = input.tabLabel?.trim()
+  if (tab && parts.length > 0) parts.unshift(tab)
   if (parts.length === 0) return formatAppTitle('admin', input.tenantName)
   const tenant = input.tenantName?.trim()
   return [...parts, ...(tenant ? [tenant] : []), 'Admin'].join(' · ')

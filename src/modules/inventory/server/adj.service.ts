@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
 import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
+import { resolveDocDateWindow } from './stock-doc-window'
 import { addMoney, addQty, cmpQty, isUuid, mulQty, negQty, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
@@ -9,6 +10,7 @@ import { effectiveIngredients } from '~/modules/catalog/shared'
 import { assertTenantAllowsFnb, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
+import { nowIsoFrom } from '~/server/service-deps'
 import { ZERO_QTY } from '../domain/costing'
 import {
   directionForReason,
@@ -565,7 +567,11 @@ export async function listStockAdjustments(
   })
 }
 
-export async function listAdjPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<AdjListRow>> {
+export async function listAdjPage(
+  actor: IdentityAuthActor,
+  query: StockDocListQuery,
+  deps?: { nowIso?: () => string },
+): Promise<PagedRows<AdjListRow>> {
   requireActorPermission(actor, 'inventory.stock_adjust', query.outletId ? { outletId: query.outletId } : undefined)
   const scope = scopeOf(actor)
   if (query.outletId) assertOutletInScope(scope, query.outletId)
@@ -574,6 +580,7 @@ export async function listAdjPage(actor: IdentityAuthActor, query: StockDocListQ
   const page = query.page ?? 1
 
   return withTenant(actor.tenantId, async (tx) => {
+    const listWindow = await resolveDocDateWindow(tx, actor.tenantId, scope, query, nowIsoFrom(deps))
     const rows = await tx
       .select({
         id: adjTable.id,
@@ -592,8 +599,8 @@ export async function listAdjPage(actor: IdentityAuthActor, query: StockDocListQ
           scope === null ? sql`true` : inArray(adjTable.outletId, [...scope]),
           query.outletId ? eq(adjTable.outletId, query.outletId) : sql`true`,
           query.status ? eq(adjTable.status, query.status) : sql`true`,
-          query.dateFrom ? gte(adjTable.businessDate, query.dateFrom) : sql`true`,
-          query.dateTo ? lte(adjTable.businessDate, query.dateTo) : sql`true`,
+          gte(adjTable.businessDate, listWindow.dateFrom),
+          lte(adjTable.businessDate, listWindow.dateTo),
           pattern
             ? or(
                 sql`${adjTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
@@ -617,6 +624,7 @@ export async function listAdjPage(actor: IdentityAuthActor, query: StockDocListQ
         lineCount: Number(r.lineCount),
       })),
       total: rows[0]?.total ?? 0,
+      window: listWindow,
     }
   })
 }

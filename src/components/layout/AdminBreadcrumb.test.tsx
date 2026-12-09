@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import axe from 'axe-core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { changeLocale } from '~/i18n'
 import { buildAdminCrumbs } from '~/lib/admin-nav/breadcrumb'
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
-
+import { renderWithRouter } from '../../../tests/helpers/render-with-router'
 import { AdminBreadcrumb } from './AdminBreadcrumb'
 
 beforeEach(async () => {
@@ -27,13 +23,13 @@ const detailCrumbs = buildAdminCrumbs({
 })
 
 describe('AdminBreadcrumb', () => {
-  it('renders nothing when there are no crumbs', () => {
-    const { container } = render(<AdminBreadcrumb crumbs={[]} slug="acme" />)
+  it('renders nothing when there are no crumbs', async () => {
+    const { container } = await renderWithRouter(<AdminBreadcrumb crumbs={[]} />)
     expect(container.firstChild).toBeNull()
   })
 
-  it('renders the group as text, the parent as a link and marks the current page', () => {
-    render(<AdminBreadcrumb crumbs={detailCrumbs} slug="acme" />)
+  it('renders the group as text, the parent as a link and marks the current page', async () => {
+    await renderWithRouter(<AdminBreadcrumb crumbs={detailCrumbs} />)
 
     expect(screen.getByRole('navigation', { name: 'Jejak halaman' })).toBeTruthy()
     expect(screen.getByText('Katalog dan stok').closest('a')).toBeNull()
@@ -46,7 +42,7 @@ describe('AdminBreadcrumb', () => {
   })
 
   it('has no accessibility violations', async () => {
-    const { container } = render(<AdminBreadcrumb crumbs={detailCrumbs} slug="acme" />)
+    const { container } = await renderWithRouter(<AdminBreadcrumb crumbs={detailCrumbs} />)
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(result.violations).toEqual([])
   })

@@ -86,7 +86,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/cash` })}
+              onClick={() => void shell.navigate({ to: '/$tenant/pos/cash' })}
             >
               {t('pos.cash.title')}
             </Button>
@@ -104,7 +104,9 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/return/lookup` })}
+              onClick={() =>
+                void shell.navigate({ to: '/$tenant/pos/return/$saleId', params: { saleId: 'lookup' } })
+              }
             >
               {t('pos.return.lookupButton')}
             </Button>
@@ -126,13 +128,13 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() =>
-                void shell.navigate({
-                  href: shell.openShift
-                    ? `/${shell.cleanSlug}/pos/shift/close`
-                    : `/${shell.cleanSlug}/pos/shift/open`,
-                })
-              }
+              onClick={() => {
+                if (shell.openShift) {
+                  void shell.navigate({ to: '/$tenant/pos/shift/close' })
+                } else {
+                  void shell.navigate({ to: '/$tenant/pos/shift/open' })
+                }
+              }}
             >
               {shell.openShift ? t('pos.more.closeShiftTitle') : t('pos.closeShift.openShiftButton')}
             </Button>
@@ -152,7 +154,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+              onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
             >
               {t('pos.history.title')}
             </Button>
@@ -172,7 +174,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/settings` })}
+              onClick={() => void shell.navigate({ to: '/$tenant/pos/settings' })}
             >
               {t('pos.more.settingsTitle')}
             </Button>
@@ -192,7 +194,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               type="button"
               variant="secondary"
               size="md"
-              onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/queue` })}
+              onClick={() => void shell.navigate({ to: '/$tenant/pos/queue' })}
             >
               {t('pos.queue.title')}
             </Button>

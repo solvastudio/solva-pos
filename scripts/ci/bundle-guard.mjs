@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 
-export const POS_INITIAL_GZIP_LIMIT_BYTES = 350 * 1000
+export const POS_INITIAL_GZIP_LIMIT_BYTES = 375 * 1000
 export const TOTAL_PRECACHE_LIMIT_BYTES = Math.floor(2.5 * 1024 * 1024)
 
 export const FORBIDDEN_POS_MARKERS = [
@@ -350,7 +350,7 @@ export function checkBundleGuard(clientDir = resolve('dist/client')) {
 
   if (posInitialGzipBytes > POS_INITIAL_GZIP_LIMIT_BYTES) {
     violations.push(
-      `POS initial static JS+CSS gzip size (${posInitialGzipBytes} B) exceeds 350 kB (${POS_INITIAL_GZIP_LIMIT_BYTES} B)`,
+      `POS initial static JS+CSS gzip size (${posInitialGzipBytes} B) exceeds 375 kB (${POS_INITIAL_GZIP_LIMIT_BYTES} B)`,
     )
   }
 

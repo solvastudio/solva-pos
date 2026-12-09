@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { CatalogExportDialog } from '~/components/admin/catalog/CatalogExportDialog'
 import { CategoryManager } from '~/components/admin/catalog/CategoryManager'
 import { ProductTable } from '~/components/admin/catalog/ProductTable'
 import { UomManager } from '~/components/admin/catalog/UomManager'
+import { TenantLink } from '~/components/layout/TenantLink'
 import {
   Button,
   Dialog,
@@ -16,23 +18,42 @@ import {
   Select,
   Upload,
 } from '~/components/ui'
+import { buttonVariants } from '~/components/ui/Button'
+import { useCurrentBack } from '~/hooks/use-current-back'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { loadQuery } from '~/lib/admin-nav/load-query'
 import { productListSearchSchema } from '~/lib/filters/catalog'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import {
   categoriesQueryOptions,
   productsListQueryOptions,
   uomsQueryOptions,
 } from '~/queries/catalog.queries'
 
+const PRODUCT_LIST_DEFAULTS = productListSearchSchema.parse({})
+const canonicalProductSearch = canonicalSearchGuard(PRODUCT_LIST_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
-  validateSearch: (search) => productListSearchSchema.parse(search),
-  beforeLoad: adminGuard('catalog'),
-  loaderDeps: ({ search }) => search,
-  loader: async ({ params, context, deps }) => {
+  validateSearch: productListSearchSchema,
+  search: { middlewares: [stripSearchParams(PRODUCT_LIST_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('catalog')(ctx)
+    canonicalProductSearch(ctx)
+  },
+  loaderDeps: ({ search }) => ({
+    q: search.q,
+    categoryId: search.categoryId,
+    type: search.type,
+    sellable: search.sellable,
+    page: search.page,
+  }),
+  loader: async ({ params, context, deps, cause }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
+      loadQuery(
+        context.queryClient,
         productsListQueryOptions(params.tenant, {
           search: deps.q,
           categoryId: deps.categoryId,
@@ -41,6 +62,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
           page: deps.page,
           pageSize: 50,
         }),
+        cause,
       ),
       context.queryClient.ensureQueryData(categoriesQueryOptions(params.tenant)),
       context.queryClient.ensureQueryData(uomsQueryOptions(params.tenant)),
@@ -54,11 +76,15 @@ function CatalogListPage() {
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
   const search = Route.useSearch()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
 
   const canEditMaster = session?.permissions.includes('catalog.manage') ?? false
   const canExport = session?.permissions.includes('catalog.export') ?? false
   const [searchDraft, setSearchDraft] = useState(search.q ?? '')
+  // Keep the box in step with the URL when `?q=` changes from outside (menu link, Back).
+  useEffect(() => {
+    setSearchDraft(search.q ?? '')
+  }, [search.q])
   const [catUomOpen, setCatUomOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
 
@@ -70,7 +96,10 @@ function CatalogListPage() {
     page: search.page,
     pageSize: 50,
   }
-  const { data: listData, isLoading } = useQuery(productsListQueryOptions(slug, filter))
+  const { query: listQuery, busy } = useKeepPreviousQuery(productsListQueryOptions(slug, filter))
+  const listData = listQuery.data
+  const isLoading = listQuery.isLoading
+  const back = useCurrentBack()
   const { data: categories = [] } = useQuery(categoriesQueryOptions(slug))
   const { data: uoms = [] } = useQuery(uomsQueryOptions(slug))
 
@@ -84,9 +113,10 @@ function CatalogListPage() {
   ]
 
   function updateFilters(patch: Partial<typeof search>) {
-    navigate({
-      to: tenantHref(slug, '/admin/catalog'),
+    void navigate({
+      to: '/$tenant/admin/catalog',
       search: { ...search, ...patch, page: patch.page ?? 1 },
+      replace: true,
     })
   }
 
@@ -103,35 +133,32 @@ function CatalogListPage() {
           ) : null}
           {canEditMaster ? (
             <>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/unknown-barcodes') })}
+              <TenantLink
+                to="/$tenant/admin/catalog/unknown-barcodes"
+                className={buttonVariants({ variant: 'secondary', size: 'lg' })}
               >
                 {t('admin.catalog.unknownBarcodesButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/labels') })}
+              </TenantLink>
+              <TenantLink
+                to="/$tenant/admin/catalog/labels"
+                className={buttonVariants({ variant: 'secondary', size: 'lg' })}
               >
                 {t('admin.catalog.labelsButton')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/import') })}
+              </TenantLink>
+              <TenantLink
+                to="/$tenant/admin/catalog/import"
+                className={buttonVariants({ variant: 'secondary', size: 'lg' })}
               >
                 <Upload className="size-4" />
                 {t('admin.catalog.importButton')}
-              </Button>
-              <Button
-                type="button"
-                onClick={() => navigate({ to: tenantHref(slug, '/admin/catalog/new') })}
+              </TenantLink>
+              <TenantLink
+                to="/$tenant/admin/catalog/new"
+                className={buttonVariants({ variant: 'primary', size: 'lg' })}
               >
                 <Plus className="size-4" />
                 {t('admin.catalog.addButton')}
-              </Button>
+              </TenantLink>
             </>
           ) : null}
         </div>
@@ -184,21 +211,19 @@ function CatalogListPage() {
         />
       </div>
 
-      <ProductTable
-        tenantSlug={slug}
-        rows={listData?.items ?? []}
-        loading={isLoading}
-        filtered={
-          Boolean(search.q || search.categoryId) ||
-          search.type !== 'ALL' ||
-          search.sellable !== 'ALL'
-        }
-        onCreateAction={
-          canEditMaster
-            ? () => navigate({ to: tenantHref(slug, '/admin/catalog/new') })
-            : undefined
-        }
-      />
+      <BusyRegion busy={busy}>
+        <ProductTable
+          rows={listData?.items ?? []}
+          loading={isLoading}
+          filtered={
+            Boolean(search.q || search.categoryId) ||
+            search.type !== 'ALL' ||
+            search.sellable !== 'ALL'
+          }
+          canCreate={canEditMaster}
+          back={back}
+        />
+      </BusyRegion>
 
       {listData && listData.total > listData.pageSize ? (
         <div className="flex items-center justify-end gap-3">

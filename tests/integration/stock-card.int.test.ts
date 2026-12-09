@@ -1,5 +1,6 @@
 import { webcrypto } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
+import { shiftYmd } from '~/lib/contracts/report-range'
 import { createIdGenerator, parseQty, toMoney } from '~/lib/kernel'
 import {
   applyMovements,
@@ -147,5 +148,44 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
     const page1 = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA, from: today, to: today, page: 1 })
     expect(page1.rows).toHaveLength(1)
     expect(page1.hasNext).toBe(false)
+  })
+
+  it('uses the last 7 business days of the outlet when no range is given', async () => {
+    const t = await setupInventoryTenant('sc-default-range')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const supplierId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
+    const draft = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId,
+      supplierRef: 'SC-R1',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }],
+    })
+    await postGr(t.actor, draft.id)
+    const gr = await getGr(t.actor, draft.id)
+    const today = gr.businessDate
+
+    // The clock sits on the business date of the posted receipt: the default range ends there.
+    const nowToday = () => `${today}T05:00:00.000Z`
+    const byDefault = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA }, { nowIso: nowToday })
+    expect(byDefault.range).toEqual({ from: shiftYmd(today, -6), to: today })
+    expect(byDefault.rows.map((r) => r.movementType)).toEqual(['GR_IN'])
+
+    // Eight days later the receipt is outside the default range.
+    const later = () => `${shiftYmd(today, 8)}T05:00:00.000Z`
+    const outside = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA }, { nowIso: later })
+    expect(outside.range.to).toBe(shiftYmd(today, 8))
+    expect(outside.rows).toEqual([])
+
+    // An explicit range is used as given and is echoed back.
+    const explicit = await getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA, from: today, to: today })
+    expect(explicit.range).toEqual({ from: today, to: today })
+    expect(explicit.rows).toHaveLength(1)
+
+    // The CSV file name carries the resolved range.
+    const csv = await exportStockCardCsv(t.actor, { outletId: t.outletA, skuId: t.skuA }, { nowIso: nowToday })
+    expect(csv.filename).toContain(`${shiftYmd(today, -6)}-${today}`)
+
+    // Only one of the two dates is a validation error.
+    await expect(getStockCard(t.actor, { outletId: t.outletA, skuId: t.skuA, from: today })).rejects.toThrow()
   })
 })

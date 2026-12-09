@@ -272,9 +272,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const handlePay = useCallback(() => {
     if (!openShift || configBlocked || lines.length === 0) return
     void posCartStore.getState().flushDraft().then(() => {
-      void navigate({ href: `/${cleanSlug}/pos/pay` })
+      void navigate({ to: '/$tenant/pos/pay' })
     })
-  }, [cleanSlug, configBlocked, lines.length, navigate, openShift])
+  }, [configBlocked, lines.length, navigate, openShift])
 
   useSellShortcuts({
     onFocusSearch: () => searchInputRef.current?.focus(),
@@ -357,7 +357,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     >
       <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3 sm:p-4">
-          {!openShift ? <NoShiftBanner tenantSlug={cleanSlug} /> : null}
+          {!openShift ? <NoShiftBanner /> : null}
 
           {configBlocked ? (
             <div

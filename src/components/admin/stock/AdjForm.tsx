@@ -19,6 +19,8 @@ import {
 } from '~/components/ui'
 import { lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { postAdjFn, previewAdjFn, previewMenuWasteFn, saveAdjDraftFn } from '~/functions/inventory/stock-write.fn'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
+import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
 import {
@@ -38,7 +40,7 @@ import {
 } from './adj-form-state'
 import { BarcodeScanInput } from './BarcodeScanInput'
 import { StockDocFooter } from './StockDocFooter'
-import type { AdjPostResultView } from './stock-doc-types'
+import type { AdjPostResultView, StockFormCallbacks } from './stock-doc-types'
 import {
   addOneScanQty,
   formatSkuLabel,
@@ -53,12 +55,11 @@ import {
   type FormIssue,
 } from './stock-shared'
 
-export interface AdjFormProps {
+export interface AdjFormProps extends StockFormCallbacks {
   initial: AdjFormState | null
   draftDocNo?: string | null
   canViewCost: boolean
   businessType: BusinessType
-  onDone: () => void
 }
 
 function formatSignedMoney(amount: number, locale: LocaleId): string {
@@ -66,7 +67,16 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
   return amount > 0 ? `+${formatted}` : formatted
 }
 
-export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType, onDone }: AdjFormProps) {
+export function AdjForm({
+  initial,
+  draftDocNo = null,
+  canViewCost,
+  businessType,
+  onSaved,
+  onPosted,
+  onClose,
+  onCanceled,
+}: AdjFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
@@ -79,6 +89,7 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
   const menuSkus = useMemo(() => allSkus.filter((s) => s.productType === 'MENU_FNB'), [allSkus])
 
   const [state, setState] = useState<AdjFormState>(() => initial ?? emptyAdjForm())
+  const { dirty, markSaved, touchProps } = useDirtyTracker(state)
   const [previewResult, setPreviewResult] = useState<AdjPostResultView | null>(null)
 
   const [wasteOpen, setWasteOpen] = useState(false)
@@ -147,8 +158,10 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id }))
       setDocNo(res.docNo)
+      markSaved()
       toast.show({ tone: 'success', message: t('admin.stock.adj.draftSaved', { docNo: res.docNo }) })
       await invalidate()
+      onSaved({ id: res.id, docNo: res.docNo })
     },
     onError: showStockError,
   })
@@ -160,6 +173,7 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
       return { savedId: saved.id, docNo: saved.docNo, preview }
     },
     onSuccess: ({ savedId, docNo: savedDocNo, preview }) => {
+      markSaved()
       setState((cur) => ({ ...cur, id: savedId }))
       setDocNo(savedDocNo)
       setPreviewResult(preview)
@@ -169,11 +183,11 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
 
   const postMut = useMutation({
     mutationFn: async (id: string) => unwrapAction(await postAdjFn({ data: { id } })),
-    onSuccess: async (res) => {
+    onSuccess: async (res, id) => {
       setPreviewResult(null)
       toast.show({ tone: 'success', message: t('admin.stock.adj.posted', { docNo: res.docNo }) })
       await invalidate()
-      onDone()
+      onPosted({ id, docNo: res.docNo })
     },
     onError: (err) => {
       setPreviewResult(null)
@@ -207,15 +221,12 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
   const dash = t('common.dash')
 
   return (
-    <section aria-labelledby="adj-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-        <h2 id="adj-form-title" className="text-h3 font-semibold text-ink">
-          {t('admin.stock.adj.formTitle')}
-        </h2>
-        <Button variant="secondary" size="sm" onClick={onDone}>
-          {t('common.back')}
-        </Button>
-      </div>
+    <section
+      aria-label={t('admin.stock.adj.formTitle')}
+      className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5"
+      {...touchProps}
+    >
+      <DirtyBlocker dirty={dirty} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field
@@ -421,7 +432,8 @@ export function AdjForm({ initial, draftDocNo = null, canViewCost, businessType,
         posting={preparePostMut.isPending || postMut.isPending}
         onSaveDraft={() => form.guard() && saveMut.mutate()}
         onPost={() => form.guard() && preparePostMut.mutate()}
-        onDone={onDone}
+        onDone={onClose}
+        onCanceled={onCanceled}
       />
 
       <Dialog

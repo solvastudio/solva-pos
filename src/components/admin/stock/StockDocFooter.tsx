@@ -19,6 +19,8 @@ export interface StockDocFooterProps {
   onPost: () => void
   /** Closes the form; also called after the draft was canceled. */
   onDone: () => void
+  /** Called after the draft was canceled; defaults to `onDone`. Lets a page skip the unsaved-changes dialog. */
+  onCanceled?: () => void
   /** Look of the button that closes the form without saving. */
   closeVariant?: 'secondary' | 'danger'
 }
@@ -34,6 +36,7 @@ export function StockDocFooter({
   onSaveDraft,
   onPost,
   onDone,
+  onCanceled,
   closeVariant = 'secondary',
 }: StockDocFooterProps) {
   const { t } = useTranslation()
@@ -69,7 +72,7 @@ export function StockDocFooter({
           onClose={() => setCancelOpen(false)}
           onCanceled={() => {
             setCancelOpen(false)
-            onDone()
+            ;(onCanceled ?? onDone)()
           }}
         />
       ) : null}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,17 +14,9 @@ import { clearSession, startSession } from '~/pos/session/session'
 import { finalizeSale } from '~/pos/usecases/sales/finalize-sale'
 import { closeShift } from '~/pos/usecases/shift/close-shift'
 import { openShift } from '~/pos/usecases/shift/open-shift'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { HistoryListScreen } from './HistoryListScreen'
 import { SaleDetailScreen } from './SaleDetailScreen'
-
-const mockNavigate = vi.fn()
-vi.mock('@tanstack/react-router', async (orig) => {
-  const actual = await orig<typeof import('@tanstack/react-router')>()
-  return {
-    ...actual,
-    useNavigate: () => mockNavigate,
-  }
-})
 
 const T1 = '0192a000-0000-7000-8000-00000000e101'
 const OUT = '0192a000-0000-7000-8000-00000000e102'
@@ -173,7 +165,6 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(Date.parse('2026-11-20T09:00:00.000Z'))
   await changeLocale('en-US')
-  mockNavigate.mockReset()
 })
 
 afterEach(async () => {
@@ -188,10 +179,11 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     const user = userEvent.setup()
     const { db, bootResult, saleId } = await seedHistoryDb()
 
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <ToastProvider>
         <HistoryListScreen tenant="demo" bootResult={bootResult} />
       </ToastProvider>,
+      { url: '/demo/pos/history', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {
@@ -212,10 +204,11 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     // Close shift so sale is from closed shift -> void button must be disabled
     await closeShift(db, { countedCash: 115_000, staffId: STAFF }, { nowMs: () => Date.parse('2026-11-20T10:00:00.000Z') })
 
-    render(
+    await renderWithRouter(
       <ToastProvider>
         <SaleDetailScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
       </ToastProvider>,
+      { url: `/demo/pos/history/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {
@@ -248,10 +241,11 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     await db.user_outlet.put({ id: 'uo2', user_id: supId, outlet_id: OUT, role_id: supRoleId, deleted_at: null })
     await db.role_permission.put({ id: 'rp-void', role_id: supRoleId, permission_code: 'sale.void' })
 
-    render(
+    await renderWithRouter(
       <ToastProvider>
         <SaleDetailScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
       </ToastProvider>,
+      { url: `/demo/pos/history/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {
@@ -327,10 +321,11 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
       { nowMs: () => nextDayMs },
     )
 
-    render(
+    await renderWithRouter(
       <ToastProvider>
         <HistoryListScreen tenant="demo" bootResult={bootResult} />
       </ToastProvider>,
+      { url: '/demo/pos/history', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {

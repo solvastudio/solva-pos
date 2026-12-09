@@ -125,7 +125,7 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
           >
             {t('pos.history.backToList')}
           </Button>
@@ -147,7 +147,7 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                   size="md"
                   leadingIcon={<Undo2 className="size-4" />}
                   onClick={() =>
-                    void shell.navigate({ href: `/${shell.cleanSlug}/pos/return/${sale.id}` })
+                    void shell.navigate({ to: '/$tenant/pos/return/$saleId', params: { saleId: sale.id } })
                   }
                 >
                   {t('pos.history.returnButton')}

@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addDaysIso,
   addOneScanQty,
-  defaultStockDocFilter,
   scanMatchesUnit,
   skuSelectOptions,
   stockDocStatusLabel,
-  toStockDocListQuery,
 } from './stock-shared'
 
 describe('skuSelectOptions', () => {
@@ -56,28 +53,5 @@ describe('stockDocStatusLabel', () => {
   it('translates known statuses and falls back on unknown codes', () => {
     expect(stockDocStatusLabel((k) => k, 'POSTED')).toBe('admin.stock.status.POSTED')
     expect(stockDocStatusLabel((k) => k, 'WEIRD')).toBe('WEIRD')
-  })
-})
-
-describe('stock doc filter helpers (BR-STK-046)', () => {
-  it('adds calendar days across month and leap-year boundaries without TZ drift', () => {
-    expect(addDaysIso('2026-03-01', -1)).toBe('2026-02-28')
-    expect(addDaysIso('2028-03-01', -1)).toBe('2028-02-29')
-  })
-
-  it('builds a 30-day default filter and converts to clean server query', () => {
-    const def = defaultStockDocFilter('2026-12-08')
-    expect(def).toEqual({
-      q: '',
-      status: '',
-      outletId: '',
-      supplierId: '',
-      dateFrom: '2026-11-09',
-      dateTo: '2026-12-08',
-      page: 1,
-    })
-    const q = toStockDocListQuery({ ...def, q: '  susu ' })
-    expect(q.q).toBe('susu')
-    expect('status' in q).toBe(false)
   })
 })

@@ -1,33 +1,37 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { useMutation } from '@tanstack/react-query'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { z } from 'zod'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
-import { downloadReportCsvFile, getDefaultReportDateRange } from '~/components/admin/reports/report-download'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
+import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
-import { SpaLink } from '~/components/layout/SpaLink'
+import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Button, buttonVariants, DataTable, DateInput, Field, type DataTableColumn } from '~/components/ui'
 import { exportStockCardCsvFn, getStockCardFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { parseBack } from '~/lib/admin-nav/back'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { stockCardSearchSchema } from '~/lib/filters/stock'
 import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { StockCardRow } from '~/modules/inventory/public'
 
-const stockCardSearchSchema = z.object({
-  outletId: z.string().uuid(),
-  skuId: z.string().uuid(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  page: z.coerce.number().int().min(0).optional(),
-})
+const STOCK_CARD_DEFAULTS = { page: 0 }
+const canonicalStockCardSearch = canonicalSearchGuard(STOCK_CARD_DEFAULTS)
 
 export const Route = createFileRoute('/$tenant/admin/_authed/stock/card')({
-  validateSearch: (search) => stockCardSearchSchema.parse(search),
-  beforeLoad: adminGuard('stockCard'),
+  validateSearch: stockCardSearchSchema,
+  search: { middlewares: [stripSearchParams(STOCK_CARD_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('stockCard')(ctx)
+    canonicalStockCardSearch(ctx)
+  },
   component: AdminStockCardPage,
 })
 
@@ -50,30 +54,36 @@ function AdminStockCardPage() {
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
   const showStockError = useStockErrorToast()
-
-  const defaults = getDefaultReportDateRange()
-  const from = search.from && search.to ? search.from : defaults.from
-  const to = search.from && search.to ? search.to : defaults.to
-  const page = search.page ?? 0
-
-  const [draftFrom, setDraftFrom] = useState(from)
-  const [draftTo, setDraftTo] = useState(to)
+  const backTarget = parseBack(search.back, slug)
+  const page = search.page
   const [isClient, setIsClient] = useState(false)
 
-  useEffect(() => {
-    setDraftFrom(from)
-    setDraftTo(to)
-  }, [from, to])
+  const range = useReportRangeDraft({
+    from: search.from,
+    to: search.to,
+    onApply: ({ from, to }) => {
+      void navigate({
+        search: (prev) => ({ outletId: prev.outletId, skuId: prev.skuId, back: prev.back, from, to }),
+        replace: true,
+      })
+    },
+  })
 
   useEffect(() => {
     setIsClient(true)
   }, [])
 
-  const cardQuery = useQuery({
-    queryKey: ['admin', slug, 'stock', 'card', { outletId: search.outletId, skuId: search.skuId, from, to, page }],
+  const { query: cardQuery, busy } = useKeepPreviousQuery({
+    queryKey: [
+      'admin',
+      slug,
+      'stock',
+      'card',
+      { outletId: search.outletId, skuId: search.skuId, from: search.from, to: search.to, page },
+    ],
     queryFn: () =>
       getStockCardFn({
-        data: { outletId: search.outletId, skuId: search.skuId, from, to, page },
+        data: { outletId: search.outletId, skuId: search.skuId, from: search.from, to: search.to, page },
       }),
   })
 
@@ -81,7 +91,7 @@ function AdminStockCardPage() {
     mutationFn: async () =>
       unwrapAction(
         await exportStockCardCsvFn({
-          data: { outletId: search.outletId, skuId: search.skuId, from, to },
+          data: { outletId: search.outletId, skuId: search.skuId, from: search.from, to: search.to },
         }),
       ),
     onSuccess: ({ csv, filename }) => {
@@ -196,57 +206,65 @@ function AdminStockCardPage() {
           {data ? <span className="text-caption text-ink-soft">{data.baseUomCode}</span> : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SpaLink
-            href={tenantHref(slug, '/admin/stock')}
+          <TenantPathLink
+            path={backTarget?.path ?? '/admin/stock'}
+            search={backTarget?.search}
             className={buttonVariants({ variant: 'secondary', size: 'md' })}
           >
             {t('admin.stock.card.back')}
-          </SpaLink>
+          </TenantPathLink>
           <ExportCsvButton loading={exportMut.isPending} onClick={() => exportMut.mutate()} />
         </div>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label={t('admin.stock.card.from')} htmlFor="card-from">
-          <DateInput
-            id="card-from"
-            value={draftFrom}
-            onChange={setDraftFrom}
-          />
-        </Field>
-        <Field label={t('admin.stock.card.to')} htmlFor="card-to">
-          <DateInput
-            id="card-to"
-            value={draftTo}
-            onChange={setDraftTo}
-          />
-        </Field>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={!draftFrom || !draftTo}
-          onClick={() =>
-            void navigate({
-              search: { ...search, from: draftFrom, to: draftTo, page: 0 },
-            })
-          }
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          range.submit()
+        }}
+      >
+        <Field
+          label={t('admin.stock.card.from')}
+          htmlFor="card-from"
+          hint={range.fromDraft === '' && range.toDraft === '' ? t('admin.report.rangeDefaultHint') : undefined}
+          error={range.errors.from ? t(range.errors.from as never) : undefined}
         >
+          <DateInput id="card-from" value={range.fromDraft} onChange={range.setFromDraft} />
+        </Field>
+        <Field
+          label={t('admin.stock.card.to')}
+          htmlFor="card-to"
+          error={range.errors.to ? t(range.errors.to as never) : undefined}
+        >
+          <DateInput id="card-to" value={range.toDraft} onChange={range.setToDraft} />
+        </Field>
+        <Button type="submit" variant="primary" size="md">
           {t('admin.stock.card.apply')}
         </Button>
-      </div>
+        {search.from || search.to ? (
+          <Button type="button" variant="ghost" size="md" onClick={range.reset}>
+            {t('admin.report.rangeResetButton')}
+          </Button>
+        ) : null}
+      </form>
 
-      <DataTable
-        caption={t('admin.stock.card.title', {
-          item: data ? `${data.productName} (${data.skuCode})` : '',
-          outlet: data ? data.outletName || data.outletCode : '',
-        })}
-        columns={columns}
-        rows={data?.rows ?? []}
-        getRowKey={(r) => r.id}
-        loading={cardQuery.isLoading}
-        emptyTitle={t('admin.stock.card.empty')}
-        pageSize={100}
-      />
+      {data ? <ReportRangeNote range={{ kind: 'single', ...data.range }} outlets={[]} /> : null}
+
+      <BusyRegion busy={busy}>
+        <DataTable
+          caption={t('admin.stock.card.title', {
+            item: data ? `${data.productName} (${data.skuCode})` : '',
+            outlet: data ? data.outletName || data.outletCode : '',
+          })}
+          columns={columns}
+          rows={data?.rows ?? []}
+          getRowKey={(r) => r.id}
+          loading={cardQuery.isLoading}
+          emptyTitle={t('admin.stock.card.empty')}
+          pageSize={100}
+        />
+      </BusyRegion>
 
       <div className="flex items-center justify-between gap-2">
         <span className="text-caption text-ink-soft">{t('admin.stock.card.page', { page: page + 1 })}</span>
@@ -257,7 +275,8 @@ function AdminStockCardPage() {
             disabled={page === 0}
             onClick={() =>
               void navigate({
-                search: { ...search, from, to, page: Math.max(0, page - 1) },
+                search: (prev) => ({ ...prev, page: Math.max(0, page - 1) || undefined }),
+                replace: true,
               })
             }
           >
@@ -269,7 +288,8 @@ function AdminStockCardPage() {
             disabled={!data?.hasNext}
             onClick={() =>
               void navigate({
-                search: { ...search, from, to, page: page + 1 },
+                search: (prev) => ({ ...prev, page: page + 1 }),
+                replace: true,
               })
             }
           >

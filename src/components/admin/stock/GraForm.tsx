@@ -6,6 +6,8 @@ import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID
 import { getGrFn, listGrFn, listGrLineNetStatesFn } from '~/functions/inventory/stock-read.fn'
 import { postGraFn, previewGraFn, saveGraDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
+import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   GR_ADJUSTMENT_REASONS,
@@ -21,17 +23,16 @@ import {
   type GraFormLine,
   type GraFormState,
 } from './gra-form-state'
-import type { GraPostResultView, GrRow } from './stock-doc-types'
+import type { GraPostResultView, GrRow, StockFormCallbacks } from './stock-doc-types'
 import { StockDocFooter } from './StockDocFooter'
 import { formatSkuLabel, unwrapAction, useFormIssues, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
-export interface GraFormProps {
+export interface GraFormProps extends StockFormCallbacks {
   initial: GraFormState | null
   draftDocNo?: string | null
-  /** Preselected goods receipt for a new draft (from the GR detail panel). */
+  /** Preselected goods receipt for a new draft (`?goodsReceiptId=`). */
   goodsReceiptId?: string
   canViewCost: boolean
-  onDone: () => void
 }
 
 function formatSignedMoney(amount: number, locale: LocaleId): string {
@@ -46,7 +47,16 @@ function isNonZeroQtyText(raw: string): boolean {
   return Number.isNaN(n) || n !== 0
 }
 
-export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GraFormProps) {
+export function GraForm({
+  initial,
+  draftDocNo = null,
+  goodsReceiptId,
+  canViewCost,
+  onSaved,
+  onPosted,
+  onClose,
+  onCanceled,
+}: GraFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
@@ -57,6 +67,7 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   const [state, setState] = useState<GraFormState>(
     () => initial ?? emptyGraForm(goodsReceiptId ?? ''),
   )
+  const { dirty, markSaved, touchProps } = useDirtyTracker(state)
   const [syncedGrId, setSyncedGrId] = useState<string>(() =>
     initial && initial.lines.length > 0 ? initial.goodsReceiptId : '',
   )
@@ -191,8 +202,10 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id }))
       setDocNo(res.docNo)
+      markSaved()
       toast.show({ tone: 'success', message: t('admin.stock.gra.draftSaved', { docNo: res.docNo }) })
       await invalidate()
+      onSaved({ id: res.id, docNo: res.docNo })
     },
     onError: showStockError,
   })
@@ -204,6 +217,7 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
       return { savedId: saved.id, docNo: saved.docNo, preview }
     },
     onSuccess: ({ savedId, docNo: savedDocNo, preview }) => {
+      markSaved()
       setState((cur) => ({ ...cur, id: savedId }))
       setDocNo(savedDocNo)
       setPreviewResult(preview)
@@ -213,11 +227,11 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
 
   const postMut = useMutation({
     mutationFn: async (id: string) => unwrapAction(await postGraFn({ data: { id } })),
-    onSuccess: async (res) => {
+    onSuccess: async (res, id) => {
       setPreviewResult(null)
       toast.show({ tone: 'success', message: t('admin.stock.gra.posted', { docNo: res.docNo }) })
       await invalidate()
-      onDone()
+      onPosted({ id, docNo: res.docNo })
     },
     onError: (err) => {
       setPreviewResult(null)
@@ -249,15 +263,12 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   const dash = t('common.dash')
 
   return (
-    <section aria-labelledby="gra-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-        <h2 id="gra-form-title" className="text-h3 font-semibold text-ink">
-          {t('admin.stock.gra.formTitle')}
-        </h2>
-        <Button variant="secondary" size="sm" onClick={onDone}>
-          {t('common.back')}
-        </Button>
-      </div>
+    <section
+      aria-label={t('admin.stock.gra.formTitle')}
+      className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5"
+      {...touchProps}
+    >
+      <DirtyBlocker dirty={dirty} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field
@@ -547,7 +558,8 @@ export function GraForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
         posting={preparePostMut.isPending || postMut.isPending}
         onSaveDraft={() => form.guard() && saveMut.mutate()}
         onPost={() => form.guard() && preparePostMut.mutate()}
-        onDone={onDone}
+        onDone={onClose}
+        onCanceled={onCanceled}
       />
 
       <Dialog

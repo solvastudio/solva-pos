@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastProvider } from '~/components/ui'
+import { changeLocale } from '~/i18n'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
+import { TransferForm } from './TransferForm'
+
+const OUTLET_A = { id: 'o-a', code: 'OUT01', name: 'Outlet A', legalEntityId: 'le-1' }
+const OUTLET_B = { id: 'o-b', code: 'OUT02', name: 'Outlet B', legalEntityId: 'le-1' }
+const OUTLET_C = { id: 'o-c', code: 'OUT03', name: 'Outlet C', legalEntityId: 'le-2' }
+
+const { optionsMock, destinationsMock, lookupMock, saveDraftMock } = vi.hoisted(() => ({
+  optionsMock: vi.fn(async () => [] as unknown[]),
+  destinationsMock: vi.fn(async () => [] as unknown[]),
+  lookupMock: vi.fn(async (_arg?: unknown) => null as unknown),
+  saveDraftMock: vi.fn(async (_arg?: unknown) => ({ ok: true as const, data: { id: 'trf-draft-1', docNo: 'DRAFT' } })),
+}))
+
+vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
+vi.mock('~/functions/inventory/stock-read.fn', () => ({
+  listTransferDestinationsFn: destinationsMock,
+  listSkuOptionsFn: async () => [
+    {
+      skuId: 'sku-1',
+      skuCode: 'SUSU',
+      productName: 'Susu UHT',
+      productType: 'RETAIL' as const,
+      baseUomId: 'u-pcs',
+      baseUomCode: 'pcs',
+      uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
+    },
+  ],
+  lookupStockBarcodeFn: lookupMock,
+}))
+vi.mock('~/functions/inventory/stock-write.fn', () => ({
+  saveTransferDraftFn: saveDraftMock,
+}))
+
+async function renderForm(props: Partial<React.ComponentProps<typeof TransferForm>> = {}) {
+  const callbacks = { onSaved: vi.fn(), onClose: vi.fn() }
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
+  const view = await renderWithRouter(
+    <QueryClientProvider client={client}>
+      <ToastProvider>
+        <TransferForm initial={null} {...callbacks} {...props} />
+      </ToastProvider>
+    </QueryClientProvider>,
+  )
+  return { ...view, ...callbacks }
+}
+
+beforeEach(async () => {
+  optionsMock.mockResolvedValue([OUTLET_A])
+  destinationsMock.mockResolvedValue([OUTLET_A, OUTLET_B, OUTLET_C])
+  saveDraftMock.mockClear()
+  lookupMock.mockReset()
+  await changeLocale('en-US')
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('TransferForm', () => {
+  it('selects the scanned SKU and increments qty on repeated scans', async () => {
+    lookupMock.mockResolvedValue({ skuId: 'sku-1', uomId: 'u-pcs', uomCode: 'pcs', isBase: true })
+    await renderForm()
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '8991001000001' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect(await screen.findByText('Unit: pcs')).toBeTruthy()
+    expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('1')
+
+    fireEvent.change(scan, { target: { value: '8991001000001' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    await waitFor(() => {
+      expect((screen.getByLabelText('Qty') as HTMLInputElement).value).toBe('2')
+    })
+  })
+
+  it('excludes destination outlets of a different legal entity after selecting the source outlet', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.click(await screen.findByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
+
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+    expect(await screen.findByRole('option', { name: 'Outlet B' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Outlet C' })).toBeNull()
+  })
+
+  it('accepts comma-decimal qty in id-ID and submits canonical dot-decimal value', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.click(await screen.findByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
+    await user.click(screen.getByRole('combobox', { name: 'Item' }))
+    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+
+    await changeLocale('id-ID')
+    fireEvent.change(await screen.findByLabelText('Qty'), { target: { value: '2,5' } })
+    await user.click(screen.getByRole('button', { name: 'Simpan draft' }))
+
+    await waitFor(() =>
+      expect(saveDraftMock).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          lines: [expect.objectContaining({ qtyInput: '2.5' })],
+        }),
+      }),
+    )
+  })
+
+  it('saves a draft and reports it without offering a Send transfer button', async () => {
+    const user = userEvent.setup()
+    const { onSaved } = await renderForm()
+    expect(screen.queryByRole('button', { name: 'Send transfer' })).toBeNull()
+
+    await user.click(await screen.findByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+    await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
+    await user.click(screen.getByRole('combobox', { name: 'Item' }))
+    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '3' } })
+
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ id: 'trf-draft-1', docNo: 'DRAFT' }))
+    expect(screen.queryByRole('button', { name: 'Send transfer' })).toBeNull()
+  })
+})

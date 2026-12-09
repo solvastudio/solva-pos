@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { AvailabilityMatrix } from '~/components/admin/availability/AvailabilityMatrix'
 import { FeatureFlagsPanel } from '~/components/admin/features/FeatureFlagsPanel'
 import { PriceMatrix } from '~/components/admin/prices/PriceMatrix'
@@ -26,15 +27,6 @@ import { ProductTable } from './ProductTable'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { UomFactorDialog } from './UomFactorDialog'
 import { VariantsTab } from './VariantsTab'
-
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
-  useNavigate: () => vi.fn(),
-}))
 
 const previewConvertToSingleMock = vi.fn()
 const previewImportMock = vi.fn()
@@ -66,11 +58,11 @@ vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
   }
 })
 
-function wrap(ui: ReactNode) {
+async function wrap(ui: ReactNode) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  return renderWithRouter(
     <QueryClientProvider client={client}>
       <ToastProvider>{ui}</ToastProvider>
     </QueryClientProvider>,
@@ -124,7 +116,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       },
     ]
 
-    const { container } = wrap(<ProductTable tenantSlug="acme" rows={rows} />)
+    const { container } = await wrap(<ProductTable rows={rows} />)
     expect(screen.getAllByText('Kopi Aren').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('2/3 outlets').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Not sold').length).toBeGreaterThanOrEqual(1)
@@ -133,9 +125,31 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(axeRes.violations).toEqual([])
   })
 
+  it('links each product to its detail page with a back target', async () => {
+    const row: AdminProductListItem = {
+      id: 'p1',
+      code: 'KP-1',
+      name: 'Kopi Aren',
+      categoryId: 'c1',
+      categoryPath: 'Beverages',
+      productType: 'MENU_FNB',
+      skuCount: 2,
+      priceRange: { min: 15000, max: 20000 },
+      availability: { available: 2, total: 3 },
+      isActive: true,
+      isSellable: true,
+    }
+    await renderWithRouter(
+      <ProductTable rows={[row]} loading={false} filtered={false} back="/acme/admin/catalog?page=2" />,
+      { url: '/acme/admin/catalog', tenant: { id: 'T1', slug: 'acme', name: 'Acme' } },
+    )
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/catalog/'))
+    expect(link?.getAttribute('href')).toContain('back=%2Facme%2Fadmin%2Fcatalog%3Fpage%3D2')
+  })
+
   it('ProductForm previews variant SKU combinations and flags >100 SKU overflow', async () => {
     const user = userEvent.setup()
-    const { container } = wrap(
+    const { container } = await wrap(
       <ProductForm
         tenantSlug="acme"
         categories={CATEGORIES}
@@ -203,7 +217,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const { container } = wrap(
+    const { container } = await wrap(
       <VariantsTab tenantSlug="acme" detail={detail} canEditMaster={true} />,
     )
     expect(screen.getByText('Size')).toBeTruthy()
@@ -241,7 +255,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       ],
     }
 
-    const { container } = wrap(<PriceMatrix tenantSlug="acme" data={matrix} />)
+    const { container } = await wrap(<PriceMatrix tenantSlug="acme" data={matrix} />)
     expect(screen.getAllByText('Not set').length).toBeGreaterThanOrEqual(1)
 
     const inputs = screen.getAllByLabelText(/Tenant Default KP-1 pcs/i)
@@ -279,7 +293,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       ],
     }
 
-    const { container } = wrap(<AvailabilityMatrix tenantSlug="acme" data={data} />)
+    const { container } = await wrap(<AvailabilityMatrix tenantSlug="acme" data={data} />)
     expect(screen.getByLabelText('Outside your outlet scope')).toBeTruthy()
     const selectRowCheckbox = screen.getByRole('checkbox', { name: 'Kopi' })
     const selectRowLabel = container.querySelector(`label[for="${selectRowCheckbox.id}"]`)
@@ -295,7 +309,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(axeRes.violations).toEqual([])
   })
 
-  it('ProductForm hides the price, availability, modifier and recipe tabs from read-only users', () => {
+  it('ProductForm hides the price, availability, modifier and recipe tabs from read-only users', async () => {
     const detail: AdminProductDetail = {
       product: {
         id: 'p2',
@@ -336,7 +350,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     const alwaysVisible = ['Info', 'Variants & SKUs', 'UOMs & Barcodes']
     const editOnly = ['Prices', 'Outlet Availability', 'Modifiers', 'Recipe']
 
-    const readOnly = wrap(
+    const readOnly = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={detail}
@@ -355,7 +369,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     }
     readOnly.unmount()
 
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={detail}
@@ -372,30 +386,30 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     }
   })
 
-  it('ProductTable offers the add action only to users who can create products', () => {
-    const readOnly = wrap(<ProductTable tenantSlug="acme" rows={[]} />)
+  it('ProductTable offers the add action only to users who can create products', async () => {
+    const readOnly = await wrap(<ProductTable rows={[]} />)
     expect(screen.getByText('No products yet')).toBeTruthy()
     expect(screen.getByText('No products to show yet.')).toBeTruthy()
     expect(screen.queryByText(/Add your first product/)).toBeNull()
-    expect(screen.queryByRole('button', { name: /Add product/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Add product/i })).toBeNull()
     readOnly.unmount()
 
-    wrap(<ProductTable tenantSlug="acme" rows={[]} onCreateAction={() => {}} />)
+    await wrap(<ProductTable rows={[]} canCreate />)
     expect(screen.getByText(/Add your first product/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /Add product/i })).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Add product/i })).toBeTruthy()
   })
 
-  it('ProductTable says "no match" instead of "no products yet" when a search or filter is active', () => {
-    wrap(<ProductTable tenantSlug="acme" rows={[]} filtered onCreateAction={() => {}} />)
+  it('ProductTable says "no match" instead of "no products yet" when a search or filter is active', async () => {
+    await wrap(<ProductTable rows={[]} filtered canCreate />)
     expect(screen.getByText('No products match your search')).toBeTruthy()
     expect(screen.getByText('Change the keyword or filters and try again.')).toBeTruthy()
     expect(screen.queryByText('No products yet')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Add product/i })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Add product/i })).toBeNull()
   })
 
   it('ImportWizard renders steps, supports selecting and clearing a CSV file, and passes axe checks', async () => {
     const user = userEvent.setup()
-    const { container } = wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} />)
+    const { container } = await wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} />)
     expect(screen.getByText('Upload & Validate')).toBeTruthy()
     expect(screen.getByText('Choose a CSV file or drag and drop here')).toBeTruthy()
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
@@ -416,7 +430,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
   })
 
   it('FeatureFlagsPanel shows empty state for empty registry and renders flags from injected test registry', async () => {
-    const empty = wrap(<FeatureFlagsPanel tenantSlug="acme" flags={[]} registry={{}} />)
+    const empty = await wrap(<FeatureFlagsPanel tenantSlug="acme" flags={[]} registry={{}} />)
     expect(screen.getByText('No configurable features yet')).toBeTruthy()
     expect(await axe.run(empty.container, { rules: { 'color-contrast': { enabled: false } } })).toMatchObject({
       violations: [],
@@ -430,7 +444,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         description: 'Enable one-tap cash settle',
       },
     }
-    const populated = wrap(
+    const populated = await wrap(
       <FeatureFlagsPanel tenantSlug="acme" flags={[]} registry={testRegistry} />,
     )
     expect(screen.getByText('ui.pos.fast_pay')).toBeTruthy()
@@ -472,7 +486,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const { container } = wrap(
+    const { container } = await wrap(
       <UomBarcodeTab tenantSlug="acme" detail={detail} uoms={UOMS} canEditMaster={true} />,
     )
 
@@ -487,7 +501,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
 
   it('ProductForm highlights invalid required fields on submit instead of silently ignoring', async () => {
     const user = userEvent.setup()
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         categories={[]}
@@ -537,7 +551,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const { container } = wrap(
+    const { container } = await wrap(
       <VariantsTab tenantSlug="acme" detail={detail} canEditMaster={true} />,
     )
 
@@ -581,7 +595,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const single = wrap(<VariantsTab tenantSlug="acme" detail={baseDetail} canEditMaster={true} />)
+    const single = await wrap(<VariantsTab tenantSlug="acme" detail={baseDetail} canEditMaster={true} />)
     const convertBtn = screen.getByRole('button', { name: 'Add variants' })
     await user.click(convertBtn)
     expect(screen.getByText('Turn into a product with variants')).toBeTruthy()
@@ -590,7 +604,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     ).toMatchObject({ violations: [] })
     cleanup()
 
-    wrap(
+    await wrap(
       <VariantsTab
         tenantSlug="acme"
         detail={{ ...baseDetail, product: { ...baseDetail.product, hasVariants: true } }}
@@ -639,7 +653,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const withVariants = wrap(
+    const withVariants = await wrap(
       <VariantsTab tenantSlug="acme" detail={variantDetail} canEditMaster={true} />,
     )
     const btn = screen.getByRole('button', { name: 'Remove variants' })
@@ -651,7 +665,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     ).toMatchObject({ violations: [] })
     cleanup()
 
-    wrap(
+    await wrap(
       <VariantsTab
         tenantSlug="acme"
         detail={{ ...variantDetail, product: { ...variantDetail.product, hasVariants: false } }}
@@ -698,7 +712,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       modifierGroupLinkCount: 0,
     }
 
-    const { container } = wrap(
+    const { container } = await wrap(
       <VariantsTab tenantSlug="acme" detail={detailWithAttrs} canEditMaster={true} />,
     )
     const renameBtn = screen.getByRole('button', { name: 'Rename Merah' })
@@ -733,7 +747,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       )
 
     try {
-      wrap(
+      await wrap(
         <CatalogExportDialog
           open={true}
           onOpenChange={onOpenChange}
@@ -812,7 +826,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         },
       })
 
-    wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} canExport={false} />)
+    await wrap(<ImportWizard tenantSlug="acme" canImportCatalog={true} canExport={false} />)
 
     const kindTrigger = screen.getByLabelText('Import type')
     await user.click(kindTrigger)
@@ -857,7 +871,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
 
   it('UomFactorDialog suggests proportional Rp100 price, preserves manual edits, and blocks invalid factor', async () => {
     const user = userEvent.setup()
-    wrap(
+    await wrap(
       <UomFactorDialog
         open={true}
         onOpenChange={vi.fn()}
@@ -904,7 +918,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     const user = userEvent.setup()
     saveSkuUomsMock.mockClear()
     await changeLocale('id-ID')
-    wrap(
+    await wrap(
       <UomFactorDialog
         open={true}
         onOpenChange={vi.fn()}

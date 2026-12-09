@@ -119,6 +119,52 @@ describe('buildAdminCrumbs', () => {
     expect(crumbs('/acme/admin/zzz')).toEqual([])
     expect(buildAdminCrumbs({ pathname: '/acme/admin', slug: '', permissions: ALL })).toEqual([])
   })
+
+  it('builds the crumbs of a stock document list', () => {
+    expect(shape('/acme/admin/stock/documents/receipts')).toEqual([
+      ['group', 'admin.nav.group.catalogStock', null, false],
+      ['page', 'admin.nav.stock', '/admin/stock', false],
+      ['page', 'admin.breadcrumb.stockDocuments', null, false],
+      ['page', 'admin.stock.tabReceipts', null, true],
+    ])
+  })
+
+  it('builds the crumbs of a new stock document', () => {
+    expect(shape('/acme/admin/stock/documents/transfers/new').slice(3)).toEqual([
+      ['page', 'admin.stock.tabTransfers', '/admin/stock/documents/transfers', false],
+      ['page', 'admin.breadcrumb.stockDocNew', null, true],
+    ])
+  })
+
+  it('uses the document number as the detail crumb and falls back to "Detail"', () => {
+    const detail = '/acme/admin/stock/documents/receipts/abc'
+    expect(shape(detail, ALL, 'GR-OUT01-1226-0001').slice(4)).toEqual([
+      ['page', 'GR-OUT01-1226-0001', null, true],
+    ])
+    expect(shape(detail).slice(4)).toEqual([['page', 'admin.breadcrumb.detail', null, true]])
+  })
+
+  it('links the document crumb of an edit page to its detail page', () => {
+    expect(shape('/acme/admin/stock/documents/receipts/abc/edit', ALL, 'GR-1').slice(3)).toEqual([
+      ['page', 'admin.stock.tabReceipts', '/admin/stock/documents/receipts', false],
+      ['page', 'GR-1', '/admin/stock/documents/receipts/abc', false],
+      ['page', 'admin.breadcrumb.stockDocEdit', null, true],
+    ])
+  })
+
+  it('keeps the supplier crumb of an edit page as plain text (there is no supplier detail page)', () => {
+    expect(shape('/acme/admin/stock/documents/suppliers/abc/edit', ALL, 'PT Sumber Jaya').slice(4)).toEqual([
+      ['page', 'PT Sumber Jaya', null, false],
+      ['page', 'admin.breadcrumb.stockDocEdit', null, true],
+    ])
+  })
+
+  it('titles a stock document page with the number first', () => {
+    const list = crumbs('/acme/admin/stock/documents/receipts/abc', ALL, 'GR-1')
+    expect(buildAdminTitle({ crumbs: list, translate: identity, tenantName: 'Acme' })).toBe(
+      'GR-1 · admin.stock.tabReceipts · admin.breadcrumb.stockDocuments · admin.nav.stock · Acme · Admin',
+    )
+  })
 })
 
 describe('buildAdminTitle', () => {
@@ -156,6 +202,26 @@ describe('buildAdminTitle', () => {
       tenantName: 'Acme Coffee',
     })
     expect(title).toBe('Admin · Acme Coffee')
+  })
+
+  it('puts the tab name first when one is given', () => {
+    const title = buildAdminTitle({
+      crumbs: crumbs('/acme/admin/catalog/abc-123', ALL, 'Kopi Susu'),
+      translate: identity,
+      tenantName: 'Acme Coffee',
+      tabLabel: 'Varian',
+    })
+    expect(title).toBe('Varian · Kopi Susu · admin.nav.catalog · Acme Coffee · Admin')
+  })
+
+  it('ignores an empty tab name', () => {
+    const title = buildAdminTitle({
+      crumbs: crumbs('/acme/admin/catalog'),
+      translate: identity,
+      tenantName: 'Acme Coffee',
+      tabLabel: '  ',
+    })
+    expect(title).toBe('admin.nav.catalog · Acme Coffee · Admin')
   })
 })
 

@@ -12,6 +12,7 @@ import {
   useToast,
 } from '~/components/ui'
 import { saveVariantsFn } from '~/functions/catalog/catalog-write.fn'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import { ConvertToSingleDialog } from './ConvertToSingleDialog'
@@ -22,9 +23,15 @@ export interface VariantsTabProps {
   tenantSlug: string
   detail: AdminProductDetail
   canEditMaster: boolean
+  onDirtyChange?: (dirty: boolean) => void
 }
 
-export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabProps) {
+export function VariantsTab({
+  tenantSlug,
+  detail,
+  canEditMaster,
+  onDirtyChange,
+}: VariantsTabProps) {
   const { t } = useTranslation()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -37,6 +44,15 @@ export function VariantsTab({ tenantSlug, detail, canEditMaster }: VariantsTabPr
     id: string
     value: string
   } | null>(null)
+
+  const skuCodeDirty = detail.skus.some((s) => {
+    const draft = skuDrafts[s.id]
+    return draft !== undefined && draft.trim() !== s.skuCode
+  })
+  useReportDirty(
+    skuCodeDirty || Object.values(newValues).some((v) => v.trim() !== ''),
+    onDirtyChange,
+  )
 
   const mutate = useMutation({
     retry: 0,

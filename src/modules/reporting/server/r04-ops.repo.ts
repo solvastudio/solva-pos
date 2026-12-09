@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
+import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import type { TenantTx } from '~/server/db'
 import {
   maskCustomerPhone,
@@ -18,12 +19,12 @@ import {
   type OpsStaleHargaRow,
 } from '../shared'
 import { toSafeReportMoney } from './r01-sales.repo'
+import { reportDateRangeSql } from './report-range-sql'
 
 export interface OpsReportQueryInput {
   readonly tenantId: string
   readonly outletIds: readonly string[]
-  readonly from: string
-  readonly to: string
+  readonly ranges: readonly OutletDateRange[]
   readonly canViewCustomerPhone: boolean
 }
 
@@ -102,6 +103,7 @@ export async function queryOpsReport(
 ): Promise<OpsReportResult> {
   if (input.outletIds.length === 0) {
     return {
+      range: summarizeRanges(input.ranges),
       sections: {
         staleHarga: [],
         itemNonaktifTarifBeda: [],
@@ -143,6 +145,7 @@ export async function queryOpsReport(
   const fnbOnRetail = await queryFnbOnRetail(tx, input, outletIdSqlList)
 
   return {
+    range: summarizeRanges(input.ranges),
     sections: {
       staleHarga,
       itemNonaktifTarifBeda,
@@ -171,8 +174,7 @@ export async function queryDashboardAttentionCounts(
   input: {
     tenantId: string
     outletIds: readonly string[]
-    from: string
-    to: string
+    ranges: readonly OutletDateRange[]
   },
 ): Promise<DashboardAttentionCounts> {
   if (input.outletIds.length === 0) {
@@ -195,7 +197,7 @@ export async function queryDashboardAttentionCounts(
         FROM data_flag df
         WHERE df.tenant_id = ${input.tenantId}::uuid
           AND df.status = 'OPEN'
-          AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+          AND ${reportDateRangeSql('df', input.ranges)}
           AND df.outlet_id IN (${outletIdSqlList})
       ) AS flags_count,
       (
@@ -270,7 +272,7 @@ async function queryStaleHarga(
     JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = 'HARGA_STALE'
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, s.invoice_no ASC, sl.line_no ASC
     LIMIT 1000
@@ -356,7 +358,7 @@ async function queryItemNonaktifTarifBeda(
       WHERE df.tenant_id = ${input.tenantId}::uuid
         AND df.flag_code IN ('ITEM_NONAKTIF', 'TARIF_BERBEDA')
         AND df.entity_type = 'SALE_LINE'
-        AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND ${reportDateRangeSql('df', input.ranges)}
         AND df.outlet_id IN (${outletIdSqlList})
       UNION ALL
       SELECT
@@ -380,7 +382,7 @@ async function queryItemNonaktifTarifBeda(
       WHERE df.tenant_id = ${input.tenantId}::uuid
         AND df.flag_code IN ('ITEM_NONAKTIF', 'TARIF_BERBEDA')
         AND df.entity_type = 'SALE'
-        AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND ${reportDateRangeSql('df', input.ranges)}
         AND df.outlet_id IN (${outletIdSqlList})
     ) u
     ORDER BY u.business_date DESC, u.created_at DESC
@@ -448,7 +450,7 @@ async function querySelisihHitung(
       AND cn.id = df.entity_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = 'SELISIH_HITUNG'
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, df.created_at DESC
     LIMIT 1000
@@ -511,7 +513,7 @@ async function queryNomorKonflik(
       AND cn.id = df.entity_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = 'NOMOR_KONFLIK'
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, df.created_at DESC
     LIMIT 1000
@@ -711,7 +713,7 @@ async function querySaleLineFlag(
     JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = ${flagCode}
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, s.invoice_no ASC, sl.line_no ASC
     LIMIT 1000
@@ -781,7 +783,7 @@ async function queryOpenPrice(
     WHERE sl.tenant_id = ${input.tenantId}::uuid
       AND sl.is_open_price = true
       AND s.status = 'PAID'
-      AND sl.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('sl', input.ranges)}
       AND sl.outlet_id IN (${outletIdSqlList})
     ORDER BY sl.business_date DESC, s.invoice_no ASC, sl.line_no ASC
     LIMIT 1000
@@ -918,7 +920,7 @@ async function queryDuplicateBills(
     LEFT JOIN device d ON d.tenant_id = df.tenant_id AND d.id = b.lease_device_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = 'BILL_GANDA_MEJA'
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, o.code ASC, b.bill_ref ASC
     LIMIT 1000
@@ -976,7 +978,7 @@ async function queryFnbOnRetail(
     LEFT JOIN device d ON d.tenant_id = df.tenant_id AND d.id = b.lease_device_id
     WHERE df.tenant_id = ${input.tenantId}::uuid
       AND df.flag_code = 'TIPE_USAHA_BERUBAH'
-      AND df.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, o.code ASC, b.bill_ref ASC
     LIMIT 1000

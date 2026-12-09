@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 /**
  * `~/components/ui` re-exports every primitive, including the Radix-backed ones (Dialog, Select,
  * Tabs, Tooltip, ...). Importing the barrel from code that ships in the initial POS graph keeps all of
- * Radix in the precached initial bundle (measured: ~40 kB gzip of the 350 kB budget). POS-path code
+ * Radix in the precached initial bundle (measured: ~40 kB gzip of the 375 kB budget). POS-path code
  * must import primitives from their own module, e.g. `~/components/ui/Button`.
  */
 const ROOT = join(process.cwd(), 'src')

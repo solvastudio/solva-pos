@@ -9,7 +9,7 @@ const LazyReturnScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/return/$saleId')({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { invoiceNo?: string } => ({
     invoiceNo: typeof search.invoiceNo === 'string' ? search.invoiceNo : undefined,
   }),
   component: PosReturnRouteComponent,

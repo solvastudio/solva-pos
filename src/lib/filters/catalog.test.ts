@@ -54,4 +54,18 @@ describe('lib/filters/catalog', () => {
       page: 4,
     })
   })
+
+  it('keeps numeric-looking search text as a string (barcodes)', () => {
+    expect(productListSearchSchema.parse({ q: '8991234567890' }).q).toBe('8991234567890')
+    expect(priceMatrixSearchSchema.parse({ q: '0123' }).q).toBe('0123')
+    expect(availabilityMatrixSearchSchema.parse({ q: '8991234567890' }).q).toBe('8991234567890')
+  })
+
+  it('parses string flags and pages written by the string-only serializer', () => {
+    expect(priceMatrixSearchSchema.parse({ onlyMissing: 'true', page: '3' })).toMatchObject({
+      onlyMissing: true,
+      page: 3,
+    })
+    expect(availabilityMatrixSearchSchema.parse({ onlyExceptions: 'true' }).onlyExceptions).toBe(true)
+  })
 })

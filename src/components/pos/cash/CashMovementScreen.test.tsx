@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ToastProvider } from '~/components/ui/Toast'
 import { changeLocale } from '~/i18n'
 import type { BootResult } from '~/pos/boot/boot'
@@ -10,15 +10,8 @@ import { setMeta } from '~/pos/data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '~/pos/db/solva-db'
 import { clearSession, startSession } from '~/pos/session/session'
 import { openShift } from '~/pos/usecases/shift/open-shift'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { CashMovementScreen } from './CashMovementScreen'
-
-vi.mock('@tanstack/react-router', async (orig) => {
-  const actual = await orig<typeof import('@tanstack/react-router')>()
-  return {
-    ...actual,
-    useNavigate: () => vi.fn(),
-  }
-})
 
 const T1 = '0192a000-0000-7000-8000-000000001101'
 const OUT = '0192a000-0000-7000-8000-000000001102'
@@ -93,10 +86,11 @@ describe('CashMovementScreen (SCR-P12)', () => {
       releaseLock: () => {},
     }
 
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <ToastProvider>
         <CashMovementScreen tenant="demo" bootResult={bootResult} />
       </ToastProvider>,
+      { url: '/demo/pos/cash', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {

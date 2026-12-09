@@ -7,6 +7,7 @@ import {
   isAvailableForBusinessType,
   type AdminAccessId,
 } from './access'
+import { firstStockDocType, stockDocListPath } from './stock-docs'
 
 interface GuardArgs {
   params: { tenant: string }
@@ -68,4 +69,28 @@ export function reportsIndexRedirect({ params, context }: GuardArgs): never {
       ? tenantHref(params.tenant, target)
       : adminForbiddenHref(params.tenant, 'reportSales'),
   })
+}
+
+/**
+ * `beforeLoad` of the stock documents index URL: always redirects, to the list of the first document
+ * type the member may open, or to the access denied page when there is none.
+ */
+export function stockDocumentsIndexRedirect({ params, context }: GuardArgs): never {
+  const first = firstStockDocType(context.session?.permissions ?? [])
+  throw redirect({
+    href: first
+      ? tenantHref(params.tenant, stockDocListPath(first.id))
+      : adminForbiddenHref(params.tenant, 'stockDocuments'),
+  })
+}
+
+/**
+ * `beforeLoad` of the supplier form pages: runs after `adminGuard('stockSuppliers')`. A member who may
+ * view suppliers but not manage them is sent back to the supplier list.
+ */
+export function supplierManageGuard({ params, context }: GuardArgs): void {
+  const permissions = context.session?.permissions ?? []
+  if (!permissions.includes('supplier.manage')) {
+    throw redirect({ href: tenantHref(params.tenant, stockDocListPath('suppliers')) })
+  }
 }

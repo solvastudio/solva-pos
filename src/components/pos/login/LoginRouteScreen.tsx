@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
 import { PosShell } from '~/components/layout/PosShell'
@@ -9,6 +8,7 @@ import { StaffPicker } from '~/components/pos/StaffPicker'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { CircleAlert, Lock, LockKeyhole } from '~/components/ui/icons'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { APP_VERSION } from '~/lib/app-version'
 import type { BootResult } from '~/pos/boot/boot'
 import { getOutlet, listRegisters } from '~/pos/data/master.repo'
@@ -49,7 +49,7 @@ export function LoginRouteScreen({
   bootResult: BootResult
 }) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
 
   const [staff, setStaff] = useState<PosStaffSummary[]>([])
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
@@ -218,16 +218,17 @@ export function LoginRouteScreen({
           locked_at: null,
         })
         setPin('')
-        const cleanSlug = tenant.toLowerCase()
         if (device.register_type === 'WAITER') {
-          void navigate({ href: `/${cleanSlug}/pos/tables` })
+          void navigate({ to: '/$tenant/pos/tables' })
           return
         }
         const { getOpenShiftForRegister } = await import('~/pos/data/shift.repo')
         const existingShift = await getOpenShiftForRegister(db, device.register_id)
-        void navigate({
-          href: existingShift ? `/${cleanSlug}/pos/sell` : `/${cleanSlug}/pos/shift/open`,
-        })
+        if (existingShift) {
+          void navigate({ to: '/$tenant/pos/sell' })
+        } else {
+          void navigate({ to: '/$tenant/pos/shift/open' })
+        }
         return
       }
 
@@ -246,7 +247,7 @@ export function LoginRouteScreen({
     } finally {
       setVerifying(false)
     }
-  }, [bootResult, loadLoginState, navigate, pin, selectedUserId, t, tenant, verifying])
+  }, [bootResult, loadLoginState, navigate, pin, selectedUserId, t, verifying])
 
   function handleLocaleChange(nextLocale: 'id-ID' | 'en-US') {
     if (bootResult.kind === 'READY') {
@@ -286,7 +287,7 @@ export function LoginRouteScreen({
     clearSession()
     await startSession(db, res.approverId, device.outlet_id)
     setIdleLockStaffId(null)
-    void navigate({ href: `/${tenant.toLowerCase()}/pos/shift/close` })
+    void navigate({ to: '/$tenant/pos/shift/close' })
   }
 
   const leaseDaysLeft =

@@ -107,7 +107,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                 type="button"
                 variant="primary"
                 size="lg"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/shift/open` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/shift/open' })}
               >
                 {t('pos.cash.openShiftCta')}
               </Button>

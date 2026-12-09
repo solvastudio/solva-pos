@@ -1,11 +1,13 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Card, Chip, Field, Select } from '~/components/ui'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import type {
   OutletReceiptSettingView,
   UpdateReceiptSettingInput,
 } from '~/modules/identity/shared'
 import { transliterateToAscii } from '~/pos/printing/transliterate'
+import { isReceiptDraftDirty } from './settings-dirty'
 
 export interface ReceiptSettingsFormProps {
   readonly outletId: string
@@ -14,6 +16,7 @@ export interface ReceiptSettingsFormProps {
   readonly isPending?: boolean
   readonly onSaveReceipt: (input: UpdateReceiptSettingInput) => Promise<void>
   readonly onUploadLogo: (base64Data: string) => Promise<void>
+  readonly onDirtyChange?: (dirty: boolean) => void
 }
 
 function centerLine(text: string, cols: number): string {
@@ -36,6 +39,7 @@ export function ReceiptSettingsForm({
   isPending = false,
   onSaveReceipt,
   onUploadLogo,
+  onDirtyChange,
 }: ReceiptSettingsFormProps) {
   const { t } = useTranslation()
   const localeId = useId()
@@ -55,6 +59,11 @@ export function ReceiptSettingsForm({
     setHeaderText(receipt?.headerText ?? '')
     setFooterText(receipt?.footerText ?? '')
   }, [receipt])
+
+  useReportDirty(
+    isReceiptDraftDirty(receipt, { receiptLocale, headerText, footerText }),
+    onDirtyChange,
+  )
 
   const previewText = useMemo(() => {
     const divider = '-'.repeat(previewCols)

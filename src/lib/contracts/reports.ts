@@ -1,9 +1,7 @@
 import { z } from 'zod'
+import { REPORT_GROUP_BY, REPORT_MAX_RANGE_DAYS, type EffectiveReportRange } from './report-range'
 
-export const REPORT_GROUP_BY = ['DAY', 'WEEK', 'MONTH'] as const
-export type ReportGroupBy = (typeof REPORT_GROUP_BY)[number]
-
-export const REPORT_MAX_RANGE_DAYS = 366
+export { REPORT_GROUP_BY, REPORT_MAX_RANGE_DAYS, type ReportGroupBy } from './report-range'
 export const REPORT_MAX_TABLE_ROWS = 5000
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -28,13 +26,22 @@ function parseUtcDateMs(ymd: string): number | null {
 export const ReportFilterSchema = z
   .object({
     outletIds: z.array(z.string().uuid()).default([]),
-    from: z.string().regex(ISO_DATE_RE, 'Invalid date format (YYYY-MM-DD)'),
-    to: z.string().regex(ISO_DATE_RE, 'Invalid date format (YYYY-MM-DD)'),
+    from: z.string().regex(ISO_DATE_RE, 'Invalid date format (YYYY-MM-DD)').optional(),
+    to: z.string().regex(ISO_DATE_RE, 'Invalid date format (YYYY-MM-DD)').optional(),
     groupBy: z.enum(REPORT_GROUP_BY).default('DAY'),
     cashierId: z.string().uuid().nullable().optional(),
     registerId: z.string().uuid().nullable().optional(),
   })
   .superRefine((val, ctx) => {
+    if ((val.from === undefined) !== (val.to === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [val.from === undefined ? 'from' : 'to'],
+        message: 'from and to must be given together',
+      })
+      return
+    }
+    if (val.from === undefined || val.to === undefined) return
     const fromMs = parseUtcDateMs(val.from)
     const toMs = parseUtcDateMs(val.to)
     if (fromMs === null) {
@@ -151,6 +158,8 @@ export interface SalesReportTotals {
 }
 
 export interface SalesReportResult {
+  /** The date range the report actually covered. */
+  readonly range: EffectiveReportRange
   readonly rows: readonly SalesReportGroupRow[]
   readonly totals: SalesReportTotals
   readonly byPaymentMethod: readonly PaymentMethodBreakdownItem[]
@@ -197,6 +206,8 @@ export interface ShiftReportRow {
 }
 
 export interface ShiftReportResult {
+  /** The date range the report actually covered. */
+  readonly range: EffectiveReportRange
   readonly rows: readonly ShiftReportRow[]
   readonly truncated: boolean
 }
@@ -384,6 +395,8 @@ export interface OpsReportSections {
 }
 
 export interface OpsReportResult {
+  /** The date range the report actually covered. */
+  readonly range: EffectiveReportRange
   readonly sections: OpsReportSections
 }
 
@@ -403,6 +416,8 @@ export interface DashboardAttentionCounts {
 }
 
 export interface DashboardReportResult {
+  /** The date range the report actually covered. */
+  readonly range: EffectiveReportRange
   readonly kpis: {
     readonly netSales: number
     readonly totalReceived: number
@@ -454,6 +469,8 @@ export interface PurchaseSummaryTotals {
 }
 
 export interface PurchaseSummaryResult {
+  /** The date range the report actually covered. */
+  readonly range: EffectiveReportRange
   readonly by: PurchaseSummaryGroupBy
   readonly rows: readonly PurchaseSummaryRow[]
   readonly totals: PurchaseSummaryTotals

@@ -1,10 +1,12 @@
 import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 import { AdminShell } from '~/components/layout/AdminShell'
+import { AdminErrorView, AdminNotFoundView } from '~/components/layout/AdminRouteStates'
 import { ToastProvider } from '~/components/ui'
 import { getSessionFn, type AdminSessionView } from '~/functions/auth/session.fn'
 import { changeLocale, i18next } from '~/i18n'
 import { buildAdminCrumbs, buildAdminTitle, readEntityLabel } from '~/lib/admin-nav/breadcrumb'
 import { parseNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
+import { createSearchOnlyMemory } from '~/lib/admin-nav/search-only-memory'
 import { createLastSessionCache, resolveAdminSession } from '~/lib/admin-nav/session-fallback'
 import { safeReturnTo } from '~/lib/safe-redirect'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
@@ -19,11 +21,21 @@ export interface AdminAuthedContext {
 // Browser-only memory of the last good session; `resolveAdminSession` never touches it on the server.
 const lastSession = createLastSessionCache<AdminSessionView>()
 
+// Browser-only memory so a search-only navigation does not refetch the session.
+const sessionMemory = createSearchOnlyMemory<AdminAuthedContext>()
+
 export const Route = createFileRoute('/$tenant/admin/_authed')({
   ssr: true,
-  beforeLoad: async ({ params, location, context }): Promise<AdminAuthedContext> => {
+  beforeLoad: async ({ params, location, context, cause }): Promise<AdminAuthedContext> => {
     if (!('tenantStatus' in context) || context.tenantStatus !== 'active') {
       return { session: null, sessionStale: false }
+    }
+
+    const reuseAllowed = typeof window !== 'undefined' && cause !== 'preload'
+    const memoryKey = { slug: params.tenant, pathname: location.pathname }
+    if (reuseAllowed) {
+      const remembered = sessionMemory.recall(memoryKey)
+      if (remembered) return remembered
     }
 
     const { session, stale } = await resolveAdminSession({
@@ -44,6 +56,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
       )
       const loginBase = tenantHref(params.tenant, '/admin/login')
       const returnParam = encodeURIComponent(target)
+      sessionMemory.clear()
       throw redirect({
         href: `${loginBase}?returnTo=${returnParam}`,
       })
@@ -53,7 +66,9 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
       await changeLocale(session.locale)
     }
 
-    return { session, sessionStale: stale }
+    const result: AdminAuthedContext = { session, sessionStale: stale }
+    if (reuseAllowed && !stale) sessionMemory.remember(memoryKey, result)
+    return result
   },
   head: ({ match, matches }) => {
     const ctx = match.context as
@@ -68,6 +83,9 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
       permissions: ctx?.session?.permissions ?? [],
       entityLabel: readEntityLabel(matches),
     })
+    const leaf = matches[matches.length - 1]
+    const tab = (leaf?.search as { tab?: unknown } | undefined)?.tab
+    const tabKey = typeof tab === 'string' ? leaf?.staticData?.tabTitleKeys?.[tab] : undefined
     return {
       meta: [
         {
@@ -75,11 +93,14 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
             crumbs,
             translate: (key) => i18next.t(key),
             tenantName: ctx?.tenant?.name,
+            tabLabel: tabKey ? i18next.t(tabKey as never) : null,
           }),
         },
       ],
     }
   },
+  notFoundComponent: AdminNotFoundView,
+  errorComponent: AdminErrorView,
   component: AdminAuthedLayout,
 })
 

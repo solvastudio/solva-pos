@@ -255,7 +255,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
 
       showToast({ tone: 'success', message: t('pos.split.success') })
       const firstChildId = res.children[0]!.id
-      await shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${firstChildId}` })
+      await shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: firstChildId } })
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('pos.split.failed'))
     } finally {
@@ -289,7 +289,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
           >
             {t('common.back')}
           </Button>

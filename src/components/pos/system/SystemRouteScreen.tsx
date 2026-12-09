@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { SystemScreen } from '~/components/pos/system/SystemScreen'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
 import type { RouteDecision, SystemVariant } from '~/pos/boot/route-decision'
 import { findTenantIdBySlug } from '~/pos/db/registry'
@@ -32,7 +32,7 @@ export function SystemRouteScreen({
   bootResult: BootResult
   routeDecision: RouteDecision
 }) {
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const [retrying, setRetrying] = useState(false)
 
   const searchVariant =
@@ -56,7 +56,7 @@ export function SystemRouteScreen({
     return bootResult.lockHandle.onPromoted(() => {
       bootResult.releaseLock()
       invalidateBootPosCache(tenant)
-      void navigate({ to: '/$tenant/pos', params: { tenant } })
+      void navigate({ to: '/$tenant/pos' })
     })
   }, [bootResult, navigate, tenant])
 
@@ -66,7 +66,7 @@ export function SystemRouteScreen({
       bootResult.releaseLock()
     }
     invalidateBootPosCache(tenant)
-    await navigate({ to: '/$tenant/pos', params: { tenant } })
+    await navigate({ to: '/$tenant/pos' })
     setRetrying(false)
   }
 
@@ -102,7 +102,7 @@ export function SystemRouteScreen({
         }
       }}
       onRepair={() => {
-        void navigate({ to: '/$tenant/pos/pair', params: { tenant } })
+        void navigate({ to: '/$tenant/pos/pair' })
       }}
     />
   )

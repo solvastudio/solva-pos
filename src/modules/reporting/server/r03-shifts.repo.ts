@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
+import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import { addMoney, subMoney, toMoney, ZERO } from '~/lib/kernel'
 import type { TenantTx } from '~/server/db'
 import {
@@ -10,12 +11,12 @@ import {
   type ShiftReportRowStatus,
 } from '../shared'
 import { toSafeReportMoney } from './r01-sales.repo'
+import { reportDateRangeSql } from './report-range-sql'
 
 export interface ShiftReportQueryInput {
   readonly tenantId: string
   readonly outletIds: readonly string[]
-  readonly from: string
-  readonly to: string
+  readonly ranges: readonly OutletDateRange[]
   readonly cashierId?: string | null
   readonly registerId?: string | null
 }
@@ -35,7 +36,7 @@ export async function queryShiftReport(
   input: ShiftReportQueryInput,
 ): Promise<ShiftReportResult> {
   if (input.outletIds.length === 0) {
-    return { rows: [], truncated: false }
+    return { range: summarizeRanges(input.ranges), rows: [], truncated: false }
   }
 
   const outletIdSqlList = sql.join(
@@ -105,7 +106,7 @@ export async function queryShiftReport(
     JOIN cash_master r ON r.tenant_id = sh.tenant_id AND r.id = sh.register_id
     LEFT JOIN app_user u ON u.id = sh.created_by
     WHERE sh.tenant_id = ${input.tenantId}::uuid
-      AND sh.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('sh', input.ranges)}
       AND sh.outlet_id IN (${outletIdSqlList})
       ${extraSql}
     ORDER BY sh.business_date DESC, sh.occurred_at DESC
@@ -242,5 +243,5 @@ export async function queryShiftReport(
     }
   })
 
-  return { rows, truncated }
+  return { range: summarizeRanges(input.ranges), rows, truncated }
 }

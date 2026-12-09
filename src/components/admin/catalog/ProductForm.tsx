@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate } from '@tanstack/react-router'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import {
   Button,
   Card,
@@ -23,7 +23,7 @@ import {
   deactivateProductFn,
   updateProductFn,
 } from '~/functions/catalog/catalog-write.fn'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import {
   generateSkus,
   VariantLimitError,
@@ -45,11 +45,16 @@ import {
   SkuPrefixChangeDialog,
 } from './ProductFormDialogs'
 import { ProductPricesTab } from './ProductPricesTab'
+import { buildProductTabRules, visibleProductTabs } from './product-tabs'
 import { UomBarcodeTab } from './UomBarcodeTab'
 import { VariantsTab } from './VariantsTab'
 import { ProductNameWarning } from './ProductNameWarning'
 import { useProductCodeSuggestion, useProductNameMatches } from './use-product-code-suggestion'
-import { parseDraftAttributes, useProductFormFields } from './use-product-form-fields'
+import {
+  isProductFormDirty,
+  parseDraftAttributes,
+  useProductFormFields,
+} from './use-product-form-fields'
 
 export interface ProductFormProps {
   tenantSlug: string
@@ -64,6 +69,10 @@ export interface ProductFormProps {
   historyEnabled?: boolean
   canViewAuditSensitive?: boolean
   businessType?: BusinessType
+  /** Controlled active tab (the detail page keeps it in the URL). Omit to let the form keep it in state. */
+  activeTab?: string
+  /** Called with the tab id when the member picks another tab. */
+  onTabChange?: (tab: string) => void
 }
 
 // DraftAttribute is exported by ./use-product-form-fields.
@@ -79,17 +88,21 @@ export function ProductForm({
   historyEnabled = false,
   canViewAuditSensitive = false,
   businessType = 'BOTH',
+  activeTab: controlledTab,
+  onTabChange,
 }: ProductFormProps) {
   const { t } = useTranslation()
   const translate = t as (k: string, p?: Record<string, string | number>) => string
   const idPrefix = useId()
   const toast = useToast()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const queryClient = useQueryClient()
   const isEditing = Boolean(detail)
   const prod = detail?.product ?? null
 
-  const [activeTab, setActiveTab] = useState('info')
+  const [localTab, setLocalTab] = useState('info')
+  const activeTab = controlledTab ?? localTab
+  const setActiveTab = onTabChange ?? setLocalTab
   const {
     name,
     setName,
@@ -127,6 +140,29 @@ export function ProductForm({
   const [pendingSave, setPendingSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
   const [pendingTypeSave, setPendingTypeSave] = useState<{ renameSkuPrefix?: boolean } | null>(null)
   const [codePreview, setCodePreview] = useState<ProductCodeChangePreview | null>(null)
+  // Dirty draft of the active tab other than Info (its content unmounts when the tab changes).
+  const [tabDirty, setTabDirty] = useState(false)
+
+  const infoDirty = isProductFormDirty(
+    prod,
+    {
+      name,
+      code,
+      categoryId,
+      productType,
+      baseUomId,
+      barcode,
+      trackStock,
+      taxable,
+      isOpenPrice,
+      isSellable,
+      isActive,
+      hasVariants,
+      draftAttrs,
+    },
+    codeTouched,
+  )
+  const dirtyBlocker = <DirtyBlocker dirty={infoDirty || tabDirty} dirtyWithinPage={tabDirty} />
 
   const codeSuggestion = useProductCodeSuggestion({
     tenantSlug,
@@ -229,7 +265,12 @@ export function ProductForm({
       queryClient.invalidateQueries({ queryKey: qk.products(tenantSlug) })
       toast.show({ tone: 'success', message: t('admin.catalog.saved') })
       if (!prod && res.data && 'product' in res.data) {
-        navigate({ to: tenantHref(tenantSlug, `/admin/catalog/${res.data.product.id}`) })
+        void navigate({
+          to: '/$tenant/admin/catalog/$productId',
+          params: { productId: res.data.product.id },
+          replace: true,
+          ignoreBlocker: true,
+        })
       } else if (prod) {
         queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, prod.id) })
       }
@@ -692,7 +733,12 @@ export function ProductForm({
   )
 
   if (!detail) {
-    return infoContent
+    return (
+      <>
+        {dirtyBlocker}
+        {infoContent}
+      </>
+    )
   }
 
   const isMenu = detail.product.productType === 'MENU_FNB'
@@ -702,8 +748,9 @@ export function ProductForm({
       ? 'edit'
       : 'readOnly'
     : 'dormant'
-  const showModifiersTab = canEditMaster && (isMenu || detail.modifierGroupLinkCount > 0)
-  const showRecipeTab = canEditMaster && (isMenu || detail.recipeItemCount > 0)
+  const visible = visibleProductTabs(
+    buildProductTabRules({ canEditMaster, historyEnabled, detail }),
+  )
 
   const tabs: readonly TabItem[] = [
     { value: 'info', label: t('admin.catalog.tabInfo'), content: infoContent },
@@ -716,6 +763,7 @@ export function ProductForm({
             tenantSlug={tenantSlug}
             detail={detail}
             canEditMaster={canEditMaster}
+            onDirtyChange={setTabDirty}
           />
         </div>
       ),
@@ -731,11 +779,12 @@ export function ProductForm({
             uoms={uoms}
             canEditMaster={canEditMaster}
             canManageTenantWide={canManageTenantWide}
+            onDirtyChange={setTabDirty}
           />
         </div>
       ),
     },
-    ...(canEditMaster
+    ...(visible.has('prices')
       ? [
           {
             value: 'prices',
@@ -748,10 +797,15 @@ export function ProductForm({
                   uoms={uoms}
                   canEditDefault={canManageTenantWide}
                   scopedOutletIds={scopedOutletIds}
+                  onDirtyChange={setTabDirty}
                 />
               </div>
             ),
           },
+        ]
+      : []),
+    ...(visible.has('availability')
+      ? [
           {
             value: 'availability',
             label: t('admin.catalog.tabAvailability'),
@@ -767,7 +821,7 @@ export function ProductForm({
           },
         ]
       : []),
-    ...(showModifiersTab
+    ...(visible.has('modifiers')
       ? [
           {
             value: 'modifiers',
@@ -785,7 +839,7 @@ export function ProductForm({
           },
         ]
       : []),
-    ...(showRecipeTab
+    ...(visible.has('recipe')
       ? [
           {
             value: 'recipe',
@@ -797,13 +851,14 @@ export function ProductForm({
                   detail={detail}
                   canEdit={canEditMaster}
                   mode={editorMode}
+                  onDirtyChange={setTabDirty}
                 />
               </div>
             ),
           },
         ]
       : []),
-    ...(historyEnabled
+    ...(visible.has('history')
       ? [
           {
             value: 'history',
@@ -823,12 +878,15 @@ export function ProductForm({
   ]
 
   return (
-    <Tabs
-      items={tabs}
-      value={activeTab}
-      onValueChange={setActiveTab}
-      size="md"
-      ariaLabel={t('admin.catalog.tabsLabel')}
-    />
+    <>
+      {dirtyBlocker}
+      <Tabs
+        items={tabs}
+        value={activeTab}
+        onValueChange={setActiveTab}
+        size="md"
+        ariaLabel={t('admin.catalog.tabsLabel')}
+      />
+    </>
   )
 }

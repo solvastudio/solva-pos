@@ -262,3 +262,26 @@ export interface AdjDetailView {
   readonly totalValueDelta: number | null
   readonly lines: readonly AdjDetailLineView[]
 }
+
+/** Non-blocking finding returned by a draft save (i18n key plus params). */
+export interface StockFormWarning {
+  readonly key: string
+  readonly params: Readonly<Record<string, string>>
+}
+
+/** What a stock document form reports to its page; the page decides where to navigate. */
+export interface StockFormCallbacks {
+  /** "Save draft" succeeded. */
+  readonly onSaved: (saved: {
+    id: string
+    docNo: string
+    /** Only forms whose save can warn (goods receipt) fill this. */
+    warnings?: readonly StockFormWarning[]
+  }) => void
+  /** The document was posted. */
+  readonly onPosted: (posted: { id: string; docNo: string }) => void
+  /** The member left the form without saving (Cancel button). */
+  readonly onClose: () => void
+  /** The saved draft was canceled with a reason. */
+  readonly onCanceled: () => void
+}

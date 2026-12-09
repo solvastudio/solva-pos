@@ -1,20 +1,23 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
-import {
-  downloadReportCsvFile,
-  getDefaultReportDateRange,
-} from '~/components/admin/reports/report-download'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
+import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Card, Segmented, useToast, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportPurchaseSummaryCsvFn, getPurchaseSummaryFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { purchasesReportSearchSchema } from '~/lib/filters/reports'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import {
   PURCHASE_SUMMARY_GROUP_BY,
@@ -22,8 +25,16 @@ import {
   type PurchaseSummaryRow,
 } from '~/modules/reporting/shared'
 
+const PURCHASES_REPORT_DEFAULTS = purchasesReportSearchSchema.parse({})
+const canonicalPurchasesSearch = canonicalSearchGuard(PURCHASES_REPORT_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/purchases')({
-  beforeLoad: adminGuard('reportPurchases'),
+  validateSearch: purchasesReportSearchSchema,
+  search: { middlewares: [stripSearchParams(PURCHASES_REPORT_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('reportPurchases')(ctx)
+    canonicalPurchasesSearch(ctx)
+  },
   component: AdminPurchaseSummaryPage,
 })
 
@@ -32,51 +43,54 @@ function AdminPurchaseSummaryPage() {
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
-
-  const defaults = getDefaultReportDateRange()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [by, setBy] = useState<PurchaseSummaryGroupBy>('SUPPLIER')
-  const [appliedFilter, setAppliedFilter] = useState({
-    outletId: '',
-    from: defaults.from,
-    to: defaults.to,
+
+  const range = useReportRangeDraft({
+    from: search.from,
+    to: search.to,
+    onApply: ({ from, to }) => {
+      void navigate({
+        search: (prev) => ({ from, to, by: prev.by === 'SUPPLIER' ? undefined : prev.by }),
+        replace: true,
+      })
+    },
   })
+
+  const changeBy = (by: PurchaseSummaryGroupBy) => {
+    void navigate({
+      search: (prev) => ({ from: prev.from, to: prev.to, by: by === 'SUPPLIER' ? undefined : by }),
+      replace: true,
+    })
+  }
+
+  const filter = {
+    outletIds: selectedOutletId ? [selectedOutletId] : [],
+    from: search.from,
+    to: search.to,
+    groupBy: 'DAY' as const,
+  }
 
   const outletsQuery = useQuery({
     queryKey: ['admin', slug, 'outlet-options'],
     queryFn: () => listOutletOptionsFn(),
   })
 
-  const reportQuery = useQuery({
-    queryKey: ['admin', slug, 'report-purchases', { ...appliedFilter, by }],
-    queryFn: () =>
-      getPurchaseSummaryFn({
-        data: {
-          filter: {
-            outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-            from: appliedFilter.from,
-            to: appliedFilter.to,
-            groupBy: 'DAY',
-          },
-          by,
-        },
-      }),
+  const { query: reportQuery, busy: refreshing } = useKeepPreviousQuery({
+    queryKey: [
+      'admin',
+      slug,
+      'report-purchases',
+      { outletId: selectedOutletId, from: search.from, to: search.to, by: search.by },
+    ],
+    queryFn: () => getPurchaseSummaryFn({ data: { filter, by: search.by } }),
   })
 
   const exportMut = useMutation({
     mutationFn: () =>
       exportPurchaseSummaryCsvFn({
-        data: {
-          filter: {
-            outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-            from: appliedFilter.from,
-            to: appliedFilter.to,
-            groupBy: 'DAY',
-          },
-          by,
-        },
+        data: { filter, by: search.by },
       }),
     onSuccess: (res) => {
       if (!res.ok) {
@@ -164,18 +178,20 @@ function AdminPurchaseSummaryPage() {
       <ReportFilters
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={from}
-        to={to}
+        from={range.fromDraft}
+        to={range.toDraft}
+        rangeErrors={range.errors}
         groupBy="DAY"
         showGroupBy={false}
         loading={reportQuery.isFetching || exportMut.isPending}
         busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={setFrom}
-        onToChange={setTo}
+        onFromChange={range.setFromDraft}
+        onToChange={range.setToDraft}
         onGroupByChange={() => {}}
+        onResetRange={range.reset}
         onSubmit={() => {
-          setAppliedFilter({ outletId: selectedOutletId, from, to })
+          range.submit()
         }}
         onExportCsv={() => exportMut.mutate()}
       />
@@ -191,8 +207,8 @@ function AdminPurchaseSummaryPage() {
                 ? t('admin.report.purchases.bySupplier')
                 : t('admin.report.purchases.bySku'),
           }))}
-          value={by}
-          onChange={(v) => setBy(v as PurchaseSummaryGroupBy)}
+          value={search.by}
+          onChange={(v) => changeBy(v as PurchaseSummaryGroupBy)}
         />
       </div>
 
@@ -206,28 +222,31 @@ function AdminPurchaseSummaryPage() {
       ) : null}
 
       {rpt ? (
-        <DataTableCmp10
-          caption={t('admin.report.purchases.title')}
-          columns={columns}
-          rows={rpt.rows}
-          getRowKey={(r) => r.key}
-          emptyTitle={t('admin.report.purchases.emptyTitle')}
-          truncated={rpt.truncated}
-          footer={
-            <Card className="flex flex-wrap items-center justify-between gap-4 bg-surface-subtle p-4 text-body-sm">
-              <span className="font-semibold text-ink">{t('admin.report.purchases.totalsLabel')}</span>
-              <div className="flex flex-wrap gap-6 font-mono tabular-nums text-ink">
-                <span>{`${t('admin.report.purchases.colGross')}: ${fmt(rpt.totals.gross)}`}</span>
-                <span>{`${t('admin.report.purchases.colDiscount')}: ${fmt(rpt.totals.discount)}`}</span>
-                <span>{`${t('admin.report.purchases.colCharges')}: ${fmt(rpt.totals.charges)}`}</span>
-                <span>{`${t('admin.report.purchases.colAdjustments')}: ${fmt(rpt.totals.adjustments)}`}</span>
-                <span>{`${t('admin.report.purchases.colPpn')}: ${fmt(rpt.totals.ppn)}`}</span>
-                <span>{`${t('admin.report.purchases.colReturns')}: ${fmt(rpt.totals.returns)}`}</span>
-                <span className="font-bold">{`${t('admin.report.purchases.colNet')}: ${fmt(rpt.totals.net)}`}</span>
-              </div>
-            </Card>
-          }
-        />
+        <BusyRegion busy={refreshing} className="flex flex-col gap-6">
+          <ReportRangeNote range={rpt.range} outlets={outletsQuery.data ?? []} />
+          <DataTableCmp10
+            caption={t('admin.report.purchases.title')}
+            columns={columns}
+            rows={rpt.rows}
+            getRowKey={(r) => r.key}
+            emptyTitle={t('admin.report.purchases.emptyTitle')}
+            truncated={rpt.truncated}
+            footer={
+              <Card className="flex flex-wrap items-center justify-between gap-4 bg-surface-subtle p-4 text-body-sm">
+                <span className="font-semibold text-ink">{t('admin.report.purchases.totalsLabel')}</span>
+                <div className="flex flex-wrap gap-6 font-mono tabular-nums text-ink">
+                  <span>{`${t('admin.report.purchases.colGross')}: ${fmt(rpt.totals.gross)}`}</span>
+                  <span>{`${t('admin.report.purchases.colDiscount')}: ${fmt(rpt.totals.discount)}`}</span>
+                  <span>{`${t('admin.report.purchases.colCharges')}: ${fmt(rpt.totals.charges)}`}</span>
+                  <span>{`${t('admin.report.purchases.colAdjustments')}: ${fmt(rpt.totals.adjustments)}`}</span>
+                  <span>{`${t('admin.report.purchases.colPpn')}: ${fmt(rpt.totals.ppn)}`}</span>
+                  <span>{`${t('admin.report.purchases.colReturns')}: ${fmt(rpt.totals.returns)}`}</span>
+                  <span className="font-bold">{`${t('admin.report.purchases.colNet')}: ${fmt(rpt.totals.net)}`}</span>
+                </div>
+              </Card>
+            }
+          />
+        </BusyRegion>
       ) : null}
     </div>
   )

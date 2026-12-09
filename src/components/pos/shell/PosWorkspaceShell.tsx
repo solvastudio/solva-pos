@@ -1,10 +1,10 @@
-import { useNavigate } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banners } from '~/components/layout/Banners'
 import { LangToggle } from '~/components/layout/LangToggle'
 import { SyncIndicator } from '~/components/layout/SyncIndicator'
 import { TenantBadge } from '~/components/layout/TenantBadge'
+import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Button } from '~/components/ui/Button'
 import {
   Clock,
@@ -20,7 +20,7 @@ import {
 import { cn } from '~/lib/cn'
 import { usePosFnbEnabled } from '~/pos/hooks/use-pos-fnb-enabled'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
-import { buildPosNavSpecs, type PosNavKey } from '~/pos/session/nav'
+import { buildPosNavSpecs, type PosNavItemSpec, type PosNavKey } from '~/pos/session/nav'
 
 export type { PosNavKey }
 
@@ -66,19 +66,18 @@ export function PosWorkspaceShell({
 }: PosWorkspaceShellProps) {
   const { t } = useTranslation()
   const { indicator } = useSyncState()
-  const navigate = useNavigate()
   const cleanSlug = tenantSlug.toLowerCase()
   const fnbEnabled = usePosFnbEnabled(cleanSlug)
 
   const navItems: Array<{
     key: PosNavKey
     label: string
-    href: string
+    path: PosNavItemSpec['path']
     icon: typeof ShoppingCart
-  }> = buildPosNavSpecs({ cleanSlug, registerType, shiftOpen, fnbEnabled }).map((spec) => ({
+  }> = buildPosNavSpecs({ registerType, shiftOpen, fnbEnabled }).map((spec) => ({
     key: spec.key,
     label: String(t(spec.labelKey as never)),
-    href: spec.href,
+    path: spec.path,
     icon: NAV_ICONS[spec.key],
   }))
 
@@ -169,14 +168,10 @@ export function PosWorkspaceShell({
             const Icon = item.icon
             const active = item.key === activeNav
             return (
-              <a
+              <TenantPathLink
                 key={item.key}
-                href={item.href}
+                path={item.path}
                 aria-current={active ? 'page' : undefined}
-                onClick={(e) => {
-                  e.preventDefault()
-                  void navigate({ href: item.href })
-                }}
                 className={cn(
                   'flex min-h-control-md w-14 flex-col items-center justify-center gap-1 rounded-card px-1 py-2 text-caption font-medium transition-colors',
                   active
@@ -186,7 +181,7 @@ export function PosWorkspaceShell({
               >
                 <Icon className="size-5" aria-hidden="true" />
                 <span>{item.label}</span>
-              </a>
+              </TenantPathLink>
             )
           })}
         </nav>
@@ -202,14 +197,10 @@ export function PosWorkspaceShell({
           const Icon = item.icon
           const active = item.key === activeNav
           return (
-            <a
+            <TenantPathLink
               key={item.key}
-              href={item.href}
+              path={item.path}
               aria-current={active ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault()
-                void navigate({ href: item.href })
-              }}
               className={cn(
                 'flex min-h-control-md min-w-16 flex-col items-center justify-center gap-0.5 rounded-card px-2 py-1 text-caption font-medium',
                 active ? 'text-action font-semibold' : 'text-ink-soft',
@@ -217,7 +208,7 @@ export function PosWorkspaceShell({
             >
               <Icon className="size-5" aria-hidden="true" />
               <span>{item.label}</span>
-            </a>
+            </TenantPathLink>
           )
         })}
       </nav>

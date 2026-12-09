@@ -8,9 +8,11 @@ import {
 } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant } from '~/server/db'
+import { nowIsoFrom } from '~/server/service-deps'
 import { assertOutletInScope, outletInScopeSql, scopeOf } from './outlet-scope'
 import { loadSkuNames } from './stock-doc-common'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
+import { resolveDocDateWindow } from './stock-doc-window'
 import {
   stocktake as stocktakeTable,
   stocktakeLine as stocktakeLineTable,
@@ -87,6 +89,7 @@ export async function listTransfers(actor: IdentityAuthActor, filter: { outletId
 export async function listTransfersPage(
   actor: IdentityAuthActor,
   query: StockDocListQuery,
+  deps?: { nowIso?: () => string },
 ): Promise<PagedRows<TransferListRow>> {
   requireActorPermission(actor, 'inventory.manage')
   const scope = scopeOf(actor)
@@ -95,6 +98,7 @@ export async function listTransfersPage(
   const pattern = searchPattern(query.q)
   const page = query.page ?? 1
   return withTenant(actor.tenantId, async (tx) => {
+    const listWindow = await resolveDocDateWindow(tx, actor.tenantId, scope, query, nowIsoFrom(deps))
     const rows = await tx
       .select({
         id: transferTable.id,
@@ -117,8 +121,8 @@ export async function listTransfersPage(
             ? sql`true`
             : sql`(${outletInScopeSql(sql`${transferTable.outletId}`, scope)} OR ${outletInScopeSql(sql`${transferTable.toOutletId}`, scope)})`,
           query.status ? eq(transferTable.status, query.status) : sql`true`,
-          query.dateFrom ? gte(transferTable.businessDate, query.dateFrom) : sql`true`,
-          query.dateTo ? lte(transferTable.businessDate, query.dateTo) : sql`true`,
+          gte(transferTable.businessDate, listWindow.dateFrom),
+          lte(transferTable.businessDate, listWindow.dateTo),
           pattern
             ? or(
                 sql`${transferTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
@@ -133,6 +137,7 @@ export async function listTransfersPage(
     return {
       rows: rows.map(({ total: _total, ...r }) => r),
       total: rows[0]?.total ?? 0,
+      window: listWindow,
     }
   })
 }
@@ -183,6 +188,7 @@ export async function listStocktakes(actor: IdentityAuthActor, filter: { outletI
 export async function listStocktakesPage(
   actor: IdentityAuthActor,
   query: StockDocListQuery,
+  deps?: { nowIso?: () => string },
 ): Promise<PagedRows<StocktakeListRow>> {
   requireActorPermission(actor, 'inventory.manage')
   const scope = scopeOf(actor)
@@ -191,6 +197,7 @@ export async function listStocktakesPage(
   const pattern = searchPattern(query.q)
   const page = query.page ?? 1
   return withTenant(actor.tenantId, async (tx) => {
+    const listWindow = await resolveDocDateWindow(tx, actor.tenantId, scope, query, nowIsoFrom(deps))
     const rows = await tx
       .select({
         id: stocktakeTable.id,
@@ -210,8 +217,8 @@ export async function listStocktakesPage(
           query.outletId ? eq(stocktakeTable.outletId, query.outletId) : sql`true`,
           scope === null ? sql`true` : outletInScopeSql(sql`${stocktakeTable.outletId}`, scope),
           query.status ? eq(stocktakeTable.status, query.status) : sql`true`,
-          query.dateFrom ? gte(stocktakeTable.businessDate, query.dateFrom) : sql`true`,
-          query.dateTo ? lte(stocktakeTable.businessDate, query.dateTo) : sql`true`,
+          gte(stocktakeTable.businessDate, listWindow.dateFrom),
+          lte(stocktakeTable.businessDate, listWindow.dateTo),
           pattern
             ? or(
                 sql`${stocktakeTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
@@ -226,6 +233,7 @@ export async function listStocktakesPage(
     return {
       rows: rows.map(({ total: _total, ...r }) => r),
       total: rows[0]?.total ?? 0,
+      window: listWindow,
     }
   })
 }

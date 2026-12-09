@@ -1,8 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { SpaLink } from '~/components/layout/SpaLink'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type {
   OpsAttentionRow,
   OpsFlagLineRow,
@@ -15,8 +14,8 @@ import type {
   OpsStaleHargaRow,
 } from '~/modules/reporting/shared'
 
-/** Column definitions of every table in the operations report; `locale` formats money, `slug` builds links. */
-export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
+/** Column definitions of every table in the operations report; `locale` formats money. */
+export function useOpsReportColumns(locale: 'en-US' | 'id-ID') {
   const { t } = useTranslation()
 
   const staleColumns: readonly DataTableColumn<OpsStaleHargaRow>[] = [
@@ -170,12 +169,12 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID', slug: string) {
       id: 'invoice',
       header: t('admin.report.ops.colInvoice'),
       cell: (r) => (
-        <SpaLink
-          href={tenantHref(slug, '/admin/attention')}
+        <TenantLink
+          to="/$tenant/admin/attention"
           className="font-mono text-ink-brand hover:underline"
         >
           {r.invoiceNo ?? r.commandId.slice(0, 8)}
-        </SpaLink>
+        </TenantLink>
       ),
     },
     {

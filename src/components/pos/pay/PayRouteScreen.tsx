@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as payIdGen } from '~/lib/runtime-id'
 import type { BootResult } from '~/pos/boot/boot'
@@ -32,7 +32,7 @@ export interface PayRouteScreenProps {
 
 export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenProps) {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const cleanSlug = tenant.toLowerCase()
   const sessionStaff = getSessionState().staff
 
@@ -55,9 +55,9 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
 
   useEffect(() => {
     if (device?.register_type === 'WAITER') {
-      void navigate({ href: `/${cleanSlug}/pos/tables` })
+      void navigate({ to: '/$tenant/pos/tables' })
     }
-  }, [cleanSlug, device?.register_type, navigate])
+  }, [device?.register_type, navigate])
 
   useEffect(() => {
     if (!billId) {
@@ -72,7 +72,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
         if (cancelled) return
         if (!billWithItems || billWithItems.bill.status !== 'OPEN' || !outlet) {
           setBillLoaded(true)
-          void navigate({ href: `/${cleanSlug}/pos/tables` })
+          void navigate({ to: '/$tenant/pos/tables' })
           return
         }
         const nowIso = new Date().toISOString()
@@ -114,15 +114,15 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
     return () => {
       cancelled = true
     }
-  }, [billId, cleanSlug, db, device, navigate, openShift?.id])
+  }, [billId, db, device, navigate, openShift?.id])
 
   const activeCart = billId ? billCart : retailCart
 
   useEffect(() => {
     if (!billId && retailCart.lines.length === 0) {
-      void navigate({ href: `/${cleanSlug}/pos/sell` })
+      void navigate({ to: '/$tenant/pos/sell' })
     }
-  }, [billId, cleanSlug, navigate, retailCart.lines.length])
+  }, [billId, navigate, retailCart.lines.length])
 
   useEffect(() => {
     if (!db || !device || !sessionStaff) return
@@ -159,7 +159,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
       if (!billId) {
         await posCartStore.getState().clearCart()
       }
-      void navigate({ href: `/${cleanSlug}/pos/done/${res.saleId}` })
+      void navigate({ to: '/$tenant/pos/done/$saleId', params: { saleId: res.saleId } })
     } catch (err) {
       if (err instanceof FinalizeSaleError) {
         if (err.code === 'SHIFT_REQUIRED') {
@@ -194,7 +194,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
       }}
       onSwitchStaff={() => {
         clearSession()
-        void navigate({ href: `/${cleanSlug}/pos/login` })
+        void navigate({ to: '/$tenant/pos/login' })
       }}
     >
       {storageFull ? (
@@ -221,7 +221,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void navigate({ href: `/${cleanSlug}/pos/settings` })}
+              onClick={() => void navigate({ to: '/$tenant/pos/settings' })}
             >
               {t('pos.more.settingsTitle')}
             </Button>
@@ -234,11 +234,13 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           paymentMethods={paymentMethods}
           submitting={submitting}
           errorMessage={errorMessage}
-          onBack={() =>
-            void navigate({
-              href: billId ? `/${cleanSlug}/pos/bill/${billId}` : `/${cleanSlug}/pos/sell`,
-            })
-          }
+          onBack={() => {
+            if (billId) {
+              void navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })
+            } else {
+              void navigate({ to: '/$tenant/pos/sell' })
+            }
+          }}
           onComplete={handleComplete}
         />
       ) : null}

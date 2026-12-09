@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
 import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
+import { resolveDocDateWindow } from './stock-doc-window'
 import {
   addMoney,
   allocateLR,
@@ -21,6 +22,7 @@ import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
+import { nowIsoFrom } from '~/server/service-deps'
 import { ZERO_QTY } from '../domain/costing'
 import { effectiveCostOf } from '../domain/fifo-semu'
 import { auditInventoryEvent } from './audit'
@@ -518,7 +520,11 @@ export async function listPurchaseReturns(
   })
 }
 
-export async function listGrrPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<GrrListRow>> {
+export async function listGrrPage(
+  actor: IdentityAuthActor,
+  query: StockDocListQuery,
+  deps?: { nowIso?: () => string },
+): Promise<PagedRows<GrrListRow>> {
   requireActorPermission(actor, 'inventory.cost_adjust', query.outletId ? { outletId: query.outletId } : undefined)
   const canViewCost = actor.permissions.has('inventory.view_cost')
   const scope = scopeOf(actor)
@@ -528,6 +534,7 @@ export async function listGrrPage(actor: IdentityAuthActor, query: StockDocListQ
   const page = query.page ?? 1
 
   return withTenant(actor.tenantId, async (tx) => {
+    const listWindow = await resolveDocDateWindow(tx, actor.tenantId, scope, query, nowIsoFrom(deps))
     const rows = await tx
       .select({
         id: grrTable.id,
@@ -550,8 +557,8 @@ export async function listGrrPage(actor: IdentityAuthActor, query: StockDocListQ
           query.outletId ? eq(grrTable.outletId, query.outletId) : sql`true`,
           query.status ? eq(grrTable.status, query.status) : sql`true`,
           query.supplierId ? eq(grrTable.supplierId, query.supplierId) : sql`true`,
-          query.dateFrom ? gte(grrTable.businessDate, query.dateFrom) : sql`true`,
-          query.dateTo ? lte(grrTable.businessDate, query.dateTo) : sql`true`,
+          gte(grrTable.businessDate, listWindow.dateFrom),
+          lte(grrTable.businessDate, listWindow.dateTo),
           pattern
             ? or(
                 sql`${grrTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
@@ -577,6 +584,7 @@ export async function listGrrPage(actor: IdentityAuthActor, query: StockDocListQ
         totalValue: canViewCost ? r.totalValue : null,
       })),
       total: rows[0]?.total ?? 0,
+      window: listWindow,
     }
   })
 }

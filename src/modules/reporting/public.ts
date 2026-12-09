@@ -22,4 +22,5 @@ export {
   getShiftReport,
   hasReportPermission,
   type ReportActorContext,
+  type ReportDeps,
 } from './server/report.service'

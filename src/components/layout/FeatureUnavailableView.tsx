@@ -1,15 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '~/components/ui/Button'
 import { CircleAlert } from '~/components/ui/icons'
-import { SpaLink } from './SpaLink'
-
-export interface FeatureUnavailableViewProps {
-  /** Full dashboard URL including the tenant slug. */
-  dashboardHref: string
-}
+import { TenantLink } from './TenantLink'
 
 /** Shown inside the shell when the tenant's business type does not use the requested page. */
-export function FeatureUnavailableView({ dashboardHref }: FeatureUnavailableViewProps) {
+export function FeatureUnavailableView() {
   const { t } = useTranslation()
 
   return (
@@ -29,9 +24,9 @@ export function FeatureUnavailableView({ dashboardHref }: FeatureUnavailableView
           <p className="mt-1.5 text-body text-ink-soft">{t('admin.unavailable.body')}</p>
         </div>
 
-        <SpaLink href={dashboardHref} className={buttonVariants({ variant: 'primary', size: 'lg' })}>
+        <TenantLink to="/$tenant/admin" className={buttonVariants({ variant: 'primary', size: 'lg' })}>
           {t('admin.unavailable.backToDashboard')}
-        </SpaLink>
+        </TenantLink>
       </div>
     </section>
   )

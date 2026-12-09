@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import type { AdminProductDetail, CategoryView, UomView } from '~/modules/catalog/shared'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { ModifierGroupsEditor } from '../fnb/ModifierGroupsEditor'
 import { RecipeEditor } from '../fnb/RecipeEditor'
 import { ProductAvailabilityTab } from './ProductAvailabilityTab'
@@ -16,15 +17,6 @@ import { ProductPricesTab } from './ProductPricesTab'
 const updateProductMock = vi.fn()
 const saveRecipeMock = vi.fn()
 const unlinkModifierMock = vi.fn()
-
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => (
-    <a href={to} className={className}>
-      {children}
-    </a>
-  ),
-  useNavigate: () => vi.fn(),
-}))
 
 vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/functions/catalog/catalog-write.fn')>()
@@ -110,11 +102,11 @@ vi.mock('~/functions/catalog/modifier.fn', async (importOriginal) => {
   }
 })
 
-function wrap(ui: ReactNode) {
+async function wrap(ui: ReactNode) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  return renderWithRouter(
     <QueryClientProvider client={client}>
       <ToastProvider>{ui}</ToastProvider>
     </QueryClientProvider>,
@@ -189,7 +181,7 @@ describe('ProductForm type change & businessType UI', () => {
 
   it('asks confirmation before saving a type change from MENU_FNB to RETAIL and respects Cancel', async () => {
     const user = userEvent.setup()
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'MENU_FNB' }, { recipes: 2, modifiers: 1 })}
@@ -225,7 +217,7 @@ describe('ProductForm type change & businessType UI', () => {
 
   it('sends MENU_FNB after confirming change from RETAIL', async () => {
     const user = userEvent.setup()
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'RETAIL' }, { recipes: 1, modifiers: 0 })}
@@ -251,8 +243,8 @@ describe('ProductForm type change & businessType UI', () => {
     )
   })
 
-  it('hides MENU_FNB option on RETAIL tenant for RETAIL products, but keeps it on existing MENU_FNB products', () => {
-    const retailView = wrap(
+  it('hides MENU_FNB option on RETAIL tenant for RETAIL products, but keeps it on existing MENU_FNB products', async () => {
+    const retailView = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'RETAIL' })}
@@ -268,7 +260,7 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.queryByRole('radio', { name: 'Menu F&B' })).toBeNull()
     retailView.unmount()
 
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'MENU_FNB' })}
@@ -284,8 +276,8 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.getByRole('radio', { name: 'Menu F&B' })).toBeTruthy()
   })
 
-  it('shows dormant Modifiers and Recipe tabs only when RETAIL product still stores dormant rows, and hides edit actions on RETAIL tenant', () => {
-    const emptyRetail = wrap(
+  it('shows dormant Modifiers and Recipe tabs only when RETAIL product still stores dormant rows, and hides edit actions on RETAIL tenant', async () => {
+    const emptyRetail = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'RETAIL' }, { recipes: 0, modifiers: 0 })}
@@ -301,7 +293,7 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.queryByRole('tab', { name: 'Recipe' })).toBeNull()
     emptyRetail.unmount()
 
-    const dormantRetail = wrap(
+    const dormantRetail = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'RETAIL' }, { recipes: 2, modifiers: 1 })}
@@ -317,7 +309,7 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.getByRole('tab', { name: 'Recipe' })).toBeTruthy()
     dormantRetail.unmount()
 
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'MENU_FNB' })}
@@ -336,7 +328,7 @@ describe('ProductForm type change & businessType UI', () => {
   it('renders dormant and readOnly modes in ModifierGroupsEditor and RecipeEditor', async () => {
     const user = userEvent.setup()
 
-    const modDormant = wrap(
+    const modDormant = await wrap(
       <ModifierGroupsEditor tenantSlug="acme" productId="p1" canEdit={true} mode="dormant" />,
     )
     expect(await screen.findByText('Toppings')).toBeTruthy()
@@ -349,7 +341,7 @@ describe('ProductForm type change & businessType UI', () => {
     })
     modDormant.unmount()
 
-    const modReadOnly = wrap(
+    const modReadOnly = await wrap(
       <ModifierGroupsEditor tenantSlug="acme" productId="p1" canEdit={true} mode="readOnly" />,
     )
     expect(await screen.findByText('Toppings')).toBeTruthy()
@@ -357,7 +349,7 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.queryByRole('button', { name: /New Group/i })).toBeNull()
     modReadOnly.unmount()
 
-    const recDormant = wrap(
+    const recDormant = await wrap(
       <RecipeEditor tenantSlug="acme" detail={makeDetail({ productType: 'RETAIL' })} canEdit={true} mode="dormant" />,
     )
     expect(await screen.findByText('Gula Aren')).toBeTruthy()
@@ -373,8 +365,8 @@ describe('ProductForm type change & businessType UI', () => {
     recDormant.unmount()
   })
 
-  it('shows isSellable switch only for RETAIL and shows notSellableBanner in Price and Availability tabs', () => {
-    const retailView = wrap(
+  it('shows isSellable switch only for RETAIL and shows notSellableBanner in Price and Availability tabs', async () => {
+    const retailView = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'RETAIL', isSellable: false })}
@@ -389,7 +381,7 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.getByRole('switch', { name: 'Sold at the register' })).toBeTruthy()
     retailView.unmount()
 
-    const menuView = wrap(
+    const menuView = await wrap(
       <ProductForm
         tenantSlug="acme"
         detail={makeDetail({ productType: 'MENU_FNB', isSellable: true })}
@@ -405,7 +397,7 @@ describe('ProductForm type change & businessType UI', () => {
     menuView.unmount()
 
     const nonSellableDetail = makeDetail({ productType: 'RETAIL', isSellable: false })
-    const prices = wrap(
+    const prices = await wrap(
       <ProductPricesTab
         tenantSlug="acme"
         detail={nonSellableDetail}
@@ -419,7 +411,7 @@ describe('ProductForm type change & businessType UI', () => {
     )
     prices.unmount()
 
-    const avail = wrap(
+    const avail = await wrap(
       <ProductAvailabilityTab
         tenantSlug="acme"
         detail={nonSellableDetail}
@@ -434,7 +426,7 @@ describe('ProductForm type change & businessType UI', () => {
 
   it('leaves Category and Base UOM unselected on a new product even when options exist', async () => {
     const user = userEvent.setup()
-    wrap(
+    await wrap(
       <ProductForm
         tenantSlug="acme"
         categories={CATEGORIES}

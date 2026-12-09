@@ -73,13 +73,14 @@ export async function listAudit(
 
   return withTenantReadOnly(actor.tenantId, async (tx) => {
     const rows = await queryAuditRows(tx, actor.tenantId, rowFilter)
-    const total = await countAuditRows(tx, actor.tenantId, rowFilter)
+    const { total, ahead } = await countAuditRows(tx, actor.tenantId, rowFilter)
     const hasMore = rows.length > pageSize
     const page = hasMore ? rows.slice(0, pageSize) : rows
     return {
       rows: page.map((r) => maskForViewer(r, sensitive)),
       nextCursor: hasMore ? page[page.length - 1]!.chainSeq : null,
       total,
+      offset: ahead,
     }
   })
 }

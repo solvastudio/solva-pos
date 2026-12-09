@@ -1,11 +1,13 @@
 import type { ComponentType } from 'react'
+import type { AdminPath } from '~/lib/admin-nav/access'
 import { cn } from '~/lib/cn'
-import { SpaLink } from './SpaLink'
+import { TenantPathLink } from './TenantLink'
 
 export type AdminNavVariant = 'full' | 'rail'
 
 export interface AdminNavLinkProps {
-  href: string
+  /** Destination path below the tenant slug. */
+  path: AdminPath
   label: string
   /** Shorter visible label for the compact rail; `label` remains the accessible name. */
   shortLabel?: string
@@ -16,7 +18,7 @@ export interface AdminNavLinkProps {
 }
 
 export function AdminNavLink({
-  href,
+  path,
   label,
   shortLabel,
   icon: Icon,
@@ -28,8 +30,8 @@ export function AdminNavLink({
   const visibleLabel = rail ? (shortLabel ?? label) : label
 
   return (
-    <SpaLink
-      href={href}
+    <TenantPathLink
+      path={path}
       onClick={onNavigate}
       aria-label={rail ? label : undefined}
       title={rail && visibleLabel !== label ? label : undefined}
@@ -51,6 +53,6 @@ export function AdminNavLink({
       >
         {visibleLabel}
       </span>
-    </SpaLink>
+    </TenantPathLink>
   )
 }

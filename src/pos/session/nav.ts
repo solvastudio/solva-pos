@@ -3,7 +3,8 @@ export type PosNavKey = 'sell' | 'tables' | 'bills' | 'history' | 'shift' | 'mor
 export interface PosNavItemSpec {
   readonly key: PosNavKey
   readonly labelKey: string
-  readonly href: string
+  /** Destination path below the tenant slug. */
+  readonly path: `/${string}`
 }
 
 export function isWaiterRegister(registerType?: string | null): boolean {
@@ -36,30 +37,28 @@ export function isRouteForbiddenForWaiter(pathname: string): boolean {
  * tabs are left out for every non-waiter register.
  */
 export function buildPosNavSpecs(input: {
-  cleanSlug: string
   registerType?: string | null
   shiftOpen: boolean
   fnbEnabled?: boolean
 }): PosNavItemSpec[] {
-  const base = `/${input.cleanSlug}/pos`
   if (isWaiterRegister(input.registerType)) {
     return [
-      { key: 'tables', labelKey: 'pos.shellNav.tables', href: `${base}/tables` },
-      { key: 'bills', labelKey: 'pos.shellNav.bills', href: `${base}/bills` },
-      { key: 'more', labelKey: 'pos.shellNav.more', href: `${base}/more` },
+      { key: 'tables', labelKey: 'pos.shellNav.tables', path: '/pos/tables' },
+      { key: 'bills', labelKey: 'pos.shellNav.bills', path: '/pos/bills' },
+      { key: 'more', labelKey: 'pos.shellNav.more', path: '/pos/more' },
     ]
   }
   const items: PosNavItemSpec[] = [
-    { key: 'sell', labelKey: 'pos.shellNav.sell', href: `${base}/sell` },
-    { key: 'tables', labelKey: 'pos.shellNav.tables', href: `${base}/tables` },
-    { key: 'bills', labelKey: 'pos.shellNav.bills', href: `${base}/bills` },
-    { key: 'history', labelKey: 'pos.shellNav.history', href: `${base}/history` },
+    { key: 'sell', labelKey: 'pos.shellNav.sell', path: '/pos/sell' },
+    { key: 'tables', labelKey: 'pos.shellNav.tables', path: '/pos/tables' },
+    { key: 'bills', labelKey: 'pos.shellNav.bills', path: '/pos/bills' },
+    { key: 'history', labelKey: 'pos.shellNav.history', path: '/pos/history' },
     {
       key: 'shift',
       labelKey: 'pos.shellNav.shift',
-      href: input.shiftOpen ? `${base}/shift` : `${base}/shift/open`,
+      path: input.shiftOpen ? '/pos/shift' : '/pos/shift/open',
     },
-    { key: 'more', labelKey: 'pos.shellNav.more', href: `${base}/more` },
+    { key: 'more', labelKey: 'pos.shellNav.more', path: '/pos/more' },
   ]
   if (input.fnbEnabled === false) {
     return items.filter((item) => item.key !== 'tables' && item.key !== 'bills')

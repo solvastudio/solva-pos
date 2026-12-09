@@ -2,11 +2,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { BusinessTypeInfo } from '~/components/admin/settings/BusinessTypeInfo'
 import { LegalEntitiesSection } from '~/components/admin/settings/LegalEntitiesSection'
 import { OutletsSection } from '~/components/admin/settings/OutletsSection'
 import { PaymentMethodsTable } from '~/components/admin/settings/PaymentMethodsTable'
 import { ReceiptSettingsForm } from '~/components/admin/settings/ReceiptSettingsForm'
+import {
+  SETTINGS_TAB_IDS,
+  SETTINGS_TAB_RULES,
+  SETTINGS_TAB_TITLE_KEYS,
+  type SettingsTabId,
+} from '~/components/admin/settings/settings-tabs'
 import { TaxSettingsSection } from '~/components/admin/settings/TaxSettingsSection'
 import { Field, Select, Tabs, useToast, type TabItem } from '~/components/ui'
 import {
@@ -19,7 +27,10 @@ import {
   uploadOutletLogoFn,
 } from '~/functions/identity/settings.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useUrlTab } from '~/hooks/use-url-tab'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { tabSearchShape } from '~/lib/admin-nav/tabs'
 import type {
   AddTaxRateInput,
   SavePaymentMethodInput,
@@ -29,8 +40,18 @@ import type {
 import { legalEntitiesQueryOptions, outletsQueryOptions } from '~/queries/identity.queries'
 import { qk } from '~/queries/keys'
 
+const settingsSearchSchema = z.object(tabSearchShape(SETTINGS_TAB_IDS))
+
+// `general` is the default tab, so `?tab=general` is not written to the URL.
+const canonicalSettingsSearch = canonicalSearchGuard({ tab: 'general' })
+
 export const Route = createFileRoute('/$tenant/admin/_authed/settings')({
-  beforeLoad: adminGuard('settings'),
+  validateSearch: settingsSearchSchema,
+  staticData: { tabTitleKeys: SETTINGS_TAB_TITLE_KEYS },
+  beforeLoad: (ctx) => {
+    adminGuard('settings')(ctx)
+    canonicalSettingsSearch(ctx)
+  },
   loader: async ({ params, context }) => {
     await Promise.all([
       context.queryClient.ensureQueryData(legalEntitiesQueryOptions(params.tenant)),
@@ -48,7 +69,17 @@ function AdminSettingsPage() {
   const queryClient = useQueryClient()
   const outletSelectId = useId()
 
-  const [activeTab, setActiveTab] = useState('general')
+  const { tab } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const { activeTab, setActiveTab } = useUrlTab<SettingsTabId>({
+    rules: SETTINGS_TAB_RULES,
+    requested: tab,
+    onNavigate: (next) => {
+      void navigate({ search: (prev) => ({ ...prev, tab: next }) })
+    },
+  })
+  // Draft of the active tab's form (tax or receipt); those forms unmount when the tab changes.
+  const [tabDirty, setTabDirty] = useState(false)
   const canManageTenantWide = session?.outletIds === null
   const canViewAudit = session?.permissions.includes('audit.view') ?? false
   const canViewAuditSensitive = session?.permissions.includes('audit.view_sensitive') ?? false
@@ -238,6 +269,7 @@ function AdminSettingsPage() {
               tax={outletSettingsQuery.data.tax}
               taxRates={outletSettingsQuery.data.taxRates}
               isPending={updateTaxMutation.isPending || addTaxRateMutation.isPending}
+              onDirtyChange={setTabDirty}
               onSaveTaxSettings={async (input) => {
                 await updateTaxMutation.mutateAsync(input)
               }}
@@ -261,6 +293,7 @@ function AdminSettingsPage() {
               outletName={selectedOutlet.name}
               receipt={outletSettingsQuery.data.receipt}
               isPending={updateReceiptMutation.isPending || uploadLogoMutation.isPending}
+              onDirtyChange={setTabDirty}
               onSaveReceipt={async (input) => {
                 await updateReceiptMutation.mutateAsync(input)
               }}
@@ -299,10 +332,11 @@ function AdminSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
+      <DirtyBlocker dirty={tabDirty} />
       <h1 className="text-h1 font-semibold text-ink">{t('admin.settings.title')}</h1>
       <Tabs
         items={tabItems}
-        value={activeTab}
+        value={activeTab ?? 'general'}
         onValueChange={setActiveTab}
         size="md"
         ariaLabel={t('admin.settings.tabsLabel')}

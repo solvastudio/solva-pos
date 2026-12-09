@@ -75,11 +75,19 @@
       "catalogUnknownBarcodes": "Unknown barcodes",
       "catalogLabels": "Print labels",
       "stockDocuments": "Documents",
+      "stockDocNew": "New",
+      "stockDocEdit": "Edit",
       "detail": "Detail"
     },
     "forbidden": {
       "title": "Access denied",
       "backToDashboard": "Back to dashboard"
+    },
+    "unsaved": {
+      "title": "Unsaved changes",
+      "body": "If you leave now, the changes on this form will be lost.",
+      "stay": "Stay on this page",
+      "discard": "Discard changes"
     },
     "unavailable": {
       "title": "Feature not available",
@@ -122,6 +130,14 @@
       "filterFromLabel": "From date",
       "filterToLabel": "To date",
       "filterGroupByLabel": "Group by",
+      "rangeDefaultHint": "Empty = last 7 business days",
+      "rangeResetButton": "Use default",
+      "rangeBothRequired": "Fill in both dates, or leave both empty.",
+      "rangeInverted": "The start date cannot be after the end date.",
+      "rangeTooLong": "The range can be at most 366 days.",
+      "rangeUsed": "Period: {{from}} to {{to}}",
+      "rangePerOutlet": "Period by outlet",
+      "rangeOutletItem": "{{outlet}}: {{from}} to {{to}}",
       "groupDAY": "Daily",
       "groupWEEK": "Weekly",
       "groupMONTH": "Monthly",
@@ -196,6 +212,7 @@
       "ops": {
         "title": "Operations Report",
         "tabsLabel": "Operational report sections",
+        "tabNotApplicable": "That tab is not available. Showing the first tab.",
         "tabStaleHarga": "Stale Prices ({{count}})",
         "tabNonaktifTarif": "Inactive Items / Tax Diff ({{count}})",
         "tabSelisihHitung": "Calculation Diff ({{count}})",
@@ -311,7 +328,8 @@
         "search": "Search entity name",
         "searchPlaceholder": "E.g. Iced Tea",
         "riskOnly": "High risk only",
-        "reset": "Reset filters"
+        "reset": "Reset filters",
+        "apply": "Apply"
       },
       "group": {
         "CATALOG": "Catalog",
@@ -1110,6 +1128,7 @@
       "tabAvailability": "Outlet Availability",
       "tabModifiers": "Modifiers",
       "tabRecipe": "Recipe",
+      "tabNotApplicable": "That tab does not apply to this product. Showing the Info tab.",
       "nameLabel": "Product name",
       "codeLabel": "Code",
       "codeHintSingle": "This code is also the SKU code. 1–30 letters, digits, -, _, or .",
@@ -1702,6 +1721,9 @@
       "receiveTitle": "Receive transfer",
       "receiveConfirm": "Save receipt",
       "sentQty": "sent {{qty}}",
+      "receivedQty": "received {{qty}}",
+      "transferDetailTitle": "Transfer {{docNo}}",
+      "transferLinesTitle": "Transfer lines",
       "closeReason": "Close reason (if nothing received)",
       "closeReasonHint": "Required when all lines are 0",
       "stocktakeFormTitle": "New stocktake",
@@ -1714,6 +1736,10 @@
       "cancelAction": "Cancel",
       "countTitle": "Physical count",
       "snapshotQty": "snapshot {{qty}}",
+      "countedQty": "counted {{qty}}",
+      "deltaQty": "difference {{qty}}",
+      "notCounted": "not counted yet",
+      "stocktakeDetailTitle": "Stocktake {{docNo}}",
       "saveCountsAction": "Save counts",
       "countsSaved": "Counts saved",
       "stocktakePosted": "Stocktake {{docNo}} posted",
@@ -1802,6 +1828,7 @@
         "postTitle": "Post this receipt?",
         "postDescription": "A posted receipt can't be changed. Use a GR adjustment to correct values or quantities, and a purchase return for goods sent back.",
         "detailTitle": "Receipt {{docNo}}",
+        "editTitle": "Edit draft {{docNo}}",
         "isPkp": "VAT-registered entity",
         "correctHeader": "Correct header",
         "correctHeaderTitle": "Correct receipt header",
@@ -1845,6 +1872,7 @@
         "postAction": "Post",
         "posted": "{{docNo}} posted",
         "detailTitle": "GR adjustment {{docNo}}",
+        "editTitle": "Edit GR adjustment draft {{docNo}}",
         "createFromGr": "Create GR adjustment"
       },
       "grr": {
@@ -1864,6 +1892,7 @@
         "postAction": "Post",
         "posted": "{{docNo}} posted",
         "detailTitle": "Purchase return {{docNo}}",
+        "editTitle": "Edit purchase return draft {{docNo}}",
         "createFromGr": "Create purchase return"
       },
       "adj": {
@@ -1896,7 +1925,8 @@
         "valueImpact": "Inventory value impact",
         "postAction": "Post",
         "posted": "{{docNo}} posted",
-        "detailTitle": "Stock adjustment {{docNo}}"
+        "detailTitle": "Stock adjustment {{docNo}}",
+        "editTitle": "Edit stock adjustment draft {{docNo}}"
       },
       "card": {
         "title": "Stock card — {{item}} · {{outlet}}",
@@ -1958,7 +1988,10 @@
         "dateFrom": "From",
         "dateTo": "To",
         "reset": "Reset filters",
-        "empty": "No documents match the filters."
+        "empty": "No documents match the filters.",
+        "apply": "Apply",
+        "rangeDefaultHint": "Empty = last 30 business days",
+        "rangeUsed": "Showing documents from {{from}} to {{to}}"
       },
       "copy": {
         "button": "Copy to new draft",
@@ -1973,6 +2006,7 @@
         "outletNotFound": "Outlet not found.",
         "docAlreadyPosted": "This document is already posted and cannot be changed.",
         "docNotFound": "Document not found.",
+        "docNotDraft": "This document is no longer a draft and cannot be edited.",
         "emptyDocNotPostable": "An empty document cannot be posted.",
         "menuSkuNotStockable": "F&B menu products have no stock; they can't be used in goods receipts or transfers.",
         "docNeedsLine": "The document must have at least one line.",

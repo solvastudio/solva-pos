@@ -1,10 +1,10 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ImportWizard } from '~/components/admin/catalog/ImportWizard'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { Undo2 } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/import')({
   beforeLoad: adminGuard('catalogImport'),
@@ -23,13 +23,13 @@ function CatalogImportPage() {
           <h1 className="text-h1 font-semibold text-ink">{t('admin.import.title')}</h1>
           <p className="text-body text-ink-soft">{t('admin.import.subtitle')}</p>
         </div>
-        <Link
-          to={tenantHref(slug, '/admin/catalog')}
+        <TenantLink
+          to="/$tenant/admin/catalog"
           className="inline-flex h-control-sm items-center gap-1.5 rounded-control px-2.5 text-label font-medium text-ink-brand hover:bg-surface-hover"
         >
           <Undo2 className="size-4 shrink-0" aria-hidden="true" />
           <span>{t('admin.import.backToCatalog')}</span>
-        </Link>
+        </TenantLink>
       </div>
 
       <ImportWizard

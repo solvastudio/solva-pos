@@ -8,17 +8,17 @@ import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { KpiCard } from '~/components/admin/reports/KpiCard'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
-import { getDefaultReportDateRange } from '~/components/admin/reports/report-download'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
 import { ShiftVarianceCell } from '~/components/admin/reports/ShiftVarianceCell'
 import { NoAdminAccess } from '~/components/layout/NoAdminAccess'
-import { SpaLink } from '~/components/layout/SpaLink'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { Card, Chip, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { getDashboardFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
 import { hasBackOfficeAccess } from '~/lib/admin-nav/access'
 import { formatDateTime, formatMoney, toMoney } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { ShiftReportRow } from '~/modules/reporting/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/')({
@@ -31,14 +31,15 @@ function AdminDashboardPage() {
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
 
-  const defaults = getDefaultReportDateRange()
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [appliedFilter, setAppliedFilter] = useState({
-    outletId: '',
-    from: defaults.from,
-    to: defaults.to,
+  const [appliedRange, setAppliedRange] = useState<{ from: string | undefined; to: string | undefined }>({
+    from: undefined,
+    to: undefined,
+  })
+  const range = useReportRangeDraft({
+    from: appliedRange.from,
+    to: appliedRange.to,
+    onApply: setAppliedRange,
   })
   const [isOffline, setIsOffline] = useState(
     () => typeof navigator !== 'undefined' && navigator.onLine === false,
@@ -65,13 +66,13 @@ function AdminDashboardPage() {
   })
 
   const dashboardQuery = useQuery({
-    queryKey: ['admin', slug, 'dashboard', appliedFilter],
+    queryKey: ['admin', slug, 'dashboard', { outletId: selectedOutletId, ...appliedRange }],
     queryFn: () =>
       getDashboardFn({
         data: {
-          outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-          from: appliedFilter.from,
-          to: appliedFilter.to,
+          outletIds: selectedOutletId ? [selectedOutletId] : [],
+          from: appliedRange.from,
+          to: appliedRange.to,
           groupBy: 'DAY',
         },
       }),
@@ -86,7 +87,7 @@ function AdminDashboardPage() {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-h1 font-semibold text-ink">{t('admin.dashboard.title')}</h1>
-        <NoAdminAccess posHref={tenantHref(slug, '/pos')} />
+        <NoAdminAccess />
       </div>
     )
   }
@@ -190,15 +191,17 @@ function AdminDashboardPage() {
           <ReportFilters
             outlets={outletsQuery.data ?? []}
             selectedOutletId={selectedOutletId}
-            from={from}
-            to={to}
+            from={range.fromDraft}
+            to={range.toDraft}
+            rangeErrors={range.errors}
             loading={dashboardQuery.isFetching}
             busy={isBusy}
             onOutletChange={setSelectedOutletId}
-            onFromChange={setFrom}
-            onToChange={setTo}
+            onFromChange={range.setFromDraft}
+            onToChange={range.setToDraft}
+            onResetRange={range.reset}
             onSubmit={() => {
-              setAppliedFilter({ outletId: selectedOutletId, from, to })
+              range.submit()
             }}
           />
 
@@ -213,6 +216,7 @@ function AdminDashboardPage() {
 
           {dash ? (
             <>
+              <ReportRangeNote range={dash.range} outlets={outletsQuery.data ?? []} />
               <Card className="flex flex-wrap items-center justify-between gap-4 border-info-line bg-info-soft p-4">
                 <div className="flex flex-col gap-1">
                   <h2 className="text-h3 font-semibold text-info-ink">
@@ -238,12 +242,12 @@ function AdminDashboardPage() {
                     </span>
                   </div>
                 </div>
-                <SpaLink
-                  href={tenantHref(slug, '/admin/attention')}
+                <TenantLink
+                  to="/$tenant/admin/attention"
                   className="rounded-control bg-surface px-3 py-2 text-body-sm font-semibold text-ink shadow-card hover:bg-surface-hover"
                 >
                   {t('admin.dashboard.attentionAction')}
-                </SpaLink>
+                </TenantLink>
               </Card>
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -335,12 +339,12 @@ function AdminDashboardPage() {
           ))}
         </div>
         <p className="mt-4 text-body-sm text-ink-soft">{t('admin.dashboard.accountHint')}</p>
-        <SpaLink
-          href={tenantHref(slug, '/admin/account')}
+        <TenantLink
+          to="/$tenant/admin/account"
           className="mt-3 inline-flex text-body-sm font-semibold text-ink-brand hover:underline"
         >
           {t('admin.shell.accountLink')}
-        </SpaLink>
+        </TenantLink>
       </Card>
     </div>
   )

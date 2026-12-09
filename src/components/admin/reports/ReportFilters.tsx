@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { Button, Card, DateInput, Field, Select } from '~/components/ui'
@@ -22,6 +22,10 @@ export interface ReportFiltersProps {
   readonly onOutletChange: (outletId: string) => void
   readonly onFromChange: (from: string) => void
   readonly onToChange: (to: string) => void
+  /** i18n keys of per-field date errors (see `useReportRangeDraft`). */
+  readonly rangeErrors?: { readonly from?: string; readonly to?: string }
+  /** Clears both dates (back to the server default range). Shown only while a date is filled. */
+  readonly onResetRange?: () => void
   readonly onGroupByChange?: (groupBy: ReportGroupBy) => void
   readonly onSubmit: () => void | Promise<void>
   readonly onExportCsv?: () => void | Promise<void>
@@ -39,12 +43,24 @@ export function ReportFilters({
   onOutletChange,
   onFromChange,
   onToChange,
+  rangeErrors,
+  onResetRange,
   onGroupByChange,
   onSubmit,
   onExportCsv,
 }: ReportFiltersProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
+  const fromId = `${idPrefix}-from`
+  const toId = `${idPrefix}-to`
+
+  // Move focus to the first date box with a problem (DESIGN CMP-28).
+  useEffect(() => {
+    const target = rangeErrors?.from ? fromId : rangeErrors?.to ? toId : null
+    if (target) document.getElementById(target)?.focus()
+  }, [rangeErrors, fromId, toId])
+
+  const bothEmpty = from === '' && to === ''
 
   return (
     <Card className="p-4">
@@ -71,20 +87,21 @@ export function ReportFilters({
             />
           </Field>
 
-          <Field label={t('admin.report.filterFromLabel')} htmlFor={`${idPrefix}-from`}>
-            <DateInput
-              id={`${idPrefix}-from`}
-              value={from}
-              onChange={onFromChange}
-            />
+          <Field
+            label={t('admin.report.filterFromLabel')}
+            htmlFor={fromId}
+            hint={bothEmpty ? t('admin.report.rangeDefaultHint') : undefined}
+            error={rangeErrors?.from ? t(rangeErrors.from as never) : undefined}
+          >
+            <DateInput id={fromId} value={from} onChange={onFromChange} />
           </Field>
 
-          <Field label={t('admin.report.filterToLabel')} htmlFor={`${idPrefix}-to`}>
-            <DateInput
-              id={`${idPrefix}-to`}
-              value={to}
-              onChange={onToChange}
-            />
+          <Field
+            label={t('admin.report.filterToLabel')}
+            htmlFor={toId}
+            error={rangeErrors?.to ? t(rangeErrors.to as never) : undefined}
+          >
+            <DateInput id={toId} value={to} onChange={onToChange} />
           </Field>
 
           {showGroupBy && onGroupByChange ? (
@@ -104,6 +121,11 @@ export function ReportFilters({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {onResetRange && !bothEmpty ? (
+            <Button type="button" variant="ghost" size="md" onClick={onResetRange}>
+              {t('admin.report.rangeResetButton')}
+            </Button>
+          ) : null}
           <Button
             type="submit"
             variant="primary"

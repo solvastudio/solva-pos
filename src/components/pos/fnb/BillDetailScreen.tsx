@@ -274,7 +274,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/tables` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/tables' })}
           >
             {t('pos.bill.backToTables')}
           </Button>
@@ -297,7 +297,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/tables` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/tables' })}
               >
                 {t('pos.bill.backToTables')}
               </Button>
@@ -349,7 +349,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
                   currentBillId={billId}
                   childrenBills={siblingBills}
                   onSelectBill={(id) =>
-                    void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${id}` })
+                    void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: id } })
                   }
                 />
               ) : null
@@ -374,10 +374,10 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             onOpenBillDiscount={() => setDiscountModalTarget({ kind: 'BILL' })}
             onOpenChangeTable={() => setTableModalOpen(true)}
             onOpenSplit={() =>
-              void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}/split` })
+              void shell.navigate({ to: '/$tenant/pos/bill/$billId/split', params: { billId } })
             }
             onOpenMerge={() =>
-              void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}/merge` })
+              void shell.navigate({ to: '/$tenant/pos/bill/$billId/merge', params: { billId } })
             }
             onChangeQty={(itemId, qty) => {
               if (!db || !sessionStaff) return
@@ -406,11 +406,11 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             onCancelBill={() => {
               if (!db || !sessionStaff) return
               void cancelBill(db, { billId, staffId: sessionStaff.staffId }).then(() =>
-                shell.navigate({ href: `/${shell.cleanSlug}/pos/tables` }),
+                shell.navigate({ to: '/$tenant/pos/tables' }),
               )
             }}
             onPayBill={() => {
-              void shell.navigate({ href: `/${shell.cleanSlug}/pos/pay?billId=${billId}` })
+              void shell.navigate({ to: '/$tenant/pos/pay', search: { billId } })
             }}
           />
         </div>

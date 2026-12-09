@@ -2,9 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import { AccessDeniedView } from '~/components/layout/AccessDeniedView'
 import { reportAdminAccessDeniedFn } from '~/functions/auth/access-denied.fn'
-import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { ADMIN_ACCESS_IDS } from '~/lib/admin-nav/access'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 
 const forbiddenSearchSchema = z.object({
   from: z.enum(ADMIN_ACCESS_IDS).optional().catch(undefined),
@@ -26,7 +24,6 @@ export const Route = createFileRoute('/$tenant/admin/_authed/forbidden')({
 })
 
 function ForbiddenPage() {
-  const { slug } = useCurrentTenant()
   const result = Route.useLoaderData()
-  return <AccessDeniedView refId={result?.ref ?? null} dashboardHref={tenantHref(slug, '/admin')} />
+  return <AccessDeniedView refId={result?.ref ?? null} />
 }

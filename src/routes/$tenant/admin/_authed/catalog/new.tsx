@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { ProductForm } from '~/components/admin/catalog/ProductForm'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { categoriesQueryOptions, uomsQueryOptions } from '~/queries/catalog.queries'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/new')({
@@ -29,12 +29,12 @@ function NewProductPage() {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-h1 font-semibold text-ink">{t('admin.catalog.newTitle')}</h1>
-        <Link
-          to={tenantHref(slug, '/admin/catalog')}
+        <TenantLink
+          to="/$tenant/admin/catalog"
           className="text-body font-medium text-action hover:underline"
         >
           {t('common.back')}
-        </Link>
+        </TenantLink>
       </div>
 
       <ProductForm

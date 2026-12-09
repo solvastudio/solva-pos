@@ -1,34 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
-
-const routerState = vi.hoisted(() => ({
-  pathname: '/acme/admin',
-  entityLabel: null as string | null,
-}))
-
-vi.mock('@tanstack/react-router', () => ({
-  useRouterState: (opts: { select: (state: unknown) => unknown }) =>
-    opts.select({
-      location: { pathname: routerState.pathname },
-      matches: routerState.entityLabel
-        ? [{ loaderData: { breadcrumbLabel: routerState.entityLabel } }]
-        : [],
-    }),
-  useNavigate: () => vi.fn(),
-}))
-
-vi.mock('~/hooks/use-current-tenant', () => ({
-  useCurrentTenant: () => ({
-    tenantId: 'tenant-1',
-    slug: 'acme',
-    name: 'Acme Coffee',
-    basePath: '/acme',
-  }),
-}))
+import { renderWithRouter } from '../../../tests/helpers/render-with-router'
 
 vi.mock('~/functions/auth/session.fn', () => ({
   setPreferredLocaleFn: vi.fn().mockResolvedValue(undefined),
@@ -59,8 +35,6 @@ const TEST_SESSION: AdminSessionView = {
 }
 
 beforeEach(async () => {
-  routerState.pathname = '/acme/admin'
-  routerState.entityLabel = null
   await changeLocale('id-ID')
 })
 
@@ -74,7 +48,7 @@ function fullNav() {
 
 describe('AdminShell', () => {
   it('renders app version alongside footer credit without accessibility violations', async () => {
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -92,7 +66,7 @@ describe('AdminShell', () => {
 
   it('opens the navigation drawer and closes it with Escape or the close button', async () => {
     const user = userEvent.setup()
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -114,8 +88,8 @@ describe('AdminShell', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('groups the items, hides empty groups and names the group headings', () => {
-    render(
+  it('groups the items, hides empty groups and names the group headings', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['report.view', 'catalog.view'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -129,8 +103,8 @@ describe('AdminShell', () => {
     expect(sales.getAttribute('href')).toBe('/acme/admin/reports/sales')
   })
 
-  it('links Stok to the documents page for a member who only manages inventory', () => {
-    render(
+  it('links Stok to the documents page for a member who only manages inventory', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['inventory.manage'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -140,8 +114,8 @@ describe('AdminShell', () => {
     expect(stock.getAttribute('href')).toBe('/acme/admin/stock/documents')
   })
 
-  it('hides the F&B tables item for a RETAIL tenant and shows it for BOTH', () => {
-    const { unmount } = render(
+  it('hides the F&B tables item for a RETAIL tenant and shows it for BOTH', async () => {
+    const { unmount } = await renderWithRouter(
       <AdminShell
         session={{ ...TEST_SESSION, permissions: ['catalog.manage'], businessType: 'RETAIL' }}
       >
@@ -152,7 +126,7 @@ describe('AdminShell', () => {
     expect(fullNav().getByRole('link', { name: 'Harga' })).toBeTruthy()
     unmount()
 
-    render(
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['catalog.manage'], businessType: 'BOTH' }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -160,12 +134,12 @@ describe('AdminShell', () => {
     expect(fullNav().getByRole('link', { name: 'Meja F&B' })).toBeTruthy()
   })
 
-  it('marks only the matching item as the current page', () => {
-    routerState.pathname = '/acme/admin/stock/documents'
-    render(
+  it('marks only the matching item as the current page', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['report.view', 'inventory.manage'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
+      { url: '/acme/admin/stock/documents' },
     )
 
     expect(
@@ -174,21 +148,20 @@ describe('AdminShell', () => {
     expect(fullNav().getByRole('link', { name: 'Beranda' }).getAttribute('aria-current')).toBeNull()
   })
 
-  it('shows the breadcrumb of the current page above the content', () => {
-    routerState.pathname = '/acme/admin/catalog/abc-123'
-    routerState.entityLabel = 'Kopi Susu'
-    render(
+  it('shows the breadcrumb of the current page above the content', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['catalog.view'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
+      { url: '/acme/admin/catalog/abc-123', loaderData: { breadcrumbLabel: 'Kopi Susu' } },
     )
 
     expect(screen.getByRole('navigation', { name: 'Jejak halaman' })).toBeTruthy()
     expect(screen.getAllByText('Kopi Susu').length).toBeGreaterThan(0)
   })
 
-  it('shows no connection banner while the session is fresh', () => {
-    render(
+  it('shows no connection banner while the session is fresh', async () => {
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -196,8 +169,8 @@ describe('AdminShell', () => {
     expect(screen.queryByText(/Koneksi bermasalah/)).toBeNull()
   })
 
-  it('shows the connection banner when the session is stale', () => {
-    render(
+  it('shows the connection banner when the session is stale', async () => {
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION} sessionStale>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -205,8 +178,8 @@ describe('AdminShell', () => {
     expect(screen.getByRole('status').textContent).toContain('Koneksi bermasalah')
   })
 
-  it('renders only the rail when the session says the sidebar is collapsed', () => {
-    render(
+  it('renders only the rail when the session says the sidebar is collapsed', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, navCollapsed: true }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -218,7 +191,7 @@ describe('AdminShell', () => {
   it('collapses and expands the sidebar and remembers the choice in a cookie', async () => {
     const user = userEvent.setup()
     const cookieSetter = vi.spyOn(document, 'cookie', 'set')
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -238,8 +211,8 @@ describe('AdminShell', () => {
     cookieSetter.mockRestore()
   })
 
-  it('puts the tenant and the profile menu in the sidebar instead of the header', () => {
-    render(
+  it('puts the tenant and the profile menu in the sidebar instead of the header', async () => {
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -253,7 +226,7 @@ describe('AdminShell', () => {
 
   it('offers sign out and the account link in the drawer', async () => {
     const user = userEvent.setup()
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -267,8 +240,8 @@ describe('AdminShell', () => {
     )
   })
 
-  it('renders the bottom navigation with only the tabs the member may use', () => {
-    render(
+  it('renders the bottom navigation with only the tabs the member may use', async () => {
+    await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['report.view'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -282,7 +255,7 @@ describe('AdminShell', () => {
 
   it('opens the drawer from the "More" tab', async () => {
     const user = userEvent.setup()
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -292,8 +265,8 @@ describe('AdminShell', () => {
     expect(screen.getByRole('dialog', { name: 'Navigasi back-office' })).toBeInTheDocument()
   })
 
-  it('offers a skip link to the main content as the first focusable element', () => {
-    render(
+  it('offers a skip link to the main content as the first focusable element', async () => {
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -308,7 +281,7 @@ describe('AdminShell', () => {
 
   it('announces collapsing and expanding the sidebar to screen readers', async () => {
     const user = userEvent.setup()
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -322,7 +295,7 @@ describe('AdminShell', () => {
   })
 
   it('has no accessibility violations while the sidebar is collapsed', async () => {
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, navCollapsed: true }}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -333,7 +306,7 @@ describe('AdminShell', () => {
 
   it('moves focus into the drawer and returns it to the trigger when it closes', async () => {
     const user = userEvent.setup()
-    render(
+    await renderWithRouter(
       <AdminShell session={TEST_SESSION}>
         <p>Konten Admin</p>
       </AdminShell>,
@@ -346,5 +319,19 @@ describe('AdminShell', () => {
 
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('announces the new page and moves focus to main after a route change', async () => {
+    const { router } = await renderWithRouter(
+      <AdminShell session={TEST_SESSION}>
+        <h1>Halaman Uji</h1>
+      </AdminShell>,
+      { url: '/acme/admin' },
+    )
+    await router.navigate({ href: '/acme/admin/catalog' })
+    await waitFor(() =>
+      expect(screen.getByTestId('route-announcer').textContent).toBe('Halaman Uji'),
+    )
+    expect(document.activeElement).toBe(document.getElementById('admin-main'))
   })
 })

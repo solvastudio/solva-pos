@@ -261,6 +261,7 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
     expect(p1.rows[0]!.chainSeq).toBe(120)
     expect(p1.rows[49]!.chainSeq).toBe(71)
     expect(p1.nextCursor).toBe(71)
+    expect(p1.offset).toBe(0)
 
     const p2 = await listAudit(actor, { limit: 50, cursor: p1.nextCursor })
     expect(p2.rows).toHaveLength(50)
@@ -268,6 +269,7 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
     expect(p2.rows[0]!.chainSeq).toBe(70)
     expect(p2.rows[49]!.chainSeq).toBe(21)
     expect(p2.nextCursor).toBe(21)
+    expect(p2.offset).toBe(50)
 
     const p3 = await listAudit(actor, { limit: 50, cursor: p2.nextCursor })
     expect(p3.rows).toHaveLength(20)
@@ -275,6 +277,7 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
     expect(p3.rows[0]!.chainSeq).toBe(20)
     expect(p3.rows[19]!.chainSeq).toBe(1)
     expect(p3.nextCursor).toBeNull()
+    expect(p3.offset).toBe(100)
   })
 
   it('3 & 4. filters entityLabel case-insensitively and escapes LIKE wildcards', async () => {
@@ -484,7 +487,7 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
       outletIds: [],
       permissions: new Set(['audit.view']),
     }
-    expect(await listAudit(emptyScopeActor)).toEqual({ rows: [], total: 0, nextCursor: null })
+    expect(await listAudit(emptyScopeActor)).toEqual({ rows: [], total: 0, nextCursor: null, offset: 0 })
 
     const wideActor: AuditActorContext = {
       tenantId: t.id,

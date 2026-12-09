@@ -108,7 +108,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
       return
     }
     if (derived.billCount === 1) {
-      void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${derived.bills[0]!.billId}` })
+      void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: derived.bills[0]!.billId } })
       return
     }
     setPickModal({ table, derived })
@@ -131,7 +131,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
             : undefined,
       })
       setOpenModalTable(null)
-      void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${res.bill.id}` })
+      void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: res.bill.id } })
     } finally {
       setCreatingBill(false)
     }
@@ -219,7 +219,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
                 size="md"
                 onClick={() => {
                   setPickModal(null)
-                  void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${b.billId}` })
+                  void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: b.billId } })
                 }}
                 className="justify-between"
               >

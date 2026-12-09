@@ -1,15 +1,10 @@
-import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { buttonVariants } from '~/components/ui/Button'
 import { TriangleAlert } from '~/components/ui/icons'
 
-export interface NoShiftBannerProps {
-  tenantSlug: string
-}
-
-export function NoShiftBanner({ tenantSlug }: NoShiftBannerProps) {
+export function NoShiftBanner() {
   const { t } = useTranslation()
-  const cleanSlug = tenantSlug.toLowerCase()
 
   return (
     <div
@@ -24,13 +19,12 @@ export function NoShiftBanner({ tenantSlug }: NoShiftBannerProps) {
         </div>
       </div>
 
-      <Link
+      <TenantLink
         to="/$tenant/pos/shift/open"
-        params={{ tenant: cleanSlug }}
         className={buttonVariants({ variant: 'primary', size: 'md' })}
       >
         {t('pos.shift.openShiftCta')}
-      </Link>
+      </TenantLink>
     </div>
   )
 }

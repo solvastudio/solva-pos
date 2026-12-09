@@ -41,6 +41,12 @@ export {
   type ShiftReportRowStatus,
 } from '~/lib/contracts/reports'
 
+export {
+  DEFAULT_REPORT_RANGE_DAYS,
+  type EffectiveReportRange,
+  type OutletDateRange,
+} from '~/lib/contracts/report-range'
+
 export type ReportExportKind = 'sales' | 'shifts' | 'operations'
 
 export interface ReportCsvExportResult {

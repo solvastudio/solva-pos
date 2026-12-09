@@ -35,6 +35,33 @@ const EXPECTED_GUARD = new Map<string, string>([
   ['reports/purchases.tsx', "adminGuard('reportPurchases')"],
   ['settings.tsx', "adminGuard('settings')"],
   ['stock/documents.tsx', "adminGuard('stockDocuments')"],
+  ['stock/documents/index.tsx', 'stockDocumentsIndexRedirect'],
+  ['stock/documents/receipts/index.tsx', "adminGuard('stockReceipts')"],
+  ['stock/documents/receipts/new.tsx', "adminGuard('stockReceipts')"],
+  ['stock/documents/receipts/$id/index.tsx', "adminGuard('stockReceipts')"],
+  ['stock/documents/receipts/$id/edit.tsx', "adminGuard('stockReceipts')"],
+  ['stock/documents/gr-adjustments/index.tsx', "adminGuard('stockGrAdjustments')"],
+  ['stock/documents/gr-adjustments/new.tsx', "adminGuard('stockGrAdjustments')"],
+  ['stock/documents/gr-adjustments/$id/index.tsx', "adminGuard('stockGrAdjustments')"],
+  ['stock/documents/gr-adjustments/$id/edit.tsx', "adminGuard('stockGrAdjustments')"],
+  ['stock/documents/purchase-returns/index.tsx', "adminGuard('stockPurchaseReturns')"],
+  ['stock/documents/purchase-returns/new.tsx', "adminGuard('stockPurchaseReturns')"],
+  ['stock/documents/purchase-returns/$id/index.tsx', "adminGuard('stockPurchaseReturns')"],
+  ['stock/documents/purchase-returns/$id/edit.tsx', "adminGuard('stockPurchaseReturns')"],
+  ['stock/documents/stock-adjustments/index.tsx', "adminGuard('stockAdjustments')"],
+  ['stock/documents/stock-adjustments/new.tsx', "adminGuard('stockAdjustments')"],
+  ['stock/documents/stock-adjustments/$id/index.tsx', "adminGuard('stockAdjustments')"],
+  ['stock/documents/stock-adjustments/$id/edit.tsx', "adminGuard('stockAdjustments')"],
+  ['stock/documents/transfers/index.tsx', "adminGuard('stockTransfers')"],
+  ['stock/documents/transfers/new.tsx', "adminGuard('stockTransfers')"],
+  ['stock/documents/transfers/$id/index.tsx', "adminGuard('stockTransfers')"],
+  ['stock/documents/stocktakes/index.tsx', "adminGuard('stockStocktakes')"],
+  ['stock/documents/stocktakes/new.tsx', "adminGuard('stockStocktakes')"],
+  ['stock/documents/stocktakes/$id/index.tsx', "adminGuard('stockStocktakes')"],
+  ['stock/documents/stocktakes/$id/edit.tsx', "adminGuard('stockStocktakes')"],
+  ['stock/documents/suppliers/index.tsx', "adminGuard('stockSuppliers')"],
+  ['stock/documents/suppliers/new.tsx', "adminGuard('stockSuppliers')"],
+  ['stock/documents/suppliers/$id/edit.tsx', "adminGuard('stockSuppliers')"],
   ['stock/card.tsx', "adminGuard('stockCard')"],
   ['stock/index.tsx', 'stockOverviewGuard'],
   ['tables.tsx', "adminGuard('tables')"],
@@ -101,6 +128,22 @@ describe('arch/admin-route-guards', () => {
         if (!candidates.some((c) => existsSync(join(AUTHED_DIR, c)))) {
           missing.push(`${def.id}: ${target.path}`)
         }
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('pairs canonicalSearchGuard on defaulted filter schemas with stripSearchParams to avoid SSR redirect loops', () => {
+    const missing: string[] = []
+    const NO_ZOD_DEFAULTS = /(?:stockDocBackSearchSchema|stockDocCopySearchSchema|stockDocPrefillSearchSchema|stockDocNewSearchSchema|shiftsReportSearchSchema|productSearchSchema)\.parse\(\{\}\)/
+    for (const rel of files) {
+      const text = readFileSync(join(AUTHED_DIR, rel), 'utf8')
+      const usesDefaultedFilter =
+        text.includes('canonicalSearchGuard') &&
+        ((text.includes('.parse({})') && !NO_ZOD_DEFAULTS.test(text)) ||
+          text.includes('stockCardSearchSchema'))
+      if (usesDefaultedFilter && !text.includes('stripSearchParams(')) {
+        missing.push(rel)
       }
     }
     expect(missing).toEqual([])

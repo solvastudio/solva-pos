@@ -1,22 +1,39 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { PriceMatrix } from '~/components/admin/prices/PriceMatrix'
 import { Button, Input, Search, Select, Switch } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { loadQuery } from '~/lib/admin-nav/load-query'
 import { priceMatrixSearchSchema } from '~/lib/filters/catalog'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { categoriesQueryOptions, priceMatrixQueryOptions } from '~/queries/catalog.queries'
 
+const PRICE_MATRIX_DEFAULTS = priceMatrixSearchSchema.parse({})
+const canonicalPriceSearch = canonicalSearchGuard(PRICE_MATRIX_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/prices')({
-  validateSearch: (search) => priceMatrixSearchSchema.parse(search),
-  beforeLoad: adminGuard('prices'),
-  loaderDeps: ({ search }) => search,
-  loader: async ({ params, context, deps }) => {
+  validateSearch: priceMatrixSearchSchema,
+  search: { middlewares: [stripSearchParams(PRICE_MATRIX_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('prices')(ctx)
+    canonicalPriceSearch(ctx)
+  },
+  loaderDeps: ({ search }) => ({
+    q: search.q,
+    categoryId: search.categoryId,
+    onlyMissing: search.onlyMissing,
+    page: search.page,
+  }),
+  loader: async ({ params, context, deps, cause }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
+      loadQuery(
+        context.queryClient,
         priceMatrixQueryOptions(params.tenant, {
           search: deps.q,
           categoryId: deps.categoryId,
@@ -24,6 +41,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed/prices')({
           page: deps.page,
           pageSize: 100,
         }),
+        cause,
       ),
       context.queryClient.ensureQueryData(categoriesQueryOptions(params.tenant)),
     ])
@@ -35,8 +53,12 @@ function PriceMatrixPage() {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const search = Route.useSearch()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const [searchDraft, setSearchDraft] = useState(search.q ?? '')
+  // Keep the box in step with the URL when `?q=` changes from outside (menu link, Back).
+  useEffect(() => {
+    setSearchDraft(search.q ?? '')
+  }, [search.q])
 
   const filter = {
     search: search.q,
@@ -45,7 +67,8 @@ function PriceMatrixPage() {
     page: search.page,
     pageSize: 100,
   }
-  const { data } = useQuery(priceMatrixQueryOptions(slug, filter))
+  const { query, busy } = useKeepPreviousQuery(priceMatrixQueryOptions(slug, filter))
+  const data = query.data
   const { data: categories = [] } = useQuery(categoriesQueryOptions(slug))
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
@@ -58,9 +81,10 @@ function PriceMatrixPage() {
   ]
 
   function updateFilters(patch: Partial<typeof search>) {
-    navigate({
-      to: tenantHref(slug, '/admin/prices'),
+    void navigate({
+      to: '/$tenant/admin/prices',
       search: { ...search, ...patch, page: patch.page ?? 1 },
+      replace: true,
     })
   }
 
@@ -100,7 +124,11 @@ function PriceMatrixPage() {
         />
       </div>
 
-      {data ? <PriceMatrix tenantSlug={slug} data={data} /> : null}
+      {data ? (
+        <BusyRegion busy={busy}>
+          <PriceMatrix tenantSlug={slug} data={data} />
+        </BusyRegion>
+      ) : null}
 
       {data && data.total > data.pageSize ? (
         <div className="flex items-center justify-end gap-3">

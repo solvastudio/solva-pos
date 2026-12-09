@@ -6,6 +6,8 @@ import { Button, Dialog, Field, FieldError, Input, MoneyInput, QTY_INPUT_INVALID
 import { getGrFn, listGrFn, listGrLineNetStatesFn, listSuppliersFn } from '~/functions/inventory/stock-read.fn'
 import { postGrrFn, previewGrrFn, saveGrrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
+import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   emptyGrrForm,
@@ -14,16 +16,15 @@ import {
   type GrrFormLine,
   type GrrFormState,
 } from './grr-form-state'
-import type { GrrPostResultView, GrRow } from './stock-doc-types'
+import type { GrrPostResultView, GrRow, StockFormCallbacks } from './stock-doc-types'
 import { StockDocFooter } from './StockDocFooter'
 import { formatSkuLabel, unwrapAction, useFormIssues, useStockErrorToast, useStockInvalidate, type FormIssue } from './stock-shared'
 
-export interface GrrFormProps {
+export interface GrrFormProps extends StockFormCallbacks {
   initial: GrrFormState | null
   draftDocNo?: string | null
   goodsReceiptId?: string
   canViewCost: boolean
-  onDone: () => void
 }
 
 function formatSignedMoney(amount: number, locale: LocaleId): string {
@@ -31,7 +32,16 @@ function formatSignedMoney(amount: number, locale: LocaleId): string {
   return amount > 0 ? `+${formatted}` : formatted
 }
 
-export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCost, onDone }: GrrFormProps) {
+export function GrrForm({
+  initial,
+  draftDocNo = null,
+  goodsReceiptId,
+  canViewCost,
+  onSaved,
+  onPosted,
+  onClose,
+  onCanceled,
+}: GrrFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
@@ -40,6 +50,7 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   const invalidate = useStockInvalidate()
 
   const [state, setState] = useState<GrrFormState>(() => initial ?? emptyGrrForm(goodsReceiptId ?? ''))
+  const { dirty, markSaved, touchProps } = useDirtyTracker(state)
   const [syncedGrId, setSyncedGrId] = useState<string>(() =>
     initial && initial.lines.length > 0 ? initial.goodsReceiptId : '',
   )
@@ -121,8 +132,10 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id, ppnAmount: res.ppnAmount }))
       setDocNo(res.docNo)
+      markSaved()
       toast.show({ tone: 'success', message: t('admin.stock.grr.draftSaved', { docNo: res.docNo }) })
       await invalidate()
+      onSaved({ id: res.id, docNo: res.docNo })
     },
     onError: showStockError,
   })
@@ -134,6 +147,7 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
       return { saved, preview }
     },
     onSuccess: ({ saved, preview }) => {
+      markSaved()
       setState((cur) => ({ ...cur, id: saved.id, ppnAmount: saved.ppnAmount }))
       setDocNo(saved.docNo)
       setPreviewResult(preview)
@@ -143,11 +157,11 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
 
   const postMut = useMutation({
     mutationFn: async (id: string) => unwrapAction(await postGrrFn({ data: { id } })),
-    onSuccess: async (res) => {
+    onSuccess: async (res, id) => {
       setPreviewResult(null)
       toast.show({ tone: 'success', message: t('admin.stock.grr.posted', { docNo: res.docNo }) })
       await invalidate()
-      onDone()
+      onPosted({ id, docNo: res.docNo })
     },
     onError: (err) => {
       setPreviewResult(null)
@@ -182,15 +196,12 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
   }, [previewResult])
 
   return (
-    <section aria-labelledby="grr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-        <h2 id="grr-form-title" className="text-h3 font-semibold text-ink">
-          {t('admin.stock.grr.formTitle')}
-        </h2>
-        <Button variant="secondary" size="sm" onClick={onDone}>
-          {t('common.back')}
-        </Button>
-      </div>
+    <section
+      aria-label={t('admin.stock.grr.formTitle')}
+      className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5"
+      {...touchProps}
+    >
+      <DirtyBlocker dirty={dirty} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
         <Field
@@ -308,7 +319,8 @@ export function GrrForm({ initial, draftDocNo = null, goodsReceiptId, canViewCos
         posting={preparePostMut.isPending || postMut.isPending}
         onSaveDraft={() => form.guard() && saveMut.mutate()}
         onPost={() => form.guard() && preparePostMut.mutate()}
-        onDone={onDone}
+        onDone={onClose}
+        onCanceled={onCanceled}
       />
 
       <Dialog

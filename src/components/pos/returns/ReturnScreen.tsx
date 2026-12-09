@@ -331,7 +331,7 @@ export function ReturnScreen({
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
           >
             {t('pos.return.backToHistory')}
           </Button>
@@ -347,7 +347,7 @@ export function ReturnScreen({
               setSource(null)
               setLookupInput('')
             }}
-            onViewHistory={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+            onViewHistory={() => void shell.navigate({ to: '/$tenant/pos/history' })}
           />
         ) : (
           <>

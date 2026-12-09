@@ -3,24 +3,33 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
-import {
-  downloadReportCsvFile,
-  getDefaultReportDateRange,
-} from '~/components/admin/reports/report-download'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
+import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { ShiftVarianceCell } from '~/components/admin/reports/ShiftVarianceCell'
 import { Chip, useToast, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getShiftReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { shiftsReportSearchSchema } from '~/lib/filters/reports'
 import { formatDateTime, formatMoney, toMoney } from '~/lib/kernel'
 import type { ShiftReportRow } from '~/modules/reporting/shared'
 
+const canonicalShiftsSearch = canonicalSearchGuard(shiftsReportSearchSchema.parse({}))
+
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/shifts')({
-  beforeLoad: adminGuard('reportShifts'),
+  validateSearch: shiftsReportSearchSchema,
+  beforeLoad: (ctx) => {
+    adminGuard('reportShifts')(ctx)
+    canonicalShiftsSearch(ctx)
+  },
   component: AdminShiftReportPage,
 })
 
@@ -29,47 +38,44 @@ function AdminShiftReportPage() {
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
-
-  const defaults = getDefaultReportDateRange()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [appliedFilter, setAppliedFilter] = useState({
-    outletId: '',
-    from: defaults.from,
-    to: defaults.to,
+
+  const range = useReportRangeDraft({
+    from: search.from,
+    to: search.to,
+    onApply: ({ from, to }) => {
+      void navigate({ search: { from, to }, replace: true })
+    },
   })
+
+  const filter = {
+    outletIds: selectedOutletId ? [selectedOutletId] : [],
+    from: search.from,
+    to: search.to,
+    groupBy: 'DAY' as const,
+  }
 
   const outletsQuery = useQuery({
     queryKey: ['admin', slug, 'outlet-options'],
     queryFn: () => listOutletOptionsFn(),
   })
 
-  const reportQuery = useQuery({
-    queryKey: ['admin', slug, 'report-shifts', appliedFilter],
-    queryFn: () =>
-      getShiftReportFn({
-        data: {
-          outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-          from: appliedFilter.from,
-          to: appliedFilter.to,
-          groupBy: 'DAY',
-        },
-      }),
+  const { query: reportQuery, busy: refreshing } = useKeepPreviousQuery({
+    queryKey: [
+      'admin',
+      slug,
+      'report-shifts',
+      { outletId: selectedOutletId, from: search.from, to: search.to },
+    ],
+    queryFn: () => getShiftReportFn({ data: filter }),
   })
 
   const exportMut = useMutation({
     mutationFn: () =>
       exportReportCsvFn({
-        data: {
-          kind: 'shifts',
-          filter: {
-            outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-            from: appliedFilter.from,
-            to: appliedFilter.to,
-            groupBy: 'DAY',
-          },
-        },
+        data: { kind: 'shifts', filter },
       }),
     onSuccess: (res) => {
       if (!res.ok) {
@@ -235,15 +241,17 @@ function AdminShiftReportPage() {
       <ReportFilters
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={from}
-        to={to}
+        from={range.fromDraft}
+        to={range.toDraft}
+        rangeErrors={range.errors}
         loading={reportQuery.isFetching || exportMut.isPending}
         busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={setFrom}
-        onToChange={setTo}
+        onFromChange={range.setFromDraft}
+        onToChange={range.setToDraft}
+        onResetRange={range.reset}
         onSubmit={() => {
-          setAppliedFilter({ outletId: selectedOutletId, from, to })
+          range.submit()
         }}
         onExportCsv={() => exportMut.mutate()}
       />
@@ -258,14 +266,17 @@ function AdminShiftReportPage() {
       ) : null}
 
       {rpt ? (
-        <DataTableCmp10
-          caption={t('admin.report.shifts.title')}
-          columns={columns}
-          rows={rpt.rows}
-          getRowKey={(r) => r.shiftId}
-          emptyTitle={t('admin.report.shifts.emptyTitle')}
-          truncated={rpt.truncated}
-        />
+        <BusyRegion busy={refreshing} className="flex flex-col gap-6">
+          <ReportRangeNote range={rpt.range} outlets={outletsQuery.data ?? []} />
+          <DataTableCmp10
+            caption={t('admin.report.shifts.title')}
+            columns={columns}
+            rows={rpt.rows}
+            getRowKey={(r) => r.shiftId}
+            emptyTitle={t('admin.report.shifts.emptyTitle')}
+            truncated={rpt.truncated}
+          />
+        </BusyRegion>
       ) : null}
     </div>
   )

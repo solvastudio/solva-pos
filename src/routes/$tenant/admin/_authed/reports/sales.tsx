@@ -1,22 +1,25 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { BarChartSvg } from '~/components/admin/reports/BarChartSvg'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { KpiCard } from '~/components/admin/reports/KpiCard'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
-import {
-  downloadReportCsvFile,
-  getDefaultReportDateRange,
-} from '~/components/admin/reports/report-download'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
+import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Card, useToast, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getSalesReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { salesReportSearchSchema } from '~/lib/filters/reports'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type {
   CashierSalesBreakdownItem,
@@ -25,8 +28,16 @@ import type {
   SalesReportGroupRow,
 } from '~/modules/reporting/shared'
 
+const SALES_REPORT_DEFAULTS = salesReportSearchSchema.parse({})
+const canonicalSalesSearch = canonicalSearchGuard(SALES_REPORT_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/sales')({
-  beforeLoad: adminGuard('reportSales'),
+  validateSearch: salesReportSearchSchema,
+  search: { middlewares: [stripSearchParams(SALES_REPORT_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('reportSales')(ctx)
+    canonicalSalesSearch(ctx)
+  },
   component: AdminSalesReportPage,
 })
 
@@ -35,49 +46,62 @@ function AdminSalesReportPage() {
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
-
-  const defaults = getDefaultReportDateRange()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [groupBy, setGroupBy] = useState<ReportGroupBy>('DAY')
-  const [appliedFilter, setAppliedFilter] = useState({
-    outletId: '',
-    from: defaults.from,
-    to: defaults.to,
-    groupBy: 'DAY' as ReportGroupBy,
+
+  const range = useReportRangeDraft({
+    from: search.from,
+    to: search.to,
+    onApply: ({ from, to }) => {
+      void navigate({
+        search: (prev) => ({
+          from,
+          to,
+          groupBy: prev.groupBy === 'DAY' ? undefined : prev.groupBy,
+        }),
+        replace: true,
+      })
+    },
   })
+
+  const changeGroupBy = (groupBy: ReportGroupBy) => {
+    void navigate({
+      search: (prev) => ({
+        from: prev.from,
+        to: prev.to,
+        groupBy: groupBy === 'DAY' ? undefined : groupBy,
+      }),
+      replace: true,
+    })
+  }
+
+  const filter = {
+    outletIds: selectedOutletId ? [selectedOutletId] : [],
+    from: search.from,
+    to: search.to,
+    groupBy: search.groupBy,
+  }
 
   const outletsQuery = useQuery({
     queryKey: ['admin', slug, 'outlet-options'],
     queryFn: () => listOutletOptionsFn(),
   })
 
-  const reportQuery = useQuery({
-    queryKey: ['admin', slug, 'report-sales', appliedFilter],
-    queryFn: () =>
-      getSalesReportFn({
-        data: {
-          outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-          from: appliedFilter.from,
-          to: appliedFilter.to,
-          groupBy: appliedFilter.groupBy,
-        },
-      }),
+  const { query: reportQuery, busy: refreshing } = useKeepPreviousQuery({
+    queryKey: [
+      'admin',
+      slug,
+      'report-sales',
+      { outletId: selectedOutletId, from: search.from, to: search.to, groupBy: search.groupBy },
+    ],
+    queryFn: () => getSalesReportFn({ data: filter }),
   })
 
   const exportMut = useMutation({
     mutationFn: () =>
       exportReportCsvFn({
-        data: {
-          kind: 'sales',
-          filter: {
-            outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-            from: appliedFilter.from,
-            to: appliedFilter.to,
-            groupBy: appliedFilter.groupBy,
-          },
-        },
+        data: { kind: 'sales', filter },
       }),
     onSuccess: (res) => {
       if (!res.ok) {
@@ -268,18 +292,20 @@ function AdminSalesReportPage() {
       <ReportFilters
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={from}
-        to={to}
-        groupBy={groupBy}
+        from={range.fromDraft}
+        to={range.toDraft}
+        rangeErrors={range.errors}
+        groupBy={search.groupBy}
         showGroupBy={true}
         loading={reportQuery.isFetching || exportMut.isPending}
         busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={setFrom}
-        onToChange={setTo}
-        onGroupByChange={setGroupBy}
+        onFromChange={range.setFromDraft}
+        onToChange={range.setToDraft}
+        onGroupByChange={changeGroupBy}
+        onResetRange={range.reset}
         onSubmit={() => {
-          setAppliedFilter({ outletId: selectedOutletId, from, to, groupBy })
+          range.submit()
         }}
         onExportCsv={() => exportMut.mutate()}
       />
@@ -294,7 +320,8 @@ function AdminSalesReportPage() {
       ) : null}
 
       {rpt ? (
-        <>
+        <BusyRegion busy={refreshing} className="flex flex-col gap-6">
+          <ReportRangeNote range={rpt.range} outlets={outletsQuery.data ?? []} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-4">
             <KpiCard
               label={t('admin.dashboard.kpiNetSales')}
@@ -374,7 +401,7 @@ function AdminSalesReportPage() {
               />
             </section>
           </div>
-        </>
+        </BusyRegion>
       ) : null}
     </div>
   )

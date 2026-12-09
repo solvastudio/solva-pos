@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Chip, MoneyInput, StickyFooter, TriangleAlert, useToast } from '~/components/ui'
 import { savePricesFn } from '~/functions/catalog/catalog-write.fn'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import type { AdminProductDetail, UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 
@@ -12,6 +13,7 @@ export interface ProductPricesTabProps {
   uoms: readonly UomView[]
   canEditDefault: boolean
   scopedOutletIds: readonly string[] | null
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function ProductPricesTab({
@@ -20,6 +22,7 @@ export function ProductPricesTab({
   uoms,
   canEditDefault,
   scopedOutletIds,
+  onDirtyChange,
 }: ProductPricesTabProps) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -55,6 +58,7 @@ export function ProductPricesTab({
   }
 
   const dirtyCount = Object.keys(drafts).length
+  useReportDirty(dirtyCount > 0, onDirtyChange)
   const saveMut = useMutation({
     retry: 0,
     mutationFn: async () => {

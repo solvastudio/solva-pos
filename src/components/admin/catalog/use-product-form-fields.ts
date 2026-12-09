@@ -70,3 +70,60 @@ export function useProductFormFields(prod: AdminProductDetail['product'] | null)
     setDraftAttrs,
   }
 }
+
+export interface ProductFormValues {
+  name: string
+  code: string
+  categoryId: string
+  productType: ProductType
+  baseUomId: string
+  barcode: string
+  trackStock: boolean
+  taxable: boolean
+  isOpenPrice: boolean
+  isSellable: boolean
+  isActive: boolean
+  hasVariants: boolean
+  draftAttrs: readonly DraftAttribute[]
+}
+
+/**
+ * True when the Info form holds changes that were not saved. For a stored product it compares with
+ * that product; for a new product it compares with the empty form (the generated code only counts
+ * once the user typed one).
+ */
+export function isProductFormDirty(
+  prod: AdminProductDetail['product'] | null,
+  values: ProductFormValues,
+  codeTouched: boolean,
+): boolean {
+  if (prod) {
+    return (
+      values.name.trim() !== prod.name ||
+      values.code.trim() !== prod.code ||
+      values.categoryId !== (prod.categoryId ?? '') ||
+      values.productType !== prod.productType ||
+      values.baseUomId !== (prod.baseUomId ?? '') ||
+      values.trackStock !== prod.trackStock ||
+      values.taxable !== prod.taxable ||
+      values.isOpenPrice !== prod.isOpenPrice ||
+      values.isSellable !== prod.isSellable ||
+      values.isActive !== prod.isActive
+    )
+  }
+  return (
+    values.name.trim() !== '' ||
+    (codeTouched && values.code.trim() !== '') ||
+    values.categoryId !== '' ||
+    values.baseUomId !== '' ||
+    values.productType !== 'RETAIL' ||
+    values.barcode.trim() !== '' ||
+    !values.trackStock ||
+    !values.taxable ||
+    values.isOpenPrice ||
+    !values.isSellable ||
+    !values.isActive ||
+    values.hasVariants ||
+    values.draftAttrs.some((a) => a.name.trim() !== '' || a.valuesRaw.trim() !== '')
+  )
+}

@@ -92,10 +92,37 @@ import { Route as TenantPosBillBillIdSplitRouteImport } from './routes/$tenant/p
 import { Route as ApiPosV1BillsIdRouteImport } from './routes/api/pos/v1/bills/$id'
 import { Route as ApiPosV1BillsAcceptRouteImport } from './routes/api/pos/v1/bills/accept'
 import { Route as ApiPosV1BillsHandoverRouteImport } from './routes/api/pos/v1/bills/handover'
+import { Route as TenantAdminAuthedStockDocumentsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/index'
 import { Route as ApiPosV1AssetsLogoOutletIdRouteImport } from './routes/api/pos/v1/assets.logo.$outletId'
 import { Route as ApiPosV1BillsHandoverCancelRouteImport } from './routes/api/pos/v1/bills/handover.cancel'
 import { Route as ApiPosV1PullFullPageRouteImport } from './routes/api/pos/v1/pull.full.page'
 import { Route as ApiPosV1PullFullStartRouteImport } from './routes/api/pos/v1/pull.full.start'
+import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/index'
+import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/new'
+import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/index'
+import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/new'
+import { Route as TenantAdminAuthedStockDocumentsReceiptsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/index'
+import { Route as TenantAdminAuthedStockDocumentsReceiptsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/new'
+import { Route as TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stock-adjustments/index'
+import { Route as TenantAdminAuthedStockDocumentsStockAdjustmentsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stock-adjustments/new'
+import { Route as TenantAdminAuthedStockDocumentsStocktakesIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stocktakes/index'
+import { Route as TenantAdminAuthedStockDocumentsStocktakesNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stocktakes/new'
+import { Route as TenantAdminAuthedStockDocumentsSuppliersIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/suppliers/index'
+import { Route as TenantAdminAuthedStockDocumentsSuppliersNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/suppliers/new'
+import { Route as TenantAdminAuthedStockDocumentsTransfersIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/transfers/index'
+import { Route as TenantAdminAuthedStockDocumentsTransfersNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/transfers/new'
+import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsReceiptsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsReceiptsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsStocktakesIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stocktakes/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsStocktakesIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsSuppliersIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/suppliers/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsTransfersIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/transfers/$id/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -538,6 +565,12 @@ const ApiPosV1BillsHandoverRoute = ApiPosV1BillsHandoverRouteImport.update({
   path: '/api/pos/v1/bills/handover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TenantAdminAuthedStockDocumentsIndexRoute =
+  TenantAdminAuthedStockDocumentsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
 const ApiPosV1AssetsLogoOutletIdRoute =
   ApiPosV1AssetsLogoOutletIdRouteImport.update({
     id: '/api/pos/v1/assets/logo/$outletId',
@@ -560,6 +593,162 @@ const ApiPosV1PullFullStartRoute = ApiPosV1PullFullStartRouteImport.update({
   path: '/full/start',
   getParentRoute: () => ApiPosV1PullRoute,
 } as any)
+const TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute =
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRouteImport.update({
+    id: '/gr-adjustments/',
+    path: '/gr-adjustments/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute =
+  TenantAdminAuthedStockDocumentsGrAdjustmentsNewRouteImport.update({
+    id: '/gr-adjustments/new',
+    path: '/gr-adjustments/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute =
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRouteImport.update({
+    id: '/purchase-returns/',
+    path: '/purchase-returns/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute =
+  TenantAdminAuthedStockDocumentsPurchaseReturnsNewRouteImport.update({
+    id: '/purchase-returns/new',
+    path: '/purchase-returns/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsReceiptsIndexRoute =
+  TenantAdminAuthedStockDocumentsReceiptsIndexRouteImport.update({
+    id: '/receipts/',
+    path: '/receipts/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsReceiptsNewRoute =
+  TenantAdminAuthedStockDocumentsReceiptsNewRouteImport.update({
+    id: '/receipts/new',
+    path: '/receipts/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute =
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRouteImport.update({
+    id: '/stock-adjustments/',
+    path: '/stock-adjustments/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute =
+  TenantAdminAuthedStockDocumentsStockAdjustmentsNewRouteImport.update({
+    id: '/stock-adjustments/new',
+    path: '/stock-adjustments/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStocktakesIndexRoute =
+  TenantAdminAuthedStockDocumentsStocktakesIndexRouteImport.update({
+    id: '/stocktakes/',
+    path: '/stocktakes/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStocktakesNewRoute =
+  TenantAdminAuthedStockDocumentsStocktakesNewRouteImport.update({
+    id: '/stocktakes/new',
+    path: '/stocktakes/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsSuppliersIndexRoute =
+  TenantAdminAuthedStockDocumentsSuppliersIndexRouteImport.update({
+    id: '/suppliers/',
+    path: '/suppliers/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsSuppliersNewRoute =
+  TenantAdminAuthedStockDocumentsSuppliersNewRouteImport.update({
+    id: '/suppliers/new',
+    path: '/suppliers/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsTransfersIndexRoute =
+  TenantAdminAuthedStockDocumentsTransfersIndexRouteImport.update({
+    id: '/transfers/',
+    path: '/transfers/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsTransfersNewRoute =
+  TenantAdminAuthedStockDocumentsTransfersNewRouteImport.update({
+    id: '/transfers/new',
+    path: '/transfers/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute =
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRouteImport.update({
+    id: '/gr-adjustments/$id/',
+    path: '/gr-adjustments/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute =
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport.update({
+    id: '/gr-adjustments/$id/edit',
+    path: '/gr-adjustments/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute =
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRouteImport.update({
+    id: '/purchase-returns/$id/',
+    path: '/purchase-returns/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute =
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRouteImport.update({
+    id: '/purchase-returns/$id/edit',
+    path: '/purchase-returns/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute =
+  TenantAdminAuthedStockDocumentsReceiptsIdIndexRouteImport.update({
+    id: '/receipts/$id/',
+    path: '/receipts/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsReceiptsIdEditRoute =
+  TenantAdminAuthedStockDocumentsReceiptsIdEditRouteImport.update({
+    id: '/receipts/$id/edit',
+    path: '/receipts/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute =
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRouteImport.update({
+    id: '/stock-adjustments/$id/',
+    path: '/stock-adjustments/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute =
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRouteImport.update({
+    id: '/stock-adjustments/$id/edit',
+    path: '/stock-adjustments/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute =
+  TenantAdminAuthedStockDocumentsStocktakesIdIndexRouteImport.update({
+    id: '/stocktakes/$id/',
+    path: '/stocktakes/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsStocktakesIdEditRoute =
+  TenantAdminAuthedStockDocumentsStocktakesIdEditRouteImport.update({
+    id: '/stocktakes/$id/edit',
+    path: '/stocktakes/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsSuppliersIdEditRoute =
+  TenantAdminAuthedStockDocumentsSuppliersIdEditRouteImport.update({
+    id: '/suppliers/$id/edit',
+    path: '/suppliers/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsTransfersIdIndexRoute =
+  TenantAdminAuthedStockDocumentsTransfersIdIndexRouteImport.update({
+    id: '/transfers/$id/',
+    path: '/transfers/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -635,7 +824,7 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/stock/card': typeof TenantAdminAuthedStockCardRoute
-  '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsRoute
+  '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsRouteWithChildren
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId/split': typeof TenantPosBillBillIdSplitRoute
@@ -649,6 +838,33 @@ export interface FileRoutesByFullPath {
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
   '/api/pos/v1/pull/full/page': typeof ApiPosV1PullFullPageRoute
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
+  '/$tenant/admin/stock/documents/': typeof TenantAdminAuthedStockDocumentsIndexRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
+  '/$tenant/admin/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/stocktakes/new': typeof TenantAdminAuthedStockDocumentsStocktakesNewRoute
+  '/$tenant/admin/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
+  '/$tenant/admin/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/purchase-returns/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
+  '/$tenant/admin/stock/documents/receipts/': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/stocktakes/': typeof TenantAdminAuthedStockDocumentsStocktakesIndexRoute
+  '/$tenant/admin/stock/documents/suppliers/': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
+  '/$tenant/admin/stock/documents/transfers/': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
+  '/$tenant/admin/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
+  '/$tenant/admin/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/purchase-returns/$id/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
+  '/$tenant/admin/stock/documents/receipts/$id/': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/stocktakes/$id/': typeof TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute
+  '/$tenant/admin/stock/documents/transfers/$id/': typeof TenantAdminAuthedStockDocumentsTransfersIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -721,7 +937,6 @@ export interface FileRoutesByTo {
   '/$tenant/admin/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/stock/card': typeof TenantAdminAuthedStockCardRoute
-  '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsRoute
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId/split': typeof TenantPosBillBillIdSplitRoute
@@ -735,6 +950,33 @@ export interface FileRoutesByTo {
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
   '/api/pos/v1/pull/full/page': typeof ApiPosV1PullFullPageRoute
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
+  '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsIndexRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
+  '/$tenant/admin/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/stocktakes/new': typeof TenantAdminAuthedStockDocumentsStocktakesNewRoute
+  '/$tenant/admin/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
+  '/$tenant/admin/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
+  '/$tenant/admin/stock/documents/gr-adjustments': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/purchase-returns': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
+  '/$tenant/admin/stock/documents/receipts': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
+  '/$tenant/admin/stock/documents/stock-adjustments': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/stocktakes': typeof TenantAdminAuthedStockDocumentsStocktakesIndexRoute
+  '/$tenant/admin/stock/documents/suppliers': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
+  '/$tenant/admin/stock/documents/transfers': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
+  '/$tenant/admin/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
+  '/$tenant/admin/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
+  '/$tenant/admin/stock/documents/gr-adjustments/$id': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/purchase-returns/$id': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
+  '/$tenant/admin/stock/documents/receipts/$id': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
+  '/$tenant/admin/stock/documents/stock-adjustments/$id': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/stocktakes/$id': typeof TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute
+  '/$tenant/admin/stock/documents/transfers/$id': typeof TenantAdminAuthedStockDocumentsTransfersIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -811,7 +1053,7 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/_authed/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/_authed/stock/card': typeof TenantAdminAuthedStockCardRoute
-  '/$tenant/admin/_authed/stock/documents': typeof TenantAdminAuthedStockDocumentsRoute
+  '/$tenant/admin/_authed/stock/documents': typeof TenantAdminAuthedStockDocumentsRouteWithChildren
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId_/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId_/split': typeof TenantPosBillBillIdSplitRoute
@@ -825,6 +1067,33 @@ export interface FileRoutesById {
   '/api/pos/v1/bills/handover/cancel': typeof ApiPosV1BillsHandoverCancelRoute
   '/api/pos/v1/pull/full/page': typeof ApiPosV1PullFullPageRoute
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
+  '/$tenant/admin/_authed/stock/documents/': typeof TenantAdminAuthedStockDocumentsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/_authed/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
+  '/$tenant/admin/_authed/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
+  '/$tenant/admin/_authed/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
+  '/$tenant/admin/_authed/stock/documents/stocktakes/new': typeof TenantAdminAuthedStockDocumentsStocktakesNewRoute
+  '/$tenant/admin/_authed/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
+  '/$tenant/admin/_authed/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
+  '/$tenant/admin/_authed/stock/documents/gr-adjustments/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/purchase-returns/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/receipts/': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/stock-adjustments/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/stocktakes/': typeof TenantAdminAuthedStockDocumentsStocktakesIndexRoute
+  '/$tenant/admin/_authed/stock/documents/suppliers/': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
+  '/$tenant/admin/_authed/stock/documents/transfers/': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
+  '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/receipts/$id/': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/stocktakes/$id/': typeof TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/transfers/$id/': typeof TenantAdminAuthedStockDocumentsTransfersIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -916,6 +1185,33 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/handover/cancel'
     | '/api/pos/v1/pull/full/page'
     | '/api/pos/v1/pull/full/start'
+    | '/$tenant/admin/stock/documents/'
+    | '/$tenant/admin/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/stock/documents/purchase-returns/new'
+    | '/$tenant/admin/stock/documents/receipts/new'
+    | '/$tenant/admin/stock/documents/stock-adjustments/new'
+    | '/$tenant/admin/stock/documents/stocktakes/new'
+    | '/$tenant/admin/stock/documents/suppliers/new'
+    | '/$tenant/admin/stock/documents/transfers/new'
+    | '/$tenant/admin/stock/documents/gr-adjustments/'
+    | '/$tenant/admin/stock/documents/purchase-returns/'
+    | '/$tenant/admin/stock/documents/receipts/'
+    | '/$tenant/admin/stock/documents/stock-adjustments/'
+    | '/$tenant/admin/stock/documents/stocktakes/'
+    | '/$tenant/admin/stock/documents/suppliers/'
+    | '/$tenant/admin/stock/documents/transfers/'
+    | '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/purchase-returns/$id/edit'
+    | '/$tenant/admin/stock/documents/receipts/$id/edit'
+    | '/$tenant/admin/stock/documents/stock-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/stocktakes/$id/edit'
+    | '/$tenant/admin/stock/documents/suppliers/$id/edit'
+    | '/$tenant/admin/stock/documents/gr-adjustments/$id/'
+    | '/$tenant/admin/stock/documents/purchase-returns/$id/'
+    | '/$tenant/admin/stock/documents/receipts/$id/'
+    | '/$tenant/admin/stock/documents/stock-adjustments/$id/'
+    | '/$tenant/admin/stock/documents/stocktakes/$id/'
+    | '/$tenant/admin/stock/documents/transfers/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -988,7 +1284,6 @@ export interface FileRouteTypes {
     | '/$tenant/admin/reports/sales'
     | '/$tenant/admin/reports/shifts'
     | '/$tenant/admin/stock/card'
-    | '/$tenant/admin/stock/documents'
     | '/$tenant/admin/api/auth/$'
     | '/$tenant/pos/bill/$billId/merge'
     | '/$tenant/pos/bill/$billId/split'
@@ -1002,6 +1297,33 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/handover/cancel'
     | '/api/pos/v1/pull/full/page'
     | '/api/pos/v1/pull/full/start'
+    | '/$tenant/admin/stock/documents'
+    | '/$tenant/admin/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/stock/documents/purchase-returns/new'
+    | '/$tenant/admin/stock/documents/receipts/new'
+    | '/$tenant/admin/stock/documents/stock-adjustments/new'
+    | '/$tenant/admin/stock/documents/stocktakes/new'
+    | '/$tenant/admin/stock/documents/suppliers/new'
+    | '/$tenant/admin/stock/documents/transfers/new'
+    | '/$tenant/admin/stock/documents/gr-adjustments'
+    | '/$tenant/admin/stock/documents/purchase-returns'
+    | '/$tenant/admin/stock/documents/receipts'
+    | '/$tenant/admin/stock/documents/stock-adjustments'
+    | '/$tenant/admin/stock/documents/stocktakes'
+    | '/$tenant/admin/stock/documents/suppliers'
+    | '/$tenant/admin/stock/documents/transfers'
+    | '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/purchase-returns/$id/edit'
+    | '/$tenant/admin/stock/documents/receipts/$id/edit'
+    | '/$tenant/admin/stock/documents/stock-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/stocktakes/$id/edit'
+    | '/$tenant/admin/stock/documents/suppliers/$id/edit'
+    | '/$tenant/admin/stock/documents/gr-adjustments/$id'
+    | '/$tenant/admin/stock/documents/purchase-returns/$id'
+    | '/$tenant/admin/stock/documents/receipts/$id'
+    | '/$tenant/admin/stock/documents/stock-adjustments/$id'
+    | '/$tenant/admin/stock/documents/stocktakes/$id'
+    | '/$tenant/admin/stock/documents/transfers/$id'
   id:
     | '__root__'
     | '/'
@@ -1091,6 +1413,33 @@ export interface FileRouteTypes {
     | '/api/pos/v1/bills/handover/cancel'
     | '/api/pos/v1/pull/full/page'
     | '/api/pos/v1/pull/full/start'
+    | '/$tenant/admin/_authed/stock/documents/'
+    | '/$tenant/admin/_authed/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/_authed/stock/documents/purchase-returns/new'
+    | '/$tenant/admin/_authed/stock/documents/receipts/new'
+    | '/$tenant/admin/_authed/stock/documents/stock-adjustments/new'
+    | '/$tenant/admin/_authed/stock/documents/stocktakes/new'
+    | '/$tenant/admin/_authed/stock/documents/suppliers/new'
+    | '/$tenant/admin/_authed/stock/documents/transfers/new'
+    | '/$tenant/admin/_authed/stock/documents/gr-adjustments/'
+    | '/$tenant/admin/_authed/stock/documents/purchase-returns/'
+    | '/$tenant/admin/_authed/stock/documents/receipts/'
+    | '/$tenant/admin/_authed/stock/documents/stock-adjustments/'
+    | '/$tenant/admin/_authed/stock/documents/stocktakes/'
+    | '/$tenant/admin/_authed/stock/documents/suppliers/'
+    | '/$tenant/admin/_authed/stock/documents/transfers/'
+    | '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/receipts/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/'
+    | '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/'
+    | '/$tenant/admin/_authed/stock/documents/receipts/$id/'
+    | '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/'
+    | '/$tenant/admin/_authed/stock/documents/stocktakes/$id/'
+    | '/$tenant/admin/_authed/stock/documents/transfers/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1701,6 +2050,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPosV1BillsHandoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/$tenant/admin/_authed/stock/documents/': {
+      id: '/$tenant/admin/_authed/stock/documents/'
+      path: '/'
+      fullPath: '/$tenant/admin/stock/documents/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
     '/api/pos/v1/assets/logo/$outletId': {
       id: '/api/pos/v1/assets/logo/$outletId'
       path: '/api/pos/v1/assets/logo/$outletId'
@@ -1728,6 +2084,188 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/pos/v1/pull/full/start'
       preLoaderRoute: typeof ApiPosV1PullFullStartRouteImport
       parentRoute: typeof ApiPosV1PullRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/gr-adjustments/': {
+      id: '/$tenant/admin/_authed/stock/documents/gr-adjustments/'
+      path: '/gr-adjustments'
+      fullPath: '/$tenant/admin/stock/documents/gr-adjustments/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/gr-adjustments/new': {
+      id: '/$tenant/admin/_authed/stock/documents/gr-adjustments/new'
+      path: '/gr-adjustments/new'
+      fullPath: '/$tenant/admin/stock/documents/gr-adjustments/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/purchase-returns/': {
+      id: '/$tenant/admin/_authed/stock/documents/purchase-returns/'
+      path: '/purchase-returns'
+      fullPath: '/$tenant/admin/stock/documents/purchase-returns/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/purchase-returns/new': {
+      id: '/$tenant/admin/_authed/stock/documents/purchase-returns/new'
+      path: '/purchase-returns/new'
+      fullPath: '/$tenant/admin/stock/documents/purchase-returns/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/receipts/': {
+      id: '/$tenant/admin/_authed/stock/documents/receipts/'
+      path: '/receipts'
+      fullPath: '/$tenant/admin/stock/documents/receipts/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/receipts/new': {
+      id: '/$tenant/admin/_authed/stock/documents/receipts/new'
+      path: '/receipts/new'
+      fullPath: '/$tenant/admin/stock/documents/receipts/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsReceiptsNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stock-adjustments/': {
+      id: '/$tenant/admin/_authed/stock/documents/stock-adjustments/'
+      path: '/stock-adjustments'
+      fullPath: '/$tenant/admin/stock/documents/stock-adjustments/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stock-adjustments/new': {
+      id: '/$tenant/admin/_authed/stock/documents/stock-adjustments/new'
+      path: '/stock-adjustments/new'
+      fullPath: '/$tenant/admin/stock/documents/stock-adjustments/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stocktakes/': {
+      id: '/$tenant/admin/_authed/stock/documents/stocktakes/'
+      path: '/stocktakes'
+      fullPath: '/$tenant/admin/stock/documents/stocktakes/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stocktakes/new': {
+      id: '/$tenant/admin/_authed/stock/documents/stocktakes/new'
+      path: '/stocktakes/new'
+      fullPath: '/$tenant/admin/stock/documents/stocktakes/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStocktakesNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/suppliers/': {
+      id: '/$tenant/admin/_authed/stock/documents/suppliers/'
+      path: '/suppliers'
+      fullPath: '/$tenant/admin/stock/documents/suppliers/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/suppliers/new': {
+      id: '/$tenant/admin/_authed/stock/documents/suppliers/new'
+      path: '/suppliers/new'
+      fullPath: '/$tenant/admin/stock/documents/suppliers/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsSuppliersNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/transfers/': {
+      id: '/$tenant/admin/_authed/stock/documents/transfers/'
+      path: '/transfers'
+      fullPath: '/$tenant/admin/stock/documents/transfers/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsTransfersIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/transfers/new': {
+      id: '/$tenant/admin/_authed/stock/documents/transfers/new'
+      path: '/transfers/new'
+      fullPath: '/$tenant/admin/stock/documents/transfers/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsTransfersNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/'
+      path: '/gr-adjustments/$id'
+      fullPath: '/$tenant/admin/stock/documents/gr-adjustments/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit'
+      path: '/gr-adjustments/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/'
+      path: '/purchase-returns/$id'
+      fullPath: '/$tenant/admin/stock/documents/purchase-returns/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit'
+      path: '/purchase-returns/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/purchase-returns/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/receipts/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/receipts/$id/'
+      path: '/receipts/$id'
+      fullPath: '/$tenant/admin/stock/documents/receipts/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/receipts/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/receipts/$id/edit'
+      path: '/receipts/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/receipts/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/'
+      path: '/stock-adjustments/$id'
+      fullPath: '/$tenant/admin/stock/documents/stock-adjustments/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit'
+      path: '/stock-adjustments/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/stock-adjustments/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stocktakes/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/stocktakes/$id/'
+      path: '/stocktakes/$id'
+      fullPath: '/$tenant/admin/stock/documents/stocktakes/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit'
+      path: '/stocktakes/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/stocktakes/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit'
+      path: '/suppliers/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/suppliers/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/transfers/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/transfers/$id/'
+      path: '/transfers/$id'
+      fullPath: '/$tenant/admin/stock/documents/transfers/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsTransfersIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
     }
   }
 }
@@ -1792,6 +2330,99 @@ const TenantPosRouteWithChildren = TenantPosRoute._addFileChildren(
   TenantPosRouteChildren,
 )
 
+interface TenantAdminAuthedStockDocumentsRouteChildren {
+  TenantAdminAuthedStockDocumentsIndexRoute: typeof TenantAdminAuthedStockDocumentsIndexRoute
+  TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
+  TenantAdminAuthedStockDocumentsReceiptsNewRoute: typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
+  TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
+  TenantAdminAuthedStockDocumentsStocktakesNewRoute: typeof TenantAdminAuthedStockDocumentsStocktakesNewRoute
+  TenantAdminAuthedStockDocumentsSuppliersNewRoute: typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
+  TenantAdminAuthedStockDocumentsTransfersNewRoute: typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
+  TenantAdminAuthedStockDocumentsReceiptsIndexRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
+  TenantAdminAuthedStockDocumentsStocktakesIndexRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIndexRoute
+  TenantAdminAuthedStockDocumentsSuppliersIndexRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
+  TenantAdminAuthedStockDocumentsTransfersIndexRoute: typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
+  TenantAdminAuthedStockDocumentsReceiptsIdEditRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
+  TenantAdminAuthedStockDocumentsStocktakesIdEditRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
+  TenantAdminAuthedStockDocumentsSuppliersIdEditRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
+  TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
+  TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
+  TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
+  TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute
+  TenantAdminAuthedStockDocumentsTransfersIdIndexRoute: typeof TenantAdminAuthedStockDocumentsTransfersIdIndexRoute
+}
+
+const TenantAdminAuthedStockDocumentsRouteChildren: TenantAdminAuthedStockDocumentsRouteChildren =
+  {
+    TenantAdminAuthedStockDocumentsIndexRoute:
+      TenantAdminAuthedStockDocumentsIndexRoute,
+    TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute:
+      TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute,
+    TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute:
+      TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute,
+    TenantAdminAuthedStockDocumentsReceiptsNewRoute:
+      TenantAdminAuthedStockDocumentsReceiptsNewRoute,
+    TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute:
+      TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute,
+    TenantAdminAuthedStockDocumentsStocktakesNewRoute:
+      TenantAdminAuthedStockDocumentsStocktakesNewRoute,
+    TenantAdminAuthedStockDocumentsSuppliersNewRoute:
+      TenantAdminAuthedStockDocumentsSuppliersNewRoute,
+    TenantAdminAuthedStockDocumentsTransfersNewRoute:
+      TenantAdminAuthedStockDocumentsTransfersNewRoute,
+    TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute:
+      TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute,
+    TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute:
+      TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute,
+    TenantAdminAuthedStockDocumentsReceiptsIndexRoute:
+      TenantAdminAuthedStockDocumentsReceiptsIndexRoute,
+    TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute:
+      TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute,
+    TenantAdminAuthedStockDocumentsStocktakesIndexRoute:
+      TenantAdminAuthedStockDocumentsStocktakesIndexRoute,
+    TenantAdminAuthedStockDocumentsSuppliersIndexRoute:
+      TenantAdminAuthedStockDocumentsSuppliersIndexRoute,
+    TenantAdminAuthedStockDocumentsTransfersIndexRoute:
+      TenantAdminAuthedStockDocumentsTransfersIndexRoute,
+    TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute:
+      TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute,
+    TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute:
+      TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute,
+    TenantAdminAuthedStockDocumentsReceiptsIdEditRoute:
+      TenantAdminAuthedStockDocumentsReceiptsIdEditRoute,
+    TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute:
+      TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute,
+    TenantAdminAuthedStockDocumentsStocktakesIdEditRoute:
+      TenantAdminAuthedStockDocumentsStocktakesIdEditRoute,
+    TenantAdminAuthedStockDocumentsSuppliersIdEditRoute:
+      TenantAdminAuthedStockDocumentsSuppliersIdEditRoute,
+    TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute:
+      TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute,
+    TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute:
+      TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute,
+    TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute:
+      TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute,
+    TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute:
+      TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute,
+    TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute:
+      TenantAdminAuthedStockDocumentsStocktakesIdIndexRoute,
+    TenantAdminAuthedStockDocumentsTransfersIdIndexRoute:
+      TenantAdminAuthedStockDocumentsTransfersIdIndexRoute,
+  }
+
+const TenantAdminAuthedStockDocumentsRouteWithChildren =
+  TenantAdminAuthedStockDocumentsRoute._addFileChildren(
+    TenantAdminAuthedStockDocumentsRouteChildren,
+  )
+
 interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedAccountRoute: typeof TenantAdminAuthedAccountRoute
   TenantAdminAuthedAttentionRoute: typeof TenantAdminAuthedAttentionRoute
@@ -1815,7 +2446,7 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedReportsSalesRoute: typeof TenantAdminAuthedReportsSalesRoute
   TenantAdminAuthedReportsShiftsRoute: typeof TenantAdminAuthedReportsShiftsRoute
   TenantAdminAuthedStockCardRoute: typeof TenantAdminAuthedStockCardRoute
-  TenantAdminAuthedStockDocumentsRoute: typeof TenantAdminAuthedStockDocumentsRoute
+  TenantAdminAuthedStockDocumentsRoute: typeof TenantAdminAuthedStockDocumentsRouteWithChildren
   TenantAdminAuthedCatalogIndexRoute: typeof TenantAdminAuthedCatalogIndexRoute
   TenantAdminAuthedReportsIndexRoute: typeof TenantAdminAuthedReportsIndexRoute
   TenantAdminAuthedStockIndexRoute: typeof TenantAdminAuthedStockIndexRoute
@@ -1848,7 +2479,8 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedReportsSalesRoute: TenantAdminAuthedReportsSalesRoute,
   TenantAdminAuthedReportsShiftsRoute: TenantAdminAuthedReportsShiftsRoute,
   TenantAdminAuthedStockCardRoute: TenantAdminAuthedStockCardRoute,
-  TenantAdminAuthedStockDocumentsRoute: TenantAdminAuthedStockDocumentsRoute,
+  TenantAdminAuthedStockDocumentsRoute:
+    TenantAdminAuthedStockDocumentsRouteWithChildren,
   TenantAdminAuthedCatalogIndexRoute: TenantAdminAuthedCatalogIndexRoute,
   TenantAdminAuthedReportsIndexRoute: TenantAdminAuthedReportsIndexRoute,
   TenantAdminAuthedStockIndexRoute: TenantAdminAuthedStockIndexRoute,

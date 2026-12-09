@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
+import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import {
   addMoney,
   D,
@@ -19,6 +20,7 @@ import {
   type SalesReportResult,
   type SalesReportTotals,
 } from '../shared'
+import { reportDateRangeSql } from './report-range-sql'
 
 export function toSafeReportMoney(val: string | number | bigint | null | undefined): number {
   if (val === null || val === undefined || val === '') return 0
@@ -49,8 +51,7 @@ function periodExpr(col: SQL, groupBy: ReportGroupBy): SQL {
 export interface SalesReportQueryInput {
   readonly tenantId: string
   readonly outletIds: readonly string[]
-  readonly from: string
-  readonly to: string
+  readonly ranges: readonly OutletDateRange[]
   readonly groupBy: ReportGroupBy
   readonly cashierId?: string | null
   readonly registerId?: string | null
@@ -62,6 +63,7 @@ export async function querySalesReport(
 ): Promise<SalesReportResult> {
   if (input.outletIds.length === 0) {
     return {
+      range: summarizeRanges(input.ranges),
       rows: [],
       totals: {
         transactionCount: 0,
@@ -125,7 +127,7 @@ export async function querySalesReport(
         COALESCE(SUM(s.total_due) FILTER (WHERE s.status = 'PAID'), 0)::bigint AS total_received
       FROM sale s
       WHERE s.tenant_id = ${input.tenantId}::uuid
-        AND s.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND ${reportDateRangeSql('s', input.ranges)}
         AND s.outlet_id IN (${outletIdSqlList})
         ${saleExtraSql}
       GROUP BY 1, 2
@@ -142,7 +144,7 @@ export async function querySalesReport(
       FROM credit_note cn
       WHERE cn.tenant_id = ${input.tenantId}::uuid
         AND cn.status = 'POSTED'
-        AND cn.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+        AND ${reportDateRangeSql('cn', input.ranges)}
         AND cn.outlet_id IN (${outletIdSqlList})
         ${cnExtraSql}
       GROUP BY 1, 2
@@ -192,7 +194,7 @@ export async function querySalesReport(
     JOIN sale s ON s.tenant_id = sp.tenant_id AND s.id = sp.sale_id
     WHERE s.tenant_id = ${input.tenantId}::uuid
       AND s.status = 'PAID'
-      AND s.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('s', input.ranges)}
       AND s.outlet_id IN (${outletIdSqlList})
       ${saleExtraSql}
     GROUP BY 1, 2, 3, 5
@@ -209,7 +211,7 @@ export async function querySalesReport(
     LEFT JOIN app_user u ON u.id = s.created_by
     WHERE s.tenant_id = ${input.tenantId}::uuid
       AND s.status = 'PAID'
-      AND s.business_date BETWEEN ${input.from}::date AND ${input.to}::date
+      AND ${reportDateRangeSql('s', input.ranges)}
       AND s.outlet_id IN (${outletIdSqlList})
       ${saleExtraSql}
     GROUP BY s.created_by, u.display_name
@@ -397,6 +399,7 @@ export async function querySalesReport(
   }))
 
   return {
+    range: summarizeRanges(input.ranges),
     rows,
     totals,
     byPaymentMethod: [...overallPaymentMap.values()],
