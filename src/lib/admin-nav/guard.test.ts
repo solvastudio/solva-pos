@@ -6,7 +6,9 @@ import {
   adminGuard,
   adminUnavailableHref,
   reportsIndexRedirect,
+  stockDocumentsIndexRedirect,
   stockOverviewGuard,
+  supplierManageGuard,
 } from './guard'
 
 function thrown(fn: () => void): unknown {
@@ -137,5 +139,47 @@ describe('reportsIndexRedirect', () => {
       reportsIndexRedirect({ params: { tenant: 'acme' }, context: { session: null } }),
     )
     expect(redirectTarget(error)).toBe('/acme/admin/forbidden?from=reportSales')
+  })
+})
+
+describe('stockDocumentsIndexRedirect', () => {
+  it('redirects to the first document type the member may open', () => {
+    const error = thrown(() =>
+      stockDocumentsIndexRedirect({
+        params: { tenant: 'acme' },
+        context: { session: { permissions: ['inventory.stock_adjust'] } },
+      }),
+    )
+    expect(isRedirect(error)).toBe(true)
+    expect(redirectTarget(error)).toBe('/acme/admin/stock/documents/stock-adjustments')
+  })
+
+  it('redirects to the access denied page when no document type is allowed', () => {
+    const error = thrown(() =>
+      stockDocumentsIndexRedirect({ params: { tenant: 'acme' }, context: { session: null } }),
+    )
+    expect(redirectTarget(error)).toBe('/acme/admin/forbidden?from=stockDocuments')
+  })
+})
+
+describe('supplierManageGuard', () => {
+  it('lets a member with supplier.manage through', () => {
+    expect(() =>
+      supplierManageGuard({
+        params: { tenant: 'acme' },
+        context: { session: { permissions: ['inventory.manage', 'supplier.manage'] as PermissionCode[] } },
+      }),
+    ).not.toThrow()
+  })
+
+  it('sends a member without supplier.manage to the supplier list', () => {
+    const error = thrown(() =>
+      supplierManageGuard({
+        params: { tenant: 'acme' },
+        context: { session: { permissions: ['inventory.manage'] as PermissionCode[] } },
+      }),
+    )
+    expect(isRedirect(error)).toBe(true)
+    expect(redirectTarget(error)).toBe('/acme/admin/stock/documents/suppliers')
   })
 })

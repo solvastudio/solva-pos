@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
 import type { PermissionCode } from '~/modules/identity/shared'
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
-
+import { renderWithRouter } from '../../../tests/helpers/render-with-router'
 import { adminNavGroupViews } from './admin-nav'
 import { AdminNavList } from './AdminNavList'
 
@@ -23,8 +19,8 @@ afterEach(() => {
 })
 
 describe('AdminNavList', () => {
-  it('renders groups with headings and marks only the active item', () => {
-    render(
+  it('renders groups with headings and marks only the active item', async () => {
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi"
         groups={adminNavGroupViews(PERMISSIONS)}
@@ -46,7 +42,7 @@ describe('AdminNavList', () => {
   it('calls onNavigate when a link is clicked', async () => {
     const user = userEvent.setup()
     const onNavigate = vi.fn()
-    render(
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi"
         groups={adminNavGroupViews(PERMISSIONS)}
@@ -60,9 +56,9 @@ describe('AdminNavList', () => {
     expect(onNavigate).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps heading ids unique when two lists are on the page', () => {
+  it('keeps heading ids unique when two lists are on the page', async () => {
     const groups = adminNavGroupViews(PERMISSIONS)
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <>
         <AdminNavList label="Navigasi" groups={groups} pathname="/acme/admin" slug="acme" />
         <AdminNavList label="Navigasi ringkas" groups={groups} pathname="/acme/admin" slug="acme" />
@@ -73,8 +69,8 @@ describe('AdminNavList', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
-  it('names the navigation landmark with the given label', () => {
-    render(
+  it('names the navigation landmark with the given label', async () => {
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi ringkas"
         groups={adminNavGroupViews(PERMISSIONS)}
@@ -85,8 +81,8 @@ describe('AdminNavList', () => {
     expect(screen.getByRole('navigation', { name: 'Navigasi ringkas' })).toBeInTheDocument()
   })
 
-  it('renders the rail variant with screen-reader-only group headings', () => {
-    render(
+  it('renders the rail variant with screen-reader-only group headings', async () => {
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi ringkas"
         groups={adminNavGroupViews(PERMISSIONS)}
@@ -101,9 +97,9 @@ describe('AdminNavList', () => {
     expect(link.textContent).toBe('Penjualan')
   })
 
-  it('scrolls the current item into view', () => {
+  it('scrolls the current item into view', async () => {
     const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
-    render(
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi"
         groups={adminNavGroupViews(PERMISSIONS)}
@@ -115,9 +111,9 @@ describe('AdminNavList', () => {
     scrollSpy.mockRestore()
   })
 
-  it('does not scroll when no item is current', () => {
+  it('does not scroll when no item is current', async () => {
     const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView')
-    render(
+    await renderWithRouter(
       <AdminNavList
         label="Navigasi"
         groups={adminNavGroupViews(PERMISSIONS)}

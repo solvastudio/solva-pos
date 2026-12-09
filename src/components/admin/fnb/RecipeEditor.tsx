@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import {
   Button,
   Card,
@@ -24,6 +25,7 @@ import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { ingredientOptionsQueryOptions, recipeForSkuQueryOptions } from '~/queries/catalog.queries'
 import { qk } from '~/queries/keys'
 import { IngredientPicker } from './IngredientPicker'
+import { isRecipeDraftDirty } from './recipe-draft'
 
 interface DraftRecipeRow {
   ingredientSkuId: string
@@ -35,9 +37,16 @@ export interface RecipeEditorProps {
   detail: AdminProductDetail
   canEdit: boolean
   mode?: 'edit' | 'readOnly' | 'dormant'
+  onDirtyChange?: (dirty: boolean) => void
 }
 
-export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: RecipeEditorProps) {
+export function RecipeEditor({
+  tenantSlug,
+  detail,
+  canEdit,
+  mode = 'edit',
+  onDirtyChange,
+}: RecipeEditorProps) {
   const { t } = useTranslation()
   const translate = t as (k: string, p?: Record<string, string | number>) => string
   const { locale } = useLang()
@@ -73,6 +82,15 @@ export function RecipeEditor({ tenantSlug, detail, canEdit, mode = 'edit' }: Rec
       setErrorMsg(null)
     }
   }, [recipe])
+
+  useReportDirty(
+    effectiveCanEdit &&
+      isRecipeDraftDirty(
+        rows,
+        recipe?.items.map((i) => ({ ingredientSkuId: i.ingredientSkuId, qty: i.qty })),
+      ),
+    onDirtyChange,
+  )
 
   const optionBySkuId = useMemo(() => {
     const map = new Map(ingredientOptions.map((o) => [o.skuId, o]))

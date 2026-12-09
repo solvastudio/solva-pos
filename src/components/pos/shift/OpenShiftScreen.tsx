@@ -52,7 +52,7 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         staffId: shell.sessionStaff.staffId,
       })
       if (res.ok || res.reason === 'SHIFT_ALREADY_OPEN') {
-        void shell.navigate({ href: `/${shell.cleanSlug}/pos/sell` })
+        void shell.navigate({ to: '/$tenant/pos/sell' })
         return
       }
       if (res.reason === 'UPDATE_REQUIRED') {

@@ -90,6 +90,18 @@ export default defineConfig({
   },
   plugins: [
     tanstackStart({
+      router: {
+        // Keep admin route loaders out of the initial client entry / POS shell budget.
+        codeSplittingOptions: {
+          defaultBehavior: [
+            ['loader'],
+            ['component'],
+            ['pendingComponent'],
+            ['errorComponent'],
+            ['notFoundComponent'],
+          ],
+        },
+      },
       spa: {
         enabled: true,
         maskPath: '/_shell/pos',

@@ -114,7 +114,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
       }
       showToast({ tone: 'success', message: t('pos.handover.acceptedToast') })
       shell.handleSyncNow()
-      void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${billId}` })
+      void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })
     } finally {
       setAcceptingBillId(null)
     }
@@ -145,7 +145,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
             acceptingBillId={acceptingBillId}
             errorMessage={acceptError}
             onAccept={(id) => void handleAccept(id)}
-            onView={(id) => void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${id}` })}
+            onView={(id) => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: id } })}
           />
         ) : null}
 
@@ -205,7 +205,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
                       type="button"
                       variant="secondary"
                       size="md"
-                      onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${b.id}` })}
+                      onClick={() => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: b.id } })}
                     >
                       {t('pos.bill.openBillAction')}
                     </Button>
@@ -242,7 +242,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
                     variant="secondary"
                     size="md"
                     onClick={() =>
-                      void shell.navigate({ href: `/${shell.cleanSlug}/pos/bill/${b.bill_id}` })
+                      void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: b.bill_id } })
                     }
                   >
                     {t('pos.bill.openBillAction')}

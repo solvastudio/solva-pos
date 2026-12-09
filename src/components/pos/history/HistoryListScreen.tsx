@@ -86,7 +86,9 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
     if (res.kind === 'ok') {
       setRemoteState({ kind: 'idle' })
       void shell.navigate({
-        href: `/${shell.cleanSlug}/pos/return/lookup?invoiceNo=${encodeURIComponent(res.data.sale.invoice_no)}`,
+        to: '/$tenant/pos/return/$saleId',
+        params: { saleId: 'lookup' },
+        search: { invoiceNo: res.data.sale.invoice_no },
       })
       return
     }
@@ -115,7 +117,9 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/return/lookup` })}
+            onClick={() =>
+              void shell.navigate({ to: '/$tenant/pos/return/$saleId', params: { saleId: 'lookup' } })
+            }
           >
             {t('pos.more.returnTitle')}
           </Button>
@@ -214,7 +218,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
                     type="button"
                     className="flex flex-1 flex-wrap items-center justify-between gap-3 text-left"
                     onClick={() =>
-                      void shell.navigate({ href: `/${shell.cleanSlug}/pos/history/${sale.id}` })
+                      void shell.navigate({ to: '/$tenant/pos/history/$saleId', params: { saleId: sale.id } })
                     }
                   >
                     <div className="flex flex-col gap-1">

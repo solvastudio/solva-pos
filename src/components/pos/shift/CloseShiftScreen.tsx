@@ -132,7 +132,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
                 variant="secondary"
                 size="lg"
                 className="flex-1"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/history` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
               >
                 {t('pos.closeShift.historyButton')}
               </Button>
@@ -141,7 +141,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
                 variant="primary"
                 size="lg"
                 className="flex-1"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/shift/open` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/shift/open' })}
               >
                 {t('pos.closeShift.openNextShiftButton')}
               </Button>
@@ -157,7 +157,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
                 type="button"
                 variant="primary"
                 size="lg"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/shift/open` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/shift/open' })}
               >
                 {t('pos.closeShift.openShiftButton')}
               </Button>

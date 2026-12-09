@@ -42,4 +42,16 @@ describe('ReportFilterSchema & maskCustomerPhone', () => {
     expect(maskCustomerPhone(null, false)).toBeNull()
     expect(maskCustomerPhone('   ', false)).toBeNull()
   })
+
+  it('accepts a filter without dates (the server picks the default range)', () => {
+    const parsed = ReportFilterSchema.parse({ groupBy: 'WEEK' })
+    expect(parsed.from).toBeUndefined()
+    expect(parsed.to).toBeUndefined()
+    expect(parsed.groupBy).toBe('WEEK')
+  })
+
+  it('rejects a filter with only one of from and to', () => {
+    expect(() => ReportFilterSchema.parse({ from: '2026-11-17' })).toThrow(/together/)
+    expect(() => ReportFilterSchema.parse({ to: '2026-11-17' })).toThrow(/together/)
+  })
 })

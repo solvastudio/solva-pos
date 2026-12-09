@@ -46,6 +46,20 @@ describe('lib/admin-nav/access', () => {
     expect(canAccess('stockDocuments', perms('report.view'))).toBe(false)
   })
 
+  it('gives each stock document type its own rule while stockDocuments stays the union', () => {
+    expect(canAccess('stockReceipts', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockReceipts', perms('inventory.cost_adjust'))).toBe(false)
+    expect(canAccess('stockGrAdjustments', perms('inventory.cost_adjust'))).toBe(true)
+    expect(canAccess('stockGrAdjustments', perms('inventory.manage'))).toBe(false)
+    expect(canAccess('stockPurchaseReturns', perms('inventory.cost_adjust'))).toBe(true)
+    expect(canAccess('stockAdjustments', perms('inventory.stock_adjust'))).toBe(true)
+    expect(canAccess('stockAdjustments', perms('inventory.manage'))).toBe(false)
+    expect(canAccess('stockTransfers', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockStocktakes', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockSuppliers', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockDocuments', perms('inventory.stock_adjust'))).toBe(true)
+  })
+
   it('shows only the dashboard when the caller holds no permission', () => {
     expect(shape([])).toEqual([['home', ['dashboard']]])
   })
@@ -138,7 +152,14 @@ describe('lib/admin-nav/access', () => {
       'catalogLabels',
       'catalogNew',
       'catalogUnknownBarcodes',
+      'stockAdjustments',
       'stockCard',
+      'stockGrAdjustments',
+      'stockPurchaseReturns',
+      'stockReceipts',
+      'stockStocktakes',
+      'stockSuppliers',
+      'stockTransfers',
     ])
   })
 

@@ -1,22 +1,39 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { AvailabilityMatrix } from '~/components/admin/availability/AvailabilityMatrix'
 import { Button, Input, Search, Select, Switch } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { loadQuery } from '~/lib/admin-nav/load-query'
 import { availabilityMatrixSearchSchema } from '~/lib/filters/catalog'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { availabilityMatrixQueryOptions, categoriesQueryOptions } from '~/queries/catalog.queries'
 
+const AVAILABILITY_DEFAULTS = availabilityMatrixSearchSchema.parse({})
+const canonicalAvailabilitySearch = canonicalSearchGuard(AVAILABILITY_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/availability')({
-  validateSearch: (search) => availabilityMatrixSearchSchema.parse(search),
-  beforeLoad: adminGuard('availability'),
-  loaderDeps: ({ search }) => search,
-  loader: async ({ params, context, deps }) => {
+  validateSearch: availabilityMatrixSearchSchema,
+  search: { middlewares: [stripSearchParams(AVAILABILITY_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('availability')(ctx)
+    canonicalAvailabilitySearch(ctx)
+  },
+  loaderDeps: ({ search }) => ({
+    q: search.q,
+    categoryId: search.categoryId,
+    onlyExceptions: search.onlyExceptions,
+    page: search.page,
+  }),
+  loader: async ({ params, context, deps, cause }) => {
     await Promise.all([
-      context.queryClient.ensureQueryData(
+      loadQuery(
+        context.queryClient,
         availabilityMatrixQueryOptions(params.tenant, {
           search: deps.q,
           categoryId: deps.categoryId,
@@ -24,6 +41,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed/availability')({
           page: deps.page,
           pageSize: 50,
         }),
+        cause,
       ),
       context.queryClient.ensureQueryData(categoriesQueryOptions(params.tenant)),
     ])
@@ -35,8 +53,12 @@ function AvailabilityMatrixPage() {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const search = Route.useSearch()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const [searchDraft, setSearchDraft] = useState(search.q ?? '')
+  // Keep the box in step with the URL when `?q=` changes from outside (menu link, Back).
+  useEffect(() => {
+    setSearchDraft(search.q ?? '')
+  }, [search.q])
 
   const filter = {
     search: search.q,
@@ -45,7 +67,8 @@ function AvailabilityMatrixPage() {
     page: search.page,
     pageSize: 50,
   }
-  const { data } = useQuery(availabilityMatrixQueryOptions(slug, filter))
+  const { query, busy } = useKeepPreviousQuery(availabilityMatrixQueryOptions(slug, filter))
+  const data = query.data
   const { data: categories = [] } = useQuery(categoriesQueryOptions(slug))
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
@@ -58,9 +81,10 @@ function AvailabilityMatrixPage() {
   ]
 
   function updateFilters(patch: Partial<typeof search>) {
-    navigate({
-      to: tenantHref(slug, '/admin/availability'),
+    void navigate({
+      to: '/$tenant/admin/availability',
       search: { ...search, ...patch, page: patch.page ?? 1 },
+      replace: true,
     })
   }
 
@@ -100,7 +124,11 @@ function AvailabilityMatrixPage() {
         />
       </div>
 
-      {data ? <AvailabilityMatrix tenantSlug={slug} data={data} /> : null}
+      {data ? (
+        <BusyRegion busy={busy}>
+          <AvailabilityMatrix tenantSlug={slug} data={data} />
+        </BusyRegion>
+      ) : null}
 
       {data && data.total > data.pageSize ? (
         <div className="flex items-center justify-end gap-3">

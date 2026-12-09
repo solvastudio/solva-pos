@@ -1,13 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import axe from 'axe-core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { changeLocale } from '~/i18n'
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
-
+import { renderWithRouter } from '../../../tests/helpers/render-with-router'
 import { NoAdminAccess } from './NoAdminAccess'
 
 beforeEach(async () => {
@@ -19,8 +15,8 @@ afterEach(() => {
 })
 
 describe('NoAdminAccess', () => {
-  it('explains the situation and links to the cashier terminal', () => {
-    render(<NoAdminAccess posHref="/acme/pos" />)
+  it('explains the situation and links to the cashier terminal', async () => {
+    await renderWithRouter(<NoAdminAccess />)
 
     expect(screen.getByText('Peran Anda tidak memiliki menu back-office')).toBeTruthy()
     const link = screen.getByRole('link', { name: 'Buka Terminal Kasir' })
@@ -28,7 +24,7 @@ describe('NoAdminAccess', () => {
   })
 
   it('has no accessibility violations', async () => {
-    const { container } = render(<NoAdminAccess posHref="/acme/pos" />)
+    const { container } = await renderWithRouter(<NoAdminAccess />)
     const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(result.violations).toEqual([])
   })

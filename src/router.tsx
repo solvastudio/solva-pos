@@ -2,6 +2,8 @@ import { QueryCache, QueryClient } from '@tanstack/react-query'
 import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { NotFoundView } from '~/components/layout/NotFoundView'
+import { AdminPendingView } from '~/components/layout/AdminRouteStates'
+import { parseStringSearch, stringifyStringSearch } from '~/lib/search/string-search'
 import { ensureAdminI18n, needsAdminI18n } from '~/i18n'
 import { createAdminForbiddenHandler } from '~/lib/admin-nav/forbidden-error'
 import { routeTree } from './routeTree.gen'
@@ -30,9 +32,16 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     context: { queryClient },
+    parseSearch: parseStringSearch,
+    stringifySearch: stringifyStringSearch,
     scrollRestoration: true,
     trailingSlash: 'never',
     defaultNotFoundComponent: NotFoundView,
+    // Admin pages show a skeleton after 200 ms and keep it for at least 300 ms to avoid flicker;
+    // the component renders nothing outside the admin shell.
+    defaultPendingComponent: AdminPendingView,
+    defaultPendingMs: 200,
+    defaultPendingMinMs: 300,
     // `beforeLoad` does not re-run for the server-rendered match on first load, so the admin dictionary
     // must be ready before hydration or the client renders raw keys (React hydration error #418).
     hydrate: async () => {
@@ -55,5 +64,10 @@ export function getRouter() {
 declare module '@tanstack/react-router' {
   interface Register {
     router: ReturnType<typeof getRouter>
+  }
+
+  interface StaticDataRouteOption {
+    /** i18n keys of the tab names by tab id; the page title shows the active tab's name. */
+    tabTitleKeys?: Readonly<Record<string, string>>
   }
 }

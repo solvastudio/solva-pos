@@ -1,24 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { StockDocumentsPanel } from '~/components/admin/stock/StockDocumentsPanel'
+import { StockDocumentsLayout } from '~/components/admin/stock/StockDocumentsLayout'
 import { adminGuard } from '~/lib/admin-nav/guard'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/stock/documents')({
   beforeLoad: adminGuard('stockDocuments'),
-  component: AdminStockDocumentsPage,
+  component: AdminStockDocumentsLayout,
 })
 
-/** SCR-A06 documents tab: goods receipt, transfers, stocktake, and suppliers. */
-function AdminStockDocumentsPage() {
+/** SCR-A06 shell: switcher between stock document types and the page of the current type. */
+function AdminStockDocumentsLayout() {
   const { session } = Route.useRouteContext()
-  const perms = session?.permissions ?? []
-  return (
-    <StockDocumentsPanel
-      canManage={perms.includes('inventory.manage')}
-      canManageSuppliers={perms.includes('supplier.manage')}
-      canCostAdjust={perms.includes('inventory.cost_adjust')}
-      canStockAdjust={perms.includes('inventory.stock_adjust')}
-      canViewCost={perms.includes('inventory.view_cost')}
-      businessType={session?.businessType ?? 'BOTH'}
-    />
-  )
+  return <StockDocumentsLayout permissions={session?.permissions ?? []} />
 }

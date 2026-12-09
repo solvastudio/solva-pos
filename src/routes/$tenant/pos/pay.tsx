@@ -9,7 +9,7 @@ const LazyPayRouteScreen = lazy(() =>
 
 export const Route = createFileRoute('/$tenant/pos/pay')({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>) => ({
+  validateSearch: (search: Record<string, unknown>): { billId?: string } => ({
     billId: typeof search.billId === 'string' ? search.billId : undefined,
   }),
   component: PosPayRouteComponent,

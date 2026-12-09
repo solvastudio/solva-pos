@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
 import { getOutlet, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
 import { setMeta } from '~/pos/data/meta.repo'
@@ -21,7 +21,7 @@ export interface DoneRouteScreenProps {
 }
 
 export function DoneRouteScreen({ tenant, saleId, bootResult }: DoneRouteScreenProps) {
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const cleanSlug = tenant.toLowerCase()
   const sessionStaff = getSessionState().staff
 
@@ -85,7 +85,7 @@ export function DoneRouteScreen({ tenant, saleId, bootResult }: DoneRouteScreenP
       }}
       onSwitchStaff={() => {
         clearSession()
-        void navigate({ href: `/${cleanSlug}/pos/login` })
+        void navigate({ to: '/$tenant/pos/login' })
       }}
     >
       <SaleDone
@@ -99,11 +99,13 @@ export function DoneRouteScreen({ tenant, saleId, bootResult }: DoneRouteScreenP
               }
             : undefined
         }
-        onNewSale={() =>
-          void navigate({
-            href: sale?.bill_id ? `/${cleanSlug}/pos/tables` : `/${cleanSlug}/pos/sell`,
-          })
-        }
+        onNewSale={() => {
+          if (sale?.bill_id) {
+            void navigate({ to: '/$tenant/pos/tables' })
+          } else {
+            void navigate({ to: '/$tenant/pos/sell' })
+          }
+        }}
       />
     </PosWorkspaceShell>
   )

@@ -59,7 +59,7 @@ export function AdminNavList({
             {group.items.map((item) => (
               <AdminNavLink
                 key={item.id}
-                href={tenantHref(slug, item.path)}
+                path={item.path}
                 label={t(item.labelKey)}
                 shortLabel={t(item.railLabelKey)}
                 icon={item.icon}

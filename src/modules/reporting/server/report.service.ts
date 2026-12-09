@@ -1,9 +1,11 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
+import { rangeBounds, type EffectiveReportRange } from '~/lib/contracts/report-range'
 import { toCsv } from '~/lib/format/csv'
 import { addMoney, toMoney, ZERO } from '~/lib/kernel'
 import { withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
+import { nowIsoFrom } from '~/server/service-deps'
 import {
   PurchaseSummaryRequestSchema,
   ReportFilterSchema,
@@ -23,6 +25,7 @@ import { querySalesReport } from './r01-sales.repo'
 import { queryShiftReport } from './r03-shifts.repo'
 import { queryDashboardAttentionCounts, queryOpsReport } from './r04-ops.repo'
 import { queryPurchaseSummary } from './r05-purchases.repo'
+import { resolveOutletRanges } from './report-range.service'
 import { withReportSlot } from './report-slot'
 
 export interface ReportActorContext {
@@ -30,6 +33,11 @@ export interface ReportActorContext {
   readonly appUserId: string
   readonly outletIds?: readonly string[] | null
   readonly permissions: ReadonlySet<string> | readonly string[]
+}
+
+/** Test seam: supply `nowIso` to fix the current instant used for default date ranges. */
+export interface ReportDeps {
+  readonly nowIso?: () => string
 }
 
 export function hasReportPermission(actor: ReportActorContext, code: string): boolean {
@@ -84,6 +92,7 @@ async function resolveScopedOutletIds(
 export async function getSalesReport(
   actor: ReportActorContext,
   filterInput: ReportFilterInput,
+  deps?: ReportDeps,
 ): Promise<SalesReportResult> {
   const filter = parseReportFilterOrThrow(filterInput)
   return withReportSlot(actor.tenantId, () =>
@@ -93,8 +102,7 @@ export async function getSalesReport(
       return querySalesReport(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges: await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps)),
         groupBy: filter.groupBy,
         cashierId: filter.cashierId ?? null,
         registerId: filter.registerId ?? null,
@@ -106,6 +114,7 @@ export async function getSalesReport(
 export async function getShiftReport(
   actor: ReportActorContext,
   filterInput: ReportFilterInput,
+  deps?: ReportDeps,
 ): Promise<ShiftReportResult> {
   const filter = parseReportFilterOrThrow(filterInput)
   return withReportSlot(actor.tenantId, () =>
@@ -115,8 +124,7 @@ export async function getShiftReport(
       return queryShiftReport(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges: await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps)),
         cashierId: filter.cashierId ?? null,
         registerId: filter.registerId ?? null,
       })
@@ -127,6 +135,7 @@ export async function getShiftReport(
 export async function getOpsReport(
   actor: ReportActorContext,
   filterInput: ReportFilterInput,
+  deps?: ReportDeps,
 ): Promise<OpsReportResult> {
   const filter = parseReportFilterOrThrow(filterInput)
   return withReportSlot(actor.tenantId, () =>
@@ -136,8 +145,7 @@ export async function getOpsReport(
       return queryOpsReport(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges: await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps)),
         canViewCustomerPhone: hasReportPermission(actor, 'customer.view_phone'),
       })
     }),
@@ -147,18 +155,19 @@ export async function getOpsReport(
 export async function getDashboard(
   actor: ReportActorContext,
   filterInput: ReportFilterInput,
+  deps?: ReportDeps,
 ): Promise<DashboardReportResult> {
   const filter = parseReportFilterOrThrow({ ...filterInput, groupBy: 'DAY' })
   return withReportSlot(actor.tenantId, () =>
     withTenantReadOnly(actor.tenantId, async (tx) => {
       await tx.execute(sql.raw(`SET LOCAL statement_timeout = '15s'`))
       const outletIds = await resolveScopedOutletIds(tx, actor, filter.outletIds)
+      const ranges = await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps))
 
       const sales = await querySalesReport(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges,
         groupBy: 'DAY',
         cashierId: filter.cashierId ?? null,
         registerId: filter.registerId ?? null,
@@ -166,16 +175,14 @@ export async function getDashboard(
       const shifts = await queryShiftReport(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges,
         cashierId: filter.cashierId ?? null,
         registerId: filter.registerId ?? null,
       })
       const attentionCounts = await queryDashboardAttentionCounts(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges,
       })
 
       const dailyMap = new Map<
@@ -210,6 +217,7 @@ export async function getDashboard(
       )
 
       return {
+        range: sales.range,
         kpis: {
           netSales: sales.totals.netSales,
           totalReceived: sales.totals.totalReceived,
@@ -227,16 +235,21 @@ export async function getDashboard(
   )
 }
 
+function csvFilename(prefix: string, range: EffectiveReportRange): string {
+  const bounds = rangeBounds(range)
+  return bounds ? `${prefix}-${bounds.from}-${bounds.to}.csv` : `${prefix}.csv`
+}
+
 export async function exportReportCsv(
   actor: ReportActorContext,
   kind: ReportExportKind,
   filterInput: ReportFilterInput,
+  deps?: ReportDeps,
 ): Promise<ReportCsvExportResult> {
   const filter = parseReportFilterOrThrow(filterInput)
-  const filename = `solva-${kind}-${filter.from}-${filter.to}.csv`
 
   if (kind === 'sales') {
-    const res = await getSalesReport(actor, filter)
+    const res = await getSalesReport(actor, filter, deps)
     const headers = [
       'period',
       'outlet_code',
@@ -270,14 +283,14 @@ export async function exportReportCsv(
       r.voidCount,
     ])
     return {
-      filename,
+      filename: csvFilename(`solva-${kind}`, res.range),
       csv: toCsv(rows, headers, { withBom: true }),
       rowCount: rows.length,
     }
   }
 
   if (kind === 'shifts') {
-    const res = await getShiftReport(actor, filter)
+    const res = await getShiftReport(actor, filter, deps)
     const headers = [
       'business_date',
       'register',
@@ -313,13 +326,13 @@ export async function exportReportCsv(
       r.status,
     ])
     return {
-      filename,
+      filename: csvFilename(`solva-${kind}`, res.range),
       csv: toCsv(rows, headers, { withBom: true }),
       rowCount: rows.length,
     }
   }
 
-  const res = await getOpsReport(actor, filter)
+  const res = await getOpsReport(actor, filter, deps)
   const headers = [
     'section',
     'outlet_code',
@@ -503,7 +516,7 @@ export async function exportReportCsv(
   }
 
   return {
-    filename,
+    filename: csvFilename(`solva-${kind}`, res.range),
     csv: toCsv(rows, headers, { withBom: true }),
     rowCount: rows.length,
   }
@@ -520,6 +533,7 @@ function assertCanViewCost(actor: ReportActorContext): void {
 export async function getPurchaseSummary(
   actor: ReportActorContext,
   request: PurchaseSummaryRequest,
+  deps?: ReportDeps,
 ): Promise<PurchaseSummaryResult> {
   const parsed = PurchaseSummaryRequestSchema.safeParse(request)
   if (!parsed.success) {
@@ -537,8 +551,7 @@ export async function getPurchaseSummary(
       return queryPurchaseSummary(tx, {
         tenantId: actor.tenantId,
         outletIds,
-        from: filter.from,
-        to: filter.to,
+        ranges: await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps)),
         by,
       })
     }),
@@ -548,10 +561,11 @@ export async function getPurchaseSummary(
 export async function exportPurchaseSummaryCsv(
   actor: ReportActorContext,
   request: PurchaseSummaryRequest,
+  deps?: ReportDeps,
 ): Promise<ReportCsvExportResult> {
-  const summary = await getPurchaseSummary(actor, request)
-  const { filter, by } = request
-  const filename = `solva-purchases-${by.toLowerCase()}-${filter.from}-${filter.to}.csv`
+  const summary = await getPurchaseSummary(actor, request, deps)
+  const { by } = request
+  const filename = csvFilename(`solva-purchases-${by.toLowerCase()}`, summary.range)
   const headers =
     by === 'SUPPLIER'
       ? ['supplier', 'gross', 'discount', 'charges', 'adjustments', 'ppn', 'returns', 'net']

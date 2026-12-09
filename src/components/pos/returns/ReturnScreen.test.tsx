@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,15 +13,8 @@ import { addItem, createEmptyCart, setLineDiscount } from '~/pos/domain/cart'
 import { clearSession, startSession } from '~/pos/session/session'
 import { finalizeSale } from '~/pos/usecases/sales/finalize-sale'
 import { openShift } from '~/pos/usecases/shift/open-shift'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { ReturnScreen } from './ReturnScreen'
-
-vi.mock('@tanstack/react-router', async (orig) => {
-  const actual = await orig<typeof import('@tanstack/react-router')>()
-  return {
-    ...actual,
-    useNavigate: () => vi.fn(),
-  }
-})
 
 const T1 = '0192a000-0000-7000-8000-00000000f101'
 const OUT = '0192a000-0000-7000-8000-00000000f102'
@@ -193,10 +186,11 @@ describe('ReturnScreen (SCR-P11)', () => {
     const user = userEvent.setup()
     const { bootResult, saleId } = await seedReturnDb()
 
-    const { container } = render(
+    const { container } = await renderWithRouter(
       <ToastProvider>
         <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
       </ToastProvider>,
+      { url: `/demo/pos/return/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {
@@ -218,10 +212,11 @@ describe('ReturnScreen (SCR-P11)', () => {
     cleanup()
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    render(
+    await renderWithRouter(
       <ToastProvider>
         <ReturnScreen tenant="demo" saleId="lookup" initialInvoiceNo="OUT01-REMOTE-1" bootResult={bootResult} />
       </ToastProvider>,
+      { url: '/demo/pos/return/lookup', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {
@@ -233,10 +228,11 @@ describe('ReturnScreen (SCR-P11)', () => {
     await changeLocale('id-ID')
     const { bootResult, saleId } = await seedReturnDb()
 
-    render(
+    await renderWithRouter(
       <ToastProvider>
         <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
       </ToastProvider>,
+      { url: `/demo/pos/return/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
     )
 
     await waitFor(() => {

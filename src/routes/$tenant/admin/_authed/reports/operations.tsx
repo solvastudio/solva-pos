@@ -2,25 +2,47 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
 import { useLang } from '~/hooks/use-lang'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { BillReportTable } from '~/components/admin/fnb/BillReportTable'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
+import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
+import {
+  buildOperationsTabRules,
+  OPERATIONS_TAB_IDS,
+  type OperationsTabId,
+} from '~/components/admin/reports/operations-tabs'
 import { useOpsReportColumns } from '~/components/admin/reports/ops-report-columns'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
-import {
-  downloadReportCsvFile,
-  getDefaultReportDateRange,
-} from '~/components/admin/reports/report-download'
+import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Tabs, useToast, type TabItem } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getOpsReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { useUrlTab } from '~/hooks/use-url-tab'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { tabSearchShape, tabSearchValue } from '~/lib/admin-nav/tabs'
+import { dropUnusableRange, reportRangeShape } from '~/lib/filters/reports'
 import { businessTypeAllowsFnb } from '~/modules/identity/shared'
 
+const operationsSearchSchema = z
+  .object({ ...tabSearchShape(OPERATIONS_TAB_IDS), ...reportRangeShape })
+  .transform(dropUnusableRange)
+
+// `staleHarga` is the first and default tab, so `?tab=staleHarga` is not written to the URL.
+const canonicalOperationsSearch = canonicalSearchGuard({ tab: 'staleHarga' })
+
 export const Route = createFileRoute('/$tenant/admin/_authed/reports/operations')({
-  beforeLoad: adminGuard('reportOperations'),
+  validateSearch: operationsSearchSchema,
+  beforeLoad: (ctx) => {
+    adminGuard('reportOperations')(ctx)
+    canonicalOperationsSearch(ctx)
+  },
   component: AdminOperationsReportPage,
 })
 
@@ -29,51 +51,43 @@ function AdminOperationsReportPage() {
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const toast = useToast()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   const { session } = Route.useRouteContext()
   // RETAIL tenants do not use F&B bills; the two bill tabs are hidden for them.
   const fnbEnabled = businessTypeAllowsFnb(session?.businessType ?? 'BOTH')
 
-  const defaults = getDefaultReportDateRange()
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const [from, setFrom] = useState(defaults.from)
-  const [to, setTo] = useState(defaults.to)
-  const [activeTab, setActiveTab] = useState('staleHarga')
-  const [appliedFilter, setAppliedFilter] = useState({
-    outletId: '',
-    from: defaults.from,
-    to: defaults.to,
+
+  const range = useReportRangeDraft({
+    from: search.from,
+    to: search.to,
+    onApply: ({ from, to }) => {
+      void navigate({ search: (prev) => ({ tab: prev.tab, from, to }), replace: true })
+    },
   })
+
+  const filter = {
+    outletIds: selectedOutletId ? [selectedOutletId] : [],
+    from: search.from,
+    to: search.to,
+    groupBy: 'DAY' as const,
+  }
 
   const outletsQuery = useQuery({
     queryKey: ['admin', slug, 'outlet-options'],
     queryFn: () => listOutletOptionsFn(),
   })
 
-  const reportQuery = useQuery({
-    queryKey: ['admin', slug, 'report-ops', appliedFilter],
-    queryFn: () =>
-      getOpsReportFn({
-        data: {
-          outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-          from: appliedFilter.from,
-          to: appliedFilter.to,
-          groupBy: 'DAY',
-        },
-      }),
+  const { query: reportQuery, busy: refreshing } = useKeepPreviousQuery({
+    queryKey: ['admin', slug, 'report-ops', { outletId: selectedOutletId, from: search.from, to: search.to }],
+    queryFn: () => getOpsReportFn({ data: filter }),
   })
 
   const exportMut = useMutation({
     mutationFn: () =>
       exportReportCsvFn({
-        data: {
-          kind: 'operations',
-          filter: {
-            outletIds: appliedFilter.outletId ? [appliedFilter.outletId] : [],
-            from: appliedFilter.from,
-            to: appliedFilter.to,
-            groupBy: 'DAY',
-          },
-        },
+        data: { kind: 'operations', filter },
       }),
     onSuccess: (res) => {
       if (!res.ok) {
@@ -99,9 +113,28 @@ function AdminOperationsReportPage() {
     noRecipeColumns,
     fnbOnRetailColumns,
     openPriceColumns,
-  } = useOpsReportColumns(locale, slug)
+  } = useOpsReportColumns(locale)
 
   const sec = rpt?.sections
+
+  const tabRules = buildOperationsTabRules({
+    fnbEnabled,
+    fnbOnRetailCount: sec?.fnbOnRetail.length,
+  })
+  const { activeTab, setActiveTab } = useUrlTab<OperationsTabId>({
+    rules: tabRules,
+    requested: search.tab,
+    onNavigate: (next) => {
+      void navigate({ search: (prev) => ({ ...prev, tab: next }) })
+    },
+    onFallback: (to) => {
+      void navigate({
+        search: (prev) => ({ ...prev, tab: tabSearchValue(tabRules, to) }),
+        replace: true,
+      })
+      toast.show({ tone: 'info', message: t('admin.report.ops.tabNotApplicable') })
+    },
+  })
 
   const tabItems: readonly TabItem[] = sec
     ? [
@@ -310,15 +343,17 @@ function AdminOperationsReportPage() {
       <ReportFilters
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={from}
-        to={to}
+        from={range.fromDraft}
+        to={range.toDraft}
+        rangeErrors={range.errors}
         loading={reportQuery.isFetching || exportMut.isPending}
         busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={setFrom}
-        onToChange={setTo}
+        onFromChange={range.setFromDraft}
+        onToChange={range.setToDraft}
+        onResetRange={range.reset}
         onSubmit={() => {
-          setAppliedFilter({ outletId: selectedOutletId, from, to })
+          range.submit()
         }}
         onExportCsv={() => exportMut.mutate()}
       />
@@ -332,14 +367,17 @@ function AdminOperationsReportPage() {
         />
       ) : null}
 
-      {sec ? (
-        <Tabs
-          items={tabItems}
-          value={activeTab}
-          onValueChange={setActiveTab}
-          size="md"
-          ariaLabel={t('admin.report.ops.tabsLabel')}
-        />
+      {sec && rpt ? (
+        <BusyRegion busy={refreshing} className="flex flex-col gap-4">
+          <ReportRangeNote range={rpt.range} outlets={outletsQuery.data ?? []} />
+          <Tabs
+            items={tabItems}
+            value={activeTab ?? 'staleHarga'}
+            onValueChange={setActiveTab}
+            size="md"
+            ariaLabel={t('admin.report.ops.tabsLabel')}
+          />
+        </BusyRegion>
       ) : null}
     </div>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
 import { PairingForm, type PairingErrorKey } from '~/components/pos/pairing/PairingForm'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { parsePairInput, stripPairFragment } from '~/pos/boot/pair-fragment'
 import { listTenants } from '~/pos/db/registry'
 import { invalidateBootPosCache } from '~/pos/hooks/use-boot'
@@ -8,7 +8,7 @@ import { useTenantPreview } from '~/pos/hooks/use-tenant-preview'
 import { defaultDeviceName, pairDevice } from '~/pos/usecases/identity/pair-device'
 
 export function PairRouteScreen({ tenant }: { tenant: string }) {
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const preview = useTenantPreview(tenant)
 
   const [initialState] = useState<{ code: string; error: PairingErrorKey | null }>(() => {
@@ -80,7 +80,6 @@ export function PairRouteScreen({ tenant }: { tenant: string }) {
     setSubmitting(false)
     await navigate({
       to: '/$tenant/pos/login',
-      params: { tenant },
     })
   }
 

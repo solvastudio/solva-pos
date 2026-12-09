@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
 import type { OutletRecord } from '~/pos/db/types'
 import { getOutlet, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
@@ -21,7 +21,7 @@ export function formatPosOutletLabel(
 }
 
 export function usePosShellActions(tenant: string, bootResult: BootResult) {
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const cleanSlug = tenant.toLowerCase()
   const sessionStaff = getSessionState().staff
 
@@ -88,12 +88,12 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
       })
     }
     clearSession()
-    void navigate({ href: `/${cleanSlug}/pos/login` })
+    void navigate({ to: '/$tenant/pos/login' })
   }
 
   function handleSwitchStaff() {
     clearSession()
-    void navigate({ href: `/${cleanSlug}/pos/login` })
+    void navigate({ to: '/$tenant/pos/login' })
   }
 
   function handleSyncNow() {

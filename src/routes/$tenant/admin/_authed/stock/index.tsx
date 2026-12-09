@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import {
   Button,
@@ -14,23 +15,36 @@ import {
   useToast,
   type DataTableColumn,
 } from '~/components/ui'
-import { SpaLink } from '~/components/layout/SpaLink'
+import { TenantLink } from '~/components/layout/TenantLink'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { enableOutletTrackingFn } from '~/functions/inventory/stock-write.fn'
 import { getStockReportFn } from '~/functions/inventory/stock-read.fn'
+import { useCurrentBack } from '~/hooks/use-current-back'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { stockOverviewGuard } from '~/lib/admin-nav/guard'
+import {
+  stockOverviewSearchSchema,
+  type StockAvailability,
+  type StockScope,
+} from '~/lib/filters/stock'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { R02Row } from '~/modules/inventory/public'
 import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
 
+const STOCK_OVERVIEW_DEFAULTS = stockOverviewSearchSchema.parse({})
+const canonicalStockSearch = canonicalSearchGuard(STOCK_OVERVIEW_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/stock/')({
-  beforeLoad: stockOverviewGuard,
+  validateSearch: stockOverviewSearchSchema,
+  search: { middlewares: [stripSearchParams(STOCK_OVERVIEW_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    stockOverviewGuard(ctx)
+    canonicalStockSearch(ctx)
+  },
   component: AdminStockPage,
 })
-
-type Scope = 'ALL' | 'NEGATIVE' | 'IN_TRANSIT'
 
 /** R-02 — Stock & Inventory Value (PRD §12 R-02). Figures come from the service; this page only displays them. */
 function AdminStockPage() {
@@ -44,9 +58,23 @@ function AdminStockPage() {
   const canManageStock = session?.permissions.includes('inventory.manage') ?? false
   const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false
 
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const back = useCurrentBack()
+  const { scope, availability } = search
+
+  const setFilter = (patch: { scope?: StockScope; availability?: StockAvailability }) => {
+    const next = { scope, availability, ...patch }
+    void navigate({
+      search: {
+        scope: next.scope === 'ALL' ? undefined : next.scope,
+        availability: next.availability === 'ALL' ? undefined : next.availability,
+      },
+      replace: true,
+    })
+  }
+
   const [outletId, setOutletId] = useState('')
-  const [scope, setScope] = useState<Scope>('ALL')
-  const [availability, setAvailability] = useState<'ALL' | 'AVAILABLE' | 'UNAVAILABLE'>('ALL')
   const [activateOpen, setActivateOpen] = useState(false)
   const [activateOutletId, setActivateOutletId] = useState('')
 
@@ -55,7 +83,7 @@ function AdminStockPage() {
     queryFn: () => listOutletOptionsFn(),
   })
 
-  const reportQuery = useQuery({
+  const { query: reportQuery, busy } = useKeepPreviousQuery({
     queryKey: ['admin', slug, 'stock', 'r02', { outletId, scope, availability }],
     queryFn: () =>
       getStockReportFn({
@@ -90,12 +118,13 @@ function AdminStockPage() {
       id: 'sku',
       header: t('admin.stock.colItem'),
       cell: (r) => (
-        <SpaLink
-          href={tenantHref(slug, `/admin/stock/card?outletId=${r.outletId}&skuId=${r.skuId}`)}
+        <TenantLink
+          to="/$tenant/admin/stock/card"
+          search={{ outletId: r.outletId, skuId: r.skuId, back }}
           className="text-action-ink underline-offset-2 hover:underline"
         >
           <span className="font-mono">{r.skuCode}</span> — {r.productName}
-        </SpaLink>
+        </TenantLink>
       ),
     },
     { id: 'qty', header: t('admin.stock.colQty'), align: 'right', numeric: true, cell: (r) => <span className="font-mono tabular-nums">{formatQtyText(r.qty, locale)}</span> },
@@ -198,12 +227,12 @@ function AdminStockPage() {
             <Button variant="secondary" size="md" onClick={() => setActivateOpen(true)}>
               {t('admin.stock.activateAction')}
             </Button>
-            <SpaLink
-              href={tenantHref(slug, '/admin/stock/documents')}
+            <TenantLink
+              to="/$tenant/admin/stock/documents"
               className={buttonVariants({ variant: 'primary', size: 'md' })}
             >
               {t('admin.stock.documentsLink')}
-            </SpaLink>
+            </TenantLink>
           </div>
         ) : null}
       </div>
@@ -221,7 +250,7 @@ function AdminStockPage() {
               { value: 'IN_TRANSIT', label: t('admin.stock.scopeInTransit') },
             ]}
             value={scope}
-            onValueChange={(v) => setScope(v as Scope)}
+            onValueChange={(v) => setFilter({ scope: v as StockScope })}
           />
         </Field>
         <Field label={t('admin.stock.filterAvailability')} htmlFor="stock-availability">
@@ -233,7 +262,7 @@ function AdminStockPage() {
               { value: 'UNAVAILABLE', label: t('admin.stock.unavailableOnly') },
             ]}
             value={availability}
-            onValueChange={(v) => setAvailability(v as 'ALL' | 'AVAILABLE' | 'UNAVAILABLE')}
+            onValueChange={(v) => setFilter({ availability: v as StockAvailability })}
           />
         </Field>
       </div>
@@ -243,7 +272,7 @@ function AdminStockPage() {
       ) : null}
 
       {report ? (
-        <>
+        <BusyRegion busy={busy} className="flex flex-col gap-6">
           <DataTableCmp10
             caption={t('admin.stock.totalsCaption')}
             columns={totalColumns}
@@ -258,7 +287,7 @@ function AdminStockPage() {
             getRowKey={(r) => `${r.outletId}:${r.skuId}`}
             emptyTitle={t('admin.stock.emptyTitle')}
           />
-        </>
+        </BusyRegion>
       ) : null}
 
       <Dialog
@@ -296,5 +325,3 @@ function AdminStockPage() {
     </div>
   )
 }
-
-export { tenantHref }

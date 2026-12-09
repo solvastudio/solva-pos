@@ -78,7 +78,7 @@ function main() {
     process.stdout.write('\n[gate:f1] WARNING: Docker daemon unavailable; skipping test:nginx locally.\n')
   }
 
-  // Production build guard (non-E2E: verifies zero e2e-hooks & <= 350 KB gzipped).
+  // Production build guard (non-E2E: verifies zero e2e-hooks & <= 375 KB gzipped).
   runStep('Production Build (non-E2E)', ['run', 'build'])
   runStep('Bundle Guard (non-E2E)', ['run', 'guard:bundle'])
   runStep('Size Limit Check', ['run', 'size'])

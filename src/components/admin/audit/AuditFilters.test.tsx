@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useCallback, useState } from 'react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { changeLocale, ensureAdminI18n } from '~/i18n'
 import { AuditFilters } from './AuditFilters'
 import { EMPTY_AUDIT_FILTERS, type AuditFiltersState } from './audit-filters'
 
-/** Controlled wrapper that behaves like the audit page: stable onChange, state lives outside. */
-function Harness({ onChange }: { onChange: (next: AuditFiltersState) => void }) {
-  const [value, setValue] = useState<AuditFiltersState>(EMPTY_AUDIT_FILTERS)
+/** Controlled wrapper that behaves like the audit page: state lives outside the component. */
+function Harness({
+  onChange,
+  initial = EMPTY_AUDIT_FILTERS,
+}: {
+  onChange: (next: AuditFiltersState) => void
+  initial?: AuditFiltersState
+}) {
+  const [value, setValue] = useState<AuditFiltersState>(initial)
   const handleChange = useCallback(
     (next: AuditFiltersState) => {
       setValue(next)
@@ -36,93 +42,62 @@ beforeAll(async () => {
   await changeLocale('id-ID')
 })
 
-beforeEach(() => {
-  vi.useFakeTimers()
-})
-
 afterEach(() => {
   cleanup()
-  vi.useRealTimers()
 })
 
-describe('admin/audit AuditFilters search box', () => {
-  it('1. debounces typing by 300 ms and reports one change with the final text', () => {
+describe('admin/audit AuditFilters', () => {
+  it('1. typing in the search box changes nothing until Apply or Enter', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
 
-    fireEvent.change(searchInput(), { target: { value: 'e' } })
     fireEvent.change(searchInput(), { target: { value: 'es' } })
-    act(() => {
-      vi.advanceTimersByTime(299)
-    })
     expect(onChange).not.toHaveBeenCalled()
 
-    act(() => {
-      vi.advanceTimersByTime(1)
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'Terapkan' }))
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith({ ...EMPTY_AUDIT_FILTERS, search: 'es' })
   })
 
-  it('2. reset while typing is still pending clears the box and never revives the search', () => {
+  it('2. pressing Enter in the search box applies it', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
 
     fireEvent.change(searchInput(), { target: { value: 'es' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Atur ulang filter' }))
-    act(() => {
-      vi.advanceTimersByTime(1000)
-    })
-
-    expect(searchInput().value).toBe('')
-    for (const [next] of onChange.mock.calls) {
-      expect((next as AuditFiltersState).search).toBe('')
-    }
+    fireEvent.submit(searchInput().closest('form')!)
+    expect(onChange).toHaveBeenLastCalledWith({ ...EMPTY_AUDIT_FILTERS, search: 'es' })
   })
 
-  it('3. reset after the search was applied clears the box and the filter', () => {
+  it('3. reset clears the box and the filters', () => {
     const onChange = vi.fn()
-    render(<Harness onChange={onChange} />)
-
-    fireEvent.change(searchInput(), { target: { value: 'es' } })
-    act(() => {
-      vi.advanceTimersByTime(300)
-    })
-    expect(onChange).toHaveBeenLastCalledWith({ ...EMPTY_AUDIT_FILTERS, search: 'es' })
+    render(<Harness onChange={onChange} initial={{ ...EMPTY_AUDIT_FILTERS, search: 'es', riskOnly: true }} />)
+    expect(searchInput().value).toBe('es')
 
     fireEvent.click(screen.getByRole('button', { name: 'Atur ulang filter' }))
-    act(() => {
-      vi.advanceTimersByTime(1000)
-    })
     expect(searchInput().value).toBe('')
     expect(onChange).toHaveBeenLastCalledWith(EMPTY_AUDIT_FILTERS)
   })
 
-  it('4. changing another filter while typing keeps the typed text', () => {
+  it('4. a checkbox applies at once together with the typed text', () => {
     const onChange = vi.fn()
     render(<Harness onChange={onChange} />)
 
     fireEvent.change(searchInput(), { target: { value: 'es' } })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Hanya berisiko' }))
-    act(() => {
-      vi.advanceTimersByTime(300)
-    })
 
-    expect(onChange).toHaveBeenLastCalledWith({
-      ...EMPTY_AUDIT_FILTERS,
-      riskOnly: true,
-      search: 'es',
-    })
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith({ ...EMPTY_AUDIT_FILTERS, riskOnly: true, search: 'es' })
     expect(searchInput().value).toBe('es')
   })
 
-  it('5. renders the shared Export CSV button and triggers onExport', () => {
+  it('5. renders the shared Export CSV button and triggers onExport without applying filters', () => {
     const onExport = vi.fn()
+    const onChange = vi.fn()
     render(
       <AuditFilters
         value={EMPTY_AUDIT_FILTERS}
         options={undefined}
-        onChange={vi.fn()}
+        onChange={onChange}
         onExport={onExport}
         onVerify={vi.fn()}
       />,
@@ -130,5 +105,28 @@ describe('admin/audit AuditFilters search box', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Ekspor CSV' }))
     expect(onExport).toHaveBeenCalledTimes(1)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('6. the draft follows the applied filters when they change from outside', () => {
+    const { rerender } = render(
+      <AuditFilters
+        value={EMPTY_AUDIT_FILTERS}
+        options={undefined}
+        onChange={vi.fn()}
+        onExport={vi.fn()}
+        onVerify={vi.fn()}
+      />,
+    )
+    rerender(
+      <AuditFilters
+        value={{ ...EMPTY_AUDIT_FILTERS, search: 'kopi' }}
+        options={undefined}
+        onChange={vi.fn()}
+        onExport={vi.fn()}
+        onVerify={vi.fn()}
+      />,
+    )
+    expect(searchInput().value).toBe('kopi')
   })
 })

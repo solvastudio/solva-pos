@@ -84,8 +84,8 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
     const byCanc = await listGrPage(t.actor, { page: 1, status: 'CANCELED' })
     expect(byCanc.rows.map((r) => r.id)).toEqual([grC.id])
 
-    // 6. dateFrom excludes grB
-    const recent = await listGrPage(t.actor, { page: 1, dateFrom: cutoffDate })
+    // 6. explicit window starting at cutoffDate excludes grB
+    const recent = await listGrPage(t.actor, { page: 1, dateFrom: cutoffDate, dateTo: daysAgo(-1) })
     expect(recent.rows.some((r) => r.id === grB.id)).toBe(false)
     expect(recent.rows.some((r) => r.id === grA.id)).toBe(true)
 
@@ -93,7 +93,7 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
     const emptyScopeActor = { ...t.actor, roleCodes: ['CASHIER'], outletIds: [] as string[] }
     expect(await listGrPage(emptyScopeActor, { page: 1 })).toEqual({ rows: [], total: 0 })
 
-    // 7. Pagination with 55+ rows
+    // 7. Pagination with 55+ rows (explicit window includes old grB so total = 58)
     for (let i = 0; i < 55; i += 1) {
       await saveGrDraft(t.actor, {
         outletId: t.outletA,
@@ -102,12 +102,14 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
         lines: [{ skuId: t.skuB, uomId: t.pcsUomId, qty: '1', lineValue: 1000 }],
       })
     }
-    const page1 = await listGrPage(t.actor, { page: 1 })
-    const page2 = await listGrPage(t.actor, { page: 2 })
+    const windowQuery = { dateFrom: oldDate, dateTo: daysAgo(-1) }
+    const page1 = await listGrPage(t.actor, { page: 1, ...windowQuery })
+    const page2 = await listGrPage(t.actor, { page: 2, ...windowQuery })
     expect(page1.rows).toHaveLength(50)
     expect(page1.total).toBe(58)
     expect(page2.rows).toHaveLength(8)
     expect(page2.total).toBe(58)
+    expect((await listGrPage(t.actor, { page: 1 })).total).toBe(57)
   })
 
   it('searches GRA, GRR, ADJ, transfers, and stocktakes by line SKU code', async () => {

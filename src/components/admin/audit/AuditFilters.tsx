@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { Button, Card, Checkbox, DateInput, Field, Input, Select } from '~/components/ui'
@@ -14,30 +14,45 @@ export interface AuditFiltersProps {
   busy?: boolean
 }
 
+/**
+ * Selects and the checkbox apply at once. The search box and the two dates keep a draft and apply on
+ * Enter or the Apply button; any applied change also applies the drafts, so what is shown is what is used.
+ */
 export function AuditFilters({ value, onChange, options, onExport, onVerify, busy = false }: AuditFiltersProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [searchText, setSearchText] = useState(value.search)
+  const [searchDraft, setSearchDraft] = useState(value.search)
+  const [fromDraft, setFromDraft] = useState(value.from)
+  const [toDraft, setToDraft] = useState(value.to)
 
-  useEffect(() => {
-    if (searchText === value.search) return
-    const handle = setTimeout(() => onChange({ ...value, search: searchText }), 300)
-    return () => clearTimeout(handle)
-  }, [searchText, value, onChange])
+  // Follow the applied filters when they change from outside (browser Back, reset, a shared link).
+  const appliedKey = `${value.search}|${value.from}|${value.to}`
+  const [prevKey, setPrevKey] = useState(appliedKey)
+  if (appliedKey !== prevKey) {
+    setPrevKey(appliedKey)
+    setSearchDraft(value.search)
+    setFromDraft(value.from)
+    setToDraft(value.to)
+  }
 
-  useEffect(() => {
-    setSearchText(value.search)
-  }, [value.search])
+  const apply = (patch: Partial<AuditFiltersState> = {}) =>
+    onChange({ ...value, search: searchDraft, from: fromDraft, to: toDraft, ...patch })
 
   return (
     <Card className="p-4">
-      <div className="flex flex-col gap-4">
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault()
+          apply()
+        }}
+      >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label={t('admin.audit.filter.actor')} htmlFor={`${id}-actor`}>
             <Select
               id={`${id}-actor`}
               value={value.actorUserId}
-              onValueChange={(v) => onChange({ ...value, actorUserId: v })}
+              onValueChange={(v) => apply({ actorUserId: v })}
               options={[
                 { value: '', label: t('admin.audit.filter.actorAll') },
                 ...(options?.actors ?? []).map((a) => ({ value: a.id, label: a.name })),
@@ -48,7 +63,7 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
             <Select
               id={`${id}-outlet`}
               value={value.outletId}
-              onValueChange={(v) => onChange({ ...value, outletId: v })}
+              onValueChange={(v) => apply({ outletId: v })}
               options={[
                 { value: '', label: t('admin.audit.filter.outletAll') },
                 ...(options?.outlets ?? []).map((o) => ({ value: o.id, label: o.name })),
@@ -59,7 +74,7 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
             <Select
               id={`${id}-group`}
               value={value.group}
-              onValueChange={(v) => onChange({ ...value, group: v })}
+              onValueChange={(v) => apply({ group: v })}
               options={[
                 { value: '', label: t('admin.audit.filter.groupAll') },
                 ...AUDIT_GROUPS.map((g) => ({ value: g, label: t(`admin.audit.group.${g}`) })),
@@ -67,26 +82,18 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
             />
           </Field>
           <Field label={t('admin.audit.filter.from')} htmlFor={`${id}-from`}>
-            <DateInput
-              id={`${id}-from`}
-              value={value.from}
-              onChange={(v) => onChange({ ...value, from: v })}
-            />
+            <DateInput id={`${id}-from`} value={fromDraft} onChange={setFromDraft} />
           </Field>
           <Field label={t('admin.audit.filter.to')} htmlFor={`${id}-to`}>
-            <DateInput
-              id={`${id}-to`}
-              value={value.to}
-              onChange={(v) => onChange({ ...value, to: v })}
-            />
+            <DateInput id={`${id}-to`} value={toDraft} onChange={setToDraft} />
           </Field>
           <Field label={t('admin.audit.filter.search')} htmlFor={`${id}-search`}>
             <Input
               id={`${id}-search`}
               type="search"
-              value={searchText}
+              value={searchDraft}
               placeholder={t('admin.audit.filter.searchPlaceholder')}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => setSearchDraft(e.target.value)}
             />
           </Field>
         </div>
@@ -95,26 +102,32 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
           <Checkbox
             label={t('admin.audit.filter.riskOnly')}
             checked={value.riskOnly}
-            onCheckedChange={(checked) => onChange({ ...value, riskOnly: checked })}
+            onCheckedChange={(checked) => apply({ riskOnly: checked })}
           />
           <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="primary" size="md">
+              {t('admin.audit.filter.apply')}
+            </Button>
             <Button
+              type="button"
               variant="ghost"
               size="md"
               onClick={() => {
-                setSearchText('')
+                setSearchDraft('')
+                setFromDraft('')
+                setToDraft('')
                 onChange(EMPTY_AUDIT_FILTERS)
               }}
             >
               {t('admin.audit.filter.reset')}
             </Button>
-            <Button variant="secondary" size="md" loading={busy} onClick={onVerify}>
+            <Button type="button" variant="secondary" size="md" loading={busy} onClick={onVerify}>
               {t('admin.audit.verifyChainButton')}
             </Button>
             <ExportCsvButton onClick={onExport} />
           </div>
         </div>
-      </div>
+      </form>
     </Card>
   )
 }

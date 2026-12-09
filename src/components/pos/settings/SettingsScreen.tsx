@@ -196,7 +196,7 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/more` })}
+            onClick={() => void shell.navigate({ to: '/$tenant/pos/more' })}
           >
             {t('pos.settings.backToMore')}
           </Button>

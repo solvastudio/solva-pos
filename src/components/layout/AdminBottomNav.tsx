@@ -5,7 +5,7 @@ import { isAdminNavActive } from '~/lib/admin-nav/access'
 import type { AdminBottomTab, AdminBottomTabId } from '~/lib/admin-nav/bottom-tabs'
 import { cn } from '~/lib/cn'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
-import { SpaLink } from './SpaLink'
+import { TenantPathLink } from './TenantLink'
 
 type TabIcon = ComponentType<{ className?: string }>
 
@@ -60,9 +60,9 @@ export function AdminBottomNav({ tabs, pathname, slug, onMore, moreExpanded }: A
         const Icon = view.icon
         const active = isAdminNavActive(pathname, tenantHref(slug, tab.activePrefix), tab.exact)
         return (
-          <SpaLink
+          <TenantPathLink
             key={tab.id}
-            href={tenantHref(slug, tab.path)}
+            path={tab.path}
             aria-current={active ? 'page' : undefined}
             className={cn(TAB_CLASS, active ? 'text-ink-brand' : 'text-ink-soft')}
           >
@@ -70,7 +70,7 @@ export function AdminBottomNav({ tabs, pathname, slug, onMore, moreExpanded }: A
               <Icon className="size-6" aria-hidden="true" />
             </Pill>
             <span>{t(view.labelKey)}</span>
-          </SpaLink>
+          </TenantPathLink>
         )
       })}
       <button

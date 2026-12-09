@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
+import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import { addMoney, subMoney, toMoney } from '~/lib/kernel'
 import type { TenantTx } from '~/server/db'
 import {
@@ -9,12 +10,12 @@ import {
   type PurchaseSummaryRow,
   type PurchaseSummaryTotals,
 } from '../shared'
+import { reportDateRangeSql } from './report-range-sql'
 
 export interface PurchaseSummaryQuery {
   readonly tenantId: string
   readonly outletIds: readonly string[]
-  readonly from: string
-  readonly to: string
+  readonly ranges: readonly OutletDateRange[]
   readonly by: PurchaseSummaryGroupBy
 }
 
@@ -47,7 +48,7 @@ function factsCte(q: PurchaseSummaryQuery) {
       FROM goods_receipt g
       JOIN goods_receipt_line l ON l.tenant_id = g.tenant_id AND l.goods_receipt_id = g.id
       WHERE g.tenant_id = ${q.tenantId}::uuid AND g.status = 'POSTED'
-        AND g.outlet_id IN (${outlets}) AND g.business_date BETWEEN ${q.from}::date AND ${q.to}::date
+        AND g.outlet_id IN (${outlets}) AND ${reportDateRangeSql('g', q.ranges)}
       UNION ALL
       SELECT g.supplier_id, al.sku_id,
              0::bigint, 0::bigint,
@@ -59,7 +60,7 @@ function factsCte(q: PurchaseSummaryQuery) {
       JOIN gr_adjustment_line al ON al.tenant_id = a.tenant_id AND al.gr_adjustment_id = a.id
       JOIN goods_receipt g ON g.tenant_id = a.tenant_id AND g.id = a.goods_receipt_id
       WHERE a.tenant_id = ${q.tenantId}::uuid AND a.status = 'POSTED'
-        AND a.outlet_id IN (${outlets}) AND a.business_date BETWEEN ${q.from}::date AND ${q.to}::date
+        AND a.outlet_id IN (${outlets}) AND ${reportDateRangeSql('a', q.ranges)}
       UNION ALL
       SELECT g.supplier_id, rl.sku_id,
              0::bigint, 0::bigint, 0::bigint, 0::bigint,
@@ -69,7 +70,7 @@ function factsCte(q: PurchaseSummaryQuery) {
       JOIN purchase_return_line rl ON rl.tenant_id = r.tenant_id AND rl.purchase_return_id = r.id
       JOIN goods_receipt g ON g.tenant_id = r.tenant_id AND g.id = r.goods_receipt_id
       WHERE r.tenant_id = ${q.tenantId}::uuid AND r.status = 'POSTED'
-        AND r.outlet_id IN (${outlets}) AND r.business_date BETWEEN ${q.from}::date AND ${q.to}::date
+        AND r.outlet_id IN (${outlets}) AND ${reportDateRangeSql('r', q.ranges)}
     )
   `
 }
@@ -116,6 +117,7 @@ function mapTotals(r: {
 export async function queryPurchaseSummary(tx: TenantTx, q: PurchaseSummaryQuery): Promise<PurchaseSummaryResult> {
   if (q.outletIds.length === 0) {
     return {
+      range: summarizeRanges(q.ranges),
       by: q.by,
       rows: [],
       totals: { gross: 0, discount: 0, charges: 0, adjustments: 0, ppn: 0, returns: 0, net: 0 },
@@ -194,6 +196,7 @@ export async function queryPurchaseSummary(tx: TenantTx, q: PurchaseSummaryQuery
   })
 
   return {
+    range: summarizeRanges(q.ranges),
     by: q.by,
     rows,
     totals: mapTotals(totalRes.rows[0] as unknown as RawAggRow | undefined),

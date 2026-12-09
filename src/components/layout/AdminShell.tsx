@@ -11,7 +11,6 @@ import { adminBottomTabsFor } from '~/lib/admin-nav/bottom-tabs'
 import { serializeNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
 import { APP_VERSION } from '~/lib/app-version'
 import { cn } from '~/lib/cn'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { adminNavGroupViews } from './admin-nav'
 import { AdminBottomNav } from './AdminBottomNav'
 import { AdminBreadcrumb } from './AdminBreadcrumb'
@@ -20,9 +19,10 @@ import { AdminSidebar } from './AdminSidebar'
 import { LangToggle } from './LangToggle'
 import { NavDrawer } from './NavDrawer'
 import { SessionStaleBanner } from './SessionStaleBanner'
-import { SpaLink } from './SpaLink'
+import { TenantLink } from './TenantLink'
 import { TenantBadge } from './TenantBadge'
 import { useAdminSignOut } from './use-admin-sign-out'
+import { useRouteAnnouncer } from './use-route-announcer'
 
 export interface AdminShellProps {
   session: AdminSessionView
@@ -39,6 +39,7 @@ export function AdminShell({ session, sessionStale = false, children }: AdminShe
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(session.navCollapsed)
   const [announcement, setAnnouncement] = useState('')
+  const routeAnnouncement = useRouteAnnouncer('admin-main')
   const { signingOut, signOut } = useAdminSignOut(slug)
   const appVersion = typeof APP_VERSION === 'string' ? APP_VERSION : 'dev'
 
@@ -72,6 +73,9 @@ export function AdminShell({ session, sessionStale = false, children }: AdminShe
       <div aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>
+      <div aria-live="polite" aria-atomic="true" className="sr-only" data-testid="route-announcer">
+        {routeAnnouncement}
+      </div>
       <header className="sticky top-0 z-header flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4 md:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <IconButton
@@ -87,7 +91,7 @@ export function AdminShell({ session, sessionStale = false, children }: AdminShe
           <div className="md:hidden">
             <TenantBadge variant="compact" name={name} slug={slug} />
           </div>
-          <AdminBreadcrumb crumbs={crumbs} slug={slug} compact />
+          <AdminBreadcrumb crumbs={crumbs} compact />
         </div>
 
         <div className="hidden shrink-0 sm:block">
@@ -124,13 +128,13 @@ export function AdminShell({ session, sessionStale = false, children }: AdminShe
             onNavigate={() => setDrawerOpen(false)}
           />
           <div className="mt-6 flex flex-col items-start gap-3 border-t border-line pt-4">
-            <SpaLink
-              href={tenantHref(slug, '/admin/account')}
+            <TenantLink
+              to="/$tenant/admin/account"
               onClick={() => setDrawerOpen(false)}
               className="w-full truncate px-1 text-body-sm font-medium text-ink-soft hover:text-ink"
             >
               {session.displayName}
-            </SpaLink>
+            </TenantLink>
             <LangToggle onLocaleChange={syncLocale} />
             <Button
               variant="ghost"

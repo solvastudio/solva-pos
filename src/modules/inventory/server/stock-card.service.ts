@@ -1,11 +1,14 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
+import { defaultRangeEndingAt, type DateRange } from '~/lib/contracts/report-range'
 import { toCsv } from '~/lib/format/csv'
 import { normalizeQty, parseQty } from '~/lib/kernel'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
+import { nowIsoFrom } from '~/server/service-deps'
 import type { MovementType, StockSourceType } from '../domain/movement-types'
+import { outletBusinessDateNow } from './gr-context.repo'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 
 export const STOCK_CARD_PAGE_SIZE = 100
@@ -35,6 +38,8 @@ export interface StockCardResult {
   readonly baseUomCode: string
   readonly outletCode: string
   readonly outletName: string
+  /** The business-date range the rows cover. */
+  readonly range: DateRange
   readonly rows: readonly StockCardRow[]
   readonly hasNext: boolean
 }
@@ -42,9 +47,28 @@ export interface StockCardResult {
 export interface StockCardQuery {
   readonly outletId: string
   readonly skuId: string
-  readonly from: string
-  readonly to: string
+  readonly from?: string
+  readonly to?: string
   readonly page?: number
+}
+
+export interface StockCardDeps {
+  /** Test seam for the current instant (used for the default range). */
+  readonly nowIso?: () => string
+}
+
+/** A card query whose range is resolved. */
+type ResolvedCardQuery = StockCardQuery & DateRange
+
+async function resolveCardRange(
+  tx: TenantTx,
+  tenantId: string,
+  q: StockCardQuery,
+  deps?: StockCardDeps,
+): Promise<DateRange> {
+  if (q.from !== undefined && q.to !== undefined) return { from: q.from, to: q.to }
+  const today = await outletBusinessDateNow(tx, tenantId, q.outletId, nowIsoFrom(deps))
+  return defaultRangeEndingAt(today)
 }
 
 interface RawCardRow {
@@ -75,7 +99,7 @@ const DOC_LOOKUP: Partial<Record<StockSourceType, { line: string; doc: string; f
 async function queryCardRows(
   tx: TenantTx,
   tenantId: string,
-  q: StockCardQuery,
+  q: ResolvedCardQuery,
   canViewCost: boolean,
   limit: number,
   offset: number,
@@ -204,20 +228,30 @@ function mapCardRow(
 function assertValidCardQuery(actor: IdentityAuthActor, q: StockCardQuery): boolean {
   requireActorPermission(actor, 'report.view', { outletId: q.outletId })
   assertOutletInScope(scopeOf(actor), q.outletId)
-  if (q.from > q.to) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.dateInvalid')
+  if ((q.from === undefined) !== (q.to === undefined)) {
+    throw new AppError('VALIDATION_FAILED', 'admin.stock.err.dateInvalid')
+  }
+  if (q.from !== undefined && q.to !== undefined && q.from > q.to) {
+    throw new AppError('VALIDATION_FAILED', 'admin.stock.err.dateInvalid')
+  }
   return actor.permissions.has('inventory.view_cost')
 }
 
 /** Stock card (FR-INV-018, DESIGN SCR-A18): movements + COGS adjustments for one SKU × outlet, oldest first. */
-export async function getStockCard(actor: IdentityAuthActor, q: StockCardQuery): Promise<StockCardResult> {
+export async function getStockCard(
+  actor: IdentityAuthActor,
+  q: StockCardQuery,
+  deps?: StockCardDeps,
+): Promise<StockCardResult> {
   const canViewCost = assertValidCardQuery(actor, q)
   const page = Math.max(0, q.page ?? 0)
   return withTenant(actor.tenantId, async (tx) => {
     const header = await loadHeader(tx, actor.tenantId, q.outletId, q.skuId)
+    const range = await resolveCardRange(tx, actor.tenantId, q, deps)
     const raw = await queryCardRows(
       tx,
       actor.tenantId,
-      q,
+      { ...q, ...range },
       canViewCost,
       STOCK_CARD_PAGE_SIZE + 1,
       page * STOCK_CARD_PAGE_SIZE,
@@ -227,6 +261,7 @@ export async function getStockCard(actor: IdentityAuthActor, q: StockCardQuery):
     const docNos = await loadDocNos(tx, actor.tenantId, slice)
     return {
       ...header,
+      range,
       rows: slice.map((r) => mapCardRow(r, docNos, canViewCost)),
       hasNext,
     }
@@ -237,11 +272,13 @@ export async function getStockCard(actor: IdentityAuthActor, q: StockCardQuery):
 export async function exportStockCardCsv(
   actor: IdentityAuthActor,
   q: StockCardQuery,
+  deps?: StockCardDeps,
 ): Promise<{ csv: string; filename: string }> {
   const canViewCost = assertValidCardQuery(actor, q)
   return withTenant(actor.tenantId, async (tx) => {
     const header = await loadHeader(tx, actor.tenantId, q.outletId, q.skuId)
-    const raw = await queryCardRows(tx, actor.tenantId, q, canViewCost, STOCK_CARD_CSV_MAX + 1, 0)
+    const range = await resolveCardRange(tx, actor.tenantId, q, deps)
+    const raw = await queryCardRows(tx, actor.tenantId, { ...q, ...range }, canViewCost, STOCK_CARD_CSV_MAX + 1, 0)
     if (raw.length > STOCK_CARD_CSV_MAX) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.card.csvTooMany')
     }
@@ -280,7 +317,7 @@ export async function exportStockCardCsv(
 
     return {
       csv: toCsv(csvRows, headers, { withBom: true }),
-      filename: `solva-stock-card-${header.skuCode}-${header.outletCode}-${q.from}-${q.to}.csv`,
+      filename: `solva-stock-card-${header.skuCode}-${header.outletCode}-${range.from}-${range.to}.csv`,
     }
   })
 }

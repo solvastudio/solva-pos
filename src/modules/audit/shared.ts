@@ -102,6 +102,8 @@ export interface AuditPage {
   readonly nextCursor: number | null
   /** Number of entries matching the filter (ignores `cursor`). */
   readonly total: number
+  /** Number of matching entries newer than this page (0 on the first page); `offset + 1` is the first row number. */
+  readonly offset: number
 }
 
 export type VerifyChainStatus =

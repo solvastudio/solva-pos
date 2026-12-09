@@ -22,6 +22,8 @@ import {
 import { getGrOutletContextFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { postGrFn, saveGrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
+import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
@@ -47,6 +49,7 @@ import {
   type GrFormLine,
   type GrFormState,
 } from './gr-form-state'
+import type { StockFormCallbacks, StockFormWarning } from './stock-doc-types'
 import {
   addOneScanQty,
   scanMatchesUnit,
@@ -57,21 +60,27 @@ import {
   useStockInvalidate,
 } from './stock-shared'
 
-export interface GrFormProps {
+export interface GrFormProps extends StockFormCallbacks {
   /** Existing draft to edit, or null for a new GR. */
   initial: GrFormState | null
   draftDocNo?: string | null
   copyNotice?: 'supplierCleared' | null
   canViewCost?: boolean
-  onDone: () => void
+  /** Warnings carried over from the save that created this draft. */
+  initialWarnings?: readonly StockFormWarning[]
 }
 
-interface GrWarningItem {
-  readonly key: string
-  readonly params: Readonly<Record<string, string>>
-}
-
-export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewCost = false, onDone }: GrFormProps) {
+export function GrForm({
+  initial,
+  draftDocNo = null,
+  copyNotice = null,
+  canViewCost = false,
+  initialWarnings = [],
+  onSaved,
+  onPosted,
+  onClose,
+  onCanceled,
+}: GrFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
@@ -87,7 +96,8 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
   })
 
   const [state, setState] = useState<GrFormState>(() => initial ?? emptyGrForm())
-  const [warnings, setWarnings] = useState<readonly GrWarningItem[]>([])
+  const { dirty, markSaved, touchProps } = useDirtyTracker(state)
+  const [warnings, setWarnings] = useState<readonly StockFormWarning[]>(initialWarnings)
   const [confirmPostId, setConfirmPostId] = useState<string | null>(null)
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
   // Set by the first Save/Post click; errors then follow the form live (DESIGN CMP-28).
@@ -221,8 +231,10 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
       setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))
       setDocNo(res.docNo)
       setWarnings(res.warnings)
+      markSaved()
       toast.show({ tone: 'success', message: t('admin.stock.gr.draftSaved', { docNo: res.docNo }) })
       await invalidate()
+      onSaved({ id: res.id, docNo: res.docNo, warnings: res.warnings })
     },
     onError: showStockError,
   })
@@ -230,6 +242,7 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
   const preparePostMut = useMutation({
     mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: saveDraftPayload() })),
     onSuccess: (res) => {
+      markSaved()
       setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))
       setDocNo(res.docNo)
       setWarnings(res.warnings)
@@ -240,11 +253,11 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
 
   const postMut = useMutation({
     mutationFn: async (id: string) => unwrapAction(await postGrFn({ data: { id } })),
-    onSuccess: async (res) => {
+    onSuccess: async (res, id) => {
       setConfirmPostId(null)
       toast.show({ tone: 'success', message: t('admin.stock.grPosted', { docNo: res.docNo }) })
       await invalidate()
-      onDone()
+      onPosted({ id, docNo: res.docNo })
     },
     onError: (err) => {
       setConfirmPostId(null)
@@ -303,15 +316,12 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
   const fmt = (n: number) => formatMoney(toMoney(n), locale)
 
   return (
-    <section aria-labelledby="gr-form-title" className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-        <h2 id="gr-form-title" className="text-h3 font-semibold text-ink">
-          {t('admin.stock.grFormTitle')}
-        </h2>
-        <Button variant="secondary" size="sm" onClick={onDone}>
-          {t('common.back')}
-        </Button>
-      </div>
+    <section
+      aria-label={t('admin.stock.grFormTitle')}
+      className="flex flex-col gap-5 rounded-card border border-line bg-surface p-5"
+      {...touchProps}
+    >
+      <DirtyBlocker dirty={dirty} />
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start">
         <Field
@@ -674,7 +684,8 @@ export function GrForm({ initial, draftDocNo = null, copyNotice = null, canViewC
         posting={preparePostMut.isPending || postMut.isPending}
         onSaveDraft={() => submit('draft')}
         onPost={() => submit('post')}
-        onDone={onDone}
+        onDone={onClose}
+        onCanceled={onCanceled}
         closeVariant="danger"
       />
 

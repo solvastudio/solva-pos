@@ -1,22 +1,17 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import type { CategoryView, UomView } from '~/modules/catalog/shared'
+import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { ProductForm } from './ProductForm'
 
 const suggestMock = vi.fn()
 const findByNameMock = vi.fn()
 const createProductMock = vi.fn()
-
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
-  useNavigate: () => vi.fn(),
-}))
 
 vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/functions/catalog/catalog-read.fn')>()
@@ -35,11 +30,11 @@ vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
 const CATEGORIES: CategoryView[] = [{ id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0 }]
 const UOMS: UomView[] = [{ id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false }]
 
-function renderForm() {
+async function renderForm() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  return render(
+  return renderWithRouter(
     <QueryClientProvider client={client}>
       <ToastProvider>
         <ProductForm
@@ -73,7 +68,7 @@ describe('ProductForm code suggestion and duplicate-name warning (BR-CAT-049, BR
 
   it('fills the code from the suggestion and shows the Auto chip', async () => {
     const user = userEvent.setup()
-    renderForm()
+    await renderForm()
     await user.type(screen.getByLabelText('Product name'), 'Kopi Susu')
 
     await waitFor(() => {
@@ -85,7 +80,7 @@ describe('ProductForm code suggestion and duplicate-name warning (BR-CAT-049, BR
 
   it('stops overwriting once the user types a code, and the chip disappears', async () => {
     const user = userEvent.setup()
-    renderForm()
+    await renderForm()
     await user.type(screen.getByLabelText('Product name'), 'Kopi Susu')
     await waitFor(() => {
       expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('KOPI-0001')
@@ -104,7 +99,7 @@ describe('ProductForm code suggestion and duplicate-name warning (BR-CAT-049, BR
 
   it('re-enables the suggestion when the code field is cleared', async () => {
     const user = userEvent.setup()
-    renderForm()
+    await renderForm()
     await user.type(screen.getByLabelText('Product name'), 'Kopi Susu')
     await waitFor(() => {
       expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('KOPI-0001')
@@ -123,7 +118,7 @@ describe('ProductForm code suggestion and duplicate-name warning (BR-CAT-049, BR
 
   it('sends codeSource auto for the generated code and manual after typing', async () => {
     const user = userEvent.setup()
-    renderForm()
+    const { router } = await renderForm()
     await user.type(screen.getByLabelText('Product name'), 'Kopi Susu')
     await waitFor(() => {
       expect((screen.getByLabelText('Code') as HTMLInputElement).value).toBe('KOPI-0001')
@@ -139,12 +134,13 @@ describe('ProductForm code suggestion and duplicate-name warning (BR-CAT-049, BR
       code: 'KOPI-0001',
       codeSource: 'auto',
     })
+    await waitFor(() => expect(router.state.location.pathname).toBe('/acme/admin/catalog/p-new'))
   })
 
   it('shows a soft warning for a duplicate name and still allows saving', async () => {
     findByNameMock.mockResolvedValue({ total: 3, firstCode: 'KP-1' })
     const user = userEvent.setup()
-    renderForm()
+    await renderForm()
     await user.type(screen.getByLabelText('Product name'), 'Kopi Susu')
 
     expect(await screen.findByText(/same name already exists: KP-1 and 2 more/i)).toBeTruthy()

@@ -2,16 +2,14 @@ import { useTranslation } from 'react-i18next'
 import { buttonVariants } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
 import { Lock } from '~/components/ui/icons'
-import { SpaLink } from './SpaLink'
+import { TenantLink } from './TenantLink'
 
 export interface AccessDeniedViewProps {
   /** Server reference for `ADMIN_ACCESS_DENIED#<ref>`; `null` when the log call failed. */
   refId: string | null
-  /** Full dashboard URL including the tenant slug. */
-  dashboardHref: string
 }
 
-export function AccessDeniedView({ refId, dashboardHref }: AccessDeniedViewProps) {
+export function AccessDeniedView({ refId }: AccessDeniedViewProps) {
   const { t } = useTranslation()
 
   return (
@@ -33,9 +31,9 @@ export function AccessDeniedView({ refId, dashboardHref }: AccessDeniedViewProps
 
         {refId ? <ErrorCodeBlock code="ADMIN_ACCESS_DENIED" refId={refId} className="w-full" /> : null}
 
-        <SpaLink href={dashboardHref} className={buttonVariants({ variant: 'primary', size: 'lg' })}>
+        <TenantLink to="/$tenant/admin" className={buttonVariants({ variant: 'primary', size: 'lg' })}>
           {t('admin.forbidden.backToDashboard')}
-        </SpaLink>
+        </TenantLink>
       </div>
     </section>
   )

@@ -1,17 +1,18 @@
-import { Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Button, Chip, DataTable, Package, PencilLine, Plus, type DataTableColumn } from '~/components/ui'
+import { TenantLink } from '~/components/layout/TenantLink'
+import { Chip, DataTable, Package, PencilLine, Plus, type DataTableColumn } from '~/components/ui'
+import { buttonVariants } from '~/components/ui/Button'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { AdminProductListItem } from '~/modules/catalog/shared'
 
 export interface ProductTableProps {
-  tenantSlug: string
   rows: readonly AdminProductListItem[]
   loading?: boolean
   /** A search or filter is active, so an empty list means "no match" rather than "no products yet". */
   filtered?: boolean
-  onCreateAction?: () => void
+  canCreate?: boolean
+  /** Value for the detail page's ?back param (the current list URL). */
+  back?: string
 }
 
 function formatPriceRange(
@@ -24,11 +25,11 @@ function formatPriceRange(
 }
 
 export function ProductTable({
-  tenantSlug,
   rows,
   loading = false,
   filtered = false,
-  onCreateAction,
+  canCreate = false,
+  back,
 }: ProductTableProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en' ? 'en-US' : 'id-ID'
@@ -41,12 +42,14 @@ export function ProductTable({
       sortValue: (r) => r.name,
       cell: (r) => (
         <div className="flex flex-col">
-          <Link
-            to={tenantHref(tenantSlug, `/admin/catalog/${r.id}`)}
+          <TenantLink
+            to="/$tenant/admin/catalog/$productId"
+            params={{ productId: r.id }}
+            search={{ back }}
             className="font-medium text-ink hover:text-action hover:underline"
           >
             {r.name}
-          </Link>
+          </TenantLink>
           <span className="font-mono text-caption text-ink-soft">{r.code}</span>
         </div>
       ),
@@ -122,13 +125,15 @@ export function ProductTable({
       align: 'right',
       hideOnMobileCard: true,
       cell: (r) => (
-        <Link
-          to={tenantHref(tenantSlug, `/admin/catalog/${r.id}`)}
+        <TenantLink
+          to="/$tenant/admin/catalog/$productId"
+          params={{ productId: r.id }}
+          search={{ back }}
           className="inline-flex min-h-control-md items-center gap-1 rounded-sm px-2 text-body font-medium text-action hover:bg-surface-sunken"
         >
           <PencilLine className="size-4" />
           {t('common.edit')}
-        </Link>
+        </TenantLink>
       ),
     },
   ]
@@ -146,30 +151,32 @@ export function ProductTable({
       emptyDescription={t(
         filtered
           ? 'admin.catalog.emptyFilteredDesc'
-          : onCreateAction
+          : canCreate
             ? 'admin.catalog.emptyDesc'
             : 'admin.catalog.emptyDescReadOnly',
       )}
       emptyAction={
-        onCreateAction && !filtered ? (
-          <Button
-            type="button"
-            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
-            onClick={onCreateAction}
+        canCreate && !filtered ? (
+          <TenantLink
+            to="/$tenant/admin/catalog/new"
+            className={buttonVariants({ variant: 'primary', size: 'lg' })}
           >
+            <Plus className="size-4" aria-hidden="true" />
             {t('admin.catalog.addButton')}
-          </Button>
+          </TenantLink>
         ) : undefined
       }
       mobileTitle={(r) => r.name}
       mobileActions={(r) => (
-        <Link
-          to={tenantHref(tenantSlug, `/admin/catalog/${r.id}`)}
+        <TenantLink
+          to="/$tenant/admin/catalog/$productId"
+          params={{ productId: r.id }}
+          search={{ back }}
           className="inline-flex min-h-control-md items-center gap-1 rounded-sm border border-line px-3 text-body font-medium text-ink"
         >
           <PencilLine className="size-4" />
           {t('common.edit')}
-        </Link>
+        </TenantLink>
       )}
     />
   )

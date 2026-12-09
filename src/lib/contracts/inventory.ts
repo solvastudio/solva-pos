@@ -150,14 +150,20 @@ export const r02FilterSchema = z.object({
   availability: z.enum(['ALL', 'AVAILABLE', 'UNAVAILABLE']).optional(),
 })
 
-export const stockCardQuerySchema = z.object({
-  outletId: uuid,
-  skuId: uuid,
-  from: businessDate,
-  to: businessDate,
-  /** 0-based page index; 100 rows per page. */
-  page: z.number().int().min(0).max(10_000).optional(),
-})
+export const stockCardQuerySchema = z
+  .object({
+    outletId: uuid,
+    skuId: uuid,
+    /** Both or neither; without them the server uses the last 7 business days of the outlet. */
+    from: businessDate.optional(),
+    to: businessDate.optional(),
+    /** 0-based page index; 100 rows per page. */
+    page: z.number().int().min(0).max(10_000).optional(),
+  })
+  .refine((v) => (v.from === undefined) === (v.to === undefined), {
+    message: 'admin.stock.err.dateInvalid',
+    path: ['from'],
+  })
 
 export const grrLineSchema = z.object({
   grLineId: uuid,
@@ -202,13 +208,28 @@ export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString }
 
 export const STOCK_DOC_PAGE_SIZE = 50
 
-export const stockDocListQuerySchema = z.object({
-  outletId: uuid.optional(),
-  q: z.string().max(100).optional(),
-  status: z.enum(['DRAFT', 'POSTED', 'CANCELED', 'SENT', 'RECEIVED']).optional(),
-  supplierId: uuid.optional(),
-  dateFrom: businessDate.optional(),
-  dateTo: businessDate.optional(),
-  page: z.number().int().min(1).max(100000).default(1),
-})
+/** Number of business days in the default window of a stock document list (BR-STK-046). */
+export const STOCK_DOC_DEFAULT_RANGE_DAYS = 30
+
+/** The date window a document list used; `defaulted` is true when the caller gave no dates. */
+export interface DocDateWindow {
+  readonly dateFrom: string
+  readonly dateTo: string
+  readonly defaulted: boolean
+}
+
+export const stockDocListQuerySchema = z
+  .object({
+    outletId: uuid.optional(),
+    q: z.string().max(100).optional(),
+    status: z.enum(['DRAFT', 'POSTED', 'CANCELED', 'SENT', 'RECEIVED']).optional(),
+    supplierId: uuid.optional(),
+    dateFrom: businessDate.optional(),
+    dateTo: businessDate.optional(),
+    page: z.number().int().min(1).max(100000).default(1),
+  })
+  .refine((q) => (q.dateFrom === undefined) === (q.dateTo === undefined), {
+    message: 'dateFrom and dateTo must be given together',
+    path: ['dateTo'],
+  })
 export type StockDocListQuery = z.infer<typeof stockDocListQuerySchema>

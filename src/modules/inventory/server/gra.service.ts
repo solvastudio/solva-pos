@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm'
 import { STOCK_DOC_PAGE_SIZE, type StockDocListQuery } from '~/lib/contracts/inventory'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
+import { resolveDocDateWindow } from './stock-doc-window'
 import {
   absQty,
   addMoney,
@@ -20,6 +21,7 @@ import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
+import { nowIsoFrom } from '~/server/service-deps'
 import { ZERO_QTY } from '../domain/costing'
 import { remainingOfGrLine, splitFifoSemu } from '../domain/fifo-semu'
 import { isNegativeState, planGraLine, type GraLinePlan } from '../domain/gra-plan'
@@ -693,7 +695,11 @@ export async function listGrAdjustments(
   })
 }
 
-export async function listGraPage(actor: IdentityAuthActor, query: StockDocListQuery): Promise<PagedRows<GraListRow>> {
+export async function listGraPage(
+  actor: IdentityAuthActor,
+  query: StockDocListQuery,
+  deps?: { nowIso?: () => string },
+): Promise<PagedRows<GraListRow>> {
   requireActorPermission(actor, 'inventory.cost_adjust')
   const scope = scopeOf(actor)
   if (query.outletId) assertOutletInScope(scope, query.outletId)
@@ -702,6 +708,7 @@ export async function listGraPage(actor: IdentityAuthActor, query: StockDocListQ
   const pattern = searchPattern(query.q)
   const page = query.page ?? 1
   return withTenant(actor.tenantId, async (tx) => {
+    const listWindow = await resolveDocDateWindow(tx, actor.tenantId, scope, query, nowIsoFrom(deps))
     const rows = await tx
       .select({
         id: graTable.id,
@@ -724,8 +731,8 @@ export async function listGraPage(actor: IdentityAuthActor, query: StockDocListQ
           query.outletId ? eq(graTable.outletId, query.outletId) : sql`true`,
           query.status ? eq(graTable.status, query.status) : sql`true`,
           query.supplierId ? eq(grTable.supplierId, query.supplierId) : sql`true`,
-          query.dateFrom ? gte(graTable.businessDate, query.dateFrom) : sql`true`,
-          query.dateTo ? lte(graTable.businessDate, query.dateTo) : sql`true`,
+          gte(graTable.businessDate, listWindow.dateFrom),
+          lte(graTable.businessDate, listWindow.dateTo),
           pattern
             ? or(
                 sql`${graTable.docNo} ILIKE ${pattern} ESCAPE '\\'`,
@@ -750,6 +757,7 @@ export async function listGraPage(actor: IdentityAuthActor, query: StockDocListQ
         totalCostDelta: canViewCost ? r.totalCostDelta : null,
       })),
       total: rows[0]?.total ?? 0,
+      window: listWindow,
     }
   })
 }

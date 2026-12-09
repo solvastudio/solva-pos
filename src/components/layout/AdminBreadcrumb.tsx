@@ -1,15 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { adminCrumbText, type AdminCrumb } from '~/lib/admin-nav/breadcrumb'
 import { cn } from '~/lib/cn'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
-import { SpaLink } from './SpaLink'
+import { TenantPathLink } from './TenantLink'
 
 const CRUMB_SEPARATOR = '›'
 const BACK_CHEVRON = '‹'
 
 export interface AdminBreadcrumbProps {
   crumbs: readonly AdminCrumb[]
-  slug: string
   /** Single-line variant for the header: no bottom margin, the current page is truncated. */
   compact?: boolean
 }
@@ -18,7 +16,7 @@ export interface AdminBreadcrumbProps {
  * Full trail from `sm` upwards; below `sm` only a back link to the nearest linked parent
  * (or the current page name when there is no parent).
  */
-export function AdminBreadcrumb({ crumbs, slug, compact = false }: AdminBreadcrumbProps) {
+export function AdminBreadcrumb({ crumbs, compact = false }: AdminBreadcrumbProps) {
   const { t } = useTranslation()
   const current = crumbs[crumbs.length - 1]
   if (!current) return null
@@ -48,9 +46,9 @@ export function AdminBreadcrumb({ crumbs, slug, compact = false }: AdminBreadcru
               </span>
             ) : null}
             {crumb.path && !crumb.current ? (
-              <SpaLink href={tenantHref(slug, crumb.path)} className="hover:text-ink hover:underline">
+              <TenantPathLink path={crumb.path} className="hover:text-ink hover:underline">
                 {text(crumb)}
-              </SpaLink>
+              </TenantPathLink>
             ) : (
               <span
                 aria-current={crumb.current ? 'page' : undefined}
@@ -64,13 +62,13 @@ export function AdminBreadcrumb({ crumbs, slug, compact = false }: AdminBreadcru
       </ol>
       <div className="truncate text-body-sm text-ink-soft sm:hidden">
         {parent?.path ? (
-          <SpaLink
-            href={tenantHref(slug, parent.path)}
+          <TenantPathLink
+            path={parent.path}
             className="inline-flex items-center gap-1 hover:text-ink"
           >
             <span aria-hidden="true">{BACK_CHEVRON}</span>
             <span>{text(parent)}</span>
-          </SpaLink>
+          </TenantPathLink>
         ) : (
           <span className="font-medium text-ink">{text(current)}</span>
         )}

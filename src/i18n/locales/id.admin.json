@@ -75,11 +75,19 @@
       "catalogUnknownBarcodes": "Barcode tak dikenal",
       "catalogLabels": "Cetak label",
       "stockDocuments": "Dokumen",
+      "stockDocNew": "Baru",
+      "stockDocEdit": "Ubah",
       "detail": "Detail"
     },
     "forbidden": {
       "title": "Akses ditolak",
       "backToDashboard": "Kembali ke Beranda"
+    },
+    "unsaved": {
+      "title": "Perubahan belum disimpan",
+      "body": "Jika Anda pindah sekarang, perubahan pada formulir ini akan hilang.",
+      "stay": "Tetap di halaman ini",
+      "discard": "Buang perubahan"
     },
     "unavailable": {
       "title": "Fitur tidak tersedia",
@@ -122,6 +130,14 @@
       "filterFromLabel": "Dari tanggal",
       "filterToLabel": "Sampai tanggal",
       "filterGroupByLabel": "Kelompokkan",
+      "rangeDefaultHint": "Kosong = 7 hari bisnis terakhir",
+      "rangeResetButton": "Pakai default",
+      "rangeBothRequired": "Isi kedua tanggal, atau kosongkan keduanya.",
+      "rangeInverted": "Tanggal awal tidak boleh setelah tanggal akhir.",
+      "rangeTooLong": "Rentang paling lama 366 hari.",
+      "rangeUsed": "Periode: {{from}} sampai {{to}}",
+      "rangePerOutlet": "Periode per outlet",
+      "rangeOutletItem": "{{outlet}}: {{from}} sampai {{to}}",
       "groupDAY": "Harian",
       "groupWEEK": "Mingguan",
       "groupMONTH": "Bulanan",
@@ -196,6 +212,7 @@
       "ops": {
         "title": "Laporan Operasional",
         "tabsLabel": "Bagian laporan operasional",
+        "tabNotApplicable": "Tab tersebut tidak tersedia. Menampilkan tab pertama.",
         "tabStaleHarga": "Harga Stale ({{count}})",
         "tabNonaktifTarif": "Item Nonaktif / Tarif ({{count}})",
         "tabSelisihHitung": "Selisih Hitung ({{count}})",
@@ -311,7 +328,8 @@
         "search": "Cari nama entitas",
         "searchPlaceholder": "Mis. Es Teh",
         "riskOnly": "Hanya berisiko",
-        "reset": "Atur ulang filter"
+        "reset": "Atur ulang filter",
+        "apply": "Terapkan"
       },
       "group": {
         "CATALOG": "Katalog",
@@ -1110,6 +1128,7 @@
       "tabAvailability": "Ketersediaan outlet",
       "tabModifiers": "Modifier",
       "tabRecipe": "Resep",
+      "tabNotApplicable": "Tab tersebut tidak berlaku untuk produk ini. Menampilkan tab Info.",
       "nameLabel": "Nama produk",
       "codeLabel": "Kode",
       "codeHintSingle": "Kode ini sekaligus kode SKU. 1–30 huruf, angka, -, _, atau .",
@@ -1702,6 +1721,9 @@
       "receiveTitle": "Terima transfer",
       "receiveConfirm": "Simpan penerimaan",
       "sentQty": "dikirim {{qty}}",
+      "receivedQty": "diterima {{qty}}",
+      "transferDetailTitle": "Transfer {{docNo}}",
+      "transferLinesTitle": "Baris transfer",
       "closeReason": "Alasan penutupan (jika tidak ada yang diterima)",
       "closeReasonHint": "Wajib bila semua baris 0",
       "stocktakeFormTitle": "Opname baru",
@@ -1714,6 +1736,10 @@
       "cancelAction": "Batalkan",
       "countTitle": "Hitungan fisik",
       "snapshotQty": "snapshot {{qty}}",
+      "countedQty": "dihitung {{qty}}",
+      "deltaQty": "selisih {{qty}}",
+      "notCounted": "belum dihitung",
+      "stocktakeDetailTitle": "Opname {{docNo}}",
       "saveCountsAction": "Simpan hitungan",
       "countsSaved": "Hitungan disimpan",
       "stocktakePosted": "Opname {{docNo}} diposting",
@@ -1802,6 +1828,7 @@
         "postTitle": "Posting penerimaan?",
         "postDescription": "Dokumen yang sudah diposting tidak dapat diubah. Koreksi nilai atau qty memakai Penyesuaian GR; barang yang dikembalikan memakai Retur pembelian.",
         "detailTitle": "Penerimaan {{docNo}}",
+        "editTitle": "Ubah draft {{docNo}}",
         "isPkp": "Badan hukum PKP",
         "correctHeader": "Koreksi header",
         "correctHeaderTitle": "Koreksi header penerimaan",
@@ -1845,6 +1872,7 @@
         "postAction": "Posting",
         "posted": "{{docNo}} diposting",
         "detailTitle": "Penyesuaian GR {{docNo}}",
+        "editTitle": "Ubah draft penyesuaian GR {{docNo}}",
         "createFromGr": "Buat Penyesuaian GR"
       },
       "grr": {
@@ -1864,6 +1892,7 @@
         "postAction": "Posting",
         "posted": "{{docNo}} diposting",
         "detailTitle": "Retur pembelian {{docNo}}",
+        "editTitle": "Ubah draft retur pembelian {{docNo}}",
         "createFromGr": "Buat retur pembelian"
       },
       "adj": {
@@ -1896,7 +1925,8 @@
         "valueImpact": "Dampak nilai persediaan",
         "postAction": "Posting",
         "posted": "{{docNo}} diposting",
-        "detailTitle": "Penyesuaian stok {{docNo}}"
+        "detailTitle": "Penyesuaian stok {{docNo}}",
+        "editTitle": "Ubah draft penyesuaian stok {{docNo}}"
       },
       "card": {
         "title": "Kartu stok — {{item}} · {{outlet}}",
@@ -1958,7 +1988,10 @@
         "dateFrom": "Dari tanggal",
         "dateTo": "Sampai tanggal",
         "reset": "Atur ulang filter",
-        "empty": "Tidak ada dokumen yang cocok dengan filter."
+        "empty": "Tidak ada dokumen yang cocok dengan filter.",
+        "apply": "Terapkan",
+        "rangeDefaultHint": "Kosong = 30 hari bisnis terakhir",
+        "rangeUsed": "Menampilkan dokumen {{from}} sampai {{to}}"
       },
       "copy": {
         "button": "Salin jadi draft baru",
@@ -1973,6 +2006,7 @@
         "outletNotFound": "Outlet tidak ditemukan",
         "docAlreadyPosted": "Dokumen sudah diposting dan tidak dapat diubah",
         "docNotFound": "Dokumen tidak ditemukan",
+        "docNotDraft": "Dokumen ini bukan draft lagi dan tidak dapat diubah",
         "emptyDocNotPostable": "Dokumen kosong tidak dapat diposting",
         "menuSkuNotStockable": "Produk Menu F&B tidak punya stok; tidak dapat dipakai di penerimaan barang atau transfer.",
         "docNeedsLine": "Dokumen harus memiliki minimal satu baris",

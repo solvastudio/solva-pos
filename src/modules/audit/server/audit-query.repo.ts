@@ -94,14 +94,20 @@ export async function countAuditRows(
   tx: TenantTx,
   tenantId: string,
   filter: AuditRowFilter,
-): Promise<number> {
+): Promise<{ total: number; ahead: number }> {
   const conditions = buildConditions(tenantId, { ...filter, cursor: null, afterSeq: null })
-  if (conditions === null) return 0
+  if (conditions === null) return { total: 0, ahead: 0 }
+  const cursor = filter.cursor
   const res = await tx
-    .select({ n: sql<string>`count(*)` })
+    .select({
+      total: sql<string>`count(*)`,
+      ahead: cursor
+        ? sql<string>`count(*) filter (where ${auditLog.chainSeq} >= ${cursor})`
+        : sql<string>`0`,
+    })
     .from(auditLog)
     .where(and(...conditions))
-  return Number(res[0]?.n ?? 0)
+  return { total: Number(res[0]?.total ?? 0), ahead: Number(res[0]?.ahead ?? 0) }
 }
 
 export async function queryAuditRows(

@@ -2,8 +2,7 @@ import { DropdownMenu } from 'radix-ui'
 import { useTranslation } from 'react-i18next'
 import { CircleUser, EllipsisVertical, LogOut } from '~/components/ui/icons'
 import { cn } from '~/lib/cn'
-import { tenantHref } from '~/lib/tenancy/tenant-href'
-import { SpaLink } from './SpaLink'
+import { TenantLink } from './TenantLink'
 import { getInitials } from './TenantBadge'
 import { useAdminSignOut } from './use-admin-sign-out'
 
@@ -65,10 +64,10 @@ export function ProfileMenu({ displayName, roles, slug, variant }: ProfileMenuPr
           className="z-dropdown min-w-48 rounded-lg border border-line bg-surface p-1 shadow-popover"
         >
           <DropdownMenu.Item asChild>
-            <SpaLink href={tenantHref(slug, '/admin/account')} className={ITEM_CLASS}>
+            <TenantLink to="/$tenant/admin/account" className={ITEM_CLASS}>
               <CircleUser className="size-4" aria-hidden="true" />
               {t('admin.nav.account')}
-            </SpaLink>
+            </TenantLink>
           </DropdownMenu.Item>
           <DropdownMenu.Item
             disabled={signingOut}

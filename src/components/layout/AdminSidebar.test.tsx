@@ -1,21 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
-
-vi.mock('@tanstack/react-router', () => ({
-  useNavigate: () => vi.fn(),
-}))
-
+import { renderWithRouter } from '../../../tests/helpers/render-with-router'
 import { adminNavGroupViews } from './admin-nav'
 import { AdminSidebar } from './AdminSidebar'
 
 const groups = adminNavGroupViews(['report.view', 'catalog.view'])
 
-function renderSidebar(collapsed: boolean, onToggle = vi.fn()) {
-  const view = render(
+async function renderSidebar(collapsed: boolean, onToggle = vi.fn()) {
+  const view = await renderWithRouter(
     <AdminSidebar
       groups={groups}
       pathname="/acme/admin"
@@ -39,8 +35,8 @@ afterEach(() => {
 })
 
 describe('AdminSidebar', () => {
-  it('renders the full sidebar and the rail while expanded', () => {
-    renderSidebar(false)
+  it('renders the full sidebar and the rail while expanded', async () => {
+    await renderSidebar(false)
     expect(screen.getByRole('navigation', { name: 'Navigasi back-office' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Navigasi ringkas' })).toBeInTheDocument()
     const collapseBtn = screen.getByRole('button', { name: 'Perkecil' })
@@ -49,8 +45,8 @@ describe('AdminSidebar', () => {
     expect(screen.queryByRole('button', { name: 'Perbesar sidebar' })).toBeNull()
   })
 
-  it('renders only the rail with an expand button while collapsed', () => {
-    renderSidebar(true)
+  it('renders only the rail with an expand button while collapsed', async () => {
+    await renderSidebar(true)
     expect(screen.queryByRole('navigation', { name: 'Navigasi back-office' })).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Navigasi ringkas' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Perbesar sidebar' })).toBeInTheDocument()
@@ -59,29 +55,29 @@ describe('AdminSidebar', () => {
 
   it('asks to toggle from the collapse and the expand buttons', async () => {
     const user = userEvent.setup()
-    const expanded = renderSidebar(false)
+    const expanded = await renderSidebar(false)
     await user.click(screen.getByRole('button', { name: 'Perkecil' }))
     expect(expanded.onToggle).toHaveBeenCalledTimes(1)
     expanded.unmount()
 
-    const collapsed = renderSidebar(true)
+    const collapsed = await renderSidebar(true)
     await user.click(screen.getByRole('button', { name: 'Perbesar sidebar' }))
     expect(collapsed.onToggle).toHaveBeenCalledTimes(1)
   })
 
   it('has no accessibility violations in either state', async () => {
     for (const collapsed of [false, true]) {
-      const { container, unmount } = renderSidebar(collapsed)
+      const { container, unmount } = await renderSidebar(collapsed)
       const result = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
       expect(result.violations).toEqual([])
       unmount()
     }
   })
 
-  it('places the profile menu in both the full sidebar and the rail', () => {
-    renderSidebar(false)
+  it('places the profile menu in both the full sidebar and the rail', async () => {
+    await renderSidebar(false)
     expect(screen.getAllByRole('button', { name: 'Menu akun: Owner' })).toHaveLength(2)
-    renderSidebar(true)
+    await renderSidebar(true)
     expect(screen.getAllByRole('button', { name: 'Menu akun: Owner' })).toHaveLength(3)
   })
 })

@@ -2,7 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
 import { AttentionSection } from '~/components/admin/attention/AttentionSection'
+import {
+  ATTENTION_TAB_IDS,
+  ATTENTION_TAB_TITLE_KEYS,
+  buildAttentionTabRules,
+  type AttentionTabId,
+} from '~/components/admin/attention/attention-tabs'
 import { GapTable } from '~/components/admin/attention/GapTable'
 import { Tabs, useToast, type TabItem } from '~/components/ui'
 import {
@@ -15,11 +22,24 @@ import {
   listGapsFn,
 } from '~/functions/sync/attention.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useUrlTab } from '~/hooks/use-url-tab'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { defaultTab, tabGuard, tabSearchShape } from '~/lib/admin-nav/tabs'
 import type { PendingImportResult } from '~/modules/sync/shared'
 
+const attentionSearchSchema = z.object(tabSearchShape(ATTENTION_TAB_IDS))
+
 export const Route = createFileRoute('/$tenant/admin/_authed/attention')({
-  beforeLoad: adminGuard('attention'),
+  validateSearch: attentionSearchSchema,
+  staticData: { tabTitleKeys: ATTENTION_TAB_TITLE_KEYS },
+  beforeLoad: (ctx) => {
+    adminGuard('attention')(ctx)
+    tabGuard<AttentionTabId>('attention', buildAttentionTabRules)(ctx)
+    // The default tab depends on the member's permissions, so the canonical form is built per call.
+    const rules = buildAttentionTabRules(ctx.context.session?.permissions ?? [])
+    canonicalSearchGuard({ tab: defaultTab(rules) ?? undefined })(ctx)
+  },
   component: AdminAttentionPage,
 })
 
@@ -34,8 +54,16 @@ function AdminAttentionPage() {
   const canManageAttention = perms.includes('user.manage')
   const canAnnotateGap = perms.includes('gap.annotate')
 
-  const defaultTab = canManageAttention ? 'attention' : 'gaps'
-  const [activeTab, setActiveTab] = useState(defaultTab)
+  const { tab } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const rules = buildAttentionTabRules(perms)
+  const { activeTab, setActiveTab } = useUrlTab<AttentionTabId>({
+    rules,
+    requested: tab,
+    onNavigate: (next) => {
+      void navigate({ search: (prev) => ({ ...prev, tab: next }) })
+    },
+  })
   const [importResult, setImportResult] = useState<PendingImportResult | null>(null)
 
   const { data: attentionItems = [] } = useQuery({
@@ -162,7 +190,7 @@ function AdminAttentionPage() {
       <h1 className="text-h1 font-semibold text-ink">{t('admin.attention.title')}</h1>
       <Tabs
         items={tabs}
-        value={activeTab}
+        value={activeTab ?? 'attention'}
         onValueChange={setActiveTab}
         size="md"
         ariaLabel={t('admin.attention.tabsLabel')}

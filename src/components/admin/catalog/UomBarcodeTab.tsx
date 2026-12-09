@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import { Button, Chip, Field, Input, Plus, Select, Trash2, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
 import { formatQtyText } from '~/lib/kernel'
@@ -16,6 +17,7 @@ export interface UomBarcodeTabProps {
   uoms: readonly UomView[]
   canEditMaster: boolean
   canManageTenantWide?: boolean
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 export function UomBarcodeTab({
@@ -24,6 +26,7 @@ export function UomBarcodeTab({
   uoms,
   canEditMaster,
   canManageTenantWide = true,
+  onDirtyChange,
 }: UomBarcodeTabProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
@@ -36,6 +39,7 @@ export function UomBarcodeTab({
   const [addFieldErrors, setAddFieldErrors] = useState<Record<string, string>>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [editingSkuUomId, setEditingSkuUomId] = useState<string | null>(null)
+  useReportDirty(addUomId !== '', onDirtyChange)
 
   const uomById = new Map(uoms.map((u) => [u.id, u]))
   const activeSkuUoms = detail.skuUoms.filter((su) => su.skuId === selectedSkuId)

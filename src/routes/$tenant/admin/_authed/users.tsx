@@ -1,13 +1,22 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
 import { DevicesTab } from '~/components/admin/devices/DevicesTab'
 import { RegistersTab } from '~/components/admin/users/RegistersTab'
 import { RolesTab } from '~/components/admin/users/RolesTab'
 import { UsersTab } from '~/components/admin/users/UsersTab'
+import {
+  USERS_TAB_IDS,
+  USERS_TAB_RULES,
+  USERS_TAB_TITLE_KEYS,
+  type UsersTabId,
+} from '~/components/admin/users/users-tabs'
 import { Tabs, type TabItem } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useUrlTab } from '~/hooks/use-url-tab'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { tabSearchShape } from '~/lib/admin-nav/tabs'
 import {
   devicesQueryOptions,
   membersQueryOptions,
@@ -17,8 +26,18 @@ import {
   rolesQueryOptions,
 } from '~/queries/identity.queries'
 
+const usersSearchSchema = z.object(tabSearchShape(USERS_TAB_IDS))
+
+// `users` is the default tab, so `?tab=users` is not written to the URL.
+const canonicalUsersSearch = canonicalSearchGuard({ tab: 'users' })
+
 export const Route = createFileRoute('/$tenant/admin/_authed/users')({
-  beforeLoad: adminGuard('users'),
+  validateSearch: usersSearchSchema,
+  staticData: { tabTitleKeys: USERS_TAB_TITLE_KEYS },
+  beforeLoad: (ctx) => {
+    adminGuard('users')(ctx)
+    canonicalUsersSearch(ctx)
+  },
   loader: async ({ params, context }) => {
     const tasks: Promise<unknown>[] = [
       context.queryClient.ensureQueryData(membersQueryOptions(params.tenant)),
@@ -39,7 +58,15 @@ function AdminUsersPage() {
   const { t } = useTranslation()
   const { slug, name } = useCurrentTenant()
   const { session } = Route.useRouteContext()
-  const [activeTab, setActiveTab] = useState('users')
+  const { tab } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const { activeTab, setActiveTab } = useUrlTab<UsersTabId>({
+    rules: USERS_TAB_RULES,
+    requested: tab,
+    onNavigate: (next) => {
+      void navigate({ search: (prev) => ({ ...prev, tab: next }) })
+    },
+  })
   const permissions = session?.permissions ?? []
   const canEditRoles = session?.outletIds === null && permissions.includes('role.manage')
 
@@ -99,7 +126,7 @@ function AdminUsersPage() {
       <h1 className="text-h1 font-semibold text-ink">{t('admin.users.title')}</h1>
       <Tabs
         items={tabItems}
-        value={activeTab}
+        value={activeTab ?? 'users'}
         onValueChange={setActiveTab}
         size="md"
         ariaLabel={t('admin.users.tabsLabel')}

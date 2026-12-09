@@ -73,7 +73,7 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
                 type="button"
                 variant="primary"
                 size="lg"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/shift/open` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/shift/open' })}
               >
                 {t('pos.closeShift.openShiftButton')}
               </Button>
@@ -140,7 +140,7 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
                 variant="secondary"
                 size="xl"
                 className="flex-1"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/cash` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/cash' })}
               >
                 {t('pos.cash.title')}
               </Button>
@@ -149,7 +149,7 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
                 variant="primary"
                 size="xl"
                 className="flex-1"
-                onClick={() => void shell.navigate({ href: `/${shell.cleanSlug}/pos/shift/close` })}
+                onClick={() => void shell.navigate({ to: '/$tenant/pos/shift/close' })}
               >
                 {t('pos.closeShift.closeActionTitle')}
               </Button>

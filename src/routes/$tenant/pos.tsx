@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { createFileRoute, Outlet, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { PosRootBoundary } from '~/components/layout/PosRootBoundary'
 import { ToastProvider } from '~/components/ui/Toast'
+import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { changeLocale } from '~/i18n'
 import { formatAppTitle } from '~/lib/brand'
 import type { BootResult } from '~/pos/boot/boot'
@@ -103,7 +104,7 @@ export const Route = createFileRoute('/$tenant/pos')({
 function PosLayoutComponent() {
   const { tenant } = Route.useParams()
   const { bootResult } = Route.useRouteContext()
-  const navigate = useNavigate()
+  const navigate = useTenantNavigate()
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('none')
   const [updateManager, setUpdateManager] = useState<UpdateManager | null>(null)
   const persistentUpdateRef = useRef<PersistentUpdateController | null>(null)
@@ -150,7 +151,7 @@ function PosLayoutComponent() {
           locked_at: lockedAt,
         })
         clearSession()
-        void navigate({ href: `/${tenant.toLowerCase()}/pos/login` })
+        void navigate({ to: '/$tenant/pos/login' })
       },
     })
 
@@ -221,7 +222,8 @@ function PosLayoutComponent() {
             bootResult.releaseLock()
             invalidateBootPosCache(tenant)
             void navigate({
-              href: `/${tenant.toLowerCase()}/pos/system?variant=${variant}`,
+              to: '/$tenant/pos/system',
+              search: { variant },
             })
           },
         }).then((ctrl) => {

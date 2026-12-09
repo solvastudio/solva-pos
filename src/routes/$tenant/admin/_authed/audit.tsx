@@ -1,17 +1,18 @@
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
-import { createFileRoute } from '@tanstack/react-router'
-import { useCallback, useState } from 'react'
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { createFileRoute, stripSearchParams, useRouter, useRouterState } from '@tanstack/react-router'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
 import { AuditDetailPanel } from '~/components/admin/audit/AuditDetailPanel'
 import { AuditFilters } from '~/components/admin/audit/AuditFilters'
 import { AuditPager } from '~/components/admin/audit/AuditPager'
 import { AuditTable } from '~/components/admin/audit/AuditTable'
+import { buildAuditExportUrl, toAuditListInput } from '~/components/admin/audit/audit-filters'
 import {
-  EMPTY_AUDIT_FILTERS,
-  buildAuditExportUrl,
-  toAuditListInput,
-  type AuditFiltersState,
-} from '~/components/admin/audit/audit-filters'
+  auditSearchSchema,
+  filtersToSearch,
+  searchToFilters,
+} from '~/components/admin/audit/audit-search'
 import { useToast } from '~/components/ui'
 import {
   listAuditFilterOptionsFn,
@@ -19,13 +20,30 @@ import {
   verifyAuditChainFn,
 } from '~/functions/audit/audit.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
+import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import type { AuditLogView, VerifyChainStatus } from '~/modules/audit/shared'
 
+declare module '@tanstack/history' {
+  interface HistoryState {
+    /** Set when this audit page was opened with "Next", so "Previous" can use the browser Back. */
+    auditPaged?: boolean
+  }
+}
+
 const PAGE_SIZE = 50
 
+const AUDIT_DEFAULTS = auditSearchSchema.parse({})
+const canonicalAuditSearch = canonicalSearchGuard(AUDIT_DEFAULTS)
+
 export const Route = createFileRoute('/$tenant/admin/_authed/audit')({
-  beforeLoad: adminGuard('audit'),
+  validateSearch: auditSearchSchema,
+  search: { middlewares: [stripSearchParams(AUDIT_DEFAULTS)] },
+  beforeLoad: (ctx) => {
+    adminGuard('audit')(ctx)
+    canonicalAuditSearch(ctx)
+  },
   component: AdminAuditPage,
 })
 
@@ -34,29 +52,36 @@ function AdminAuditPage() {
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
   const toast = useToast()
+  const router = useRouter()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const paged = useRouterState({ select: (s) => s.location.state.auditPaged === true })
   const canViewSensitive = (session?.permissions ?? []).includes('audit.view_sensitive')
 
-  const [filters, setFilters] = useState<AuditFiltersState>(EMPTY_AUDIT_FILTERS)
-  const [cursors, setCursors] = useState<Array<number | null>>([null])
+  // The outlet filter is local state (it is not part of the URL).
+  const [outletId, setOutletId] = useState('')
   const [selected, setSelected] = useState<AuditLogView | null>(null)
   const [verifyResult, setVerifyResult] = useState<VerifyChainStatus | null>(null)
-  const cursor = cursors[cursors.length - 1] ?? null
 
-  const changeFilters = useCallback((next: AuditFiltersState) => {
-    setFilters(next)
-    setCursors([null])
-  }, [])
+  const filters = searchToFilters(search, outletId)
+  const cursor = search.cursor ?? null
+
+  // Applying filters starts again from the first page, so the cursor is not carried over.
+  const changeFilters = (next: typeof filters) => {
+    setOutletId(next.outletId)
+    void navigate({ search: filtersToSearch(next), replace: true })
+  }
 
   const { data: options } = useQuery({
     queryKey: ['admin', slug, 'audit', 'options'],
     queryFn: () => listAuditFilterOptionsFn(),
   })
 
-  const { data, isLoading, isError } = useQuery({
+  const { query, busy } = useKeepPreviousQuery({
     queryKey: ['admin', slug, 'audit', 'list', filters, cursor],
     queryFn: () => listAuditFn({ data: toAuditListInput(filters, cursor, PAGE_SIZE) }),
-    placeholderData: keepPreviousData,
   })
+  const { data, isLoading, isError } = query
 
   const verifyMut = useMutation({
     mutationFn: () => verifyAuditChainFn(),
@@ -74,10 +99,31 @@ function AdminAuditPage() {
     window.location.assign(url)
   }
 
+  const goNext = () => {
+    if (data?.nextCursor == null) return
+    const nextCursor = data.nextCursor
+    void navigate({
+      search: (prev) => ({ ...prev, riskOnly: prev.riskOnly || undefined, cursor: nextCursor }),
+      state: { auditPaged: true },
+    })
+  }
+
+  const goPrev = () => {
+    if (paged) {
+      router.history.back()
+      return
+    }
+    void navigate({
+      search: (prev) => ({ ...prev, riskOnly: prev.riskOnly || undefined, cursor: undefined }),
+      replace: true,
+    })
+  }
+
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  const from = (cursors.length - 1) * PAGE_SIZE + 1
-  const to = from + rows.length - 1
+  const offset = data?.offset ?? 0
+  const from = offset + 1
+  const to = offset + rows.length
 
   return (
     <div className="flex flex-col gap-6">
@@ -111,19 +157,21 @@ function AdminAuditPage() {
       {isError ? (
         <p className="text-body text-danger-ink">{t('admin.audit.loadFailed')}</p>
       ) : (
-        <AuditTable rows={rows} loading={isLoading} pageSize={PAGE_SIZE} onSelect={setSelected} />
+        <BusyRegion busy={busy}>
+          <AuditTable rows={rows} loading={isLoading} pageSize={PAGE_SIZE} onSelect={setSelected} />
+        </BusyRegion>
       )}
 
       <AuditPager
         from={from}
         to={to}
         total={total}
-        page={cursors.length}
+        page={Math.floor(offset / PAGE_SIZE) + 1}
         totalPages={Math.max(1, Math.ceil(total / PAGE_SIZE))}
-        canPrev={cursors.length > 1}
+        canPrev={cursor !== null}
         canNext={data?.nextCursor != null}
-        onPrev={() => setCursors((c) => c.slice(0, -1))}
-        onNext={() => data?.nextCursor != null && setCursors((c) => [...c, data.nextCursor])}
+        onPrev={goPrev}
+        onNext={goNext}
       />
 
       <AuditDetailPanel

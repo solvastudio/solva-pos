@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useReportDirty } from '~/hooks/use-report-dirty'
 import {
   Button,
   Card,
@@ -18,6 +19,7 @@ import type {
   TaxRateHistoryView,
   UpdateOutletTaxSettingsInput,
 } from '~/modules/identity/shared'
+import { isTaxDraftDirty } from './settings-dirty'
 
 export interface TaxSettingsSectionProps {
   readonly tax: OutletTaxSettingsView
@@ -25,6 +27,7 @@ export interface TaxSettingsSectionProps {
   readonly isPending?: boolean
   readonly onSaveTaxSettings: (input: UpdateOutletTaxSettingsInput) => Promise<void>
   readonly onAddTaxRate: (input: AddTaxRateInput) => Promise<void>
+  readonly onDirtyChange?: (dirty: boolean) => void
 }
 
 export function TaxSettingsSection({
@@ -33,6 +36,7 @@ export function TaxSettingsSection({
   isPending = false,
   onSaveTaxSettings,
   onAddTaxRate,
+  onDirtyChange,
 }: TaxSettingsSectionProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
@@ -66,6 +70,18 @@ export function TaxSettingsSection({
     setServiceChargeRate(tax.serviceChargeRate)
     setServiceChargeTaxable(tax.serviceChargeTaxable)
   }, [tax])
+
+  useReportDirty(
+    isTaxDraftDirty(tax, {
+      taxProfile,
+      priceTaxMode,
+      cashRoundingUnit,
+      serviceChargeEnabled,
+      serviceChargeRate,
+      serviceChargeTaxable,
+    }),
+    onDirtyChange,
+  )
 
   const columns: readonly DataTableColumn<TaxRateHistoryView>[] = [
     {
