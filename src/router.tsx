@@ -4,7 +4,7 @@ import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query
 import { NotFoundView } from '~/components/layout/NotFoundView'
 import { AdminPendingView } from '~/components/layout/AdminRouteStates'
 import { parseStringSearch, stringifyStringSearch } from '~/lib/search/string-search'
-import { ensureAdminI18n, needsAdminI18n } from '~/i18n'
+import { changeLocale, ensureAdminI18n, needsAdminI18n } from '~/i18n'
 import { createAdminForbiddenHandler } from '~/lib/admin-nav/forbidden-error'
 import { routeTree } from './routeTree.gen'
 
@@ -43,11 +43,13 @@ export function getRouter() {
     defaultPendingMs: 200,
     defaultPendingMinMs: 300,
     // `beforeLoad` does not re-run for the server-rendered match on first load, so the admin dictionary
-    // must be ready before hydration or the client renders raw keys (React hydration error #418).
+    // and the server's language (named by `<html lang>`) must be in place before hydration, or the
+    // client renders raw keys or text in another language (React hydration error #418).
     hydrate: async () => {
       if (needsAdminI18n(window.location.pathname)) {
         await ensureAdminI18n()
       }
+      await changeLocale(document.documentElement.lang === 'en' ? 'en-US' : 'id-ID')
     },
   })
 
