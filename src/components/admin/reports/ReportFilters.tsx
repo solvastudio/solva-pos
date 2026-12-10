@@ -69,7 +69,7 @@ export function ReportFilters({
           e.preventDefault()
           void onSubmit()
         }}
-        className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between"
+        className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between"
       >
         <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label={t('admin.report.filterOutletsLabel')} htmlFor={`${idPrefix}-outlet`}>
@@ -120,7 +120,8 @@ export function ReportFilters({
           ) : null}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* On one row, the top margin equals the field label height so the buttons line up with the inputs. */}
+        <div className="flex flex-wrap items-center gap-2 lg:mt-6.5">
           {onResetRange && !bothEmpty ? (
             <Button type="button" variant="ghost" size="md" onClick={onResetRange}>
               {t('admin.report.rangeResetButton')}

@@ -218,7 +218,7 @@ function AdminStockCardPage() {
       </div>
 
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-wrap items-start gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           range.submit()
@@ -239,14 +239,17 @@ function AdminStockCardPage() {
         >
           <DateInput id="card-to" value={range.toDraft} onChange={range.setToDraft} />
         </Field>
-        <Button type="submit" variant="primary" size="md">
-          {t('admin.stock.card.apply')}
-        </Button>
-        {search.from || search.to ? (
-          <Button type="button" variant="ghost" size="md" onClick={range.reset}>
-            {t('admin.report.rangeResetButton')}
+        {/* The top margin equals the field label height, so the buttons line up with the inputs. */}
+        <div className="mt-6.5 flex gap-3">
+          <Button type="submit" variant="primary" size="md">
+            {t('admin.stock.card.apply')}
           </Button>
-        ) : null}
+          {search.from || search.to ? (
+            <Button type="button" variant="ghost" size="md" onClick={range.reset}>
+              {t('admin.report.rangeResetButton')}
+            </Button>
+          ) : null}
+        </div>
       </form>
 
       {data ? <ReportRangeNote range={{ kind: 'single', ...data.range }} outlets={[]} /> : null}
