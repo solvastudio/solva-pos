@@ -65,7 +65,7 @@ test.describe('F1-K01 K09 K10: Tenant URL routing, cross-tenant rejection, multi
         expect(suspendRes.status()).toBe(200)
 
         await page.goto('/beta')
-        await expect(page.locator('h1')).toContainText(/Suspended|Ditangguhkan|tidak tersedia/i)
+        await expect(page.locator('h1')).toContainText(/Service unavailable|Layanan tidak tersedia/i)
       } finally {
         await opCtx.request.post(
           `${baseURL}/platform/api/tenants/${state.tenants.beta.id}/status`,

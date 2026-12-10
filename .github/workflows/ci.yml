@@ -36,7 +36,10 @@ jobs:
           DATABASE_URL: postgres://solva_app_login:solva_app_dev@localhost:5432/solva_test
           DATABASE_OWNER_URL: postgres://solva_owner:solva_owner_dev@localhost:5432/solva_test
       - run: npm run test:nginx
+      # The build prerenders the POS shell by starting the server, which refuses to boot without APP_ENV.
       - run: npm run build
+        env:
+          APP_ENV: development
       - run: npm run guard:bundle
       - run: npm run size
 
@@ -65,6 +68,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e:build
+        env:
+          APP_ENV: development
       # Note: full `npm run gate:f3` / `npm run gate:mvp` (with FC_NUM_RUNS=200 & bench) is run manually/nightly before release.
       - name: Run Playwright F1..F5 E2E acceptance suite
         run: npm run test:e2e
