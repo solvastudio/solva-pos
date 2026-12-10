@@ -127,27 +127,35 @@ interface NormalizedAdjLine {
   readonly fromMenuPortions: Qty | null
 }
 
-/** Expands `portions` of one menu SKU into ingredient base quantities from the current recipe, no modifiers (BR-STK-042). */
-async function expandMenu(
+/**
+ * Expands portions of menu SKUs into ingredient base quantities from the current recipes, no modifiers
+ * (BR-STK-042). Returns one ingredient list per input, in input order.
+ */
+async function expandMenus(
   tx: TenantTx,
   tenantId: string,
-  menuSkuId: string,
-  portions: Qty,
-): Promise<MenuIngredient[]> {
-  if (cmpQty(portions, ZERO_QTY) <= 0) fail('admin.stock.err.qtyPositive')
+  menus: readonly { readonly menuSkuId: string; readonly portions: Qty }[],
+): Promise<MenuIngredient[][]> {
+  // No menu line means no F&B requirement: retail tenants must pass through here.
+  if (menus.length === 0) return []
+  if (menus.some((m) => cmpQty(m.portions, ZERO_QTY) <= 0)) fail('admin.stock.err.qtyPositive')
   await assertTenantAllowsFnb(tx, tenantId)
-  const types = await getSkuProductTypes(tx, tenantId, [menuSkuId])
-  if (types.get(menuSkuId)?.productType !== 'MENU_FNB') fail('admin.stock.err.skuInvalid')
+  const menuSkuIds = [...new Set(menus.map((m) => m.menuSkuId))]
+  const types = await getSkuProductTypes(tx, tenantId, menuSkuIds)
+  const recipes = await getRecipeFor(tx, tenantId, menuSkuIds)
 
-  const recipe = (await getRecipeFor(tx, tenantId, [menuSkuId])).get(menuSkuId) ?? []
-  if (recipe.length === 0) fail('admin.stock.err.menuNoRecipe')
+  const expanded = menus.map(({ menuSkuId, portions }) => {
+    if (types.get(menuSkuId)?.productType !== 'MENU_FNB') fail('admin.stock.err.skuInvalid')
+    const recipe = recipes.get(menuSkuId) ?? []
+    if (recipe.length === 0) fail('admin.stock.err.menuNoRecipe')
+    const effective = effectiveIngredients(recipe, [], portions).filter(
+      (e) => cmpQty(parseQty(e.qty), ZERO_QTY) > 0,
+    )
+    if (effective.length === 0) fail('admin.stock.err.menuNoRecipe')
+    return effective
+  })
 
-  const effective = effectiveIngredients(recipe, [], portions).filter(
-    (e) => cmpQty(parseQty(e.qty), ZERO_QTY) > 0,
-  )
-  if (effective.length === 0) fail('admin.stock.err.menuNoRecipe')
-
-  const ingIds = effective.map((e) => e.ingredientSkuId)
+  const ingIds = [...new Set(expanded.flat().map((e) => e.ingredientSkuId))]
   const uomRes = await tx.execute<{ sku_id: string; base_uom_id: string; base_uom_code: string }>(sql`
     SELECT s.id AS sku_id, p.base_uom_id, u.code AS base_uom_code
     FROM sku s
@@ -157,18 +165,20 @@ async function expandMenu(
       AND s.id IN (${sql.join(ingIds.map((id) => sql`${id}::uuid`), sql`, `)})`)
   const uomBySku = new Map(uomRes.rows.map((r) => [r.sku_id, r]))
 
-  return effective
-    .map((e) => {
-      const u = uomBySku.get(e.ingredientSkuId)
-      if (!u) fail('admin.stock.err.skuInvalid')
-      return {
-        skuId: e.ingredientSkuId,
-        qtyBase: parseQty(e.qty),
-        baseUomId: u.base_uom_id,
-        baseUomCode: u.base_uom_code,
-      }
-    })
-    .sort((a, b) => (a.skuId < b.skuId ? -1 : a.skuId > b.skuId ? 1 : 0))
+  return expanded.map((effective) =>
+    effective
+      .map((e) => {
+        const u = uomBySku.get(e.ingredientSkuId)
+        if (!u) fail('admin.stock.err.skuInvalid')
+        return {
+          skuId: e.ingredientSkuId,
+          qtyBase: parseQty(e.qty),
+          baseUomId: u.base_uom_id,
+          baseUomCode: u.base_uom_code,
+        }
+      })
+      .sort((a, b) => (a.skuId < b.skuId ? -1 : a.skuId > b.skuId ? 1 : 0)),
+  )
 }
 
 export async function previewMenuWaste(
@@ -179,8 +189,8 @@ export async function previewMenuWaste(
   const portions = parseQty(input.portions)
   if (cmpQty(portions, ZERO_QTY) <= 0) fail('admin.stock.err.qtyPositive')
   return withTenant(actor.tenantId, async (tx) => {
-    const items = await expandMenu(tx, actor.tenantId, input.menuSkuId, portions)
-    return items.map((m) => ({
+    const [items] = await expandMenus(tx, actor.tenantId, [{ menuSkuId: input.menuSkuId, portions }])
+    return items!.map((m) => ({
       skuId: m.skuId,
       uomId: m.baseUomId,
       uomCode: m.baseUomCode,
@@ -230,11 +240,12 @@ async function normalizeAdjLines(
     }
   }
 
-  // Expand each distinct (menuSkuId, portions) group once.
-  for (const grp of menuGroups.values()) {
-    const ingredients = await expandMenu(tx, tenantId, grp.menuSkuId, grp.portions)
-    grp.items = new Map(ingredients.map((m) => [m.skuId, m]))
-  }
+  // Expand every distinct (menuSkuId, portions) group in one batch.
+  const groups = [...menuGroups.values()]
+  const ingredientsByGroup = await expandMenus(tx, tenantId, groups)
+  groups.forEach((grp, i) => {
+    grp.items = new Map(ingredientsByGroup[i]!.map((m) => [m.skuId, m]))
+  })
 
   // Look up sku_uom factors for all non-menu lines in one query.
   const factorByKey = new Map<string, string>()
@@ -524,47 +535,6 @@ export async function postStockAdjustment(actor: IdentityAuthActor, id: string):
 
 export async function previewStockAdjustment(actor: IdentityAuthActor, id: string): Promise<AdjPostResult> {
   return previewInRollback(actor.tenantId, (tx) => postAdjCore(tx, actor, id))
-}
-
-export async function listStockAdjustments(
-  actor: IdentityAuthActor,
-  filter: { outletId?: string } = {},
-): Promise<AdjListRow[]> {
-  requireActorPermission(actor, 'inventory.stock_adjust', filter.outletId ? { outletId: filter.outletId } : undefined)
-  const scope = scopeOf(actor)
-  if (filter.outletId) assertOutletInScope(scope, filter.outletId)
-  if (scope !== null && scope.length === 0) return []
-
-  return withTenant(actor.tenantId, async (tx) => {
-    const conds = [eq(adjTable.tenantId, actor.tenantId)]
-    if (filter.outletId) conds.push(eq(adjTable.outletId, filter.outletId))
-    else if (scope !== null) conds.push(inArray(adjTable.outletId, [...scope]))
-
-    const rows = await tx
-      .select({
-        id: adjTable.id,
-        docNo: adjTable.docNo,
-        status: adjTable.status,
-        outletId: adjTable.outletId,
-        businessDate: adjTable.businessDate,
-        reason: adjTable.reason,
-        lineCount: sql<number>`(SELECT count(*)::int FROM stock_adjustment_line l WHERE l.tenant_id = ${adjTable.tenantId} AND l.stock_adjustment_id = ${adjTable.id})`,
-      })
-      .from(adjTable)
-      .where(and(...conds))
-      .orderBy(desc(adjTable.businessDate), desc(adjTable.createdAt))
-      .limit(200)
-
-    return rows.map((r) => ({
-      id: r.id,
-      docNo: r.docNo,
-      status: r.status as AdjListRow['status'],
-      outletId: r.outletId,
-      businessDate: r.businessDate,
-      reason: r.reason as StockAdjustmentReason,
-      lineCount: Number(r.lineCount),
-    }))
-  })
 }
 
 export async function listAdjPage(

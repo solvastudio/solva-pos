@@ -383,4 +383,17 @@ describe('UOM & Barcode CSV export/import', () => {
       code: 'FORBIDDEN',
     })
   })
+
+  it('13. turns a unique violation at commit into a "run preview again" error', async () => {
+    const fx = await setupUomFixture('uom-race')
+    const pakSu = await addSkuUom(fx.owner, { skuId: fx.sku1Id, uomId: fx.pak.id, conversionFactor: '6' })
+    const csv = ['sku_code,uom,factor,is_base,barcode', 'KOPI-01,pak,6,N,8991009990001'].join('\n')
+    const preview = await previewUomImport(fx.owner, csv, 'uoms.csv', 'update')
+    expect(preview.valid).toBe(true)
+
+    // Someone else adds a primary barcode to the same unit before the commit.
+    await addBarcode(fx.owner, { skuUomId: pakSu.id, barcode: '8991009990002' })
+
+    await expect(commitUomImport(fx.owner, preview.token!)).rejects.toThrow(/Data changed since preview/)
+  })
 })

@@ -267,11 +267,6 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
       .set({ status: 'SENT', sentAt: nowIso, sentBy: actor.appUserId, docNo, updatedAt: nowIso })
       .where(and(eq(transferTable.tenantId, actor.tenantId), eq(transferTable.id, id)))
 
-    await resolveStockMinus(tx, {
-      tenantId: actor.tenantId,
-      outletId: cur.fromOutletId,
-      skuIds: [],
-    })
     await auditInventoryEvent(tx, {
       action: 'transfer.sent',
       entityType: 'transfer',

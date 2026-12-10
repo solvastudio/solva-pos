@@ -208,61 +208,6 @@ export async function tombstoneAttributeValueRow(
     .where(and(eq(attributeValue.tenantId, tenantId), eq(attributeValue.id, id), isNull(attributeValue.deletedAt)))
 }
 
-export async function tombstoneProductAttributeRow(
-  tx: TenantTx,
-  tenantId: string,
-  actorUserId: string | null,
-  id: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(productAttribute)
-    .set({ deletedAt: nowIso, updatedAt: nowIso, updatedBy: actorUserId })
-    .where(
-      and(
-        eq(productAttribute.tenantId, tenantId),
-        eq(productAttribute.id, id),
-        isNull(productAttribute.deletedAt),
-      ),
-    )
-}
-
-export async function insertSkuRow(
-  tx: TenantTx,
-  w: MasterWriter,
-  params: {
-    id: string
-    productId: string
-    skuCode: string
-    variantLabel: string | null
-    isDefault: boolean
-    isActive: boolean
-    sortOrder: number
-    nowIso: string
-  },
-): Promise<SkuRow> {
-  const rows = await tx
-    .insert(sku)
-    .values({
-      id: params.id,
-      tenantId: w.tenantId,
-      version: w.version,
-      createdAt: params.nowIso,
-      updatedAt: params.nowIso,
-      createdBy: w.actorUserId,
-      updatedBy: w.actorUserId,
-      deletedAt: null,
-      productId: params.productId,
-      skuCode: params.skuCode,
-      variantLabel: params.variantLabel,
-      isDefault: params.isDefault,
-      isActive: params.isActive,
-      sortOrder: params.sortOrder,
-    })
-    .returning(skuSelect)
-  return rows[0]!
-}
-
 export async function updateSkuRow(
   tx: TenantTx,
   w: MasterWriter,
@@ -485,19 +430,6 @@ export async function listSkusByIds(
     out.push(...rows)
   }
   return out
-}
-
-export async function listAllActiveSkus(
-  tx: TenantTx,
-  tenantId: string,
-  limit = 20_000,
-): Promise<SkuRow[]> {
-  return tx
-    .select(skuSelect)
-    .from(sku)
-    .where(and(eq(sku.tenantId, tenantId), isNull(sku.deletedAt)))
-    .orderBy(asc(sku.productId), asc(sku.sortOrder), asc(sku.skuCode), asc(sku.id))
-    .limit(limit)
 }
 
 export async function listProductAttributesByProductIds(

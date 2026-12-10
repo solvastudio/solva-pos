@@ -25,13 +25,15 @@ export function HandoverDialog({
   onConfirm,
 }: HandoverDialogProps) {
   const { t } = useTranslation()
-  const [selectedRegId, setSelectedRegId] = useState<string>('')
+  const [pickedRegId, setPickedRegId] = useState<string>('')
+  // The first register until the user picks one; the list may load or refresh while the dialog is open.
+  const selectedRegId = cashierRegisters.some((reg) => reg.id === pickedRegId)
+    ? pickedRegId
+    : (cashierRegisters[0]?.id ?? '')
 
   useEffect(() => {
-    if (open) {
-      setSelectedRegId(cashierRegisters[0]?.id ?? '')
-    }
-  }, [cashierRegisters, open])
+    if (open) setPickedRegId('')
+  }, [open])
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -61,7 +63,7 @@ export function HandoverDialog({
                     type="radio"
                     name="handover-target-register"
                     checked={selectedRegId === reg.id}
-                    onChange={() => setSelectedRegId(reg.id)}
+                    onChange={() => setPickedRegId(reg.id)}
                     className="size-4 accent-action"
                   />
                   <span className="font-medium text-ink">{reg.name}</span>

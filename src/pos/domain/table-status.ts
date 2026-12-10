@@ -75,56 +75,6 @@ function mergeOpenBills(
  * Derives table card visual status strictly from merged local + snapshot OPEN bills
  * (`BR-FNB-001/007/010`, `DESIGN §2.1.6`). Mixed own/other bills prioritize `OCCUPIED`.
  */
-export function deriveTableStatus(
-  tableId: string,
-  localBills: readonly BillRecord[],
-  snapshotBills: readonly BillSnapshotRecord[],
-  currentDeviceId: string,
-): DerivedTableStatus {
-  const bills = mergeOpenBills(
-    localBills.filter((b) => b.table_id === tableId),
-    snapshotBills.filter((s) => s.table_id === tableId),
-  )
-
-  if (bills.length === 0) {
-    return { status: 'EMPTY', billCount: 0, updatedAt: null, bills: [] }
-  }
-
-  let updatedAt: string | null = null
-  for (const b of bills) {
-    if (b.lastEventAt && (!updatedAt || b.lastEventAt > updatedAt)) {
-      updatedAt = b.lastEventAt
-    }
-  }
-
-  const allAwaitingPayment = bills.every((b) => b.isAwaitingPayment)
-  if (allAwaitingPayment) {
-    return {
-      status: 'AWAITING_PAYMENT',
-      billCount: bills.length,
-      updatedAt,
-      bills,
-    }
-  }
-
-  const hasOwn = bills.some((b) => b.leaseDeviceId === currentDeviceId)
-  if (!hasOwn) {
-    return {
-      status: 'LOCKED_OTHER',
-      billCount: bills.length,
-      updatedAt,
-      bills,
-    }
-  }
-
-  return {
-    status: 'OCCUPIED',
-    billCount: bills.length,
-    updatedAt,
-    bills,
-  }
-}
-
 export function groupBillsByTable(
   tableIds: readonly string[],
   localBills: readonly BillRecord[],

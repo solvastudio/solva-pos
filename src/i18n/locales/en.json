@@ -824,7 +824,10 @@
       "noOpenShiftTitle": "No active shift",
       "noOpenShiftDesc": "Open a shift to begin selling on this register.",
       "openShiftButton": "Open Shift",
-      "errorGeneric": "Unable to close shift."
+      "errorGeneric": "Unable to close shift.",
+      "printRecapButton": "Print recap",
+      "printRecapQueued": "Shift recap added to the print queue.",
+      "printRecapFailed": "Unable to create the shift recap."
     },
     "more": {
       "title": "More Operations",
@@ -848,6 +851,7 @@
       "testFailed": "Test print failed. Check printer connection.",
       "dismissJob": "Dismiss",
       "retryJob": "Reprint",
+      "retryJobFailed": "Could not reprint. The job is still in the list.",
       "noFailedJobs": "No failed print jobs.",
       "jobKindRECEIPT": "Receipt",
       "jobKindREPRINT": "Reprint",

@@ -8,10 +8,10 @@ import {
   getStocktake,
   getTransfer,
   listGr,
-  listStocktakes,
+  listStocktakesPage,
   listSuppliers,
   listTransferDestinations,
-  listTransfers,
+  listTransfersPage,
   postGr,
   reportR02,
   saveGrDraft,
@@ -38,6 +38,17 @@ function scopedActor(
     outletIds,
     roleCodes: ['MANAGER'],
   }
+}
+
+/** Explicit dates: without them the paged lists only cover the last 30 business days. */
+const WINDOW = { page: 1, dateFrom: '2020-01-01', dateTo: '2030-12-31' }
+
+async function transferRows(actor: IdentityAuthActor, outletId?: string) {
+  return (await listTransfersPage(actor, { ...WINDOW, outletId })).rows
+}
+
+async function stocktakeRows(actor: IdentityAuthActor) {
+  return (await listStocktakesPage(actor, WINDOW)).rows
 }
 
 describe('inventory outlet scope for list and detail reads, and supplier permissions', () => {
@@ -77,8 +88,8 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
 
     // Tenant-wide actor sees everything.
     expect((await listGr(t.actor)).length).toBeGreaterThan(0)
-    expect((await listTransfers(t.actor)).map((r) => r.id)).toEqual([transfer.id])
-    expect((await listStocktakes(t.actor)).map((r) => r.id)).toEqual([stocktake.id])
+    expect((await transferRows(t.actor)).map((r) => r.id)).toEqual([transfer.id])
+    expect((await stocktakeRows(t.actor)).map((r) => r.id)).toEqual([stocktake.id])
 
     // Detail lines carry the catalog labels of their SKU.
     const transferDetail = await getTransfer(t.actor, transfer.id)
@@ -93,23 +104,23 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
     const grA = await listGr(managerA)
     expect(grA.length).toBeGreaterThan(0)
     expect(grA.every((r) => r.outletId === t.outletA)).toBe(true)
-    expect((await listTransfers(managerA)).map((r) => r.id)).toEqual([transfer.id])
-    expect((await listStocktakes(managerA)).map((r) => r.id)).toEqual([stocktake.id])
+    expect((await transferRows(managerA)).map((r) => r.id)).toEqual([transfer.id])
+    expect((await stocktakeRows(managerA)).map((r) => r.id)).toEqual([stocktake.id])
     await expect(getStocktake(managerA, stocktake.id)).resolves.toMatchObject({ id: stocktake.id })
 
     // Outlet B manager sees the transfer (destination) but not the A receipt or stocktake.
     expect(await listGr(managerB)).toEqual([])
-    expect((await listTransfers(managerB)).map((r) => r.id)).toEqual([transfer.id])
-    expect(await listStocktakes(managerB)).toEqual([])
+    expect((await transferRows(managerB)).map((r) => r.id)).toEqual([transfer.id])
+    expect(await stocktakeRows(managerB)).toEqual([])
     await expect(getTransfer(managerB, transfer.id)).resolves.toMatchObject({ id: transfer.id })
     await expect(getStocktake(managerB, stocktake.id)).rejects.toMatchObject({ code: 'FORBIDDEN' })
 
     // An actor with an unrelated outlet sees nothing and cannot filter by an outlet outside its scope.
     expect(await listGr(outsider)).toEqual([])
-    expect(await listTransfers(outsider)).toEqual([])
-    expect(await listStocktakes(outsider)).toEqual([])
+    expect(await transferRows(outsider)).toEqual([])
+    expect(await stocktakeRows(outsider)).toEqual([])
     await expect(getTransfer(outsider, transfer.id)).rejects.toMatchObject({ code: 'FORBIDDEN' })
-    await expect(listTransfers(outsider, { outletId: t.outletA })).rejects.toMatchObject({
+    await expect(transferRows(outsider, t.outletA)).rejects.toMatchObject({
       code: 'FORBIDDEN',
     })
   })

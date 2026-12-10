@@ -52,40 +52,6 @@ export async function listTransferDestinations(actor: IdentityAuthActor): Promis
   })
 }
 
-export async function listTransfers(actor: IdentityAuthActor, filter: { outletId?: string } = {}): Promise<TransferListRow[]> {
-  requireActorPermission(actor, 'inventory.manage')
-  const scope = scopeOf(actor)
-  if (filter.outletId) {
-    assertOutletInScope(scope, filter.outletId)
-  }
-  return withTenant(actor.tenantId, async (tx) => {
-    const rows = await tx
-      .select({
-        id: transferTable.id,
-        docNo: transferTable.docNo,
-        status: transferTable.status,
-        fromOutletId: transferTable.outletId,
-        toOutletId: transferTable.toOutletId,
-        businessDate: transferTable.businessDate,
-        cancelReason: transferTable.cancelReason,
-      })
-      .from(transferTable)
-      .where(
-        and(
-          filter.outletId
-            ? sql`(${transferTable.outletId} = ${filter.outletId}::uuid OR ${transferTable.toOutletId} = ${filter.outletId}::uuid)`
-            : sql`true`,
-          scope === null
-            ? sql`true`
-            : sql`(${outletInScopeSql(sql`${transferTable.outletId}`, scope)} OR ${outletInScopeSql(sql`${transferTable.toOutletId}`, scope)})`,
-        ),
-      )
-      .orderBy(desc(transferTable.businessDate), asc(transferTable.docNo))
-      .limit(200)
-    return rows
-  })
-}
-
 export async function listTransfersPage(
   actor: IdentityAuthActor,
   query: StockDocListQuery,
@@ -151,38 +117,6 @@ export interface StocktakeListRow {
   readonly businessDate: string
   readonly postedAt: string | null
   readonly cancelReason: string | null
-}
-
-export async function listStocktakes(actor: IdentityAuthActor, filter: { outletId?: string } = {}): Promise<StocktakeListRow[]> {
-  requireActorPermission(actor, 'inventory.manage')
-  const scope = scopeOf(actor)
-  if (filter.outletId) {
-    assertOutletInScope(scope, filter.outletId)
-  }
-  return withTenant(actor.tenantId, async (tx) => {
-    const base = tx
-      .select({
-        id: stocktakeTable.id,
-        docNo: stocktakeTable.docNo,
-        status: stocktakeTable.status,
-        outletId: stocktakeTable.outletId,
-        scope: stocktakeTable.scope,
-        businessDate: stocktakeTable.businessDate,
-        postedAt: stocktakeTable.postedAt,
-        cancelReason: stocktakeTable.cancelReason,
-      })
-      .from(stocktakeTable)
-    const rows = await base
-      .where(
-        and(
-          filter.outletId ? eq(stocktakeTable.outletId, filter.outletId) : undefined,
-          scope === null ? undefined : outletInScopeSql(sql`${stocktakeTable.outletId}`, scope),
-        ),
-      )
-      .orderBy(desc(stocktakeTable.businessDate))
-      .limit(200)
-    return rows
-  })
 }
 
 export async function listStocktakesPage(

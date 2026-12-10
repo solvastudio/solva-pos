@@ -82,7 +82,6 @@ export const graDraftSchema = z.object({
   lines: z.array(graLineSchema).min(1).max(200),
 })
 
-export const graListSchema = z.object({ outletId: uuid.optional(), goodsReceiptId: uuid.optional() })
 export const goodsReceiptIdSchema = z.object({ goodsReceiptId: uuid })
 
 export const idSchema = z.object({ id: uuid })
@@ -180,8 +179,6 @@ export const grrDraftSchema = z.object({
   lines: z.array(grrLineSchema).min(1).max(200),
 })
 
-export const grrListSchema = z.object({ outletId: uuid.optional(), goodsReceiptId: uuid.optional() })
-
 const adjReason = z.enum(['RUSAK', 'KEDALUWARSA', 'KONSUMSI_INTERNAL', 'SAMPEL_PROMO', 'HILANG', 'DITEMUKAN', 'LAINNYA'])
 
 export const adjLineSchema = z.object({
@@ -201,8 +198,6 @@ export const adjDraftSchema = z.object({
   note: z.string().trim().max(500).nullable().optional(),
   lines: z.array(adjLineSchema).min(1).max(500),
 })
-
-export const adjListSchema = z.object({ outletId: uuid.optional() })
 
 export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString })
 

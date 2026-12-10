@@ -31,7 +31,7 @@ import {
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { WedgeBuffer } from '~/pos/scanner/wedge-buffer'
 import { detectCapabilities } from '~/pos/session/capabilities'
-import { reprintCreditNote, reprintSale } from '~/pos/usecases/print/reprint'
+import { retryFailedPrintJob } from '~/pos/usecases/print/reprint'
 
 export interface SettingsScreenProps {
   tenant: string
@@ -160,13 +160,13 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
     setStorageInfo({ persist: st.persist, usedPct: st.usedPct })
   }
 
-  async function handleRetryFailedJob(jobId: string, kind: string, entityId: string) {
+  async function handleRetryFailedJob(job: Parameters<typeof retryFailedPrintJob>[1]) {
     if (!shell.db) return
-    await dismissPrintJob(shell.db, jobId)
-    if (kind === 'CREDIT_NOTE') {
-      await reprintCreditNote(shell.db, entityId)
-    } else {
-      await reprintSale(shell.db, entityId)
+    try {
+      await retryFailedPrintJob(shell.db, job)
+    } catch {
+      showToast({ tone: 'danger', message: t('pos.print.retryJobFailed') })
+      return
     }
     void kickActivePrintQueue()
   }
@@ -403,16 +403,16 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
                         ) : null}
                       </div>
                       <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="tonal"
-                          size="sm"
-                          onClick={() =>
-                            void handleRetryFailedJob(job.id, job.kind, job.entity_id)
-                          }
-                        >
-                          {t('pos.print.retryJob')}
-                        </Button>
+                        {job.kind !== 'CASH_DRAWER' ? (
+                          <Button
+                            type="button"
+                            variant="tonal"
+                            size="sm"
+                            onClick={() => void handleRetryFailedJob(job)}
+                          >
+                            {t('pos.print.retryJob')}
+                          </Button>
+                        ) : null}
                         <Button
                           type="button"
                           variant="ghost"

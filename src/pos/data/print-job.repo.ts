@@ -161,6 +161,20 @@ export async function markPrintJobFailed(
   })
 }
 
+/** Puts a failed job back in the queue with a fresh round of automatic attempts. */
+export async function requeueFailedPrintJob(
+  db: SolvaDb,
+  id: string,
+  nowIso: string,
+): Promise<void> {
+  await db.print_job.update(id, {
+    status: 'QUEUED',
+    attempts: 0,
+    last_error: null,
+    updated_at: nowIso,
+  })
+}
+
 export async function dismissPrintJob(db: SolvaDb, id: string): Promise<void> {
   await db.print_job.delete(id)
 }

@@ -450,11 +450,12 @@ export async function createProduct(
         }
       }
 
-      for (const availRow of result.availability) {
-        if (availRow.status === 'UNAVAILABLE') {
-          await appendAudit(
-            tx,
-            {
+      await appendAuditBatch(
+        tx,
+        result.availability
+          .filter((availRow) => availRow.status === 'UNAVAILABLE')
+          .map(
+            (availRow): AuditEntryInput => ({
               action: 'availability.changed',
               entityType: 'item_outlet_availability',
               entityId: availRow.id,
@@ -470,11 +471,10 @@ export async function createProduct(
               entityLabel: result.product.name,
               rootEntityType: 'product',
               rootEntityId: productId,
-            },
-            { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-          )
-        }
-      }
+            }),
+          ),
+        { newId: () => newIdFrom(deps), nowIso: () => nowIso },
+      )
 
       return { ...result, version }
     })

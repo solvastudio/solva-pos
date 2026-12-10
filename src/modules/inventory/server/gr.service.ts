@@ -672,22 +672,24 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
     const bd = await outletBusinessDateNow(tx, actor.tenantId, cur.outletId, nowIso)
 
     // Update lines before marking the parent POSTED so the immutability trigger allows recomputed columns.
-    for (let i = 0; i < lines.length; i += 1) {
-      const l = lines[i]!
+    // One statement for every line (the contract caps a goods receipt at 200 lines).
+    const costRows = lines.map((l, i) => {
       const c = costs.lines[i]!
-      await tx
-        .update(grLineTable)
-        .set({
-          lineValue: c.lineValue,
-          lineDiscount: c.lineDiscount,
-          lineNet: c.lineNet,
-          docDiscountAlloc: c.docDiscountAlloc,
-          chargeAlloc: c.chargeAlloc,
-          ppnAlloc: c.ppnAlloc,
-          costValue: c.costValue,
-        })
-        .where(and(eq(grLineTable.tenantId, actor.tenantId), eq(grLineTable.id, l.id)))
-    }
+      return sql`(${l.id}::uuid, ${c.lineValue}::bigint, ${c.lineDiscount}::bigint, ${c.lineNet}::bigint, ${c.docDiscountAlloc}::bigint, ${c.chargeAlloc}::bigint, ${c.ppnAlloc}::bigint, ${c.costValue}::bigint)`
+    })
+    await tx.execute(sql`
+      UPDATE goods_receipt_line AS l SET
+        line_value = v.line_value,
+        line_discount = v.line_discount,
+        line_net = v.line_net,
+        doc_discount_alloc = v.doc_discount_alloc,
+        charge_alloc = v.charge_alloc,
+        ppn_alloc = v.ppn_alloc,
+        cost_value = v.cost_value
+      FROM (VALUES ${sql.join(costRows, sql`, `)})
+        AS v(id, line_value, line_discount, line_net, doc_discount_alloc, charge_alloc, ppn_alloc, cost_value)
+      WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.id = v.id
+    `)
 
     const docNo = await nextDocNo(tx, {
       tenantId: actor.tenantId,

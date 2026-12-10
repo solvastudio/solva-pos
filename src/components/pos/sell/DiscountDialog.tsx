@@ -74,6 +74,7 @@ export function DiscountDialog({
   )
   const [pinDialogOpen, setPinDialogOpen] = useState(false)
 
+  // Fill the form on open only: the parent passes new objects whenever a sync re-renders it.
   useEffect(() => {
     if (!open) {
       setPinDialogOpen(false)
@@ -88,7 +89,8 @@ export function DiscountDialog({
     setMode(cur?.type ?? 'PERCENT')
     setPctText(cur?.type === 'PERCENT' ? cur.pct ?? '' : '')
     setNominal(cur?.type === 'NOMINAL' ? cur.input ?? null : null)
-  }, [cart.billDiscount, open, target])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const proposedDiscount = useMemo<CartDiscount | null>(() => {
     if (mode === 'PERCENT') {

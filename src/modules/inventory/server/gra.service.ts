@@ -648,53 +648,6 @@ export async function previewGrAdjustment(actor: IdentityAuthActor, id: string):
   return previewInRollback(actor.tenantId, (tx) => postGraCore(tx, actor, id))
 }
 
-export async function listGrAdjustments(
-  actor: IdentityAuthActor,
-  filter?: { outletId?: string; goodsReceiptId?: string },
-): Promise<GraListRow[]> {
-  requireActorPermission(actor, 'inventory.cost_adjust')
-  const scope = scopeOf(actor)
-  if (filter?.outletId) assertOutletInScope(scope, filter.outletId)
-  if (scope !== null && scope.length === 0) return []
-  const canViewCost = actor.permissions.has('inventory.view_cost')
-  return withTenant(actor.tenantId, async (tx) => {
-    const rows = await tx
-      .select({
-        id: graTable.id,
-        docNo: graTable.docNo,
-        status: graTable.status,
-        outletId: graTable.outletId,
-        businessDate: graTable.businessDate,
-        goodsReceiptId: graTable.goodsReceiptId,
-        grDocNo: grTable.docNo,
-        reason: graTable.reason,
-        totalCostDelta: graTable.totalCostDelta,
-      })
-      .from(graTable)
-      .innerJoin(grTable, and(eq(grTable.tenantId, graTable.tenantId), eq(grTable.id, graTable.goodsReceiptId)))
-      .where(
-        and(
-          eq(graTable.tenantId, actor.tenantId),
-          filter?.outletId ? eq(graTable.outletId, filter.outletId) : sql`true`,
-          filter?.goodsReceiptId ? eq(graTable.goodsReceiptId, filter.goodsReceiptId) : sql`true`,
-          scope === null ? sql`true` : inArray(graTable.outletId, [...scope]),
-        ),
-      )
-      .orderBy(desc(graTable.businessDate), desc(graTable.docNo))
-    return rows.map((r) => ({
-      id: r.id,
-      docNo: r.docNo,
-      status: r.status as GraListRow['status'],
-      outletId: r.outletId,
-      businessDate: r.businessDate,
-      goodsReceiptId: r.goodsReceiptId,
-      grDocNo: r.grDocNo,
-      reason: r.reason as GrAdjustmentReason,
-      totalCostDelta: canViewCost ? r.totalCostDelta : null,
-    }))
-  })
-}
-
 export async function listGraPage(
   actor: IdentityAuthActor,
   query: StockDocListQuery,

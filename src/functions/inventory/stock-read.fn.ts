@@ -1,10 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
-  adjListSchema,
   goodsReceiptIdSchema,
-  graListSchema,
-  grrListSchema,
   idSchema,
   outletIdSchema,
   r02FilterSchema,
@@ -23,19 +20,14 @@ import {
   getTransfer,
   listAdjPage,
   listGr,
-  listGrAdjustments,
   listGrLineNetStates,
   listGrPage,
   listGraPage,
   listGrrPage,
-  listPurchaseReturns,
   listSkuOptions,
-  listStockAdjustments,
-  listStocktakes,
   listStocktakesPage,
   listSuppliers,
   listTransferDestinations,
-  listTransfers,
   listTransfersPage,
   lookupStockBarcode,
   reportR02,
@@ -73,11 +65,6 @@ export const getGrOutletContextFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requireAnyPermission('inventory.manage', 'inventory.cost_adjust')])
   .handler(async ({ data, context }) => getGrOutletContext(context.auth, data.outletId))
 
-export const listTransfersFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => optionalOutlet.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
-  .handler(async ({ data, context }) => listTransfers(context.auth, data))
-
 export const listTransfersPageFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
@@ -86,11 +73,6 @@ export const listTransfersPageFn = createServerFn({ method: 'GET' })
 export const listTransferDestinationsFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
   .handler(async ({ context }) => listTransferDestinations(context.auth))
-
-export const listStocktakesFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => optionalOutlet.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
-  .handler(async ({ data, context }) => listStocktakes(context.auth, data))
 
 export const listStocktakesPageFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))
@@ -123,11 +105,6 @@ export const listSuppliersFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requireAnyPermission('inventory.manage', 'supplier.manage', 'inventory.cost_adjust')])
   .handler(async ({ data, context }) => listSuppliers(context.auth, data))
 
-export const listGraFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => graListSchema.parse(raw ?? {}))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
-  .handler(async ({ data, context }) => listGrAdjustments(context.auth, data))
-
 export const listGraPageFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))
   .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
@@ -143,11 +120,6 @@ export const listGrLineNetStatesFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
   .handler(async ({ data, context }) => listGrLineNetStates(context.auth, data.goodsReceiptId))
 
-export const listGrrFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => grrListSchema.parse(raw ?? {}))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
-  .handler(async ({ data, context }) => listPurchaseReturns(context.auth, data))
-
 export const listGrrPageFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))
   .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
@@ -157,11 +129,6 @@ export const getGrrFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => idSchema.parse(raw))
   .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
   .handler(async ({ data, context }) => getPurchaseReturn(context.auth, data.id))
-
-export const listAdjFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => adjListSchema.parse(raw ?? {}))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.stock_adjust')])
-  .handler(async ({ data, context }) => listStockAdjustments(context.auth, data))
 
 export const listAdjPageFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))

@@ -344,37 +344,6 @@ export async function releaseEligibleSchemaHolds(
   return eligible.length
 }
 
-export async function applyPullCommandUpdates(
-  db: SolvaDb,
-  updates: readonly PullCommandUpdate[],
-  ackedAtIso: string,
-): Promise<void> {
-  if (updates.length === 0) return
-  await db.transaction('rw', db.outbox_command, async () => {
-    const ackedIds = updates.filter((u) => u.status === 'ACKED').map((u) => u.id)
-    const attentionIds = updates.filter((u) => u.status === 'NEEDS_ATTENTION').map((u) => u.id)
-    if (ackedIds.length > 0) {
-      await db.outbox_command
-        .where('id')
-        .anyOf(ackedIds)
-        .modify({
-          status: 'ACKED',
-          acked_at: ackedAtIso,
-          next_retry_at: null,
-          last_error_class: null,
-          last_error_code: null,
-          last_error_ref: null,
-        })
-    }
-    if (attentionIds.length > 0) {
-      await db.outbox_command
-        .where('id')
-        .anyOf(attentionIds)
-        .modify({ status: 'NEEDS_ATTENTION' })
-    }
-  })
-}
-
 export async function getOutboxQueueSummary(db: SolvaDb): Promise<{
   pending: number
   oldestAt: string | null

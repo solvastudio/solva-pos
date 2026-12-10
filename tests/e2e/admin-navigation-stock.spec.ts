@@ -87,6 +87,8 @@ test.describe('Admin URL state, typed navigation, and stock document routes', ()
       await expect(page).toHaveURL(new RegExp(`/${t.slug}/admin/stock/documents/receipts/new`))
       await expect(page.getByRole('button', { name: /Posting penerimaan|Post receipt/i })).toHaveCount(0)
 
+      // The list stays on screen until the form loads, and its outlet filter has the same id.
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(/Penerimaan barang baru|New goods receipt/i)
       await page.locator('#gr-outlet').click()
       await page.getByRole('option', { name: /Outlet 01|OUT01/i }).first().click()
       const invInput = page.locator('#gr-inv-no')

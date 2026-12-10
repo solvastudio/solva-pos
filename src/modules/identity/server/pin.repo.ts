@@ -189,24 +189,6 @@ export async function listExistingStaffPinsForUser(
     .where(and(eq(staffPin.tenantId, tenantId), eq(staffPin.userId, userId)))
 }
 
-export async function listActiveStaffPinDeviceIds(
-  tx: TenantTx,
-  tenantId: string,
-  deviceId: string,
-): Promise<string[]> {
-  const rows = await tx
-    .select({ id: staffPin.id })
-    .from(staffPin)
-    .where(
-      and(
-        eq(staffPin.tenantId, tenantId),
-        eq(staffPin.deviceId, deviceId),
-        isNull(staffPin.deletedAt),
-      ),
-    )
-  return rows.map((r) => r.id)
-}
-
 export async function hasActiveStaffPinsForDevice(
   tx: TenantTx,
   tenantId: string,
