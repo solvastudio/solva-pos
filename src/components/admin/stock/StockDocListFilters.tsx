@@ -66,7 +66,8 @@ export function StockDocListFilters({
   return (
     <form
       onSubmit={onSubmit}
-      className="flex flex-wrap items-end gap-3 rounded-control border border-line bg-surface-subtle/50 p-3"
+      // Top-aligned so a hint or error under one field does not lift its input above the others.
+      className="flex flex-wrap items-start gap-3 rounded-control border border-line bg-surface-subtle/50 p-3"
     >
       <Field label={t('common.search')} htmlFor={`${idPrefix}-q`} className="min-w-56 flex-1">
         <Input
@@ -119,38 +120,44 @@ export function StockDocListFilters({
           />
         </Field>
       ) : null}
-      <Field
-        label={t('admin.stock.filter.dateFrom')}
-        htmlFor={fromId}
-        className="w-44"
-        hint={bothEmpty ? t('admin.stock.filter.rangeDefaultHint') : undefined}
-        error={range.errors.from ? translate(range.errors.from) : undefined}
-      >
-        <DateInput id={fromId} value={range.fromDraft} onChange={range.setFromDraft} />
-      </Field>
-      <Field
-        label={t('admin.stock.filter.dateTo')}
-        htmlFor={toId}
-        className="w-44"
-        error={range.errors.to ? translate(range.errors.to) : undefined}
-      >
-        <DateInput id={toId} value={range.toDraft} onChange={range.setToDraft} />
-      </Field>
-      <Button type="submit" variant="primary" size="md">
-        {t('admin.stock.filter.apply')}
-      </Button>
-      <Button
-        type="button"
-        variant="link"
-        size="md"
-        onClick={() => {
-          setQDraft('')
-          onOutletChange('')
-          onSearchChange({ q: undefined, status: undefined, supplierId: undefined, from: undefined, to: undefined })
-        }}
-      >
-        {t('admin.stock.filter.reset')}
-      </Button>
+      {/* One wrapper so the two ends of the range move to the next line together. */}
+      <div className="flex flex-wrap items-start gap-3">
+        <Field
+          label={t('admin.stock.filter.dateFrom')}
+          htmlFor={fromId}
+          className="w-44"
+          hint={bothEmpty ? t('admin.stock.filter.rangeDefaultHint') : undefined}
+          error={range.errors.from ? translate(range.errors.from) : undefined}
+        >
+          <DateInput id={fromId} value={range.fromDraft} onChange={range.setFromDraft} />
+        </Field>
+        <Field
+          label={t('admin.stock.filter.dateTo')}
+          htmlFor={toId}
+          className="w-44"
+          error={range.errors.to ? translate(range.errors.to) : undefined}
+        >
+          <DateInput id={toId} value={range.toDraft} onChange={range.setToDraft} />
+        </Field>
+      </div>
+      {/* The top margin equals the field label height, so the buttons line up with the inputs. */}
+      <div className="mt-6.5 flex gap-3">
+        <Button type="submit" variant="primary" size="md">
+          {t('admin.stock.filter.apply')}
+        </Button>
+        <Button
+          type="button"
+          variant="link"
+          size="md"
+          onClick={() => {
+            setQDraft('')
+            onOutletChange('')
+            onSearchChange({ q: undefined, status: undefined, supplierId: undefined, from: undefined, to: undefined })
+          }}
+        >
+          {t('admin.stock.filter.reset')}
+        </Button>
+      </div>
     </form>
   )
 }
