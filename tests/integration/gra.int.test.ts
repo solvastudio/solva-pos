@@ -436,4 +436,75 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
       }),
     ).rejects.toThrow(/ppnSupplierNotPkp/)
   })
+
+  it('V-75: KOREKSI_HARGA also corrects borrowed units from an unpriced balance (BR-HPP-017)', async () => {
+    const t = await setupInventoryTenant('gra-v75')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const now = '2026-11-10T03:00:00.000Z'
+    await withTenant(t.tenantId, async (tx) => {
+      const ctx = { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }
+      await applyMovements(tx, ctx, [
+        {
+          outletId: t.outletA,
+          skuId: t.skuA,
+          kind: 'ADJUST',
+          qty: parseQty('100'),
+          movementType: 'ADJUSTMENT',
+          sourceType: 'STOCKTAKE_LINE',
+          sourceId: idGen.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-10',
+          order: 1,
+        },
+      ])
+    })
+    await sell(t, '20')
+    const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '50', lineValue: 4250000 }] })
+    expect(await balance(t)).toEqual({ qty: '130', value: 11050000 })
+
+    const draft = await saveGraDraft(t.actor, {
+      goodsReceiptId: gr.id,
+      reason: 'KOREKSI_HARGA',
+      lines: [{ grLineId: gr.lines[0]!.id, valueDelta: -3825000 }],
+    })
+    await postGrAdjustment(t.actor, draft.id)
+    expect(await balance(t)).toEqual({ qty: '130', value: 1105000 })
+
+    const cogsTotal = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ total: string }>(sql`
+        SELECT COALESCE(sum(amount), 0)::text AS total FROM cogs_adjustment
+        WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuA}::uuid`)
+      return Number(r.rows[0]!.total)
+    })
+    expect(cogsTotal).toBe(170000)
+  })
+
+  it('rejects BIAYA_SUSULAN when the balance cost is still unknown (EC-206, BR-HPP-017)', async () => {
+    const t = await setupInventoryTenant('gra-cost-unk')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const now = '2026-11-10T03:00:00.000Z'
+    await withTenant(t.tenantId, (tx) =>
+      applyMovements(tx, { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }, [
+        {
+          outletId: t.outletA,
+          skuId: t.skuA,
+          kind: 'ADJUST',
+          qty: parseQty('10'),
+          movementType: 'ADJUSTMENT',
+          sourceType: 'STOCKTAKE_LINE',
+          sourceId: idGen.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-10',
+          order: 1,
+        },
+      ]),
+    )
+    const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '0', qtyBonus: '5', lineValue: 0 }] })
+    const draft = await saveGraDraft(t.actor, {
+      goodsReceiptId: gr.id,
+      reason: 'BIAYA_SUSULAN',
+      lines: [{ grLineId: gr.lines[0]!.id, valueDelta: 1000 }],
+    })
+    await expect(postGrAdjustment(t.actor, draft.id)).rejects.toThrow(/graCostUnknown/)
+  })
 })

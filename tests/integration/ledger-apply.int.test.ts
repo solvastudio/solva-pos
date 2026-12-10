@@ -101,7 +101,7 @@ describe('inventory ledger apply (BR-STK-001, BR-HPP-003..005, V-12..V-14)', () 
     expect(new Date(stamps.processed_at).getTime()).toBeGreaterThan(new Date(stamps.occurred_at).getTime())
   })
 
-  it('V-14: negative stock MIXED (COGS 40000, balance −2/−16000) then GR 20@9000 → 18/164000; negative flag detected', async () => {
+  it('V-14: negative stock MIXED (COGS 40000, balance −2/−16000) then GR 20@9000 → 18/162000; negative flag detected', async () => {
     const t = await setupInventoryTenant('ledg-v14')
     await apply(t, [intent(t, { kind: 'IN', qty: parseQty('3'), valueIn: toMoney(24000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 })])
     const r = await apply(t, [intent(t, { kind: 'OUT', qty: parseQty('5'), movementType: 'SALE', sourceType: 'SALE_LINE', order: 1 })])
@@ -112,7 +112,7 @@ describe('inventory ledger apply (BR-STK-001, BR-HPP-003..005, V-12..V-14)', () 
     await apply(t, [intent(t, { kind: 'IN', qty: parseQty('20'), valueIn: toMoney(180000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 })])
     const rows = await ledger(t, t.skuA)
     expect(rows[rows.length - 1]!.qty_after).toBe('18')
-    expect(rows[rows.length - 1]!.value_after).toBe('164000')
+    expect(rows[rows.length - 1]!.value_after).toBe('162000')
   })
 
   it('idempotency: the same intent sent again adds no rows and changes no balance', async () => {
@@ -285,7 +285,7 @@ describe('inventory ledger apply (BR-STK-001, BR-HPP-003..005, V-12..V-14)', () 
     expect(n).toBe(0)
   })
 
-  it('no cogs_adjustment row when the inbound result has no anomaly (V-14)', async () => {
+  it('V-14: priced inbound onto a negative balance writes cogs_adjustment for the price difference (BR-HPP-013)', async () => {
     const t = await setupInventoryTenant('ledg-no-cogs')
     await apply(t, [
       intent(t, { kind: 'IN', qty: parseQty('3'), valueIn: toMoney(24000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
@@ -295,14 +295,14 @@ describe('inventory ledger apply (BR-STK-001, BR-HPP-003..005, V-12..V-14)', () 
       intent(t, { kind: 'IN', qty: parseQty('20'), valueIn: toMoney(180000), movementType: 'GR_IN', sourceType: 'GR_LINE', order: 1 }),
     ])
     const rows = await ledger(t, t.skuA)
-    expect(rows[rows.length - 1]!.value_after).toBe('164000')
-    expect(res.applied[0]!.residual).toBe(0)
+    expect(rows[rows.length - 1]!.value_after).toBe('162000')
+    expect(res.applied[0]!.residual).toBe(2000)
     const n = await withTenant(t.tenantId, async (tx) => {
       const r = await tx.execute<{ n: number }>(
         sql`SELECT count(*)::int AS n FROM cogs_adjustment WHERE tenant_id = ${t.tenantId}::uuid AND sku_id = ${t.skuA}::uuid`,
       )
       return r.rows[0]!.n
     })
-    expect(n).toBe(0)
+    expect(n).toBe(1)
   })
 })

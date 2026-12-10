@@ -820,9 +820,9 @@ describe('catalog import barcodes (BR-CAT-035)', () => {
     // 3. Seed stock != 0 on RETAIL product (ING-DEF) -> changing RETAIL->MENU_FNB blocked with stockNotZero
     await withTestTenant(f.tenantId, (tx) =>
       tx.execute(sql`
-        INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value)
-        VALUES (${f.outletA}::uuid, ${ingDefRow.sku_id}::uuid, ${f.tenantId}::uuid, 5, 1000)
-        ON CONFLICT (outlet_id, sku_id) DO UPDATE SET qty = 5
+        INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value, cost_unknown)
+        VALUES (${f.outletA}::uuid, ${ingDefRow.sku_id}::uuid, ${f.tenantId}::uuid, 5, 1000, false)
+        ON CONFLICT (outlet_id, sku_id) DO UPDATE SET qty = 5, inventory_value = 1000, cost_unknown = false
       `),
     )
     const pStockBlock = await previewCatalogImport(

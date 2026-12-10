@@ -47,7 +47,7 @@ function factsCte(q: PurchaseSummaryQuery) {
              0::bigint AS returns
       FROM goods_receipt g
       JOIN goods_receipt_line l ON l.tenant_id = g.tenant_id AND l.goods_receipt_id = g.id
-      WHERE g.tenant_id = ${q.tenantId}::uuid AND g.status = 'POSTED'
+      WHERE g.tenant_id = ${q.tenantId}::uuid AND g.status = 'POSTED' AND g.kind = 'PURCHASE'
         AND g.outlet_id IN (${outlets}) AND ${reportDateRangeSql('g', q.ranges)}
       UNION ALL
       SELECT g.supplier_id, al.sku_id,
@@ -59,7 +59,7 @@ function factsCte(q: PurchaseSummaryQuery) {
       FROM gr_adjustment a
       JOIN gr_adjustment_line al ON al.tenant_id = a.tenant_id AND al.gr_adjustment_id = a.id
       JOIN goods_receipt g ON g.tenant_id = a.tenant_id AND g.id = a.goods_receipt_id
-      WHERE a.tenant_id = ${q.tenantId}::uuid AND a.status = 'POSTED'
+      WHERE a.tenant_id = ${q.tenantId}::uuid AND a.status = 'POSTED' AND g.kind = 'PURCHASE'
         AND a.outlet_id IN (${outlets}) AND ${reportDateRangeSql('a', q.ranges)}
       UNION ALL
       SELECT g.supplier_id, rl.sku_id,
@@ -69,7 +69,7 @@ function factsCte(q: PurchaseSummaryQuery) {
       FROM purchase_return r
       JOIN purchase_return_line rl ON rl.tenant_id = r.tenant_id AND rl.purchase_return_id = r.id
       JOIN goods_receipt g ON g.tenant_id = r.tenant_id AND g.id = r.goods_receipt_id
-      WHERE r.tenant_id = ${q.tenantId}::uuid AND r.status = 'POSTED'
+      WHERE r.tenant_id = ${q.tenantId}::uuid AND r.status = 'POSTED' AND g.kind = 'PURCHASE'
         AND r.outlet_id IN (${outlets}) AND ${reportDateRangeSql('r', q.ranges)}
     )
   `

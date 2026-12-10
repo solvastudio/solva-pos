@@ -26,7 +26,10 @@ export interface StockCardRow {
   readonly docNo: string | null
   /** Base units, canonical; null for COGS rows. */
   readonly qtyDelta: string | null
-  /** null without `inventory.view_cost`. For COGS rows this is the adjustment amount. */
+  /**
+   * null without `inventory.view_cost`, and (like `valueAfter`) for movements made while the cost was unknown
+   * (BR-HPP-014). For COGS rows this is the adjustment amount.
+   */
   readonly valueDelta: number | null
   readonly qtyAfter: string | null
   readonly valueAfter: number | null
@@ -83,6 +86,7 @@ interface RawCardRow {
   readonly value_delta: string | number | null
   readonly qty_after: string | null
   readonly value_after: string | number | null
+  readonly cost_basis: string | null
 }
 
 const DOC_LOOKUP: Partial<Record<StockSourceType, { line: string; doc: string; fk: string; docNo: string }>> = {
@@ -106,12 +110,12 @@ async function queryCardRows(
 ): Promise<RawCardRow[]> {
   const res = await tx.execute<Record<string, unknown>>(sql`
     SELECT x.kind, x.id, x.processed_at, x.business_date, x.movement_type, x.source_type, x.source_id,
-           x.qty_delta, x.value_delta, x.qty_after, x.value_after
+           x.qty_delta, x.value_delta, x.qty_after, x.value_after, x.cost_basis
     FROM (
       SELECT 'MOVEMENT' AS kind, m.id, m.processed_at, m.business_date::text AS business_date,
              m.movement_type, m.source_type, m.source_id,
              m.qty_delta::text AS qty_delta, m.value_delta, m.qty_after::text AS qty_after, m.value_after,
-             m.bal_seq AS seq
+             m.cost_basis, m.bal_seq AS seq
       FROM stock_movement m
       WHERE m.tenant_id = ${tenantId}::uuid
         AND m.outlet_id = ${q.outletId}::uuid
@@ -121,7 +125,7 @@ async function queryCardRows(
       SELECT 'COGS' AS kind, c.id, c.processed_at, c.business_date::text AS business_date,
              NULL::text AS movement_type, c.source_type, c.source_id,
              NULL::text AS qty_delta, c.amount AS value_delta, NULL::text AS qty_after, NULL::bigint AS value_after,
-             NULL::bigint AS seq
+             NULL::text AS cost_basis, NULL::bigint AS seq
       FROM cogs_adjustment c
       WHERE ${canViewCost}
         AND c.tenant_id = ${tenantId}::uuid
@@ -135,20 +139,44 @@ async function queryCardRows(
   return res.rows as unknown as RawCardRow[]
 }
 
+/** A cost backfill has no document of its own; this finds the line that brought the price. */
+async function loadBackfillSources(
+  tx: TenantTx,
+  tenantId: string,
+  ids: readonly string[],
+): Promise<readonly { id: string; source_type: string; source_id: string }[]> {
+  if (ids.length === 0) return []
+  const res = await tx.execute<{ id: string; source_type: string; source_id: string }>(sql`
+    SELECT id, source_type, source_id FROM cost_backfill
+    WHERE tenant_id = ${tenantId}::uuid
+      AND id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+  `)
+  return res.rows
+}
+
 async function loadDocNos(
   tx: TenantTx,
   tenantId: string,
   rows: readonly RawCardRow[],
 ): Promise<Map<string, string>> {
+  const backfills = await loadBackfillSources(
+    tx,
+    tenantId,
+    rows.filter((r) => r.source_type === 'COST_BACKFILL').map((r) => r.source_id),
+  )
+  const sources = [
+    ...rows.map((r) => ({ type: r.source_type, id: r.source_id })),
+    ...backfills.map((b) => ({ type: b.source_type as StockSourceType, id: b.source_id })),
+  ]
   const byType = new Map<StockSourceType, Set<string>>()
-  for (const r of rows) {
-    if (!DOC_LOOKUP[r.source_type]) continue
-    let set = byType.get(r.source_type)
+  for (const s of sources) {
+    if (!DOC_LOOKUP[s.type]) continue
+    let set = byType.get(s.type)
     if (!set) {
       set = new Set()
-      byType.set(r.source_type, set)
+      byType.set(s.type, set)
     }
-    set.add(r.source_id)
+    set.add(s.id)
   }
 
   const out = new Map<string, string>()
@@ -167,6 +195,10 @@ async function loadDocNos(
     for (const r of res.rows) {
       out.set(r.id, r.doc_no)
     }
+  }
+  for (const b of backfills) {
+    const docNo = out.get(b.source_id)
+    if (docNo) out.set(b.id, docNo)
   }
   return out
 }
@@ -210,6 +242,8 @@ function mapCardRow(
   docNos: ReadonlyMap<string, string>,
   canViewCost: boolean,
 ): StockCardRow {
+  // An unknown cost is stored as 0; showing that 0 would read as "free".
+  const showValue = canViewCost && r.cost_basis !== 'UNKNOWN'
   return {
     id: r.id,
     kind: r.kind,
@@ -219,9 +253,9 @@ function mapCardRow(
     sourceType: r.source_type,
     docNo: docNos.get(r.source_id) ?? null,
     qtyDelta: r.qty_delta === null ? null : normalizeQty(parseQty(r.qty_delta)),
-    valueDelta: !canViewCost || r.value_delta === null ? null : Number(r.value_delta),
+    valueDelta: !showValue || r.value_delta === null ? null : Number(r.value_delta),
     qtyAfter: r.qty_after === null ? null : normalizeQty(parseQty(r.qty_after)),
-    valueAfter: !canViewCost || r.value_after === null ? null : Number(r.value_after),
+    valueAfter: !showValue || r.value_after === null ? null : Number(r.value_after),
   }
 }
 

@@ -29,4 +29,10 @@ describe('attention tabs', () => {
     expect(defaultTab(buildAttentionTabRules([]))).toBeNull()
     expect(resolveTab(buildAttentionTabRules([]), undefined)).toEqual({ kind: 'forbidden' })
   })
+
+  it('opens the cost price tab for a member who may adjust costs', () => {
+    const rules = buildAttentionTabRules(['inventory.cost_adjust'])
+    expect(defaultTab(rules)).toBe('costs')
+    expect(resolveTab(rules, 'gaps')).toEqual({ kind: 'forbidden' })
+  })
 })

@@ -78,6 +78,7 @@ describe('lib/admin-nav/access', () => {
       ['home', ['dashboard']],
       ['reports', ['reportSales', 'reportShifts', 'reportOperations', 'reportPurchases']],
       ['catalogStock', ['stock']],
+      ['operations', ['attention']],
     ])
   })
 
@@ -155,6 +156,7 @@ describe('lib/admin-nav/access', () => {
       'stockAdjustments',
       'stockCard',
       'stockGrAdjustments',
+      'stockOpening',
       'stockPurchaseReturns',
       'stockReceipts',
       'stockStocktakes',

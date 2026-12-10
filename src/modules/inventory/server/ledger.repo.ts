@@ -17,6 +17,9 @@ export interface BalanceRow {
   readonly refValue: number
   readonly refQty: string
   readonly rev: number
+  readonly costUnknown: boolean
+  readonly uncostedOutQty: string
+  readonly costEstimated: boolean
 }
 
 export interface MovementInsert {
@@ -81,8 +84,12 @@ export async function lockBalancesOrdered(tx: TenantTx, tenantId: string, keys: 
     ref_value: string | number
     ref_qty: string
     rev: string | number
+    cost_unknown: boolean
+    uncosted_out_qty: string
+    cost_estimated: boolean
   }>(sql`
-    SELECT outlet_id, sku_id, qty::text AS qty, inventory_value, ref_value, ref_qty::text AS ref_qty, rev
+    SELECT outlet_id, sku_id, qty::text AS qty, inventory_value, ref_value, ref_qty::text AS ref_qty, rev,
+           cost_unknown, uncosted_out_qty::text AS uncosted_out_qty, cost_estimated
     FROM stock_balance
     WHERE tenant_id = ${tenantId}::uuid
       AND (outlet_id, sku_id) IN (${sql.join(
@@ -100,6 +107,9 @@ export async function lockBalancesOrdered(tx: TenantTx, tenantId: string, keys: 
     refValue: Number(r.ref_value),
     refQty: r.ref_qty,
     rev: Number(r.rev),
+    costUnknown: r.cost_unknown,
+    uncostedOutQty: r.uncosted_out_qty,
+    costEstimated: r.cost_estimated,
   }))
 }
 
@@ -171,41 +181,6 @@ export async function insertMovements(tx: TenantTx, rows: readonly MovementInser
   )
 }
 
-/** One UPDATE per balance key, after all intents for that key have been applied. */
-export async function updateBalance(
-  tx: TenantTx,
-  tenantId: string,
-  key: BalanceKey,
-  next: {
-    qty: string
-    inventoryValue: number
-    refValue: number
-    refQty: string
-    rev: number
-    lastMovementAt: string
-    updatedAt: string
-  },
-): Promise<void> {
-  await tx
-    .update(stockBalance)
-    .set({
-      qty: next.qty,
-      inventoryValue: next.inventoryValue,
-      refValue: next.refValue,
-      refQty: next.refQty,
-      rev: next.rev,
-      lastMovementAt: next.lastMovementAt,
-      updatedAt: next.updatedAt,
-    })
-    .where(
-      and(
-        eq(stockBalance.tenantId, tenantId),
-        eq(stockBalance.outletId, key.outletId),
-        eq(stockBalance.skuId, key.skuId),
-      ),
-    )
-}
-
 export interface BalanceUpdate {
   readonly key: BalanceKey
   readonly next: {
@@ -214,6 +189,9 @@ export interface BalanceUpdate {
     readonly refValue: number
     readonly refQty: string
     readonly rev: number
+    readonly costUnknown: boolean
+    readonly uncostedOutQty: string
+    readonly costEstimated: boolean
     readonly lastMovementAt: string
     readonly updatedAt: string
   }
@@ -229,7 +207,7 @@ export async function updateBalances(
   const values = sql.join(
     updates.map(
       ({ key, next }) =>
-        sql`(${key.outletId}::uuid, ${key.skuId}::uuid, ${next.qty}::numeric, ${next.inventoryValue}::bigint, ${next.refValue}::bigint, ${next.refQty}::numeric, ${next.rev}::bigint, ${next.lastMovementAt}::timestamptz, ${next.updatedAt}::timestamptz)`,
+        sql`(${key.outletId}::uuid, ${key.skuId}::uuid, ${next.qty}::numeric, ${next.inventoryValue}::bigint, ${next.refValue}::bigint, ${next.refQty}::numeric, ${next.rev}::bigint, ${next.costUnknown}::boolean, ${next.uncostedOutQty}::numeric, ${next.costEstimated}::boolean, ${next.lastMovementAt}::timestamptz, ${next.updatedAt}::timestamptz)`,
     ),
     sql`, `,
   )
@@ -240,11 +218,38 @@ export async function updateBalances(
         ref_value = v.ref_value,
         ref_qty = v.ref_qty,
         rev = v.rev,
+        cost_unknown = v.cost_unknown,
+        uncosted_out_qty = v.uncosted_out_qty,
+        cost_estimated = v.cost_estimated,
         last_movement_at = v.last_movement_at,
         updated_at = v.updated_at
-    FROM (VALUES ${values}) AS v(outlet_id, sku_id, qty, inventory_value, ref_value, ref_qty, rev, last_movement_at, updated_at)
+    FROM (VALUES ${values}) AS v(outlet_id, sku_id, qty, inventory_value, ref_value, ref_qty, rev, cost_unknown, uncosted_out_qty, cost_estimated, last_movement_at, updated_at)
     WHERE b.tenant_id = ${tenantId}::uuid
       AND b.outlet_id = v.outlet_id
       AND b.sku_id = v.sku_id
   `)
+}
+
+/** Source ids whose outgoing movement had no cost (BR-HPP-014). */
+export async function findUnknownCostSourceIds(
+  tx: TenantTx,
+  tenantId: string,
+  sourceType: string,
+  movementType: string,
+  sourceIds: readonly string[],
+): Promise<Set<string>> {
+  if (sourceIds.length === 0) return new Set()
+  const rows = await tx
+    .select({ sourceId: stockMovement.sourceId })
+    .from(stockMovement)
+    .where(
+      and(
+        eq(stockMovement.tenantId, tenantId),
+        eq(stockMovement.sourceType, sourceType),
+        eq(stockMovement.movementType, movementType),
+        eq(stockMovement.costBasis, 'UNKNOWN'),
+        inArray(stockMovement.sourceId, [...sourceIds]),
+      ),
+    )
+  return new Set(rows.map((r) => r.sourceId))
 }

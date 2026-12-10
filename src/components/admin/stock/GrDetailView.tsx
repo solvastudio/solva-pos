@@ -119,13 +119,15 @@ export function GrDetailView({ id, canViewCost, canCostAdjust, back }: GrDetailV
           >
             {t('admin.stock.gra.createFromGr')}
           </TenantPathLink>
-          <TenantPathLink
-            path={stockDocNewPath('purchase-returns')}
-            search={{ goodsReceiptId: d.id, back: currentBack }}
-            className={linkButton}
-          >
-            {t('admin.stock.grr.createFromGr')}
-          </TenantPathLink>
+          {d.kind !== 'OPENING' ? (
+            <TenantPathLink
+              path={stockDocNewPath('purchase-returns')}
+              search={{ goodsReceiptId: d.id, back: currentBack }}
+              className={linkButton}
+            >
+              {t('admin.stock.grr.createFromGr')}
+            </TenantPathLink>
+          ) : null}
           <Button variant="secondary" size="md" onClick={openCorrectHeader}>
             {t('admin.stock.gr.correctHeader')}
           </Button>
@@ -148,6 +150,7 @@ export function GrDetailView({ id, canViewCost, canCostAdjust, back }: GrDetailV
           <div className="flex flex-col gap-4 text-body-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Chip status={stockDocStatusChip(d.status)} label={stockDocStatusLabel(translate, d.status)} size="sm" />
+              {d.kind === 'OPENING' ? <Chip status="tag" label={t('admin.stock.opening.badge')} size="sm" /> : null}
               {d.cancelReason ? (
                 <span className="text-body-sm text-ink-soft">
                   {t('admin.stock.cancel.reasonShown', { reason: d.cancelReason })}

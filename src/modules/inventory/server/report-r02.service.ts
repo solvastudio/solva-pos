@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { normalizeQty, parseQty, toMoney } from '~/lib/kernel'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { withTenant } from '~/server/db'
-import { averageCostForDisplay } from '../domain/costing'
+import { averageCostForDisplay, emptyBalance } from '../domain/costing'
 import { scopeOf } from './outlet-scope'
 import { queryValuation } from './valuation.repo'
 
@@ -41,6 +41,10 @@ export interface R02Row {
   /** In-transit valuation in smallest currency unit, or `null` without `inventory.view_cost`. */
   readonly valueInTransit: number | null
   readonly availability: 'AVAILABLE' | 'UNAVAILABLE'
+  /** No cost has ever been recorded (BR-HPP-014). Always false without `inventory.view_cost`. */
+  readonly costUnknown: boolean
+  /** The cost is borrowed from another source (BR-HPP-016). Always false without `inventory.view_cost`. */
+  readonly costEstimated: boolean
 }
 
 export interface R02OutletTotal {
@@ -77,11 +81,10 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
     .map((r) => {
       const qty = parseQty(r.qty)
       const avgCost = averageCostForDisplay({
+        ...emptyBalance(),
         qty,
         inventoryValue: toMoney(r.inventoryValue),
-        refValue: toMoney(0),
-        refQty: parseQty('0'),
-        rev: 0,
+        costUnknown: r.costUnknown,
       })
       return {
         outletId: r.outletId,
@@ -96,6 +99,8 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
         isNegative: r.isNegative,
         qtyInTransit: normalizeQty(parseQty(r.qtyInTransit)),
         valueInTransit: r.valueInTransit,
+        costUnknown: r.costUnknown,
+        costEstimated: r.costEstimated,
         availability: (r.availability === 'UNAVAILABLE' ? 'UNAVAILABLE' : 'AVAILABLE') as
           | 'AVAILABLE'
           | 'UNAVAILABLE',
@@ -131,7 +136,9 @@ export async function reportR02(actor: IdentityAuthActor, filter: R02Filter = {}
   }
 
   const rows: R02Row[] = rawRows.map((r) =>
-    canViewCost ? r : { ...r, avgCost: null, inventoryValue: null, valueInTransit: null },
+    canViewCost
+      ? r
+      : { ...r, avgCost: null, inventoryValue: null, valueInTransit: null, costUnknown: false, costEstimated: false },
   )
   const totals: R02OutletTotal[] = [...byOutlet.values()]
     .sort((a, b) => (a.outletName || a.outletCode).localeCompare(b.outletName || b.outletCode))

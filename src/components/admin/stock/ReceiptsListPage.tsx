@@ -54,14 +54,17 @@ export function ReceiptsListPage({ search, onSearchChange }: ReceiptsListPagePro
       id: 'docNo',
       header: t('admin.stock.colDocNo'),
       cell: (r) => (
-        <TenantPathLink
-          // A draft opens in the form; every other status opens the read-only detail.
-          path={r.status === 'DRAFT' ? stockDocEditPath('receipts', r.id) : stockDocDetailPath('receipts', r.id)}
-          search={{ back }}
-          className="font-mono text-action-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
-          {r.docNo}
-        </TenantPathLink>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <TenantPathLink
+            // A draft opens in the form; every other status opens the read-only detail.
+            path={r.status === 'DRAFT' ? stockDocEditPath('receipts', r.id) : stockDocDetailPath('receipts', r.id)}
+            search={{ back }}
+            className="font-mono text-action-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          >
+            {r.docNo}
+          </TenantPathLink>
+          {r.kind === 'OPENING' ? <Chip status="tag" label={t('admin.stock.opening.badge')} size="sm" /> : null}
+        </span>
       ),
     },
     { id: 'date', header: t('admin.stock.colDate'), cell: (r) => formatBusinessDate(r.businessDate, locale) },

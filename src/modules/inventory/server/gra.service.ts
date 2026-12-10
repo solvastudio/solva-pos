@@ -28,6 +28,7 @@ import { isNegativeState, planGraLine, type GraLinePlan } from '../domain/gra-pl
 import type { GrAdjustmentQtyMode, GrAdjustmentReason } from '../domain/movement-types'
 import { auditInventoryEvent } from './audit'
 import { insertCogsAdjustments, type CogsAdjustmentInsert } from './cogs-adjustment.repo'
+import { applyBorrowedCorrection } from './cost-correction.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { findGrInBalSeqs, sumLaterInQty } from './fifo-semu.repo'
 import { outletBusinessDateNow } from './gr-context.repo'
@@ -534,6 +535,16 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     )
     if (isNegativeState(plan.next)) fail('admin.stock.err.grLineNetNegative')
 
+    const balanceNow = (
+      await lockStockBalances(tx, actor.tenantId, [{ outletId: gr.outletId, skuId: l.grLine.skuId }])
+    ).get(balanceKeyOf(gr.outletId, l.grLine.skuId))!
+    // There is no cost to adjust yet; the user fills the price instead (BR-HPP-017).
+    if (balanceNow.costUnknown && plan.costDelta !== 0) {
+      throw new AppError('VALIDATION_FAILED', 'admin.stock.err.graCostUnknown', {
+        params: { item: labels.get(l.grLine.skuId) ?? l.grLine.skuId },
+      })
+    }
+
     const { stockPart, cogsPart } = await applyGraLineLedger(tx, {
       tenantId: actor.tenantId,
       ctx,
@@ -546,6 +557,25 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
       excludeSourceIds: graLineIdsByGrLine.get(l.grLine.id) ?? [],
     })
     if (addMoney(stockPart, cogsPart) !== plan.costDelta) throw new Error('GRA invariant violated')
+
+    // The corrected price also applies to older units that borrowed it (BR-HPP-017).
+    const anchor = anchors.get(l.grLine.id)
+    if (head.reason === 'KOREKSI_HARGA' && anchor !== undefined && cmpQty(plan.next.netQtyBase, ZERO_QTY) > 0) {
+      await applyBorrowedCorrection(tx, ctx, {
+        outletId: gr.outletId,
+        skuId: l.grLine.skuId,
+        priceLineId: l.grLine.id,
+        newPriceValue: plan.next.netCostValue,
+        newPriceQty: plan.next.netQtyBase,
+        anchorBalSeq: anchor,
+        ownQty: plan.next.netQtyBase,
+        excludeSourceIds: graLineIdsByGrLine.get(l.grLine.id) ?? [],
+        sourceType: 'GRA_LINE',
+        sourceId: stored.id,
+        occurredAt: nowIso,
+        businessDate: bd,
+      })
+    }
 
     outcomes.push({
       lineId: stored.id,

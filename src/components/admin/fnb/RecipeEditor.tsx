@@ -340,6 +340,8 @@ export function RecipeEditor({
                 {formatMoney(toMoney(recipe.estimatedTotalCost), locale)}
               </strong>
             </span>
+          ) : recipe && recipe.items.length > 0 ? (
+            <span>{t('admin.recipe.estCostIncomplete')}</span>
           ) : null}
         </div>
         {effectiveCanEdit ? (

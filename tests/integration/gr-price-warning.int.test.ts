@@ -1,8 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { parseQty } from '~/lib/kernel'
+import { runtimeIdGenerator } from '~/lib/runtime-id'
 import { setFeatureFlag } from '~/modules/identity/public'
-import { postGr, saveGrDraft, saveSupplier } from '~/modules/inventory/public'
+import { applyMovements, postGr, saveGrDraft, saveSupplier } from '~/modules/inventory/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
-import { closePools } from '~/server/db'
+import { closePools, withTenant } from '~/server/db'
 import { addSkuUom, enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
 
 describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
@@ -117,5 +119,50 @@ describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', unitCost: 999999 }],
     })
     expect(unseenOutlet.warnings).toEqual([])
+  })
+
+  it('flags outlet average comparisons with priceVsAvgEstimate when balance cost is estimated', async () => {
+    const t = await setupInventoryTenant('gr-est-warn')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await setFeatureFlag(t.actor, {
+      key: 'inventory.gr_price_warning',
+      enabled: true,
+      params: { threshold_pct: 30 },
+    })
+
+    const now = '2026-11-05T03:00:00.000Z'
+    await withTenant(t.tenantId, (tx) =>
+      applyMovements(tx, { tenantId: t.tenantId, processedAt: now }, [
+        {
+          outletId: t.outletA,
+          skuId: t.skuA,
+          kind: 'ADJUST',
+          qty: parseQty('100'),
+          movementType: 'ADJUSTMENT',
+          sourceType: 'STOCKTAKE_LINE',
+          sourceId: runtimeIdGenerator.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-05',
+          order: 1,
+        },
+      ]),
+    )
+
+    const supId = (await saveSupplier(t.actor, { name: 'Sup Est', isPkp: false })).id
+    const first = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: supId,
+      noInvoiceReason: 'Fill partial cost',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '50', unitCost: 1000 }],
+    })
+    await postGr(t.actor, first.id)
+
+    const next = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: supId,
+      noInvoiceReason: 'Check estimate warning',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 2000 }],
+    })
+    expect(next.warnings.map((w) => w.key)).toContain('admin.stock.warn.priceVsAvgEstimate')
   })
 })

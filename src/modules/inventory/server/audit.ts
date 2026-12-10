@@ -22,6 +22,9 @@ export async function auditInventoryEvent(
       | 'transfer.canceled'
       | 'stocktake.posted'
       | 'stocktake.canceled'
+      | 'opening_balance.posted'
+      | 'cost_fill.posted'
+      | 'cost_fill.corrected'
       | 'outlet.changed'
     entityType: string
     entityId: string

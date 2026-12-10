@@ -5,7 +5,7 @@ import { CircleAlert } from './icons'
 export interface FieldProps {
   label: string
   htmlFor: string
-  hint?: string
+  hint?: ReactNode
   /** Optional node shown to the right of the label (e.g. a status chip); does not change the label/input link. */
   labelAddon?: ReactNode
   error?: string

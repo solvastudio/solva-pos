@@ -1,4 +1,5 @@
 import {
+  absQty,
   addMoney,
   addQty,
   cmpQty,
@@ -6,6 +7,7 @@ import {
   isPositiveQty,
   maxMoney,
   negMoney,
+  negQty,
   parseQty,
   proRate,
   QtyError,
@@ -23,7 +25,7 @@ import {
  * `rev` is not changed here — incrementing it belongs to the ledger applier (BR-STK-006).
  */
 
-export type CostBasis = 'AVERAGE' | 'REFERENCE' | 'MIXED' | 'SNAPSHOT' | 'TRANSFER' | 'DECLARED'
+export type CostBasis = 'AVERAGE' | 'REFERENCE' | 'MIXED' | 'SNAPSHOT' | 'TRANSFER' | 'DECLARED' | 'UNKNOWN'
 
 export interface StockBalance {
   readonly qty: Qty
@@ -33,6 +35,12 @@ export interface StockBalance {
   /** Reference cost denominator: the qty at that same time. */
   readonly refQty: Qty
   readonly rev: number
+  /** True until a price has ever been recorded (BR-HPP-014). While true, `inventoryValue` is 0. */
+  readonly costUnknown: boolean
+  /** Units used up while the cost was unknown; they get a COGS adjustment once a price arrives. */
+  readonly uncostedOutQty: Qty
+  /** The current cost is borrowed from another source (BR-HPP-016). */
+  readonly estimated: boolean
 }
 
 export interface CostResult {
@@ -59,7 +67,16 @@ export interface ValueCostResult extends CostResult {
 export const ZERO_QTY: Qty = parseQty('0')
 
 export function emptyBalance(): StockBalance {
-  return { qty: ZERO_QTY, inventoryValue: toMoney(0), refValue: toMoney(0), refQty: ZERO_QTY, rev: 0 }
+  return {
+    qty: ZERO_QTY,
+    inventoryValue: toMoney(0),
+    refValue: toMoney(0),
+    refQty: ZERO_QTY,
+    rev: 0,
+    costUnknown: true,
+    uncostedOutQty: ZERO_QTY,
+    estimated: false,
+  }
 }
 
 function requirePositive(q: Qty, label: string): void {
@@ -73,15 +90,19 @@ function withReference(
   next: Pick<StockBalance, 'qty' | 'inventoryValue' | 'rev'>,
   prev: StockBalance,
 ): StockBalance {
+  const merged: StockBalance = { ...prev, ...next }
   if (cmpQty(next.qty, ZERO_QTY) > 0) {
-    return { ...next, refValue: next.inventoryValue, refQty: next.qty }
+    return { ...merged, refValue: next.inventoryValue, refQty: next.qty }
   }
-  return { ...next, refValue: prev.refValue, refQty: prev.refQty }
+  return merged
 }
 
 function assertInvariant(next: StockBalance): void {
   if (cmpQty(next.qty, ZERO_QTY) === 0 && next.inventoryValue !== 0) {
     throw new Error(`costing invariant violated: qty 0 with value ${next.inventoryValue}`)
+  }
+  if (next.costUnknown && next.inventoryValue !== 0) {
+    throw new Error(`costing invariant violated: costUnknown with value ${next.inventoryValue}`)
   }
 }
 
@@ -156,7 +177,36 @@ function addWithValue(b: StockBalance, qtyIn: Qty, valueIn: Money, basis: CostBa
     valueAfter = proRate(valueIn, qtyAfter, qtyIn)
   }
   const valueDelta = subMoney(valueAfter, b.inventoryValue)
-  const next = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
+  const updated = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
+  const next: StockBalance = valueIn > 0 ? { ...updated, costUnknown: false } : updated
+  assertInvariant(next)
+  return {
+    valueDelta,
+    next,
+    costBasis: basis,
+    isNegativeResult: sign < 0,
+    qtyAfter,
+    valueAfter,
+    noReference: false,
+    residual: subMoney(valueIn, valueDelta),
+  }
+}
+
+/**
+ * Priced goods arriving on a negative balance always correct COGS to the actual price (BR-HPP-013):
+ * units left over take the incoming price; units still short keep their old value.
+ */
+function coverNegative(b: StockBalance, qtyIn: Qty, valueIn: Money, basis: CostBasis): ValueCostResult {
+  const qtyAfter = addQty(b.qty, qtyIn)
+  const sign = cmpQty(qtyAfter, ZERO_QTY)
+  let valueAfter: Money = toMoney(0)
+  if (sign > 0) valueAfter = proRate(valueIn, qtyAfter, qtyIn)
+  else if (sign < 0) valueAfter = proRate(b.inventoryValue, absQty(qtyAfter), absQty(b.qty))
+  const valueDelta = subMoney(valueAfter, b.inventoryValue)
+  const updated = withReference({ qty: qtyAfter, inventoryValue: valueAfter, rev: b.rev }, b)
+  // Units still short will be sold at the newest known price.
+  const next: StockBalance =
+    sign > 0 ? { ...updated, costUnknown: false } : { ...updated, refValue: valueIn, refQty: qtyIn, costUnknown: false }
   assertInvariant(next)
   return {
     valueDelta,
@@ -178,6 +228,7 @@ export function applyIn(
   basis: 'DECLARED' | 'TRANSFER' | 'SNAPSHOT',
 ): ValueCostResult {
   requirePositive(qtyIn, 'qtyIn')
+  if (valueIn > 0 && cmpQty(b.qty, ZERO_QTY) < 0) return coverNegative(b, qtyIn, valueIn, basis)
   return addWithValue(b, qtyIn, valueIn, basis)
 }
 
@@ -279,8 +330,101 @@ export function referenceUnit(b: StockBalance): { value: Money; qty: Qty } {
   return { value: b.refValue, qty: b.refQty }
 }
 
-/** Average cost for DISPLAY only: value ÷ qty to 2 decimals (half-up). `null` when balance ≤ 0. */
+/** Average cost for DISPLAY only: value ÷ qty to 2 decimals (half-up). `null` when balance ≤ 0 or the cost is unknown. */
 export function averageCostForDisplay(b: StockBalance): string | null {
-  if (cmpQty(b.qty, ZERO_QTY) <= 0) return null
+  if (b.costUnknown || cmpQty(b.qty, ZERO_QTY) <= 0) return null
   return new D(b.inventoryValue).div(qtyToDecimal(b.qty)).toDecimalPlaces(2, D.ROUND_HALF_UP).toFixed(2)
+}
+
+function positivePart(q: Qty): Qty {
+  return cmpQty(q, ZERO_QTY) > 0 ? q : ZERO_QTY
+}
+
+function unknownResult(next: StockBalance): ValueCostResult {
+  assertInvariant(next)
+  return {
+    valueDelta: toMoney(0),
+    next,
+    costBasis: 'UNKNOWN',
+    isNegativeResult: cmpQty(next.qty, ZERO_QTY) < 0,
+    qtyAfter: next.qty,
+    valueAfter: toMoney(0),
+    noReference: true,
+    residual: toMoney(0),
+  }
+}
+
+/**
+ * Outgoing from a balance whose cost is unknown: no value moves (BR-HPP-014).
+ * `consumed` = the goods are used up (sale, recipe, loss) and must be costed later; false for goods that
+ * only move away (transfer, purchase return).
+ */
+export function applyOutUnknown(b: StockBalance, qtyOut: Qty, consumed: boolean): ValueCostResult {
+  requirePositive(qtyOut, 'qtyOut')
+  const onHand = positivePart(b.qty)
+  const fromStock = cmpQty(qtyOut, onHand) < 0 ? qtyOut : onHand
+  return unknownResult({
+    ...b,
+    qty: subQty(b.qty, qtyOut),
+    uncostedOutQty: consumed ? addQty(b.uncostedOutQty, fromStock) : b.uncostedOutQty,
+  })
+}
+
+/**
+ * Incoming goods without a price onto a balance whose cost is unknown (BR-HPP-014).
+ * `reversal` = a void or customer return: it undoes an earlier use instead of adding new goods.
+ */
+export function applyInUnknown(b: StockBalance, qtyIn: Qty, reversal: boolean): ValueCostResult {
+  requirePositive(qtyIn, 'qtyIn')
+  const qtyAfter = addQty(b.qty, qtyIn)
+  const shortAfter = positivePart(negQty(qtyAfter))
+  const usedBefore = addQty(b.uncostedOutQty, positivePart(negQty(b.qty)))
+  const uncostedOutQty = reversal
+    ? positivePart(subQty(subQty(usedBefore, qtyIn), shortAfter))
+    : subQty(usedBefore, shortAfter)
+  return unknownResult({ ...b, qty: qtyAfter, uncostedOutQty })
+}
+
+export interface FirstCostResult {
+  readonly next: StockBalance
+  /** New value of the goods on hand (negative when the balance is short). */
+  readonly stockValueDelta: Money
+  /** Cost of the units already used; recorded as a COGS adjustment. */
+  readonly cogs: Money
+  readonly borrowedQtyStock: Qty
+  readonly borrowedQtyGone: Qty
+  readonly borrowedValue: Money
+}
+
+/**
+ * First time a price is known for a balance (BR-HPP-015): goods on hand take that price and units already used
+ * get a COGS adjustment. The price per base unit is `priceValue / priceQty`.
+ */
+export function applyFirstCost(b: StockBalance, priceValue: Money, priceQty: Qty): FirstCostResult {
+  requirePositive(priceQty, 'priceQty')
+  if (!b.costUnknown) throw new Error('applyFirstCost: the cost is already known')
+  const onHand = positivePart(b.qty)
+  const short = positivePart(negQty(b.qty))
+  const gone = addQty(b.uncostedOutQty, short)
+  const shortValue = proRate(priceValue, short, priceQty)
+  const inventoryValue =
+    cmpQty(short, ZERO_QTY) > 0 ? subMoney(toMoney(0), shortValue) : proRate(priceValue, onHand, priceQty)
+  const next: StockBalance = {
+    ...b,
+    inventoryValue,
+    refValue: priceValue,
+    refQty: priceQty,
+    costUnknown: false,
+    uncostedOutQty: ZERO_QTY,
+    estimated: false,
+  }
+  assertInvariant(next)
+  return {
+    next,
+    stockValueDelta: inventoryValue,
+    cogs: addMoney(proRate(priceValue, b.uncostedOutQty, priceQty), shortValue),
+    borrowedQtyStock: onHand,
+    borrowedQtyGone: gone,
+    borrowedValue: proRate(priceValue, addQty(onHand, gone), priceQty),
+  }
 }

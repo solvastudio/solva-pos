@@ -7,6 +7,7 @@ import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
 import { cancelStockDocDraft } from './doc-cancel.service'
+import { findUnknownCostSourceIds } from './ledger.repo'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { assertNoMenuSkus } from './menu-sku-guard'
@@ -339,15 +340,23 @@ export async function receiveTransfer(
     )
 
     const nowIso = new Date().toISOString()
+    const sentWithoutCost = await findUnknownCostSourceIds(
+      tx,
+      actor.tenantId,
+      'TRANSFER_LINE',
+      'TRANSFER_OUT',
+      computed.map((c) => c.id),
+    )
     const intents: MovementIntent[] = computed
       .filter((c) => Number(c.received) > 0)
       .map((c) => ({
         outletId: cur.toOutletId,
         skuId: c.skuId,
-        kind: 'IN',
+        // Sent without a cost: take the destination's cost, marked as an estimate (BR-HPP-020).
+        ...(sentWithoutCost.has(c.id)
+          ? { kind: 'IN_REF' as const, marksEstimate: true }
+          : { kind: 'IN' as const, valueIn: c.valueReceived, costBasisHint: 'TRANSFER' as const }),
         qty: c.received,
-        valueIn: c.valueReceived,
-        costBasisHint: 'TRANSFER',
         movementType: 'TRANSFER_IN',
         sourceType: 'TRANSFER_LINE',
         sourceId: c.id,

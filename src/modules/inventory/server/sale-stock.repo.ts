@@ -21,6 +21,7 @@ export interface SaleOriginMovementRow {
   readonly movementType: 'SALE' | 'RECIPE_CONSUMPTION'
   readonly qtyDelta: string
   readonly valueDelta: number
+  readonly costBasis: string
 }
 
 export async function findAllSaleMovements(
@@ -37,6 +38,7 @@ export async function findAllSaleMovements(
       movementType: stockMovement.movementType,
       qtyDelta: stockMovement.qtyDelta,
       valueDelta: stockMovement.valueDelta,
+      costBasis: stockMovement.costBasis,
     })
     .from(stockMovement)
     .where(
@@ -53,19 +55,20 @@ export async function findAllSaleMovements(
     movementType: r.movementType as 'SALE' | 'RECIPE_CONSUMPTION',
     qtyDelta: r.qtyDelta,
     valueDelta: r.valueDelta,
+    costBasis: r.costBasis,
   }))
 }
 
-/** Source SALE movement for each source (sale line id); used by void and return as `reverses_movement_id`. */
+/** Source SALE movement per sale line id; used by returns (`reverses_movement_id` and cost basis). */
 export async function findSaleMovementIds(
   tx: TenantTx,
   tenantId: string,
   sourceIds: readonly string[],
-): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
+): Promise<Map<string, { id: string; costBasis: string }>> {
+  const out = new Map<string, { id: string; costBasis: string }>()
   if (sourceIds.length === 0) return out
   const rows = await tx
-    .select({ id: stockMovement.id, sourceId: stockMovement.sourceId })
+    .select({ id: stockMovement.id, sourceId: stockMovement.sourceId, costBasis: stockMovement.costBasis })
     .from(stockMovement)
     .where(
       and(
@@ -74,7 +77,7 @@ export async function findSaleMovementIds(
         inArray(stockMovement.sourceId, [...sourceIds]),
       ),
     )
-  for (const r of rows) out.set(r.sourceId, r.id)
+  for (const r of rows) out.set(r.sourceId, { id: r.id, costBasis: r.costBasis })
   return out
 }
 

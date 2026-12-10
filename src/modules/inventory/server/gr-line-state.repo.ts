@@ -9,6 +9,7 @@ export interface PostedGrHeader {
   readonly id: string
   readonly outletId: string
   readonly docNo: string
+  readonly kind: string
   readonly isPkp: boolean
   readonly supplierIsPkp: boolean
   readonly supplierId: string
@@ -20,12 +21,13 @@ export async function lockPostedGr(tx: TenantTx, tenantId: string, grId: string)
     id: string
     outlet_id: string
     doc_no: string
+    kind: string
     status: string
     is_pkp: boolean | null
     supplier_is_pkp: boolean | null
     supplier_id: string
   }>(sql`
-    SELECT id, outlet_id, doc_no, status, is_pkp, supplier_is_pkp, supplier_id FROM goods_receipt
+    SELECT id, outlet_id, doc_no, kind, status, is_pkp, supplier_is_pkp, supplier_id FROM goods_receipt
     WHERE tenant_id = ${tenantId}::uuid AND id = ${grId}::uuid
     FOR UPDATE`)
   const r = res.rows[0]
@@ -35,6 +37,7 @@ export async function lockPostedGr(tx: TenantTx, tenantId: string, grId: string)
     id: r.id,
     outletId: r.outlet_id,
     docNo: r.doc_no,
+    kind: r.kind,
     isPkp: r.is_pkp,
     supplierIsPkp: r.supplier_is_pkp === true,
     supplierId: r.supplier_id,

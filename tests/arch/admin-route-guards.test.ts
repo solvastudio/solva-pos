@@ -64,6 +64,7 @@ const EXPECTED_GUARD = new Map<string, string>([
   ['stock/documents/suppliers/$id/edit.tsx', "adminGuard('stockSuppliers')"],
   ['stock/card.tsx', "adminGuard('stockCard')"],
   ['stock/index.tsx', 'stockOverviewGuard'],
+  ['stock/opening.tsx', "adminGuard('stockOpening')"],
   ['tables.tsx', "adminGuard('tables')"],
   ['users.tsx', "adminGuard('users')"],
 ])

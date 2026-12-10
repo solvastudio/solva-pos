@@ -48,8 +48,12 @@ async function currentBalances(tx: TenantTx, tenantId: string, outletId: string,
     ref_value: string | number
     ref_qty: string
     rev: string | number
+    cost_unknown: boolean
+    uncosted_out_qty: string
+    cost_estimated: boolean
   }>(sql`
-    SELECT sku_id, qty::text AS qty, inventory_value, ref_value, ref_qty::text AS ref_qty, rev
+    SELECT sku_id, qty::text AS qty, inventory_value, ref_value, ref_qty::text AS ref_qty, rev,
+           cost_unknown, uncosted_out_qty::text AS uncosted_out_qty, cost_estimated
     FROM stock_balance
     WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid
       AND sku_id IN (${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)})
@@ -61,6 +65,9 @@ async function currentBalances(tx: TenantTx, tenantId: string, outletId: string,
       refValue: toMoney(Number(r.ref_value)),
       refQty: parseQty(r.ref_qty),
       rev: Number(r.rev),
+      costUnknown: r.cost_unknown,
+      uncostedOutQty: parseQty(r.uncosted_out_qty),
+      estimated: r.cost_estimated,
     })
   }
   return out

@@ -4,12 +4,14 @@
  */
 export {
   applyMovements,
+  applyPriceFill,
   balanceKeyOf,
   lockStockBalances,
   type AppliedMovement,
   type ApplyContext,
   type ApplyResult,
   type MovementIntent,
+  type PriceFill,
 } from './server/ledger.service'
 export {
   applyReturnStock,
@@ -168,3 +170,28 @@ export {
   type StocktakeLineView,
 } from './server/stock-lists.service'
 export type { PagedRows } from './server/stock-doc-list'
+export {
+  postOpeningBalance,
+  previewOpeningBalance,
+  type OpeningBasis,
+  type OpeningDevice,
+  type OpeningInput,
+  type OpeningLineInput,
+  type OpeningPostResult,
+  type OpeningPreview,
+  type OpeningPreviewLine,
+} from './server/opening.service'
+export { parseOpeningCsv, type CsvRowError, type ParsedOpeningCsv } from './server/opening-csv.service'
+export {
+  correctCostFill,
+  fillCost,
+  importCostFillCsv,
+  listCostFills,
+  listUnknownCosts,
+  type CostFillCorrectionInput,
+  type CostFillCsvResult,
+  type CostFillInput,
+  type CostFillRow,
+  type UnknownCostRow,
+} from './server/cost-fill.service'
+export { listBelowCost, type BelowCostRow } from './server/below-cost.service'

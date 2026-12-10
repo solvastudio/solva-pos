@@ -172,6 +172,7 @@ export async function saveGrrDraft(actor: IdentityAuthActor, input: GrrDraftInpu
   return withTenant(actor.tenantId, async (tx) => {
     const gr = await lockPostedGr(tx, actor.tenantId, input.goodsReceiptId)
     requireActorPermission(actor, 'inventory.cost_adjust', { outletId: gr.outletId })
+    if (gr.kind === 'OPENING') fail('admin.stock.err.grrOpeningNotAllowed')
     const ppnAllowed = gr.isPkp && gr.supplierIsPkp
     if (!gr.supplierIsPkp && (input.ppnAmount ?? 0) !== 0) fail('admin.stock.err.ppnSupplierNotPkp')
 

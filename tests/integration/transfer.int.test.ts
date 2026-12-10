@@ -321,4 +321,130 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
       ),
     ).rejects.toMatchObject({ cause: { message: expect.stringMatching(/cannot be deleted/) } })
   })
+
+  it('V-78: transfer of unknown-cost goods into a priced outlet takes the destination cost as estimate', async () => {
+    const t = await setupInventoryTenant('tr-v78')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
+
+    const now = '2026-11-20T03:00:00.000Z'
+    await withTenant(t.tenantId, async (tx) => {
+      const ctx = { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }
+      await applyMovements(tx, ctx, [
+        {
+          outletId: t.outletA,
+          skuId: t.skuA,
+          kind: 'ADJUST',
+          qty: parseQty('10'),
+          movementType: 'ADJUSTMENT',
+          sourceType: 'STOCKTAKE_LINE',
+          sourceId: idGen.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-20',
+          order: 1,
+        },
+        {
+          outletId: t.outletB,
+          skuId: t.skuA,
+          kind: 'IN',
+          qty: parseQty('5'),
+          valueIn: toMoney(5000),
+          movementType: 'GR_IN',
+          sourceType: 'GR_LINE',
+          sourceId: idGen.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-20',
+          order: 2,
+        },
+      ])
+    })
+
+    const draft = await saveTransferDraft(t.actor, {
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '4' }],
+    })
+    await sendTransfer(t.actor, draft.id)
+    const [line] = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ id: string }>(sql`SELECT id FROM transfer_line WHERE tenant_id = ${t.tenantId}::uuid AND transfer_id = ${draft.id}`)
+      return r.rows
+    })
+    await receiveTransfer(t.actor, draft.id, { lines: [{ lineId: line!.id, qtyReceivedBase: '4' }] })
+
+    await withTenant(t.tenantId, async (tx) => {
+      const b = (
+        await tx.execute<{ qty: string; inventory_value: string; cost_estimated: boolean; cost_unknown: boolean }>(sql`
+          SELECT qty::text, inventory_value::text, cost_estimated, cost_unknown
+          FROM stock_balance WHERE tenant_id = ${t.tenantId}::uuid AND outlet_id = ${t.outletB}::uuid AND sku_id = ${t.skuA}::uuid`)
+      ).rows[0]!
+      expect({
+        qty: normalizeQty(b.qty as Qty),
+        value: Number(b.inventory_value),
+        estimated: b.cost_estimated,
+        unknown: b.cost_unknown,
+      }).toEqual({ qty: '9', value: 9000, estimated: true, unknown: false })
+
+      const tl = (
+        await tx.execute<{ value_sent: string; value_received: string; value_variance: string }>(sql`
+          SELECT value_sent::text, value_received::text, value_variance::text
+          FROM transfer_line WHERE tenant_id = ${t.tenantId}::uuid AND id = ${line!.id}::uuid`)
+      ).rows[0]!
+      expect({ sent: Number(tl.value_sent), received: Number(tl.value_received), variance: Number(tl.value_variance) }).toEqual({
+        sent: 0,
+        received: 0,
+        variance: 0,
+      })
+    })
+  })
+
+  it('transfer of unknown-cost goods into an unknown-cost outlet stays unknown', async () => {
+    const t = await setupInventoryTenant('tr-unk-both')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
+
+    const now = '2026-11-20T03:00:00.000Z'
+    await withTenant(t.tenantId, (tx) =>
+      applyMovements(tx, { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }, [
+        {
+          outletId: t.outletA,
+          skuId: t.skuA,
+          kind: 'ADJUST',
+          qty: parseQty('10'),
+          movementType: 'ADJUSTMENT',
+          sourceType: 'STOCKTAKE_LINE',
+          sourceId: idGen.newId(),
+          occurredAt: now,
+          businessDate: '2026-11-20',
+          order: 1,
+        },
+      ]),
+    )
+
+    const draft = await saveTransferDraft(t.actor, {
+      fromOutletId: t.outletA,
+      toOutletId: t.outletB,
+      businessDate: '2026-11-20',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '4' }],
+    })
+    await sendTransfer(t.actor, draft.id)
+    const [line] = await withTenant(t.tenantId, async (tx) => {
+      const r = await tx.execute<{ id: string }>(sql`SELECT id FROM transfer_line WHERE tenant_id = ${t.tenantId}::uuid AND transfer_id = ${draft.id}`)
+      return r.rows
+    })
+    await receiveTransfer(t.actor, draft.id, { lines: [{ lineId: line!.id, qtyReceivedBase: '4' }] })
+
+    await withTenant(t.tenantId, async (tx) => {
+      const b = (
+        await tx.execute<{ qty: string; inventory_value: string; cost_unknown: boolean }>(sql`
+          SELECT qty::text, inventory_value::text, cost_unknown
+          FROM stock_balance WHERE tenant_id = ${t.tenantId}::uuid AND outlet_id = ${t.outletB}::uuid AND sku_id = ${t.skuA}::uuid`)
+      ).rows[0]!
+      expect({
+        qty: normalizeQty(b.qty as Qty),
+        value: Number(b.inventory_value),
+        unknown: b.cost_unknown,
+      }).toEqual({ qty: '4', value: 0, unknown: true })
+    })
+  })
 })

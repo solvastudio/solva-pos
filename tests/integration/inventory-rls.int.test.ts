@@ -12,7 +12,7 @@ describe('inventory RLS across tenants (AD-07, SCHEMA §5.5)', () => {
     const a = await setupInventoryTenant('rls-a')
     const b = await setupInventoryTenant('rls-b')
     await withTenant(a.tenantId, (tx) =>
-      tx.execute(sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value) VALUES (${a.outletA}, ${a.skuA}, ${a.tenantId}, 3, 3000)`),
+      tx.execute(sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value, cost_unknown) VALUES (${a.outletA}, ${a.skuA}, ${a.tenantId}, 3, 3000, false)`),
     )
 
     const seenByB = await withTenant(b.tenantId, async (tx) => {

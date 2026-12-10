@@ -79,10 +79,10 @@ describe('inventory listNonZeroStockBySkus', () => {
 
     const rows = await withTestTenant(created.tenantId, async (tx) => {
       await tx.execute(sql`
-        INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value)
+        INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value, cost_unknown)
         VALUES
-          (${outlet.id}::uuid, ${skuZero}::uuid, ${created.tenantId}::uuid, 0, 0),
-          (${outlet.id}::uuid, ${skuPositive}::uuid, ${created.tenantId}::uuid, 3, 30000)
+          (${outlet.id}::uuid, ${skuZero}::uuid, ${created.tenantId}::uuid, 0, 0, true),
+          (${outlet.id}::uuid, ${skuPositive}::uuid, ${created.tenantId}::uuid, 3, 30000, false)
       `)
       return listNonZeroStockBySkus(tx, created.tenantId, [skuZero, skuPositive])
     })

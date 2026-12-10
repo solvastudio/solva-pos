@@ -86,6 +86,7 @@ import { Route as TenantAdminAuthedReportsShiftsRouteImport } from './routes/$te
 import { Route as TenantAdminAuthedStockIndexRouteImport } from './routes/$tenant/admin/_authed/stock/index'
 import { Route as TenantAdminAuthedStockCardRouteImport } from './routes/$tenant/admin/_authed/stock/card'
 import { Route as TenantAdminAuthedStockDocumentsRouteImport } from './routes/$tenant/admin/_authed/stock/documents'
+import { Route as TenantAdminAuthedStockOpeningRouteImport } from './routes/$tenant/admin/_authed/stock/opening'
 import { Route as TenantAdminApiAuthSplatRouteImport } from './routes/$tenant/admin/api/auth/$'
 import { Route as TenantPosBillBillIdMergeRouteImport } from './routes/$tenant/pos/bill.$billId_.merge'
 import { Route as TenantPosBillBillIdSplitRouteImport } from './routes/$tenant/pos/bill.$billId_.split'
@@ -533,6 +534,12 @@ const TenantAdminAuthedStockDocumentsRoute =
     path: '/stock/documents',
     getParentRoute: () => TenantAdminAuthedRoute,
   } as any)
+const TenantAdminAuthedStockOpeningRoute =
+  TenantAdminAuthedStockOpeningRouteImport.update({
+    id: '/stock/opening',
+    path: '/stock/opening',
+    getParentRoute: () => TenantAdminAuthedRoute,
+  } as any)
 const TenantAdminApiAuthSplatRoute = TenantAdminApiAuthSplatRouteImport.update({
   id: '/admin/api/auth/$',
   path: '/admin/api/auth/$',
@@ -825,6 +832,7 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/stock/card': typeof TenantAdminAuthedStockCardRoute
   '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsRouteWithChildren
+  '/$tenant/admin/stock/opening': typeof TenantAdminAuthedStockOpeningRoute
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId/split': typeof TenantPosBillBillIdSplitRoute
@@ -937,6 +945,7 @@ export interface FileRoutesByTo {
   '/$tenant/admin/reports/sales': typeof TenantAdminAuthedReportsSalesRoute
   '/$tenant/admin/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/stock/card': typeof TenantAdminAuthedStockCardRoute
+  '/$tenant/admin/stock/opening': typeof TenantAdminAuthedStockOpeningRoute
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId/split': typeof TenantPosBillBillIdSplitRoute
@@ -1054,6 +1063,7 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/reports/shifts': typeof TenantAdminAuthedReportsShiftsRoute
   '/$tenant/admin/_authed/stock/card': typeof TenantAdminAuthedStockCardRoute
   '/$tenant/admin/_authed/stock/documents': typeof TenantAdminAuthedStockDocumentsRouteWithChildren
+  '/$tenant/admin/_authed/stock/opening': typeof TenantAdminAuthedStockOpeningRoute
   '/$tenant/admin/api/auth/$': typeof TenantAdminApiAuthSplatRoute
   '/$tenant/pos/bill/$billId_/merge': typeof TenantPosBillBillIdMergeRoute
   '/$tenant/pos/bill/$billId_/split': typeof TenantPosBillBillIdSplitRoute
@@ -1172,6 +1182,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/reports/shifts'
     | '/$tenant/admin/stock/card'
     | '/$tenant/admin/stock/documents'
+    | '/$tenant/admin/stock/opening'
     | '/$tenant/admin/api/auth/$'
     | '/$tenant/pos/bill/$billId/merge'
     | '/$tenant/pos/bill/$billId/split'
@@ -1284,6 +1295,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/reports/sales'
     | '/$tenant/admin/reports/shifts'
     | '/$tenant/admin/stock/card'
+    | '/$tenant/admin/stock/opening'
     | '/$tenant/admin/api/auth/$'
     | '/$tenant/pos/bill/$billId/merge'
     | '/$tenant/pos/bill/$billId/split'
@@ -1400,6 +1412,7 @@ export interface FileRouteTypes {
     | '/$tenant/admin/_authed/reports/shifts'
     | '/$tenant/admin/_authed/stock/card'
     | '/$tenant/admin/_authed/stock/documents'
+    | '/$tenant/admin/_authed/stock/opening'
     | '/$tenant/admin/api/auth/$'
     | '/$tenant/pos/bill/$billId_/merge'
     | '/$tenant/pos/bill/$billId_/split'
@@ -2008,6 +2021,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedStockDocumentsRouteImport
       parentRoute: typeof TenantAdminAuthedRoute
     }
+    '/$tenant/admin/_authed/stock/opening': {
+      id: '/$tenant/admin/_authed/stock/opening'
+      path: '/stock/opening'
+      fullPath: '/$tenant/admin/stock/opening'
+      preLoaderRoute: typeof TenantAdminAuthedStockOpeningRouteImport
+      parentRoute: typeof TenantAdminAuthedRoute
+    }
     '/$tenant/admin/api/auth/$': {
       id: '/$tenant/admin/api/auth/$'
       path: '/admin/api/auth/$'
@@ -2447,6 +2467,7 @@ interface TenantAdminAuthedRouteChildren {
   TenantAdminAuthedReportsShiftsRoute: typeof TenantAdminAuthedReportsShiftsRoute
   TenantAdminAuthedStockCardRoute: typeof TenantAdminAuthedStockCardRoute
   TenantAdminAuthedStockDocumentsRoute: typeof TenantAdminAuthedStockDocumentsRouteWithChildren
+  TenantAdminAuthedStockOpeningRoute: typeof TenantAdminAuthedStockOpeningRoute
   TenantAdminAuthedCatalogIndexRoute: typeof TenantAdminAuthedCatalogIndexRoute
   TenantAdminAuthedReportsIndexRoute: typeof TenantAdminAuthedReportsIndexRoute
   TenantAdminAuthedStockIndexRoute: typeof TenantAdminAuthedStockIndexRoute
@@ -2481,6 +2502,7 @@ const TenantAdminAuthedRouteChildren: TenantAdminAuthedRouteChildren = {
   TenantAdminAuthedStockCardRoute: TenantAdminAuthedStockCardRoute,
   TenantAdminAuthedStockDocumentsRoute:
     TenantAdminAuthedStockDocumentsRouteWithChildren,
+  TenantAdminAuthedStockOpeningRoute: TenantAdminAuthedStockOpeningRoute,
   TenantAdminAuthedCatalogIndexRoute: TenantAdminAuthedCatalogIndexRoute,
   TenantAdminAuthedReportsIndexRoute: TenantAdminAuthedReportsIndexRoute,
   TenantAdminAuthedStockIndexRoute: TenantAdminAuthedStockIndexRoute,

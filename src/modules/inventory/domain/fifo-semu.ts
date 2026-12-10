@@ -43,3 +43,23 @@ export function splitFifoSemu(value: Money, remainingQty: Qty, netQtyBase: Qty):
   const inStock = cmpQty(remainingQty, netQtyBase) === 0 ? value : proRate(value, remainingQty, netQtyBase)
   return { inStock, gone: subMoney(value, inStock) }
 }
+
+/**
+ * Correction of a price that was lent to older units (BR-HPP-017). `laterInQty` is everything that arrived after
+ * those units, including the pricing document's own goods; what is left of the balance after that is still the
+ * borrowed units. The difference is split between units still on hand and units already gone.
+ */
+export function planBorrowedCorrection(input: {
+  readonly borrowedQty: Qty
+  readonly borrowedQtyStock: Qty
+  readonly recordedValue: Money
+  readonly newPriceValue: Money
+  readonly newPriceQty: Qty
+  readonly balanceQty: Qty
+  readonly laterInQty: Qty
+}): { diff: Money; inStock: Money; gone: Money } {
+  const diff = subMoney(proRate(input.newPriceValue, input.borrowedQty, input.newPriceQty), input.recordedValue)
+  const remaining = remainingOfGrLine(input.balanceQty, input.laterInQty, input.borrowedQtyStock)
+  const { inStock, gone } = splitFifoSemu(diff, remaining, input.borrowedQty)
+  return { diff, inStock, gone }
+}
