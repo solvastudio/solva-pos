@@ -35,8 +35,8 @@ describe('Recipe / Single-level BOM service integration', () => {
     // Seed stock balance on tracked ingredient: 100 gr valued at Rp 2.000 => Rp 20/gr
     await withTenant(f.tenantId, (tx) =>
       tx.execute(
-        sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value)
-            VALUES (${f.outletA}, ${f.ingTrackedSkuId}, ${f.tenantId}, 100, 2000)`,
+        sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value, cost_unknown)
+            VALUES (${f.outletA}, ${f.ingTrackedSkuId}, ${f.tenantId}, 100, 2000, false)`,
       ),
     )
 

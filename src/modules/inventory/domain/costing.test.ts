@@ -23,6 +23,9 @@ function bal(qty: string, value: number, refValue?: number, refQty?: string): St
     refValue: m(refValue ?? value),
     refQty: q(refQty ?? qty),
     rev: 0,
+    costUnknown: false,
+    uncostedOutQty: q('0'),
+    estimated: false,
   }
 }
 
@@ -70,7 +73,7 @@ describe('inventory/costing V-13 (HPP telat, BR-HPP-004)', () => {
 })
 
 describe('inventory/costing V-14 (negative stock, BR-HPP-005)', () => {
-  it('balance 3/24000 sell 5 → COGS 40000, balance −2/−16000 MIXED negative; GR 20@9000 → 18/164000', () => {
+  it('balance 3/24000 sell 5 → COGS 40000, balance −2/−16000 MIXED negative; GR 20@9000 → 18/162000', () => {
     const b = applyIn(emptyBalance(), q('3'), m(24000), 'DECLARED').next
     const s = applyOut(b, q('5'))
     expect(-s.valueDelta).toBe(40000)
@@ -82,7 +85,8 @@ describe('inventory/costing V-14 (negative stock, BR-HPP-005)', () => {
 
     const g = applyIn(s.next, q('20'), m(180000), 'DECLARED')
     expect(g.next.qty).toBe('18')
-    expect(g.next.inventoryValue).toBe(164000)
+    expect(g.next.inventoryValue).toBe(162000)
+    expect(g.residual).toBe(2000)
     expect(g.isNegativeResult).toBe(false)
   })
 })
@@ -237,24 +241,24 @@ describe('inventory/costing inbound onto a negative balance (BR-HPP-013)', () =>
     expect(-applyOut(r.next, q('1')).valueDelta).toBe(2000)
   })
 
-  it('V-67: mirror anomaly keeps value 0 while qty < 0; reaching qty 0 puts the whole value in residual', () => {
+  it('V-67: units still short keep their old value; reaching qty 0 puts the difference in residual', () => {
     const r1 = applyIn(bal('-10', -30000, 30000, '10'), q('5'), m(40000), 'DECLARED')
     expect(r1.qtyAfter).toBe(q('-5'))
-    expect(r1.valueAfter).toBe(0)
-    expect(r1.valueDelta).toBe(30000)
-    expect(r1.residual).toBe(10000)
+    expect(r1.valueAfter).toBe(-15000)
+    expect(r1.valueDelta).toBe(15000)
+    expect(r1.residual).toBe(25000)
     const r2 = applyIn(r1.next, q('5'), m(40000), 'DECLARED')
     expect(r2.qtyAfter).toBe(q('0'))
     expect(r2.valueAfter).toBe(0)
-    expect(r2.valueDelta).toBe(0)
-    expect(r2.residual).toBe(40000)
+    expect(r2.valueDelta).toBe(15000)
+    expect(r2.residual).toBe(25000)
   })
 
-  it('V-14 is unchanged: −2/−16000 + GR 20 = 180000 → 18/164000, residual 0', () => {
+  it('V-14: −2/−16000 + GR 20 = 180000 → 18/162000, residual +2000', () => {
     const r = applyIn(bal('-2', -16000, 24000, '3'), q('20'), m(180000), 'DECLARED')
-    expect(r.valueAfter).toBe(164000)
-    expect(r.valueDelta).toBe(180000)
-    expect(r.residual).toBe(0)
+    expect(r.valueAfter).toBe(162000)
+    expect(r.valueDelta).toBe(178000)
+    expect(r.residual).toBe(2000)
   })
 
   it('a positive adjustment on a negative balance follows the same rule', () => {

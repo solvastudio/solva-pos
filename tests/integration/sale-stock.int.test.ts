@@ -113,7 +113,7 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
     expect(await balance(t, t.skuA)).toEqual({ qty: '110', value: 902917 })
   })
 
-  it('V-14 end-to-end: balance 3/24000 sell 5 → COGS 40000, balance −2/−16000, negative flag; replay does not duplicate; GR 20@9000 → 18/164000', async () => {
+  it('V-14 end-to-end: balance 3/24000 sell 5 → COGS 40000, balance −2/−16000, negative flag; replay does not duplicate; GR 20@9000 → 18/162000', async () => {
     const t = await setupInventoryTenant('ss-v14')
     await enableOutletInventory(t.tenantId, t.outletA, ENABLED_AT)
     await receive(t, t.skuA, '3', 24000)
@@ -140,7 +140,7 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
     expect(await movementCount(t, t.skuA)).toBe(2)
 
     await receive(t, t.skuA, '20', 180000, '2026-11-20T17:00:00.000Z')
-    expect(await balance(t, t.skuA)).toEqual({ qty: '18', value: 164000 })
+    expect(await balance(t, t.skuA)).toEqual({ qty: '18', value: 162000 })
   })
 
   it('V-28 (stock): balance 1/40000, sell 2 (occurred 14:00, received 15:05) → cost 80000, balance −1/−40000 MIXED negative', async () => {

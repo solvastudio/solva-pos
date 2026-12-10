@@ -18,6 +18,7 @@ export interface SavedSku {
 export interface GrRow {
   readonly id: string
   readonly docNo: string
+  readonly kind: string
   readonly status: string
   readonly outletId: string
   readonly businessDate: string

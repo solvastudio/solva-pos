@@ -209,3 +209,4 @@ export {
   getRecipeFor,
   getSkuProductTypes,
 } from './server/catalog-read.repo'
+export { CsvImportError, parseCsv } from './server/csv/parse-csv'

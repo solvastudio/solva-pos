@@ -57,6 +57,7 @@ function AdminStockPage() {
   const { session } = Route.useRouteContext()
   const canManageStock = session?.permissions.includes('inventory.manage') ?? false
   const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false
+  const canCostAdjust = session?.permissions.includes('inventory.cost_adjust') ?? false
 
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -135,9 +136,15 @@ function AdminStockPage() {
             header: t('admin.stock.colAvgCost'),
             align: 'right' as const,
             numeric: true,
-            cell: (r: R02Row) => (
-              <span className="font-mono tabular-nums">{r.avgCost === null ? t('common.dash') : r.avgCost}</span>
-            ),
+            cell: (r: R02Row) =>
+              r.costUnknown ? (
+                <Chip status="flag_warning" label={t('admin.stock.costUnknown')} size="sm" />
+              ) : (
+                <span className="inline-flex flex-wrap items-center justify-end gap-1">
+                  <span className="font-mono tabular-nums">{r.avgCost === null ? t('common.dash') : r.avgCost}</span>
+                  {r.costEstimated ? <Chip status="tag" label={t('admin.stock.costEstimated')} size="sm" /> : null}
+                </span>
+              ),
           },
           {
             id: 'value',
@@ -146,7 +153,9 @@ function AdminStockPage() {
             numeric: true,
             cell: (r: R02Row) => (
               <span className="font-mono tabular-nums">
-                {r.inventoryValue === null ? t('common.dash') : formatMoney(toMoney(r.inventoryValue), locale)}
+                {r.costUnknown || r.inventoryValue === null
+                  ? t('common.dash')
+                  : formatMoney(toMoney(r.inventoryValue), locale)}
               </span>
             ),
           },
@@ -222,19 +231,26 @@ function AdminStockPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 font-semibold text-ink">{t('admin.stock.title')}</h1>
-        {canManageStock ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" size="md" onClick={() => setActivateOpen(true)}>
-              {t('admin.stock.activateAction')}
-            </Button>
-            <TenantLink
-              to="/$tenant/admin/stock/documents"
-              className={buttonVariants({ variant: 'primary', size: 'md' })}
-            >
-              {t('admin.stock.documentsLink')}
+        <div className="flex flex-wrap items-center gap-2">
+          {canCostAdjust ? (
+            <TenantLink to="/$tenant/admin/stock/opening" className={buttonVariants({ variant: 'secondary', size: 'md' })}>
+              {t('admin.stock.opening.title')}
             </TenantLink>
-          </div>
-        ) : null}
+          ) : null}
+          {canManageStock ? (
+            <>
+              <Button variant="secondary" size="md" onClick={() => setActivateOpen(true)}>
+                {t('admin.stock.activateAction')}
+              </Button>
+              <TenantLink
+                to="/$tenant/admin/stock/documents"
+                className={buttonVariants({ variant: 'primary', size: 'md' })}
+              >
+                {t('admin.stock.documentsLink')}
+              </TenantLink>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

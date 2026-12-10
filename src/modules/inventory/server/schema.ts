@@ -4,7 +4,9 @@ import { isoTimestamptz, moneyBigint, percentNumeric, qtyNumeric, sqlInList, uui
 import { DISCOUNT_TYPE } from '~/lib/contracts'
 import {
   COGS_ADJUSTMENT_SOURCE_TYPES,
+  COST_BACKFILL_SOURCE_TYPES,
   COST_BASIS,
+  GOODS_RECEIPT_KINDS,
   GOODS_RECEIPT_STATUSES,
   GR_ADJUSTMENT_QTY_MODES,
   GR_ADJUSTMENT_REASONS,
@@ -36,12 +38,19 @@ export const stockBalance = pgTable(
     refValue: moneyBigint('ref_value').notNull().default(sql`0`),
     refQty: qtyNumeric('ref_qty').notNull().default(sql`0`),
     rev: moneyBigint('rev').notNull().default(sql`0`),
+    /** True until a price has ever been recorded for this balance (BR-HPP-014). Never goes back to true. */
+    costUnknown: boolean('cost_unknown').notNull().default(true),
+    /** Units used up while the cost was unknown; they get a COGS adjustment once a price arrives. */
+    uncostedOutQty: qtyNumeric('uncosted_out_qty').notNull().default(sql`0`),
+    /** The current cost is borrowed from another source (BR-HPP-016). */
+    costEstimated: boolean('cost_estimated').notNull().default(false),
     lastMovementAt: isoTimestamptz('last_movement_at'),
     updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
   },
   (t) => [
     primaryKey({ name: 'pk_stock_balance', columns: [t.outletId, t.skuId] }),
     check('ck_stock_balance__ref_qty', sql`${t.refQty} >= 0`),
+    check('ck_stock_balance__uncosted_out', sql`${t.uncostedOutQty} >= 0`),
     check('ck_stock_balance__qty_scale', sql`${t.qty} = trunc(${t.qty}, 4)`),
     check('ck_stock_balance__zero_value', sql`${t.qty} <> 0 OR ${t.inventoryValue} = 0`),
     index('ix_stock_balance__negative')
@@ -119,6 +128,34 @@ export const cogsAdjustment = pgTable(
   ],
 )
 
+/** Price lent to units that existed before it was known (class L, append-only; BR-HPP-015/017/019). */
+export const costBackfill = pgTable(
+  'cost_backfill',
+  {
+    ...stdLColumns(),
+    skuId: uuidId('sku_id').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceId: uuidId('source_id').notNull(),
+    /** Whose price was lent; corrections collect every row with this id. */
+    priceLineId: uuidId('price_line_id').notNull(),
+    borrowedQtyStock: qtyNumeric('borrowed_qty_stock').notNull(),
+    borrowedQtyGone: qtyNumeric('borrowed_qty_gone').notNull(),
+    /** Value given to the borrowed units; a correction row holds the signed difference. */
+    borrowedValue: moneyBigint('borrowed_value').notNull(),
+    createdBy: uuidId('created_by'),
+  },
+  (t) => [
+    unique('uq_cost_backfill__source').on(t.tenantId, t.sourceType, t.sourceId, t.skuId),
+    index('ix_cost_backfill__price_line').on(t.tenantId, t.priceLineId),
+    index('ix_cost_backfill__sku_time').on(t.tenantId, t.outletId, t.skuId, t.processedAt),
+    check(
+      'ck_cost_backfill__source_type',
+      sql`${t.sourceType} IN (${sql.raw(sqlInList(COST_BACKFILL_SOURCE_TYPES))})`,
+    ),
+    check('ck_cost_backfill__qty', sql`${t.borrowedQtyStock} >= 0 AND ${t.borrowedQtyGone} >= 0`),
+  ],
+)
+
 /** Simple reference supplier (class S, server-only). */
 export const supplier = pgTable(
   'supplier',
@@ -149,6 +186,8 @@ export const goodsReceipt = pgTable(
   {
     ...stdDColumns(),
     supplierId: uuidId('supplier_id').notNull(),
+    /** `OPENING` = opening balance (BR-STK-052): excluded from purchase reports. */
+    kind: text('kind').notNull().default('PURCHASE'),
     supplierRef: text('supplier_ref'),
     noInvoiceReason: text('no_invoice_reason'),
     supplierInvoiceDate: date('supplier_invoice_date', { mode: 'string' }),
@@ -172,6 +211,7 @@ export const goodsReceipt = pgTable(
   (t) => [
     unique('uq_goods_receipt__doc_no').on(t.tenantId, t.docNo),
     check('ck_goods_receipt__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_goods_receipt__kind', sql`${t.kind} IN (${sql.raw(sqlInList(GOODS_RECEIPT_KINDS))})`),
     check('ck_goods_receipt__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
     check(
       'ck_goods_receipt__canceled',
@@ -598,6 +638,7 @@ export const INVENTORY_TABLE_NAMES = [
   'stock_balance',
   'stock_movement',
   'cogs_adjustment',
+  'cost_backfill',
   'supplier',
   'goods_receipt',
   'goods_receipt_line',

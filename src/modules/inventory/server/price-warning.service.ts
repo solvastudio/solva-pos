@@ -53,6 +53,8 @@ export async function buildPriceWarnings(
         AND g.outlet_id = ${input.outletId}::uuid
         AND g.status = 'POSTED'
         AND l.qty_base > 0
+        -- An opening balance line without a price must not hide an earlier real purchase.
+        AND (g.kind = 'PURCHASE' OR l.line_net > 0)
         AND l.sku_id IN (${skuList})
       ORDER BY l.sku_id, g.posted_at DESC, g.id DESC
     )
@@ -68,8 +70,8 @@ export async function buildPriceWarnings(
     lastRes.rows.map((r) => [r.sku_id, { value: toMoney(Number(r.value)), qty: parseQty(r.qty) }]),
   )
 
-  const avgRes = await tx.execute<{ sku_id: string; inventory_value: string | number; qty: string }>(sql`
-    SELECT sku_id, inventory_value, qty::text AS qty
+  const avgRes = await tx.execute<{ sku_id: string; inventory_value: string | number; qty: string; cost_estimated: boolean }>(sql`
+    SELECT sku_id, inventory_value, qty::text AS qty, cost_estimated
     FROM stock_balance
     WHERE tenant_id = ${input.tenantId}::uuid
       AND outlet_id = ${input.outletId}::uuid
@@ -80,6 +82,7 @@ export async function buildPriceWarnings(
   const avg = new Map<string, UnitPrice>(
     avgRes.rows.map((r) => [r.sku_id, { value: toMoney(Number(r.inventory_value)), qty: parseQty(r.qty) }]),
   )
+  const estimated = new Set(avgRes.rows.filter((r) => r.cost_estimated).map((r) => r.sku_id))
 
   const warnings: GrWarning[] = []
   for (const l of priced) {
@@ -88,8 +91,11 @@ export async function buildPriceWarnings(
     const hits: { key: string; cmp: UnitPrice; pct: string }[] = []
     for (const [key, cmp] of [
       ['admin.stock.warn.priceVsLast', last.get(l.skuId)],
-      ['admin.stock.warn.priceVsAvg', avg.get(l.skuId)],
-    ] as const) {
+      [
+        estimated.has(l.skuId) ? 'admin.stock.warn.priceVsAvgEstimate' : 'admin.stock.warn.priceVsAvg',
+        avg.get(l.skuId),
+      ],
+    ] as [string, UnitPrice | undefined][]) {
       if (!cmp) continue
       const pct = deviationPct(next, cmp)
       if (pct && exceedsThreshold(pct, threshold)) hits.push({ key, cmp, pct: formatPct(pct) })

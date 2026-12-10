@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { AttentionSection } from '~/components/admin/attention/AttentionSection'
+import { BelowCostSection } from '~/components/admin/attention/BelowCostSection'
+import { CostPriceSection } from '~/components/admin/attention/CostPriceSection'
 import {
   ATTENTION_TAB_IDS,
   ATTENTION_TAB_TITLE_KEYS,
@@ -53,6 +55,8 @@ function AdminAttentionPage() {
   const perms = session?.permissions ?? []
   const canManageAttention = perms.includes('user.manage')
   const canAnnotateGap = perms.includes('gap.annotate')
+  const canFillCosts = perms.includes('inventory.cost_adjust')
+  const canViewCost = perms.includes('inventory.view_cost')
 
   const { tab } = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -180,6 +184,28 @@ function AdminAttentionPage() {
             onAnnotate={(gapId, reasonText) => annotateMut.mutate({ gapId, reasonText })}
             busy={annotateMut.isPending}
           />
+        </div>
+      ),
+    })
+  }
+  if (canFillCosts) {
+    tabs.push({
+      value: 'costs',
+      label: t('admin.attention.tabCosts'),
+      content: (
+        <div className="mt-6">
+          <CostPriceSection />
+        </div>
+      ),
+    })
+  }
+  if (canViewCost) {
+    tabs.push({
+      value: 'losses',
+      label: t('admin.attention.tabLosses'),
+      content: (
+        <div className="mt-6">
+          <BelowCostSection />
         </div>
       ),
     })

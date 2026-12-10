@@ -1,21 +1,33 @@
 import '@tanstack/react-start/server-only'
-import { cmpQty, isUuid, negQty, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
+import { absQty, addQty, cmpQty, isUuid, negQty, parseQty, subMoney, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as ledgerIdGen } from '~/lib/runtime-id'
 import type { TenantTx } from '~/server/db'
 import {
   applyAdjustment,
+  applyFirstCost,
   applyIn,
   applyInAtReference,
+  applyInUnknown,
   applyOut,
   applyOutAtValue,
+  applyOutUnknown,
   applyRevaluation,
+  ZERO_QTY,
   type CostBasis,
   type CostResult,
+  type FirstCostResult,
   type StockBalance,
   type ValueCostResult,
 } from '../domain/costing'
-import { MOVEMENT_TYPES, STOCK_SOURCE_TYPES, type MovementType, type StockSourceType } from '../domain/movement-types'
+import {
+  MOVEMENT_TYPES,
+  STOCK_SOURCE_TYPES,
+  type CostBackfillSourceType,
+  type MovementType,
+  type StockSourceType,
+} from '../domain/movement-types'
 import { insertCogsAdjustments, type CogsAdjustmentInsert } from './cogs-adjustment.repo'
+import { insertCostBackfills, type CostBackfillInsert } from './cost-backfill.repo'
 import {
   ensureBalanceRows,
   findExistingMovements,
@@ -50,6 +62,12 @@ export interface MovementIntent {
   readonly occurredAt: string
   readonly businessDate: string
   readonly reversesMovementId?: string | null
+  /** The incoming goods are really free: a value of 0 counts as a known price (BR-HPP-014). */
+  readonly declaredFree?: boolean
+  /** The cost of these incoming goods is borrowed, not their own (BR-HPP-016). */
+  readonly marksEstimate?: boolean
+  /** Void/return of units sold without a cost: the value they bring back reduces COGS (BR-HPP-018). */
+  readonly reversesUnknownCost?: boolean
   /** Processing order within one call (the caller assigns the numbers; see AD-22). */
   readonly order: number
 }
@@ -125,7 +143,39 @@ function validateIntent(i: MovementIntent): void {
   }
 }
 
+/** Only these use goods up, so only these leave units waiting for a price (BR-HPP-015). */
+const CONSUMING_TYPES: readonly MovementType[] = ['SALE', 'RECIPE_CONSUMPTION', 'ADJUSTMENT', 'STOCK_ADJUSTMENT']
+
+/** Incoming goods that bring their own price. A value of 0 does not, unless declared free (BR-HPP-014). */
+function isPricedInbound(i: MovementIntent): boolean {
+  return i.kind === 'IN' && ((i.valueIn ?? 0) > 0 || i.declaredFree === true)
+}
+
+function applyOneUnknown(balance: StockBalance, i: MovementIntent): ValueCostResult {
+  if (i.kind === 'REVALUE') {
+    // Nothing can be revalued while the cost is unknown.
+    return {
+      valueDelta: toMoney(0),
+      next: balance,
+      costBasis: 'UNKNOWN',
+      isNegativeResult: false,
+      qtyAfter: balance.qty,
+      valueAfter: toMoney(0),
+      noReference: true,
+      residual: i.valueIn ?? toMoney(0),
+    }
+  }
+  const isOut = i.kind === 'OUT' || i.kind === 'OUT_VALUE' || (i.kind === 'ADJUST' && cmpQty(i.qty, ZERO_QTY) < 0)
+  if (isOut) {
+    const r = applyOutUnknown(balance, absQty(i.qty), CONSUMING_TYPES.includes(i.movementType))
+    // OUT_VALUE asked to take value out but there is none; the caller books it as COGS.
+    return i.kind === 'OUT_VALUE' ? { ...r, residual: subMoney(toMoney(0), i.valueIn ?? toMoney(0)) } : r
+  }
+  return applyInUnknown(balance, i.qty, i.movementType === 'SALE_VOID' || i.movementType === 'RETURN_IN')
+}
+
 function applyOne(balance: StockBalance, i: MovementIntent): ValueCostResult {
+  if (balance.costUnknown) return applyOneUnknown(balance, i)
   const noResidual = (r: CostResult): ValueCostResult => ({ ...r, residual: toMoney(0) })
   switch (i.kind) {
     case 'OUT':
@@ -180,9 +230,69 @@ export async function lockStockBalances(
       refValue: toMoney(row.refValue),
       refQty: parseQty(row.refQty),
       rev: row.rev,
+      costUnknown: row.costUnknown,
+      uncostedOutQty: parseQty(row.uncostedOutQty),
+      estimated: row.costEstimated,
     })
   }
   return out
+}
+
+/** The three rows written when a first price reaches goods already there or already used (BR-HPP-015). */
+function backfillRecords(
+  ctx: ApplyContext,
+  at: { readonly outletId: string; readonly skuId: string; readonly occurredAt: string; readonly businessDate: string },
+  source: { readonly backfillId: string; readonly sourceType: CostBackfillSourceType; readonly sourceId: string },
+  first: FirstCostResult,
+  balSeq: number,
+): { movement: MovementInsert; backfill: CostBackfillInsert; cogs: CogsAdjustmentInsert } {
+  const common = {
+    tenantId: ctx.tenantId,
+    outletId: at.outletId,
+    skuId: at.skuId,
+    processedAt: ctx.processedAt,
+    occurredAt: at.occurredAt,
+    businessDate: at.businessDate,
+  }
+  const createdBy = ctx.actorId ?? null
+  return {
+    movement: {
+      ...common,
+      id: ledgerIdGen.newId(),
+      movementType: 'VALUE_ADJUSTMENT',
+      qtyDelta: ZERO_QTY,
+      valueDelta: first.stockValueDelta,
+      qtyAfter: first.next.qty,
+      valueAfter: first.next.inventoryValue,
+      balSeq,
+      costBasis: 'DECLARED',
+      isNegativeResult: false,
+      sourceType: 'COST_BACKFILL',
+      sourceId: source.backfillId,
+      reversesMovementId: null,
+      commandId: ctx.commandId ?? null,
+      createdBy,
+    },
+    backfill: {
+      ...common,
+      id: source.backfillId,
+      sourceType: source.sourceType,
+      sourceId: source.sourceId,
+      priceLineId: source.sourceId,
+      borrowedQtyStock: first.borrowedQtyStock,
+      borrowedQtyGone: first.borrowedQtyGone,
+      borrowedValue: first.borrowedValue,
+      createdBy,
+    },
+    cogs: {
+      ...common,
+      id: ledgerIdGen.newId(),
+      amount: first.cogs,
+      sourceType: 'COST_BACKFILL',
+      sourceId: source.backfillId,
+      createdBy,
+    },
+  }
 }
 
 /**
@@ -219,6 +329,7 @@ export async function applyMovements(
   const touchedAt = new Map<string, string>()
   const seenInBatch = new Set<string>()
   const inboundCogs: CogsAdjustmentInsert[] = []
+  const backfills: CostBackfillInsert[] = []
 
   for (const i of ordered) {
     const key = balanceKeyOf(i.outletId, i.skuId)
@@ -245,11 +356,35 @@ export async function applyMovements(
     }
     seenInBatch.add(ikey)
 
-    const current = state.get(key)
+    let current = state.get(key)
     if (!current) throw new Error(`balance row was not locked for ${key}`)
+
+    // A price reaches a balance that never had one: price what is already there first (BR-HPP-015).
+    if (current.costUnknown && isPricedInbound(i)) {
+      const first = applyFirstCost(current, i.valueIn ?? toMoney(0), i.qty)
+      current = first.next
+      if (cmpQty(addQty(first.borrowedQtyStock, first.borrowedQtyGone), ZERO_QTY) > 0) {
+        const backfillSeq = current.rev + 1
+        const records = backfillRecords(
+          ctx,
+          i,
+          { backfillId: ledgerIdGen.newId(), sourceType: i.sourceType as CostBackfillSourceType, sourceId: i.sourceId },
+          first,
+          backfillSeq,
+        )
+        inserts.push(records.movement)
+        backfills.push(records.backfill)
+        inboundCogs.push(records.cogs)
+        current = { ...current, rev: backfillSeq, estimated: cmpQty(first.borrowedQtyStock, ZERO_QTY) > 0 }
+      }
+    }
+
     const result = applyOne(current, i)
     const balSeq = current.rev + 1
-    const next: StockBalance = { ...result.next, rev: balSeq }
+    let next: StockBalance = { ...result.next, rev: balSeq }
+    if (i.marksEstimate && !next.costUnknown) next = { ...next, estimated: true }
+    // Own-priced goods replacing an empty or short balance end the estimate (BR-HPP-016).
+    else if (isPricedInbound(i) && cmpQty(current.qty, ZERO_QTY) <= 0) next = { ...next, estimated: false }
     state.set(key, next)
     touchedAt.set(key, ctx.processedAt)
 
@@ -289,10 +424,13 @@ export async function applyMovements(
       applied: true,
       residual: result.residual,
     })
+    // A void/return of units sold without a cost brings value back, so COGS goes down by it (BR-HPP-018).
+    const cogsAmount =
+      i.reversesUnknownCost && !current.costUnknown ? subMoney(toMoney(0), result.valueDelta) : result.residual
     if (
       !ctx.inboundResidualByCaller &&
       (i.kind === 'IN' || i.kind === 'IN_REF' || i.kind === 'ADJUST') &&
-      result.residual !== 0
+      cogsAmount !== 0
     ) {
       inboundCogs.push({
         id: ledgerIdGen.newId(),
@@ -302,7 +440,7 @@ export async function applyMovements(
         processedAt: ctx.processedAt,
         occurredAt: i.occurredAt,
         businessDate: i.businessDate,
-        amount: result.residual,
+        amount: cogsAmount,
         sourceType: i.sourceType,
         sourceId: i.sourceId,
         createdBy: ctx.actorId ?? null,
@@ -314,6 +452,7 @@ export async function applyMovements(
   }
 
   await insertMovements(tx, inserts)
+  await insertCostBackfills(tx, backfills)
   await insertCogsAdjustments(tx, inboundCogs)
 
   const balanceUpdates: BalanceUpdate[] = []
@@ -330,6 +469,9 @@ export async function applyMovements(
         refValue: s.refValue,
         refQty: s.refQty,
         rev: s.rev,
+        costUnknown: s.costUnknown,
+        uncostedOutQty: s.uncostedOutQty,
+        costEstimated: s.estimated,
         lastMovementAt: touchedAt.get(key) ?? ctx.processedAt,
         updatedAt: ctx.processedAt,
       },
@@ -338,4 +480,51 @@ export async function applyMovements(
   await updateBalances(tx, ctx.tenantId, balanceUpdates)
 
   return { applied, negativeResults }
+}
+
+export interface PriceFill {
+  readonly outletId: string
+  readonly skuId: string
+  /** Price of `priceQty` base units; 0 means really free. */
+  readonly priceValue: Money
+  readonly priceQty: Qty
+  readonly occurredAt: string
+  readonly businessDate: string
+}
+
+/** Manual cost entry for a balance without a cost (BR-HPP-019). Returns `null` when the cost is already known. */
+export async function applyPriceFill(
+  tx: TenantTx,
+  ctx: ApplyContext,
+  fill: PriceFill,
+): Promise<{ backfillId: string; cogs: Money; stockValue: Money } | null> {
+  const key = { outletId: fill.outletId, skuId: fill.skuId }
+  const current = (await lockStockBalances(tx, ctx.tenantId, [key])).get(balanceKeyOf(fill.outletId, fill.skuId))!
+  if (!current.costUnknown) return null
+
+  const first = applyFirstCost(current, fill.priceValue, fill.priceQty)
+  const backfillId = ledgerIdGen.newId()
+  const balSeq = current.rev + 1
+  const records = backfillRecords(ctx, fill, { backfillId, sourceType: 'COST_FILL', sourceId: backfillId }, first, balSeq)
+  await insertMovements(tx, [records.movement])
+  await insertCostBackfills(tx, [records.backfill])
+  await insertCogsAdjustments(tx, [records.cogs])
+  await updateBalances(tx, ctx.tenantId, [
+    {
+      key,
+      next: {
+        qty: first.next.qty,
+        inventoryValue: first.next.inventoryValue,
+        refValue: first.next.refValue,
+        refQty: first.next.refQty,
+        rev: balSeq,
+        costUnknown: false,
+        uncostedOutQty: first.next.uncostedOutQty,
+        costEstimated: false,
+        lastMovementAt: ctx.processedAt,
+        updatedAt: ctx.processedAt,
+      },
+    },
+  ])
+  return { backfillId, cogs: first.cogs, stockValue: first.stockValueDelta }
 }

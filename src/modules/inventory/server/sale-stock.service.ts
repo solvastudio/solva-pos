@@ -239,10 +239,11 @@ export async function applyVoidStock(
         intents.push({
           outletId: input.outletId,
           skuId: rm.skuId,
-          kind: 'IN',
+          // Used without a cost: it comes back at the current cost, not at 0 (BR-HPP-018).
+          ...(rm.costBasis === 'UNKNOWN'
+            ? { kind: 'IN_REF' as const, reversesUnknownCost: true }
+            : { kind: 'IN' as const, valueIn: revVal, costBasisHint: 'SNAPSHOT' as const }),
           qty: revQty,
-          valueIn: revVal,
-          costBasisHint: 'SNAPSHOT',
           movementType: 'SALE_VOID',
           sourceType: 'SALE_LINE',
           sourceId: l.lineId,
@@ -264,10 +265,10 @@ export async function applyVoidStock(
     intents.push({
       outletId: input.outletId,
       skuId: l.skuId!,
-      kind: 'IN',
+      ...(saleMov.costBasis === 'UNKNOWN'
+        ? { kind: 'IN_REF' as const, reversesUnknownCost: true }
+        : { kind: 'IN' as const, valueIn: value, costBasisHint: 'SNAPSHOT' as const }),
       qty: remaining,
-      valueIn: value,
-      costBasisHint: 'SNAPSHOT',
       movementType: 'SALE_VOID',
       sourceType: 'SALE_LINE',
       sourceId: l.lineId,
@@ -354,20 +355,20 @@ export async function applyReturnStock(
       : proRate(l.costSnapshot, l.qtyReturnedBase, l.saleQtyBase)
     out.push({ creditNoteLineId: l.creditNoteLineId, costReturned })
 
-    const saleMovementId = saleMovements.get(l.saleLineId)
+    const origin = saleMovements.get(l.saleLineId)
     intents.push({
       outletId: input.outletId,
       skuId: l.skuId,
-      kind: 'IN',
+      ...(origin?.costBasis === 'UNKNOWN'
+        ? { kind: 'IN_REF' as const, reversesUnknownCost: true }
+        : { kind: 'IN' as const, valueIn: costReturned, costBasisHint: 'SNAPSHOT' as const }),
       qty: l.qtyReturnedBase,
-      valueIn: costReturned,
-      costBasisHint: 'SNAPSHOT',
       movementType: 'RETURN_IN',
       sourceType: 'CREDIT_NOTE_LINE',
       sourceId: l.creditNoteLineId,
       occurredAt: input.occurredAt,
       businessDate: input.businessDate,
-      reversesMovementId: saleMovementId ?? null,
+      reversesMovementId: origin?.id ?? null,
       order: l.lineNo,
     })
   }

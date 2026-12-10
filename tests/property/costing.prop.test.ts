@@ -120,16 +120,18 @@ describe('inventory/costing properti (fast-check)', () => {
     )
   })
 
-  it('(6) the reference cost changes only when the new balance is > 0', () => {
+  it('(6) the reference cost changes only when the new balance is > 0 or priced inbound covers a negative balance', () => {
     fc.assert(
       fc.property(fc.array(opArb, { minLength: 1, maxLength: 40 }), (ops) => {
         const { trail } = run(ops)
         for (let i = 1; i < trail.length; i += 1) {
           const prev = trail[i - 1]!
           const cur = trail[i]!
+          const op = ops[i - 1]!
           const changed = cur.refValue !== prev.refValue || cur.refQty !== prev.refQty
           if (changed) {
-            expect(cmpQty0(cur.qty)).toBeGreaterThan(0)
+            const pricedCover = op.kind === 'IN' && op.value > 0 && cmpQty0(prev.qty) < 0
+            expect(cmpQty0(cur.qty) > 0 || pricedCover).toBe(true)
           }
         }
       }),

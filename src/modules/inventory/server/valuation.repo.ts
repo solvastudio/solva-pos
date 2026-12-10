@@ -17,6 +17,8 @@ export interface ValuationRawRow {
   readonly qtyInTransit: string
   readonly valueInTransit: number
   readonly availability: string
+  readonly costUnknown: boolean
+  readonly costEstimated: boolean
 }
 
 export interface ValuationQuery {
@@ -52,11 +54,14 @@ export async function queryValuation(tx: TenantTx, tenantId: string, q: Valuatio
     qty_in_transit: string
     value_in_transit: string | number
     availability: string
+    cost_unknown: boolean
+    cost_estimated: boolean
   }>(sql`
     SELECT v.outlet_id, o.code AS outlet_code, o.name AS outlet_name,
            v.sku_id, s.sku_code, p.name AS product_name,
            v.qty::text AS qty, v.inventory_value, v.is_negative,
            v.qty_in_transit::text AS qty_in_transit, v.value_in_transit,
+           v.cost_unknown, v.cost_estimated,
            COALESCE(
              (SELECT a.status FROM item_outlet_availability a
                WHERE a.tenant_id = v.tenant_id AND a.outlet_id = v.outlet_id
@@ -90,5 +95,7 @@ export async function queryValuation(tx: TenantTx, tenantId: string, q: Valuatio
     qtyInTransit: r.qty_in_transit,
     valueInTransit: Number(r.value_in_transit),
     availability: r.availability,
+    costUnknown: r.cost_unknown,
+    costEstimated: r.cost_estimated,
   }))
 }

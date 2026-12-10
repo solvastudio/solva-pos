@@ -19,6 +19,8 @@ import {
   getStocktake,
   getTransfer,
   listAdjPage,
+  listBelowCost,
+  listCostFills,
   listGr,
   listGrLineNetStates,
   listGrPage,
@@ -29,6 +31,7 @@ import {
   listSuppliers,
   listTransferDestinations,
   listTransfersPage,
+  listUnknownCosts,
   lookupStockBarcode,
   reportR02,
 } from '~/modules/inventory/public'
@@ -151,3 +154,15 @@ export const exportStockCardCsvFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<MutationActionResult<{ csv: string; filename: string }>> =>
     runValidatedAction(() => exportStockCardCsv(context.auth, data)),
   )
+
+export const listUnknownCostsFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ context }) => listUnknownCosts(context.auth))
+
+export const listCostFillsFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ context }) => listCostFills(context.auth))
+
+export const listBelowCostFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, requirePermission('inventory.view_cost')])
+  .handler(async ({ context }) => listBelowCost(context.auth))

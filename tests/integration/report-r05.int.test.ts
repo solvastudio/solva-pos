@@ -1,9 +1,11 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { runtimeIdGenerator } from '~/lib/runtime-id'
 import { createLegalEntity, createOutlet } from '~/modules/identity/public'
 import {
   getGr,
   postGr,
   postGrAdjustment,
+  postOpeningBalance,
   postPurchaseReturn,
   saveGrDraft,
   saveGraDraft,
@@ -298,5 +300,37 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
       discount: 10000,
       ppn: 9900,
     })
+  })
+
+  it('excludes priced opening balance receipts from R-05 purchase totals', async () => {
+    const t = await setupInventoryTenant('r05-ob')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    const sup = await saveSupplier(t.actor, { name: 'Sup R05 OB', isPkp: false })
+
+    const draft = await saveGrDraft(t.actor, {
+      outletId: t.outletA,
+      supplierId: sup.id,
+      supplierRef: 'R05-OB-1',
+      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 5000 }],
+    })
+    await postGr(t.actor, draft.id)
+    const gr = await getGr(t.actor, draft.id)
+
+    const before = await getPurchaseSummary(asReportActor(t), {
+      filter: { outletIds: [t.outletA], from: gr.businessDate, to: gr.businessDate, groupBy: 'DAY' },
+      by: 'SUPPLIER',
+    })
+
+    await postOpeningBalance(t.actor, {
+      id: runtimeIdGenerator.newId(),
+      outletId: t.outletA,
+      lines: [{ skuId: t.skuB, uomId: t.pcsUomId, physicalQty: '25', unitPrice: 12000, isFree: false }],
+    })
+
+    const after = await getPurchaseSummary(asReportActor(t), {
+      filter: { outletIds: [t.outletA], from: gr.businessDate, to: gr.businessDate, groupBy: 'DAY' },
+      by: 'SUPPLIER',
+    })
+    expect(after.totals).toEqual(before.totals)
   })
 })

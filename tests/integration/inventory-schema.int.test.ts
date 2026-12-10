@@ -26,7 +26,7 @@ describe('inventory schema constraints (SCHEMA §4.3.2–4.3.3, §5.4)', () => {
       ),
     ).rejects.toThrow()
     await withTenant(t.tenantId, (tx) =>
-      tx.execute(sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value) VALUES (${t.outletA}, ${t.skuA}, ${t.tenantId}, -2, -16000)`),
+      tx.execute(sql`INSERT INTO stock_balance (outlet_id, sku_id, tenant_id, qty, inventory_value, cost_unknown) VALUES (${t.outletA}, ${t.skuA}, ${t.tenantId}, -2, -16000, false)`),
     )
   })
 

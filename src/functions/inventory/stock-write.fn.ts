@@ -1,16 +1,22 @@
 import { createServerFn } from '@tanstack/react-start'
 import {
   cancelStockDocDraft,
+  correctCostFill,
   createStocktake,
   deleteSupplier,
   enableOutletTracking,
+  fillCost,
+  importCostFillCsv,
   postGr,
   postGrAdjustment,
+  parseOpeningCsv,
+  postOpeningBalance,
   postPurchaseReturn,
   postStockAdjustment,
   postStocktake,
   previewGrAdjustment,
   previewMenuWaste,
+  previewOpeningBalance,
   previewPurchaseReturn,
   previewStockAdjustment,
   receiveTransfer,
@@ -24,21 +30,29 @@ import {
   sendTransfer,
   updateGrHeader,
   type AdjPostResult,
+  type CostFillCsvResult,
   type GrSaveResult,
   type GraPostResult,
   type GrrPostResult,
   type GrrSaveResult,
   type MenuWasteLine,
+  type OpeningPostResult,
+  type OpeningPreview,
+  type ParsedOpeningCsv,
 } from '~/modules/inventory/public'
 import {
   adjDraftSchema,
   cancelStockDocSchema,
+  costFillCorrectionSchema,
+  costFillSchema,
+  csvTextSchema,
   grDraftSchema,
   grHeaderCorrectionSchema,
   graDraftSchema,
   grrDraftSchema,
   idSchema,
   menuWasteSchema,
+  openingBalanceSchema,
   outletIdSchema,
   stocktakeCountsSchema,
   stocktakeCreateSchema,
@@ -217,4 +231,46 @@ export const previewMenuWasteFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.stock_adjust')])
   .handler(async ({ data, context }): Promise<MutationActionResult<MenuWasteLine[]>> =>
     runValidatedAction(() => previewMenuWaste(context.auth, data)),
+  )
+
+export const previewOpeningFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => openingBalanceSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<OpeningPreview>> =>
+    runValidatedAction(() => previewOpeningBalance(context.auth, data)),
+  )
+
+export const postOpeningFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => openingBalanceSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<OpeningPostResult>> =>
+    runValidatedAction(() => postOpeningBalance(context.auth, data)),
+  )
+
+export const parseOpeningCsvFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => csvTextSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<ParsedOpeningCsv>> =>
+    runValidatedAction(() => parseOpeningCsv(context.auth, data)),
+  )
+
+export const fillCostFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => costFillSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ filled: number }>> =>
+    runValidatedAction(() => fillCost(context.auth, data)),
+  )
+
+export const correctCostFillFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => costFillCorrectionSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ changed: boolean }>> =>
+    runValidatedAction(() => correctCostFill(context.auth, data)),
+  )
+
+export const importCostFillCsvFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => csvTextSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<CostFillCsvResult>> =>
+    runValidatedAction(() => importCostFillCsv(context.auth, data)),
   )

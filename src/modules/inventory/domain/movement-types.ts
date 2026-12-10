@@ -19,7 +19,8 @@ export const MOVEMENT_TYPES = [
 ] as const
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
-export const COST_BASIS = ['AVERAGE', 'REFERENCE', 'MIXED', 'SNAPSHOT', 'TRANSFER', 'DECLARED'] as const
+/** `UNKNOWN` = movement on a balance whose cost is not known yet (BR-HPP-014). */
+export const COST_BASIS = ['AVERAGE', 'REFERENCE', 'MIXED', 'SNAPSHOT', 'TRANSFER', 'DECLARED', 'UNKNOWN'] as const
 export type CostBasisCode = (typeof COST_BASIS)[number]
 
 export const STOCK_SOURCE_TYPES = [
@@ -31,8 +32,21 @@ export const STOCK_SOURCE_TYPES = [
   'GRA_LINE',
   'GRR_LINE',
   'ADJ_LINE',
+  'COST_BACKFILL',
 ] as const
 export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number]
+
+/** What created a `cost_backfill` row (BR-HPP-015/017/019). */
+// SALE_LINE / CREDIT_NOTE_LINE: a void or return can bring a known cost into a balance that never had one.
+export const COST_BACKFILL_SOURCE_TYPES = [
+  'GR_LINE',
+  'TRANSFER_LINE',
+  'GRA_LINE',
+  'SALE_LINE',
+  'CREDIT_NOTE_LINE',
+  'COST_FILL',
+] as const
+export type CostBackfillSourceType = (typeof COST_BACKFILL_SOURCE_TYPES)[number]
 
 /**
  * Sources of a COGS adjustment row (SCHEMA §4.3.8, BR-HPP-010/013): GRA/GRR lines, and any inbound
@@ -42,6 +56,9 @@ export const COGS_ADJUSTMENT_SOURCE_TYPES = STOCK_SOURCE_TYPES
 export type CogsAdjustmentSourceType = StockSourceType
 
 export const GOODS_RECEIPT_STATUSES = ['DRAFT', 'POSTED', 'CANCELED'] as const
+/** `OPENING` = opening balance document (BR-STK-052). */
+export const GOODS_RECEIPT_KINDS = ['PURCHASE', 'OPENING'] as const
+export type GoodsReceiptKind = (typeof GOODS_RECEIPT_KINDS)[number]
 export const GR_ALLOC_MODES = ['AUTO', 'MANUAL'] as const
 export type GrAllocMode = (typeof GR_ALLOC_MODES)[number]
 export const GR_ADJUSTMENT_REASONS = ['BIAYA_SUSULAN', 'REBATE', 'KOREKSI_HARGA', 'KOREKSI_PPN', 'KOREKSI_QTY'] as const

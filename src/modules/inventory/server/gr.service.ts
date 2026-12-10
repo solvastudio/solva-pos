@@ -132,6 +132,7 @@ export interface GrDetailLine {
 export interface GrDetail {
   readonly id: string
   readonly docNo: string
+  readonly kind: string
   readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
   readonly cancelReason: string | null
   readonly outletId: string
@@ -162,6 +163,7 @@ export interface GrDetail {
 export interface GrListRow {
   readonly id: string
   readonly docNo: string
+  readonly kind: string
   readonly status: string
   readonly outletId: string
   readonly businessDate: string
@@ -889,6 +891,7 @@ export async function getGr(actor: IdentityAuthActor, id: string): Promise<GrDet
     return {
       id: head.id,
       docNo: head.docNo,
+      kind: head.kind,
       status: head.status as GrDetail['status'],
       cancelReason: head.cancelReason,
       outletId: head.outletId,
@@ -960,6 +963,7 @@ export async function listGr(actor: IdentityAuthActor, filter?: { outletId?: str
       .select({
         id: grTable.id,
         docNo: grTable.docNo,
+        kind: grTable.kind,
         status: grTable.status,
         outletId: grTable.outletId,
         businessDate: grTable.businessDate,
@@ -1003,6 +1007,7 @@ export async function listGrPage(
       .select({
         id: grTable.id,
         docNo: grTable.docNo,
+        kind: grTable.kind,
         status: grTable.status,
         outletId: grTable.outletId,
         businessDate: grTable.businessDate,

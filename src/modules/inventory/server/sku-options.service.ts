@@ -107,7 +107,14 @@ export async function readTenantSkuAverageCosts(
       inventoryValue: stockBalance.inventoryValue,
     })
     .from(stockBalance)
-    .where(and(eq(stockBalance.tenantId, tenantId), inArray(stockBalance.skuId, [...skuIds]), sql`${stockBalance.qty} > 0`))
+    .where(
+      and(
+        eq(stockBalance.tenantId, tenantId),
+        inArray(stockBalance.skuId, [...skuIds]),
+        eq(stockBalance.costUnknown, false),
+        sql`${stockBalance.qty} > 0`,
+      ),
+    )
 
   const totals = new Map<string, { qty: ReturnType<typeof D>; value: ReturnType<typeof D> }>()
   for (const r of rows) {
