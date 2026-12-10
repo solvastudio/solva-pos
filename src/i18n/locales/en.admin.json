@@ -1698,7 +1698,7 @@
         "unit": "Unit",
         "physicalQty": "Quantity on the shelf now",
         "unitPrice": "Cost price per unit",
-        "priceHint": "Leave blank if unknown. You can fill it in later in Needs Attention.",
+        "priceHint": "Leave blank if unknown. You can fill it in later in <attention>Needs Attention</attention>.",
         "item": "Item",
         "chooseItem": "Choose item",
         "isFree": "Free",

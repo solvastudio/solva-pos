@@ -1698,7 +1698,7 @@
         "unit": "Satuan",
         "physicalQty": "Stok fisik saat ini",
         "unitPrice": "Harga modal per satuan",
-        "priceHint": "Kosongkan jika belum tahu. Bisa diisi nanti di Perlu Perhatian.",
+        "priceHint": "Kosongkan jika belum tahu. Bisa diisi nanti di <attention>Perlu Perhatian</attention>.",
         "item": "Barang",
         "chooseItem": "Pilih barang",
         "isFree": "Gratis",

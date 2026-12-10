@@ -1,7 +1,8 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
+import { TenantLink } from '~/components/layout/TenantLink'
 import {
   Button,
   Checkbox,
@@ -298,7 +299,23 @@ export function OpeningBalanceForm() {
               <Field
                 label={t('admin.stock.opening.unitPrice')}
                 htmlFor={`opening-price-${line.key}`}
-                hint={t('admin.stock.opening.priceHint')}
+                hint={
+                  <Trans
+                    t={t}
+                    i18nKey="admin.stock.opening.priceHint"
+                    components={{
+                      // A new tab, because leaving this page would drop the typed rows.
+                      attention: (
+                        <TenantLink
+                          to="/$tenant/admin/attention"
+                          search={{ tab: 'costs' }}
+                          target="_blank"
+                          className="font-medium text-action hover:underline"
+                        />
+                      ),
+                    }}
+                  />
+                }
               >
                 <Input
                   id={`opening-price-${line.key}`}

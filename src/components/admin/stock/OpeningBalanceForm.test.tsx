@@ -60,6 +60,23 @@ afterEach(() => {
 })
 
 describe('OpeningBalanceForm', () => {
+  it('links the price hint to the cost price tab, in a new tab', async () => {
+    await changeLocale('en-US')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    await renderWithRouter(
+      <QueryClientProvider client={client}>
+        <ToastProvider>
+          <OpeningBalanceForm />
+        </ToastProvider>
+      </QueryClientProvider>,
+    )
+
+    const link = await screen.findByRole('link', { name: 'Needs Attention' })
+    expect(link.getAttribute('href')).toBe('/acme/admin/attention?tab=costs')
+    // A new tab, so the rows typed here are not lost.
+    expect(link.getAttribute('target')).toBe('_blank')
+  })
+
   it('shows the line error when a priced line adds nothing to unpriced stock', async () => {
     await changeLocale('en-US')
     const user = userEvent.setup()
