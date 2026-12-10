@@ -43,25 +43,6 @@ export interface ScanLookupDeps {
   ) => Promise<PriceResolution>
 }
 
-export interface SearchLookupDeps {
-  searchProducts: (
-    query: string,
-    opts: { outletId: string; limit?: number; categoryId?: string },
-  ) => Promise<readonly { product: ProductRecord; skus: readonly SkuRecord[] }[]>
-  getPrice: (
-    skuId: string,
-    uomId: string,
-    outletId: string,
-    isOpenPrice: boolean,
-  ) => Promise<PriceResolution>
-}
-
-export interface ResolvedSearchItem {
-  product: ProductRecord
-  sku: SkuRecord
-  price: PriceResolution
-}
-
 /**
  * Pure barcode scan resolution (BR-CAT-004, BR-CAT-010, BR-CAT-015, BR-PRC-002):
  * 1) Barcode missing in `sku_uom` -> `UNKNOWN_BARCODE`
@@ -151,32 +132,3 @@ export async function resolveScan(
   }
 }
 
-/**
- * Resolves offline product search results with per-SKU base UOM prices for selection UIs.
- */
-export async function resolveSearch(
-  query: string,
-  opts: { outletId: string; limit?: number; categoryId?: string },
-  deps: SearchLookupDeps,
-): Promise<ResolvedSearchItem[]> {
-  const products = await deps.searchProducts(query, opts)
-  const out: ResolvedSearchItem[] = []
-
-  for (const entry of products) {
-    const firstSku = entry.skus[0]
-    if (!firstSku) continue
-    const price = await deps.getPrice(
-      firstSku.id,
-      entry.product.base_uom_id,
-      opts.outletId,
-      Boolean(entry.product.is_open_price),
-    )
-    out.push({
-      product: entry.product,
-      sku: firstSku,
-      price,
-    })
-  }
-
-  return out
-}

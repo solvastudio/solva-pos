@@ -1,42 +1,22 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import {
-  Button,
-  Checkbox,
-  DateInput,
-  Dialog,
-  Field,
-  FieldError,
-  IconButton,
-  Input,
-  MoneyInput,
-  Plus,
-  Segmented,
-  Select,
-  Switch,
-  Trash2,
-  useToast,
-} from '~/components/ui'
+import { Button, Dialog, FieldError, Plus } from '~/components/ui'
 import { getGrOutletContextFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
-import { postGrFn, saveGrDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
-import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
+import { formatMoney, toMoney } from '~/lib/kernel'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
+import { GrAdjustmentsFields } from './GrAdjustmentsFields'
+import { GrHeaderFields } from './GrHeaderFields'
+import { GrSummaryBox } from './GrSummaryBox'
 import { StockDocFooter } from './StockDocFooter'
-import {
-  DiscountField,
-  GR_TABLE_COLS_NO_COST,
-  GR_TABLE_COLS_WITH_COST,
-  GrLineEditor,
-} from './GrLineEditor'
+import { GR_TABLE_COLS_NO_COST, GR_TABLE_COLS_WITH_COST, GrLineEditor } from './GrLineEditor'
 import {
   duplicateLineNumbers,
-  emptyGrCharge,
   emptyGrForm,
   emptyGrLine,
   grPpnTriggerKey,
@@ -44,21 +24,13 @@ import {
   type GrFormErrorField,
   previewGrCosts,
   suggestGrFormPpn,
-  toGrDraftInput,
   type GrFormCharge,
   type GrFormLine,
   type GrFormState,
 } from './gr-form-state'
 import type { StockFormCallbacks, StockFormWarning } from './stock-doc-types'
-import {
-  addOneScanQty,
-  scanMatchesUnit,
-  unwrapAction,
-  useOutletOptions,
-  useSkuOptions,
-  useStockErrorToast,
-  useStockInvalidate,
-} from './stock-shared'
+import { useGrMutations } from './use-gr-mutations'
+import { addOneScanQty, scanMatchesUnit, useOutletOptions, useSkuOptions } from './stock-shared'
 
 export interface GrFormProps extends StockFormCallbacks {
   /** Existing draft to edit, or null for a new GR. */
@@ -85,9 +57,6 @@ export function GrForm({
   const { locale } = useLang()
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
   const { slug } = useCurrentTenant()
-  const toast = useToast()
-  const showStockError = useStockErrorToast()
-  const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
   const skus = useSkuOptions({ stockableOnly: true })
   const suppliersQuery = useQuery({
@@ -222,47 +191,17 @@ export function GrForm({
     return null
   }
 
-  const saveDraftPayload = () =>
-    toGrDraftInput({ ...state, supplierId: effectiveSupplierId }, skus)
-
-  const saveMut = useMutation({
-    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: saveDraftPayload() })),
-    onSuccess: async (res) => {
-      setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))
-      setDocNo(res.docNo)
-      setWarnings(res.warnings)
-      markSaved()
-      toast.show({ tone: 'success', message: t('admin.stock.gr.draftSaved', { docNo: res.docNo }) })
-      await invalidate()
-      onSaved({ id: res.id, docNo: res.docNo, warnings: res.warnings })
-    },
-    onError: showStockError,
-  })
-
-  const preparePostMut = useMutation({
-    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: saveDraftPayload() })),
-    onSuccess: (res) => {
-      markSaved()
-      setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))
-      setDocNo(res.docNo)
-      setWarnings(res.warnings)
-      setConfirmPostId(res.id)
-    },
-    onError: showStockError,
-  })
-
-  const postMut = useMutation({
-    mutationFn: async (id: string) => unwrapAction(await postGrFn({ data: { id } })),
-    onSuccess: async (res, id) => {
-      setConfirmPostId(null)
-      toast.show({ tone: 'success', message: t('admin.stock.grPosted', { docNo: res.docNo }) })
-      await invalidate()
-      onPosted({ id, docNo: res.docNo })
-    },
-    onError: (err) => {
-      setConfirmPostId(null)
-      showStockError(err)
-    },
+  const { saveMut, preparePostMut, postMut } = useGrMutations({
+    state,
+    effectiveSupplierId,
+    skus,
+    setState,
+    setDocNo,
+    setWarnings,
+    setConfirmPostId,
+    markSaved,
+    onSaved,
+    onPosted,
   })
 
   // The rate is per outlet: without an outlet there is nothing to look up yet, so do not claim it is missing.
@@ -312,7 +251,6 @@ export function GrForm({
     return chargesTotal - sum
   }, [state.charges, state.lines])
 
-  const dash = t('common.dash')
   const fmt = (n: number) => formatMoney(toMoney(n), locale)
 
   return (
@@ -323,122 +261,16 @@ export function GrForm({
     >
       <DirtyBlocker dirty={dirty} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-start">
-        <Field
-          label={t('admin.stock.colOutlet')}
-          htmlFor="gr-outlet"
-          className="min-w-0 md:col-span-3"
-          error={hasIssue('outlet') ? t('validation.selectRequired', { field: t('admin.stock.colOutlet') }) : undefined}
-        >
-          <Select
-            id="gr-outlet"
-            size="md"
-            invalid={hasIssue('outlet')}
-            disabled={state.id !== null}
-            options={[
-              { value: '', label: t('admin.stock.chooseOutlet') },
-              ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
-            ]}
-            value={state.outletId}
-            onValueChange={(v) => updateState((s) => ({ ...s, outletId: v }))}
-          />
-        </Field>
-        <Field
-          label={t('admin.stock.gr.supplier')}
-          htmlFor="gr-supplier"
-          className="min-w-0 md:col-span-3"
-          error={hasIssue('supplier') ? t('validation.selectRequired', { field: t('admin.stock.gr.supplier') }) : undefined}
-        >
-          <Select
-            id="gr-supplier"
-            size="md"
-            invalid={hasIssue('supplier')}
-            options={[
-              ...(copyNotice === 'supplierCleared' ? [{ value: '', label: t('admin.stock.chooseItem') }] : []),
-              ...suppliers.map((s) => ({ value: s.id, label: s.name })),
-            ]}
-            value={effectiveSupplierId}
-            onValueChange={(v) => updateState((s) => ({ ...s, supplierId: v }))}
-          />
-          {copyNotice === 'supplierCleared' && state.supplierId === '' ? (
-            <p className="text-caption text-warning-ink" role="status">
-              {t('admin.stock.copy.supplierCleared')}
-            </p>
-          ) : null}
-        </Field>
-        <div className="flex min-w-0 flex-col gap-2 md:col-span-3">
-          {state.noInvoice ? (
-            <Field
-              label={t('admin.stock.gr.noInvoiceReason')}
-              htmlFor="gr-no-inv-reason"
-              error={
-                hasIssue('noInvoiceReason')
-                  ? t('validation.fieldRequired', { field: t('admin.stock.gr.noInvoiceReason') })
-                  : undefined
-              }
-            >
-              <Input
-                id="gr-no-inv-reason"
-                controlSize="md"
-                invalid={hasIssue('noInvoiceReason')}
-                className="w-full"
-                maxLength={200}
-                value={state.noInvoiceReason}
-                onChange={(e) => updateState((s) => ({ ...s, noInvoiceReason: e.target.value }))}
-              />
-            </Field>
-          ) : (
-            <Field
-              label={t('admin.stock.gr.invoiceNo')}
-              htmlFor="gr-inv-no"
-              error={hasIssue('supplierRef') ? t('admin.stock.err.invoiceRefRequired') : undefined}
-            >
-              <Input
-                id="gr-inv-no"
-                controlSize="md"
-                invalid={hasIssue('supplierRef')}
-                className="w-full"
-                maxLength={60}
-                value={state.supplierRef}
-                onChange={(e) => updateState((s) => ({ ...s, supplierRef: e.target.value }))}
-              />
-            </Field>
-          )}
-          <Checkbox
-            id="gr-no-invoice"
-            label={t('admin.stock.gr.noInvoice')}
-            checked={state.noInvoice}
-            onCheckedChange={(checked) => updateState((s) => ({ ...s, noInvoice: checked }))}
-            className="min-h-0"
-          />
-        </div>
-        <Field label={t('admin.stock.gr.invoiceDate')} htmlFor="gr-inv-date" className="min-w-0 md:col-span-3">
-          <DateInput
-            id="gr-inv-date"
-            className="w-full"
-            value={state.supplierInvoiceDate}
-            onChange={(v) => updateState((s) => ({ ...s, supplierInvoiceDate: v }))}
-          />
-          {outletToday !== '' && state.supplierInvoiceDate > outletToday ? (
-            <p className="text-caption text-warning-ink" role="status">
-              {t('admin.stock.gr.invoiceDateFuture')}
-            </p>
-          ) : null}
-        </Field>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4">
-        <Field label={t('admin.stock.gr.note')} htmlFor="gr-note" className="min-w-0">
-          <Input
-            id="gr-note"
-            controlSize="md"
-            className="w-full"
-            maxLength={500}
-            value={state.note}
-            onChange={(e) => updateState((s) => ({ ...s, note: e.target.value }))}
-          />
-        </Field>
-      </div>
+      <GrHeaderFields
+        state={state}
+        updateState={updateState}
+        hasIssue={hasIssue}
+        outlets={outlets}
+        suppliers={suppliers}
+        effectiveSupplierId={effectiveSupplierId}
+        copyNotice={copyNotice}
+        outletToday={outletToday}
+      />
 
       <div className="flex flex-col gap-3">
         <div className="rounded-control border border-line bg-surface lg:overflow-x-auto">
@@ -492,178 +324,26 @@ export function GrForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 border-t border-line pt-4 md:grid-cols-2 md:items-start">
-        <div className="min-w-0">
-          <DiscountField
-            label={t('admin.stock.gr.docDiscount')}
-            kind={state.docDiscountKind}
-            pct={state.docDiscountPct}
-            nominal={state.docDiscountInput}
-            amountText={
-              state.docDiscountKind !== 'NONE' && preview.ok ? fmt(preview.typedDocDiscountAmount) : null
-            }
-            onKindChange={(v) => updateState((s) => ({ ...s, docDiscountKind: v }))}
-            onPctChange={(v) => updateState((s) => ({ ...s, docDiscountPct: v }))}
-            onNominalChange={(v) => updateState((s) => ({ ...s, docDiscountInput: v }))}
-          />
-        </div>
+      <GrAdjustmentsFields
+        state={state}
+        updateState={updateState}
+        updateCharge={updateCharge}
+        preview={preview}
+        fmt={fmt}
+        supplierIsPkp={supplierIsPkp}
+        ppnRate={ppnRate}
+        suggestedPpn={suggestedPpn}
+        ppnSwitchHint={ppnSwitchHint}
+      />
 
-        <div className="flex flex-col gap-2.5 rounded-control border border-line/80 bg-surface-subtle/50 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-label font-medium text-ink">{t('admin.stock.gr.charges')}</span>
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Plus className="size-4" aria-hidden="true" />}
-              disabled={state.charges.length >= 20}
-              onClick={() => updateState((s) => ({ ...s, charges: [...s.charges, emptyGrCharge()] }))}
-            >
-              {t('admin.stock.gr.addCharge')}
-            </Button>
-          </div>
-          {state.charges.map((ch) => (
-            <div key={ch.key} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_auto] md:items-center">
-              <Input
-                controlSize="md"
-                className="w-full"
-                aria-label={t('admin.stock.gr.chargeLabel')}
-                placeholder={t('admin.stock.gr.chargeLabel')}
-                maxLength={60}
-                value={ch.label}
-                onChange={(e) => updateCharge(ch.key, { label: e.target.value })}
-              />
-              <MoneyInput
-                ariaLabel={t('admin.stock.gr.charges')}
-                value={ch.amount}
-                onChange={(val) => updateCharge(ch.key, { amount: val })}
-              />
-              <IconButton
-                label={t('admin.stock.removeLine')}
-                icon={<Trash2 className="size-4" aria-hidden="true" />}
-                variant="danger-ghost"
-                size="md"
-                onClick={() =>
-                  updateState((s) => ({ ...s, charges: s.charges.filter((c) => c.key !== ch.key) }))
-                }
-              />
-            </div>
-          ))}
-        </div>
-
-        {supplierIsPkp || (state.ppnAmount ?? 0) !== 0 || state.pricesIncludePpn ? (
-          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:gap-4">
-            <Field
-              label={t('admin.stock.gr.ppnAmount')}
-              htmlFor="gr-ppn"
-              className="min-w-0 sm:w-56 sm:shrink-0"
-              hint={
-                supplierIsPkp && ppnRate !== null && suggestedPpn !== null && (state.ppnAmount ?? 0) === suggestedPpn
-                  ? t('admin.stock.gr.ppnSuggested', { rate: formatQtyText(ppnRate, locale) })
-                  : undefined
-              }
-            >
-              <MoneyInput
-                id="gr-ppn"
-                value={state.ppnAmount}
-                onChange={(val) => updateState((s) => ({ ...s, ppnAmount: val }))}
-              />
-            </Field>
-            {supplierIsPkp || state.pricesIncludePpn ? (
-              <div className="flex min-w-0 flex-col gap-1.5">
-                {/* Invisible copy of the PPN field label keeps the switch centred on the input beside it. */}
-                <span aria-hidden="true" className="invisible hidden text-label font-medium sm:block">
-                  {t('admin.stock.gr.ppnAmount')}
-                </span>
-                <div className="flex items-center sm:h-control-md">
-                  <Switch
-                    id="gr-prices-include-ppn"
-                    label={t('admin.stock.gr.pricesIncludePpn')}
-                    checked={state.pricesIncludePpn}
-                    disabled={ppnRate === null && !state.pricesIncludePpn}
-                    onCheckedChange={(v) => updateState((s) => ({ ...s, pricesIncludePpn: v }))}
-                  />
-                </div>
-                {ppnSwitchHint ? <p className="text-caption text-ink-soft">{ppnSwitchHint}</p> : null}
-              </div>
-            ) : null}
-          </div>
-        ) : (
-          <div className="hidden md:block" />
-        )}
-
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-label font-medium text-ink">{t('admin.stock.gr.allocMode')}</span>
-          <Segmented
-            size="sm"
-            className="w-full"
-            ariaLabel={t('admin.stock.gr.allocMode')}
-            options={[
-              { value: 'AUTO', label: t('admin.stock.gr.allocAuto') },
-              { value: 'MANUAL', label: t('admin.stock.gr.allocManual') },
-            ]}
-            value={state.allocMode}
-            onChange={(v) => updateState((s) => ({ ...s, allocMode: v as 'AUTO' | 'MANUAL' }))}
-          />
-        </div>
-      </div>
-
-      {isPkp ? (
-        <p role="status" className="rounded-control bg-info-soft p-3 text-body-sm text-info-ink">
-          {t('admin.stock.gr.pkpNotice')}
-        </p>
-      ) : null}
-
-      <div className="rounded-control border border-line bg-surface-sunken/50 p-4 text-body-sm">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-2 md:grid-cols-5">
-          <div>
-            <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumGross')}</dt>
-            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
-              {preview.ok ? fmt(preview.result.grossTotal) : dash}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumDiscount')}</dt>
-            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
-              {preview.ok ? fmt(preview.result.lineDiscountTotal + preview.result.docDiscountAmount) : dash}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumCharges')}</dt>
-            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
-              {preview.ok ? fmt(preview.result.chargesTotal) : dash}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption text-ink-soft">{t('admin.stock.gr.sumPpn')}</dt>
-            <dd className="mt-0.5 font-mono font-medium tabular-nums text-ink">
-              {preview.ok ? fmt(preview.result.ppnAmount) : dash}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-caption font-medium text-ink-soft">{t('admin.stock.gr.sumInvoice')}</dt>
-            <dd className="mt-0.5 font-mono text-title font-bold tabular-nums text-ink">
-              {preview.ok ? fmt(preview.result.invoiceTotal) : dash}
-            </dd>
-          </div>
-        </dl>
-
-        {state.allocMode === 'MANUAL' && preview.ok ? (
-          <div className="mt-3 flex flex-wrap gap-4 border-t border-line pt-2.5 text-caption">
-            <span className={manualDocRemain !== 0 ? 'text-danger-ink' : 'text-ink-soft'}>
-              {`${t('admin.stock.gr.colAllocDiscount')} — ${t('admin.stock.gr.allocRemaining', { amount: fmt(manualDocRemain) })}`}
-            </span>
-            <span className={manualChargeRemain !== 0 ? 'text-danger-ink' : 'text-ink-soft'}>
-              {`${t('admin.stock.gr.colAllocCharge')} — ${t('admin.stock.gr.allocRemaining', { amount: fmt(manualChargeRemain) })}`}
-            </span>
-          </div>
-        ) : null}
-
-        {!preview.ok && preview.errorKey ? (
-          <p role="alert" className="mt-2 text-body-sm text-danger-ink">
-            {translate(preview.errorKey)}
-          </p>
-        ) : null}
-      </div>
+      <GrSummaryBox
+        isPkp={isPkp}
+        allocMode={state.allocMode}
+        preview={preview}
+        fmt={fmt}
+        manualDocRemain={manualDocRemain}
+        manualChargeRemain={manualChargeRemain}
+      />
 
       {warnings.map((w, idx) => (
         <div

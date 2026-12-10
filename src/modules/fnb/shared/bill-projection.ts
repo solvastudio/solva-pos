@@ -155,14 +155,16 @@ function toProjectionModifiers(mods: readonly BillItemModifierInput[]): readonly
   }))
 }
 
-/**
- * Pure deterministic event reducer for F&B open bills (SCHEMA §4.5.12–4.5.14, BR-FNB-005/008/010/012).
- * Idempotent on `evt.id`; enforces sequential `bill_seq` and domain invariants without wall-clock reads.
- */
-export function applyBillEvent(
+type BillEvent = BillEventEnvelopeV1 | BillEventEnvelopeV2
+
+/** Applies one event type. `nextApplied` already contains the id of `evt`. */
+type BillEventHandler = (
   state: BillProjectionState,
-  rawEvent: BillEventEnvelopeV1 | BillEventEnvelopeV2,
-): BillProjectionState {
+  evt: BillEvent,
+  nextApplied: ReadonlySet<string>,
+) => BillProjectionState
+
+function parseBillEvent(rawEvent: BillEvent): BillEvent {
   const isV2ItemAdded =
     rawEvent !== null &&
     typeof rawEvent === 'object' &&
@@ -172,17 +174,13 @@ export function applyBillEvent(
     rawEvent.payload !== null &&
     typeof rawEvent.payload === 'object' &&
     'product_type' in rawEvent.payload
-  const evt = isV2ItemAdded
+  return isV2ItemAdded
     ? BillEventEnvelopeV2Schema.parse(rawEvent)
     : BillEventEnvelopeV1Schema.parse(rawEvent)
-  if (evt.bill_id !== state.billId) {
-    throw new BillProjectionError('BILL_SEQ_CONFLICT', `Event bill_id ${evt.bill_id} does not match ${state.billId}`)
-  }
+}
 
-  if (state.appliedEventIds.has(evt.id)) {
-    return state
-  }
-
+/** Rejects events on a closed bill and events that arrive out of order. */
+function assertNextEvent(state: BillProjectionState, evt: BillEvent): void {
   if (
     state.status === 'PAID' ||
     state.status === 'CANCELED' ||
@@ -204,314 +202,366 @@ export function applyBillEvent(
       `bill_seq ${evt.bill_seq} leaves a gap after ${state.lastEventSeq}`,
     )
   }
+}
 
-  const nextApplied = new Set(state.appliedEventIds)
-  nextApplied.add(evt.id)
+/** The only event an unopened bill accepts. */
+const applyBillOpened: BillEventHandler = (state, evt, nextApplied) => {
+  if (evt.event_type !== 'BILL_OPENED') {
+    throw new BillProjectionError('BILL_NOT_OPENED', `First bill event must be BILL_OPENED, got ${evt.event_type}`)
+  }
+  const p = BillOpenedPayloadSchema.parse(evt.payload)
+  return {
+    ...state,
+    status: 'OPEN',
+    tableId: p.table_id,
+    billRef: p.bill_ref,
+    leaseDeviceId: evt.device_id,
+    leaseRegisterId: evt.register_id,
+    customerName: p.customer_name ?? null,
+    customerPhone: p.customer_phone ?? null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
 
-  if (state.status === 'UNOPENED') {
-    if (evt.event_type !== 'BILL_OPENED') {
-      throw new BillProjectionError('BILL_NOT_OPENED', `First bill event must be BILL_OPENED, got ${evt.event_type}`)
+const applyItemAdded: BillEventHandler = (state, evt, nextApplied) => {
+  const p = parseItemAddedPayload(evt.payload)
+  const nextItems = new Map(state.items)
+  nextItems.set(p.item_id, {
+    id: p.item_id,
+    lineNo: p.line_no,
+    skuId: p.sku_id,
+    uomId: p.uom_id,
+    skuCode: p.sku_code,
+    itemName: p.item_name,
+    uomCode: p.uom_code,
+    qty: p.qty,
+    conversionFactor: p.conversion_factor,
+    unitPrice: p.unit_price,
+    priceSource: p.price_source,
+    isOpenPrice: p.is_open_price,
+    taxable: p.taxable,
+    productType: p.product_type,
+    trackStock: p.track_stock,
+    discountType: p.discount?.type ?? null,
+    discountPct: p.discount?.pct ?? null,
+    discountInput: p.discount?.input ?? null,
+    discountApprovedBy: p.discount?.approved_by ?? null,
+    note: p.note ?? null,
+    status: 'ACTIVE',
+    voidReasonCode: null,
+    voidReasonText: null,
+    createdEventId: evt.id,
+    modifiers: toProjectionModifiers(p.modifiers),
+  })
+  return {
+    ...state,
+    items: nextItems,
+    lastContentSeq: evt.bill_seq,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyItemVoided: BillEventHandler = (state, evt, nextApplied) => {
+  const p = ItemVoidedPayloadSchema.parse(evt.payload)
+  const existing = state.items.get(p.item_id)
+  if (!existing) {
+    throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
+  }
+  if (existing.status !== 'ACTIVE') {
+    throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot void non-ACTIVE bill item ${p.item_id}`)
+  }
+  if (!evt.reason_text || evt.reason_text.trim().length === 0) {
+    throw new BillProjectionError('VOID_REASON_REQUIRED', 'reason_text is required for ITEM_VOIDED')
+  }
+  const nextItems = new Map(state.items)
+  nextItems.set(p.item_id, {
+    ...existing,
+    status: 'VOIDED',
+    voidReasonCode: evt.reason_code ?? null,
+    voidReasonText: evt.reason_text,
+  })
+  return {
+    ...state,
+    items: nextItems,
+    lastContentSeq: evt.bill_seq,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyItemQtyChanged: BillEventHandler = (state, evt, nextApplied) => {
+  const p = ItemQtyChangedPayloadSchema.parse(evt.payload)
+  const existing = state.items.get(p.item_id)
+  if (!existing) {
+    throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
+  }
+  if (existing.status !== 'ACTIVE') {
+    throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot change qty of non-ACTIVE bill item ${p.item_id}`)
+  }
+  const nextItems = new Map(state.items)
+  nextItems.set(p.item_id, {
+    ...existing,
+    qty: p.qty,
+  })
+  return {
+    ...state,
+    items: nextItems,
+    lastContentSeq: evt.bill_seq,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyModifierSet: BillEventHandler = (state, evt, nextApplied) => {
+  const p = ModifierSetPayloadSchema.parse(evt.payload)
+  const existing = state.items.get(p.item_id)
+  if (!existing) {
+    throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
+  }
+  if (existing.status !== 'ACTIVE') {
+    throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot change modifiers on non-ACTIVE item ${p.item_id}`)
+  }
+  const nextItems = new Map(state.items)
+  nextItems.set(p.item_id, {
+    ...existing,
+    unitPrice: p.unit_price,
+    modifiers: toProjectionModifiers(p.modifiers),
+  })
+  return {
+    ...state,
+    items: nextItems,
+    lastContentSeq: evt.bill_seq,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyCustomerSet: BillEventHandler = (state, evt, nextApplied) => {
+  const p = CustomerSetPayloadSchema.parse(evt.payload)
+  return {
+    ...state,
+    customerName: p.name === undefined ? state.customerName : p.name,
+    customerPhone: p.phone === undefined ? state.customerPhone : p.phone,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyTableSet: BillEventHandler = (state, evt, nextApplied) => {
+  const p = TableSetPayloadSchema.parse(evt.payload)
+  return {
+    ...state,
+    tableId: p.table_id,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyDiscountSet: BillEventHandler = (state, evt, nextApplied) => {
+  const p = DiscountSetPayloadSchema.parse(evt.payload)
+  if (p.item_id) {
+    const existing = state.items.get(p.item_id)
+    if (!existing) {
+      throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
     }
-    const p = BillOpenedPayloadSchema.parse(evt.payload)
+    if (existing.status !== 'ACTIVE') {
+      throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot set discount on non-ACTIVE item ${p.item_id}`)
+    }
+    const nextItems = new Map(state.items)
+    nextItems.set(p.item_id, {
+      ...existing,
+      discountType: p.type,
+      discountPct: p.type === 'PERCENT' ? (p.pct ?? null) : null,
+      discountInput: p.type === 'NOMINAL' ? (p.input ?? null) : null,
+      discountApprovedBy: p.type ? (p.approved_by ?? null) : null,
+    })
     return {
       ...state,
-      status: 'OPEN',
-      tableId: p.table_id,
-      billRef: p.bill_ref,
-      leaseDeviceId: evt.device_id,
-      leaseRegisterId: evt.register_id,
-      customerName: p.customer_name ?? null,
-      customerPhone: p.customer_phone ?? null,
+      items: nextItems,
       lastEventSeq: evt.bill_seq,
       lastEventAt: evt.occurred_at,
       appliedEventIds: nextApplied,
     }
   }
 
-  if (evt.event_type === 'BILL_OPENED') {
-    throw new BillProjectionError('BILL_ALREADY_OPENED', 'Bill is already opened')
+  return {
+    ...state,
+    billDiscountType: p.type,
+    billDiscountPct: p.type === 'PERCENT' ? (p.pct ?? null) : null,
+    billDiscountInput: p.type === 'NOMINAL' ? (p.input ?? null) : null,
+    billDiscountApprovedBy: p.type ? (p.approved_by ?? null) : null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyBillCanceled: BillEventHandler = (state, evt, nextApplied) => {
+  for (const item of state.items.values()) {
+    if (item.status === 'ACTIVE') {
+      throw new BillProjectionError(
+        'BILL_HAS_ACTIVE_ITEMS',
+        'Cannot cancel a bill that still has active items (BR-FNB-008)',
+      )
+    }
+  }
+  return {
+    ...state,
+    status: 'CANCELED',
+    handoverStatus: 'NONE',
+    handoverTargetRegisterId: null,
+    handoverEventId: null,
+    handoverRequestedAt: null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    closedAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyPrebillPrinted: BillEventHandler = (state, evt, nextApplied) => {
+  return {
+    ...state,
+    prebillSeq: evt.bill_seq,
+    prebillPrintedAt: evt.occurred_at,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyBillHandedOver: BillEventHandler = (state, evt, nextApplied) => {
+  const targetRegisterId =
+    evt.target_register_id ?? (evt.payload.target_register_id as string | undefined) ?? null
+  return {
+    ...state,
+    handoverStatus: 'PENDING',
+    handoverTargetRegisterId: targetRegisterId,
+    handoverEventId: evt.id,
+    handoverRequestedAt: evt.occurred_at,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyBillAccepted: BillEventHandler = (state, evt, nextApplied) => {
+  return {
+    ...state,
+    leaseDeviceId: evt.device_id,
+    leaseRegisterId: evt.register_id,
+    handoverStatus: 'NONE',
+    handoverTargetRegisterId: null,
+    handoverEventId: null,
+    handoverRequestedAt: null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyHandoverCanceled: BillEventHandler = (state, evt, nextApplied) => {
+  return {
+    ...state,
+    handoverStatus: 'NONE',
+    handoverTargetRegisterId: null,
+    handoverEventId: null,
+    handoverRequestedAt: null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyBillSplit: BillEventHandler = (state, evt, nextApplied) => {
+  return {
+    ...state,
+    status: 'SPLIT',
+    handoverStatus: 'NONE',
+    handoverTargetRegisterId: null,
+    handoverEventId: null,
+    handoverRequestedAt: null,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+const applyBillMerged: BillEventHandler = (state, evt, nextApplied) => {
+  return {
+    ...state,
+    lastEventSeq: evt.bill_seq,
+    lastEventAt: evt.occurred_at,
+    appliedEventIds: nextApplied,
+  }
+}
+
+/**
+ * Pure deterministic event reducer for F&B open bills (SCHEMA §4.5.12–4.5.14, BR-FNB-005/008/010/012).
+ * Idempotent on `evt.id`; enforces sequential `bill_seq` and domain invariants without wall-clock reads.
+ */
+export function applyBillEvent(
+  state: BillProjectionState,
+  rawEvent: BillEventEnvelopeV1 | BillEventEnvelopeV2,
+): BillProjectionState {
+  const evt = parseBillEvent(rawEvent)
+  if (evt.bill_id !== state.billId) {
+    throw new BillProjectionError('BILL_SEQ_CONFLICT', `Event bill_id ${evt.bill_id} does not match ${state.billId}`)
+  }
+
+  if (state.appliedEventIds.has(evt.id)) {
+    return state
+  }
+
+  assertNextEvent(state, evt)
+
+  const nextApplied = new Set(state.appliedEventIds)
+  nextApplied.add(evt.id)
+
+  if (state.status === 'UNOPENED') {
+    return applyBillOpened(state, evt, nextApplied)
   }
 
   switch (evt.event_type) {
-    case 'ITEM_ADDED': {
-      const p = parseItemAddedPayload(evt.payload)
-      const nextItems = new Map(state.items)
-      nextItems.set(p.item_id, {
-        id: p.item_id,
-        lineNo: p.line_no,
-        skuId: p.sku_id,
-        uomId: p.uom_id,
-        skuCode: p.sku_code,
-        itemName: p.item_name,
-        uomCode: p.uom_code,
-        qty: p.qty,
-        conversionFactor: p.conversion_factor,
-        unitPrice: p.unit_price,
-        priceSource: p.price_source,
-        isOpenPrice: p.is_open_price,
-        taxable: p.taxable,
-        productType: p.product_type,
-        trackStock: p.track_stock,
-        discountType: p.discount?.type ?? null,
-        discountPct: p.discount?.pct ?? null,
-        discountInput: p.discount?.input ?? null,
-        discountApprovedBy: p.discount?.approved_by ?? null,
-        note: p.note ?? null,
-        status: 'ACTIVE',
-        voidReasonCode: null,
-        voidReasonText: null,
-        createdEventId: evt.id,
-        modifiers: toProjectionModifiers(p.modifiers),
-      })
-      return {
-        ...state,
-        items: nextItems,
-        lastContentSeq: evt.bill_seq,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'ITEM_VOIDED': {
-      const p = ItemVoidedPayloadSchema.parse(evt.payload)
-      const existing = state.items.get(p.item_id)
-      if (!existing) {
-        throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
-      }
-      if (existing.status !== 'ACTIVE') {
-        throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot void non-ACTIVE bill item ${p.item_id}`)
-      }
-      if (!evt.reason_text || evt.reason_text.trim().length === 0) {
-        throw new BillProjectionError('VOID_REASON_REQUIRED', 'reason_text is required for ITEM_VOIDED')
-      }
-      const nextItems = new Map(state.items)
-      nextItems.set(p.item_id, {
-        ...existing,
-        status: 'VOIDED',
-        voidReasonCode: evt.reason_code ?? null,
-        voidReasonText: evt.reason_text,
-      })
-      return {
-        ...state,
-        items: nextItems,
-        lastContentSeq: evt.bill_seq,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'ITEM_QTY_CHANGED': {
-      const p = ItemQtyChangedPayloadSchema.parse(evt.payload)
-      const existing = state.items.get(p.item_id)
-      if (!existing) {
-        throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
-      }
-      if (existing.status !== 'ACTIVE') {
-        throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot change qty of non-ACTIVE bill item ${p.item_id}`)
-      }
-      const nextItems = new Map(state.items)
-      nextItems.set(p.item_id, {
-        ...existing,
-        qty: p.qty,
-      })
-      return {
-        ...state,
-        items: nextItems,
-        lastContentSeq: evt.bill_seq,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'MODIFIER_SET': {
-      const p = ModifierSetPayloadSchema.parse(evt.payload)
-      const existing = state.items.get(p.item_id)
-      if (!existing) {
-        throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
-      }
-      if (existing.status !== 'ACTIVE') {
-        throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot change modifiers on non-ACTIVE item ${p.item_id}`)
-      }
-      const nextItems = new Map(state.items)
-      nextItems.set(p.item_id, {
-        ...existing,
-        unitPrice: p.unit_price,
-        modifiers: toProjectionModifiers(p.modifiers),
-      })
-      return {
-        ...state,
-        items: nextItems,
-        lastContentSeq: evt.bill_seq,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'CUSTOMER_SET': {
-      const p = CustomerSetPayloadSchema.parse(evt.payload)
-      return {
-        ...state,
-        customerName: p.name === undefined ? state.customerName : p.name,
-        customerPhone: p.phone === undefined ? state.customerPhone : p.phone,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'TABLE_SET': {
-      const p = TableSetPayloadSchema.parse(evt.payload)
-      return {
-        ...state,
-        tableId: p.table_id,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'DISCOUNT_SET': {
-      const p = DiscountSetPayloadSchema.parse(evt.payload)
-      if (p.item_id) {
-        const existing = state.items.get(p.item_id)
-        if (!existing) {
-          throw new BillProjectionError('ITEM_NOT_FOUND', `Unknown bill item ${p.item_id}`)
-        }
-        if (existing.status !== 'ACTIVE') {
-          throw new BillProjectionError('ITEM_NOT_ACTIVE', `Cannot set discount on non-ACTIVE item ${p.item_id}`)
-        }
-        const nextItems = new Map(state.items)
-        nextItems.set(p.item_id, {
-          ...existing,
-          discountType: p.type,
-          discountPct: p.type === 'PERCENT' ? (p.pct ?? null) : null,
-          discountInput: p.type === 'NOMINAL' ? (p.input ?? null) : null,
-          discountApprovedBy: p.type ? (p.approved_by ?? null) : null,
-        })
-        return {
-          ...state,
-          items: nextItems,
-          lastEventSeq: evt.bill_seq,
-          lastEventAt: evt.occurred_at,
-          appliedEventIds: nextApplied,
-        }
-      }
-
-      return {
-        ...state,
-        billDiscountType: p.type,
-        billDiscountPct: p.type === 'PERCENT' ? (p.pct ?? null) : null,
-        billDiscountInput: p.type === 'NOMINAL' ? (p.input ?? null) : null,
-        billDiscountApprovedBy: p.type ? (p.approved_by ?? null) : null,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_CANCELED': {
-      for (const item of state.items.values()) {
-        if (item.status === 'ACTIVE') {
-          throw new BillProjectionError(
-            'BILL_HAS_ACTIVE_ITEMS',
-            'Cannot cancel a bill that still has active items (BR-FNB-008)',
-          )
-        }
-      }
-      return {
-        ...state,
-        status: 'CANCELED',
-        handoverStatus: 'NONE',
-        handoverTargetRegisterId: null,
-        handoverEventId: null,
-        handoverRequestedAt: null,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        closedAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'PREBILL_PRINTED': {
-      return {
-        ...state,
-        prebillSeq: evt.bill_seq,
-        prebillPrintedAt: evt.occurred_at,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_HANDED_OVER': {
-      const targetRegisterId =
-        evt.target_register_id ?? (evt.payload.target_register_id as string | undefined) ?? null
-      return {
-        ...state,
-        handoverStatus: 'PENDING',
-        handoverTargetRegisterId: targetRegisterId,
-        handoverEventId: evt.id,
-        handoverRequestedAt: evt.occurred_at,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_ACCEPTED': {
-      return {
-        ...state,
-        leaseDeviceId: evt.device_id,
-        leaseRegisterId: evt.register_id,
-        handoverStatus: 'NONE',
-        handoverTargetRegisterId: null,
-        handoverEventId: null,
-        handoverRequestedAt: null,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_HANDOVER_CANCELED': {
-      return {
-        ...state,
-        handoverStatus: 'NONE',
-        handoverTargetRegisterId: null,
-        handoverEventId: null,
-        handoverRequestedAt: null,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_SPLIT': {
-      return {
-        ...state,
-        status: 'SPLIT',
-        handoverStatus: 'NONE',
-        handoverTargetRegisterId: null,
-        handoverEventId: null,
-        handoverRequestedAt: null,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
-
-    case 'BILL_MERGED': {
-      return {
-        ...state,
-        lastEventSeq: evt.bill_seq,
-        lastEventAt: evt.occurred_at,
-        appliedEventIds: nextApplied,
-      }
-    }
+    case 'BILL_OPENED':
+      throw new BillProjectionError('BILL_ALREADY_OPENED', 'Bill is already opened')
+    case 'ITEM_ADDED':
+      return applyItemAdded(state, evt, nextApplied)
+    case 'ITEM_VOIDED':
+      return applyItemVoided(state, evt, nextApplied)
+    case 'ITEM_QTY_CHANGED':
+      return applyItemQtyChanged(state, evt, nextApplied)
+    case 'MODIFIER_SET':
+      return applyModifierSet(state, evt, nextApplied)
+    case 'CUSTOMER_SET':
+      return applyCustomerSet(state, evt, nextApplied)
+    case 'TABLE_SET':
+      return applyTableSet(state, evt, nextApplied)
+    case 'DISCOUNT_SET':
+      return applyDiscountSet(state, evt, nextApplied)
+    case 'BILL_CANCELED':
+      return applyBillCanceled(state, evt, nextApplied)
+    case 'PREBILL_PRINTED':
+      return applyPrebillPrinted(state, evt, nextApplied)
+    case 'BILL_HANDED_OVER':
+      return applyBillHandedOver(state, evt, nextApplied)
+    case 'BILL_ACCEPTED':
+      return applyBillAccepted(state, evt, nextApplied)
+    case 'BILL_HANDOVER_CANCELED':
+      return applyHandoverCanceled(state, evt, nextApplied)
+    case 'BILL_SPLIT':
+      return applyBillSplit(state, evt, nextApplied)
+    case 'BILL_MERGED':
+      return applyBillMerged(state, evt, nextApplied)
   }
 }
 

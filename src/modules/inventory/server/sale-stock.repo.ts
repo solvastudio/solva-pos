@@ -13,23 +13,6 @@ export async function loadInventoryEnabledAt(tx: TenantTx, tenantId: string, out
   return res.rows[0]?.enabled ?? null
 }
 
-/** SKUs whose stock is tracked: RETAIL products with `track_stock` (recipe consumption is handled elsewhere). */
-export async function loadTrackedSkuIds(tx: TenantTx, tenantId: string, skuIds: readonly string[]): Promise<Set<string>> {
-  const out = new Set<string>()
-  if (skuIds.length === 0) return out
-  const res = await tx.execute<{ id: string }>(sql`
-    SELECT s.id
-    FROM sku s
-    JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
-    WHERE s.tenant_id = ${tenantId}::uuid
-      AND s.id IN (${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)})
-      AND p.track_stock = true
-      AND p.product_type = 'RETAIL'
-  `)
-  for (const r of res.rows) out.add(r.id)
-  return out
-}
-
 /** Source SALE and RECIPE_CONSUMPTION movements per sale line (used by void and return). */
 export interface SaleOriginMovementRow {
   readonly id: string

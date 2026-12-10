@@ -1,24 +1,18 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BillItemModifierInput } from '~/lib/contracts'
+import { BillCatalogPane } from '~/components/pos/fnb/BillCatalogPane'
+import { BillDetailDialogs } from '~/components/pos/fnb/BillDetailDialogs'
 import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
-import { ChangeTableDialog } from '~/components/pos/fnb/ChangeTableDialog'
 import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
-import { HandoverDialog } from '~/components/pos/fnb/HandoverDialog'
-import { ModifierSheet } from '~/components/pos/fnb/ModifierSheet'
-import { VoidItemDialog } from '~/components/pos/fnb/VoidItemDialog'
 import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
-import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
-import { ProductGrid } from '~/components/pos/sell/ProductGrid'
-import { SearchBar } from '~/components/pos/sell/SearchBar'
 import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
-import { CircleAlert } from '~/components/ui/icons'
 import type { BootResult } from '~/pos/boot/boot'
 import {
   addBillItem,
@@ -26,36 +20,16 @@ import {
   cancelBill,
   changeBillItemQty,
   printPrebill,
-  setBillCustomer,
-  setBillDiscount,
-  setBillItemModifiers,
-  setBillTable,
-  voidBillItem,
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
 import { canAddItem } from '~/pos/domain/bill-guards'
-import type { CartDiscount, ResolvedCartItem } from '~/pos/domain/cart'
+import type { ResolvedCartItem } from '~/pos/domain/cart'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { buildBillDiscountCart } from './bill-panel-items'
 import { useBillDetailData } from './useBillDetailData'
 import { useBillDetailDerived } from './useBillDetailDerived'
 import { useBillHandover } from './use-bill-handover'
-
-const LazyCustomerDialog = lazy(() =>
-  import('~/components/pos/sell/CustomerDialog').then((m) => ({ default: m.CustomerDialog })),
-)
-const LazyDiscountDialog = lazy(() =>
-  import('~/components/pos/sell/DiscountDialog').then((m) => ({ default: m.DiscountDialog })),
-)
-const LazyOpenPriceDialog = lazy(() =>
-  import('~/components/pos/sell/OpenPriceDialog').then((m) => ({ default: m.OpenPriceDialog })),
-)
-const LazyVariantPickerDialog = lazy(() =>
-  import('~/components/pos/sell/VariantPickerDialog').then((m) => ({
-    default: m.VariantPickerDialog,
-  })),
-)
 
 export interface BillDetailScreenProps {
   tenant: string
@@ -102,26 +76,18 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
   const [errorBanner, setErrorBanner] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState(false)
 
+  const modals = useBillDetailModals()
   const {
-    variantModal,
     setVariantModal,
-    openPriceItem,
     setOpenPriceItem,
-    modModal,
     setModModal,
-    voidModalItem,
     setVoidModalItem,
-    customerOpen,
     setCustomerOpen,
-    tableModalOpen,
     setTableModalOpen,
-    discountModalTarget,
     setDiscountModalTarget,
-    handoverOpen,
     setHandoverOpen,
-    handoverError,
     setHandoverError,
-  } = useBillDetailModals()
+  } = modals
 
   const {
     activeSource,
@@ -281,49 +247,17 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         </div>
       ) : viewBill ? (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3">
-            {errorBanner ? (
-              <div
-                role="alert"
-                className="flex items-center gap-2 rounded-card bg-warning-soft px-3 py-2 text-body-sm font-medium text-warning-ink"
-              >
-                <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-                <span>{errorBanner}</span>
-              </div>
-            ) : null}
-
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => void shell.navigate({ to: '/$tenant/pos/tables' })}
-              >
-                {t('pos.bill.backToTables')}
-              </Button>
-              <div className="min-w-0 flex-1">
-                <SearchBar
-                  value={searchQuery}
-                  onChange={setSearchQuery}
-                  onSubmitSearch={() => {}}
-                />
-              </div>
-            </div>
-
-            <CategoryTabs
-              categories={categories}
-              selectedCategoryId={selectedCategoryId}
-              onSelect={setSelectedCategoryId}
-            />
-
-            <div className="min-h-0 flex-1 overflow-y-auto">
-              <ProductGrid
-                items={visibleGridItems}
-                searchQuery={searchQuery}
-                onSelectItem={(it) => void handleSelectProduct(it)}
-              />
-            </div>
-          </div>
+          <BillCatalogPane
+            errorBanner={errorBanner}
+            onBack={() => void shell.navigate({ to: '/$tenant/pos/tables' })}
+            searchQuery={searchQuery}
+            setSearchQuery={setSearchQuery}
+            categories={categories}
+            selectedCategoryId={selectedCategoryId}
+            setSelectedCategoryId={setSelectedCategoryId}
+            visibleGridItems={visibleGridItems}
+            handleSelectProduct={handleSelectProduct}
+          />
 
           <BillPanel
             billRef={viewBill.bill_ref}
@@ -416,200 +350,25 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         </div>
       ) : null}
 
-      <Suspense fallback={null}>
-        {variantModal ? (
-          <LazyVariantPickerDialog
-            open={true}
-            product={variantModal.product}
-            options={variantModal.options}
-            onOpenChange={(o) => {
-              if (!o) setVariantModal(null)
-            }}
-            onSelectSku={async (opt) => {
-              const parentItem = catalogItems.find((c) => c.product.id === variantModal.product.id)
-              setVariantModal(null)
-              if (!parentItem || !db) return
-              const resolved = buildCartItemForSku(
-                parentItem.product,
-                opt.sku,
-                opt.price,
-                uomOptionsBySku.get(opt.sku.id) ?? [],
-              )
-              if (!resolved) {
-                setErrorBanner(t('pos.sell.uomMissing', { name: parentItem.product.name }))
-                return
-              }
-              const groups = await listProductModifierGroupsWithOptions(db, parentItem.product.id)
-              if (groups.length > 0) {
-                setModModal({ mode: 'ADD', resolved, groups })
-              } else {
-                await addResolvedToBill(resolved)
-              }
-            }}
-          />
-        ) : null}
-
-        {openPriceItem ? (
-          <LazyOpenPriceDialog
-            open={true}
-            productName={openPriceItem.itemName}
-            initialPrice={null}
-            onOpenChange={(o) => {
-              if (!o) setOpenPriceItem(null)
-            }}
-            onConfirm={async (price) => {
-              const target = openPriceItem
-              setOpenPriceItem(null)
-              await addResolvedToBill(target, { openPriceOverride: price })
-            }}
-          />
-        ) : null}
-
-        {customerOpen ? (
-          <LazyCustomerDialog
-            open={true}
-            initialCustomer={{
-              ...(viewBill?.customer_name ? { name: viewBill.customer_name } : {}),
-              ...(localBill?.bill.customer_phone ? { phone: localBill.bill.customer_phone } : {}),
-            }}
-            onOpenChange={setCustomerOpen}
-            onSave={(cust) => {
-              if (!db || !sessionStaff) return
-              void setBillCustomer(db, {
-                billId,
-                customerName: cust?.name ?? null,
-                customerPhone: cust?.phone ?? null,
-                staffId: sessionStaff.staffId,
-              })
-            }}
-          />
-        ) : null}
-
-        {discountModalTarget && device && sessionStaff ? (
-          <LazyDiscountDialog
-            open={true}
-            target={
-              discountModalTarget.kind === 'BILL'
-                ? { kind: 'BILL' }
-                : {
-                    kind: 'LINE',
-                    line: dummyCartForDiscount.lines.find(
-                      (l) => l.id === discountModalTarget.item.id,
-                    ) ?? dummyCartForDiscount.lines[0]!,
-                  }
-            }
-            cart={dummyCartForDiscount}
-            roleLimitPct={roleLimitPct}
-            db={db}
-            outletId={device.outlet_id}
-            deviceId={device.device_id}
-            registerId={device.register_id}
-            requesterId={sessionStaff.staffId}
-            trustedNowMs={shell.clockBounds.trustedNowMs}
-            maxSeenMs={shell.clockBounds.maxSeenMs}
-            onOpenChange={(o) => {
-              if (!o) setDiscountModalTarget(null)
-            }}
-            onApply={(disc: CartDiscount | null, approval) => {
-              if (!db || !sessionStaff || !discountModalTarget) return
-              const payloadDisc =
-                disc === null
-                  ? null
-                  : disc.type === 'PERCENT'
-                    ? { type: 'PERCENT' as const, pct: disc.pct ?? '0' }
-                    : { type: 'NOMINAL' as const, input: disc.input ?? 0 }
-              void setBillDiscount(db, {
-                billId,
-                itemId: discountModalTarget.kind === 'ITEM' ? discountModalTarget.item.id : null,
-                discount: payloadDisc,
-                staffId: sessionStaff.staffId,
-                approval,
-              })
-            }}
-          />
-        ) : null}
-      </Suspense>
-
-      {modModal ? (
-        <ModifierSheet
-          open={true}
-          mode={modModal.mode}
-          itemName={modModal.mode === 'ADD' ? modModal.resolved.itemName : modModal.itemName}
-          baseUnitPrice={
-            modModal.mode === 'ADD'
-              ? modModal.resolved.price.kind === 'PRICE'
-                ? modModal.resolved.price.price
-                : (modModal.openPriceOverride ?? 0)
-              : modModal.baseUnitPrice
-          }
-          groups={modModal.groups}
-          initialSelected={modModal.mode === 'EDIT' ? modModal.initialSelected : []}
-          onOpenChange={(o) => {
-            if (!o) setModModal(null)
-          }}
-          onSubmit={async ({ modifiers, qtyInput, note }) => {
-            if (!db || !sessionStaff) return
-            const snapModal = modModal
-            setModModal(null)
-            if (snapModal.mode === 'ADD') {
-              await addResolvedToBill(snapModal.resolved, {
-                modifiers,
-                qtyInput,
-                note,
-                openPriceOverride: snapModal.openPriceOverride,
-              })
-            } else {
-              await setBillItemModifiers(db, {
-                billId,
-                itemId: snapModal.billItemId,
-                modifiers,
-                staffId: sessionStaff.staffId,
-              })
-            }
-          }}
-        />
-      ) : null}
-
-      {voidModalItem ? (
-        <VoidItemDialog
-          open={true}
-          itemName={voidModalItem.itemName}
-          onOpenChange={(o) => {
-            if (!o) setVoidModalItem(null)
-          }}
-          onConfirm={async (reasonText) => {
-            if (!db || !sessionStaff) return
-            const item = voidModalItem
-            setVoidModalItem(null)
-            await voidBillItem(db, {
-              billId,
-              itemId: item.id,
-              reasonText,
-              staffId: sessionStaff.staffId,
-            })
-          }}
-        />
-      ) : null}
-
-      <ChangeTableDialog
-        open={tableModalOpen}
-        onOpenChange={setTableModalOpen}
+      <BillDetailDialogs
+        billId={billId}
+        modals={modals}
+        shell={shell}
+        db={db}
+        device={device}
+        sessionStaff={sessionStaff}
+        viewBill={viewBill}
+        localBill={localBill}
+        catalogItems={catalogItems}
+        uomOptionsBySku={uomOptionsBySku}
         tables={tables}
-        currentTableId={viewBill?.table_id}
-        onSelect={(tableId) => {
-          if (!db || !sessionStaff) return
-          void setBillTable(db, { billId, tableId, staffId: sessionStaff.staffId })
-        }}
-      />
-
-      <HandoverDialog
-        open={handoverOpen}
-        billRef={viewBill?.bill_ref ?? ''}
+        roleLimitPct={roleLimitPct}
         cashierRegisters={cashierRegisters}
-        submitting={busyAction}
-        errorMessage={handoverError}
-        onOpenChange={setHandoverOpen}
-        onConfirm={handleConfirmHandover}
+        dummyCartForDiscount={dummyCartForDiscount}
+        busyAction={busyAction}
+        setErrorBanner={setErrorBanner}
+        addResolvedToBill={addResolvedToBill}
+        handleConfirmHandover={handleConfirmHandover}
       />
     </PosWorkspaceShell>
   )

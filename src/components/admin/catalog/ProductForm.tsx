@@ -1,29 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
-import {
-  Button,
-  Card,
-  Chip,
-  Field,
-  Input,
-  Plus,
-  Segmented,
-  Select,
-  Switch,
-  Tabs,
-  Trash2,
-  useToast,
-  type TabItem,
-} from '~/components/ui'
+import { Button, Chip, Field, Input, Segmented, Select, Switch } from '~/components/ui'
 import { previewProductCodeChangeFn } from '~/functions/catalog/catalog-read.fn'
-import {
-  createProductFn,
-  deactivateProductFn,
-  updateProductFn,
-} from '~/functions/catalog/catalog-write.fn'
-import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import {
   generateSkus,
   VariantLimitError,
@@ -34,27 +13,22 @@ import {
   type UomView,
 } from '~/modules/catalog/shared'
 import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
-import { qk } from '~/queries/keys'
-import { AuditHistoryList } from '../audit/AuditHistoryList'
-import { ModifierGroupsEditor } from '../fnb/ModifierGroupsEditor'
-import { RecipeEditor } from '../fnb/RecipeEditor'
-import { ProductAvailabilityTab } from './ProductAvailabilityTab'
+import { ProductDetailTabs } from './ProductDetailTabs'
 import {
   DeactivateProductDialog,
   ProductTypeChangeDialog,
   SkuPrefixChangeDialog,
 } from './ProductFormDialogs'
-import { ProductPricesTab } from './ProductPricesTab'
-import { buildProductTabRules, visibleProductTabs } from './product-tabs'
-import { UomBarcodeTab } from './UomBarcodeTab'
-import { VariantsTab } from './VariantsTab'
 import { ProductNameWarning } from './ProductNameWarning'
+import { ProductPosPreviewCard } from './ProductPosPreviewCard'
+import { ProductVariantFields } from './ProductVariantFields'
 import { useProductCodeSuggestion, useProductNameMatches } from './use-product-code-suggestion'
 import {
   isProductFormDirty,
   parseDraftAttributes,
   useProductFormFields,
 } from './use-product-form-fields'
+import { useProductFormMutations } from './use-product-form-mutations'
 
 export interface ProductFormProps {
   tenantSlug: string
@@ -92,17 +66,14 @@ export function ProductForm({
   onTabChange,
 }: ProductFormProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
   const idPrefix = useId()
-  const toast = useToast()
-  const navigate = useTenantNavigate()
-  const queryClient = useQueryClient()
   const isEditing = Boolean(detail)
   const prod = detail?.product ?? null
 
   const [localTab, setLocalTab] = useState('info')
   const activeTab = controlledTab ?? localTab
   const setActiveTab = onTabChange ?? setLocalTab
+  const fields = useProductFormFields(prod)
   const {
     name,
     setName,
@@ -130,7 +101,7 @@ export function ProductForm({
     setHasVariants,
     draftAttrs,
     setDraftAttrs,
-  } = useProductFormFields(prod)
+  } = fields
   // New product only: true once the user typed a code, which stops the generated suggestion (BR-CAT-049).
   const [codeTouched, setCodeTouched] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
@@ -211,97 +182,14 @@ export function ProductForm({
     }
   }, [isEditing, hasVariants, draftAttrs, code, t])
 
-  const saveMut = useMutation({
-    retry: 0,
-    mutationFn: async (vars: { renameSkuPrefix?: boolean } = {}) => {
-      if (prod) {
-        return updateProductFn({
-          data: {
-            id: prod.id,
-            categoryId,
-            code: code.trim(),
-            name: name.trim(),
-            productType,
-            baseUomId,
-            trackStock,
-            taxable,
-            isActive,
-            isOpenPrice,
-            isSellable: productType === 'RETAIL' ? isSellable : true,
-            ...(vars.renameSkuPrefix !== undefined ? { renameSkuPrefix: vars.renameSkuPrefix } : {}),
-          },
-        })
-      }
-      const attrsPayload = hasVariants
-        ? parseDraftAttributes(draftAttrs).map((a) => ({ name: a.name, values: a.values }))
-        : undefined
-      return createProductFn({
-        data: {
-          categoryId,
-          code: code.trim(),
-          codeSource: codeIsAuto ? 'auto' : 'manual',
-          name: name.trim(),
-          productType,
-          hasVariants,
-          baseUomId,
-          trackStock,
-          taxable,
-          isOpenPrice,
-          isSellable: productType === 'RETAIL' ? isSellable : true,
-          isActive,
-          barcode: !hasVariants && barcode.trim() ? barcode.trim() : null,
-          attributes: attrsPayload,
-        },
-      })
-    },
-    onSuccess: (res) => {
-      if (!res.ok) {
-        setFormError(translate(res.errorKey, res.errorParams))
-        // A generated code may have been taken meanwhile; fetch the next free one.
-        if (codeIsAuto) codeSuggestion.refresh()
-        return
-      }
-      setFormError(null)
-      queryClient.invalidateQueries({ queryKey: qk.products(tenantSlug) })
-      toast.show({ tone: 'success', message: t('admin.catalog.saved') })
-      if (!prod && res.data && 'product' in res.data) {
-        void navigate({
-          to: '/$tenant/admin/catalog/$productId',
-          params: { productId: res.data.product.id },
-          replace: true,
-          ignoreBlocker: true,
-        })
-      } else if (prod) {
-        queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, prod.id) })
-      }
-    },
-    onError: (err) => setFormError(err.message),
-  })
-
-  const deactivateMut = useMutation({
-    retry: 0,
-    mutationFn: async () => {
-      if (!prod) throw new Error('Missing product')
-      return deactivateProductFn({ data: { id: prod.id } })
-    },
-    onSuccess: (res) => {
-      if (!res.ok) {
-        setFormError(translate(res.errorKey, res.errorParams))
-        setConfirmDeactivate(false)
-        return
-      }
-      setConfirmDeactivate(false)
-      setIsActive(false)
-      queryClient.invalidateQueries({ queryKey: qk.products(tenantSlug) })
-      if (prod) {
-        queryClient.invalidateQueries({ queryKey: qk.productDetail(tenantSlug, prod.id) })
-      }
-      toast.show({ tone: 'info', message: t('admin.catalog.deactivated') })
-    },
-    onError: (err) => {
-      setFormError(err.message)
-      setConfirmDeactivate(false)
-    },
+  const { saveMut, deactivateMut } = useProductFormMutations({
+    tenantSlug,
+    prod,
+    fields,
+    codeIsAuto,
+    refreshCodeSuggestion: () => codeSuggestion.refresh(),
+    setFormError,
+    setConfirmDeactivate,
   })
 
   function clearFieldError(field: string) {
@@ -541,100 +429,14 @@ export function ProductForm({
         </div>
 
         {!isEditing ? (
-          <div className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4">
-            <Switch
-              label={t('admin.catalog.hasVariantsLabel')}
-              checked={hasVariants}
-              disabled={!canEditMaster || saveMut.isPending}
-              onCheckedChange={setHasVariants}
-            />
-            {hasVariants ? (
-              <div className="flex flex-col gap-3">
-                <p className="text-caption text-ink-soft">{t('admin.catalog.variantModeHint')}</p>
-                {draftAttrs.map((attr, idx) => (
-                  <div key={attr.id} className="grid grid-cols-1 gap-2 sm:grid-cols-5">
-                    <div className="sm:col-span-2">
-                      <Input
-                        value={attr.name}
-                        aria-label={t('admin.catalog.attributeNameLabel')}
-                        placeholder={t('admin.catalog.attributeNameLabel')}
-                        onChange={(e) =>
-                          setDraftAttrs((prev) =>
-                            prev.map((p, i) => (i === idx ? { ...p, name: e.target.value } : p)),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Input
-                        value={attr.valuesRaw}
-                        aria-label={t('admin.catalog.attributeValuesLabel')}
-                        placeholder={t('admin.catalog.attributeValuesLabel')}
-                        onChange={(e) =>
-                          setDraftAttrs((prev) =>
-                            prev.map((p, i) =>
-                              i === idx ? { ...p, valuesRaw: e.target.value } : p,
-                            ),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="flex items-center">
-                      {draftAttrs.length > 1 ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setDraftAttrs((prev) => prev.filter((_, i) => i !== idx))
-                          }
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                ))}
-                {draftAttrs.length < 3 ? (
-                  <div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      onClick={() =>
-                        setDraftAttrs((prev) => [
-                          ...prev,
-                          { id: `attr-${prev.length + 1}`, name: '', valuesRaw: '' },
-                        ])
-                      }
-                    >
-                      <Plus className="size-4" />
-                      {t('admin.catalog.addAttribute')}
-                    </Button>
-                  </div>
-                ) : null}
-
-                {variantPreview.error ? (
-                  <p role="alert" className="text-body text-danger-ink">
-                    {variantPreview.error}
-                  </p>
-                ) : variantPreview.specs.length > 0 ? (
-                  <div className="rounded-sm bg-surface-sunken p-3">
-                    <p className="mb-2 text-caption font-semibold text-ink">
-                      {t('admin.catalog.previewCombinations', {
-                        count: variantPreview.specs.length,
-                      })}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      {variantPreview.specs.slice(0, 12).map((s) => (
-                        <Chip key={s.skuCode} status="tag" label={`${s.skuCode}: ${s.variantLabel}`} />
-                      ))}
-                    </div>
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
+          <ProductVariantFields
+            hasVariants={hasVariants}
+            setHasVariants={setHasVariants}
+            draftAttrs={draftAttrs}
+            setDraftAttrs={setDraftAttrs}
+            variantPreview={variantPreview}
+            disabled={!canEditMaster || saveMut.isPending}
+          />
         ) : null}
 
         {formError ? (
@@ -662,26 +464,12 @@ export function ProductForm({
       </div>
 
       <div>
-        <Card className="flex flex-col gap-2 p-4">
-          <h3 className="text-caption font-semibold uppercase text-ink-soft">
-            {t('admin.catalog.posPreviewTitle')}
-          </h3>
-          <div className="rounded-md border border-line bg-surface-sunken p-4">
-            <p className="text-body font-semibold text-ink">
-              {name.trim() || t('admin.catalog.nameLabel')}
-            </p>
-            <p className="font-mono text-caption text-ink-soft">{code.trim() || 'SKU'}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Chip
-                status={productType === 'MENU_FNB' ? 'type_fnb' : 'type_retail'}
-                label={t(`admin.catalog.type${productType}`)}
-              />
-              {isOpenPrice ? (
-                <Chip status="open_price" label={t('admin.catalog.openPriceBadge')} />
-              ) : null}
-            </div>
-          </div>
-        </Card>
+        <ProductPosPreviewCard
+          name={name}
+          code={code}
+          productType={productType}
+          isOpenPrice={isOpenPrice}
+        />
       </div>
 
       <DeactivateProductDialog
@@ -741,151 +529,23 @@ export function ProductForm({
     )
   }
 
-  const isMenu = detail.product.productType === 'MENU_FNB'
-  const fnbAllowed = businessTypeAllowsFnb(businessType)
-  const editorMode: 'edit' | 'readOnly' | 'dormant' = isMenu
-    ? fnbAllowed
-      ? 'edit'
-      : 'readOnly'
-    : 'dormant'
-  const visible = visibleProductTabs(
-    buildProductTabRules({ canEditMaster, historyEnabled, detail }),
-  )
-
-  const tabs: readonly TabItem[] = [
-    { value: 'info', label: t('admin.catalog.tabInfo'), content: infoContent },
-    {
-      value: 'variants',
-      label: t('admin.catalog.tabVariants'),
-      content: (
-        <div className="mt-6">
-          <VariantsTab
-            tenantSlug={tenantSlug}
-            detail={detail}
-            canEditMaster={canEditMaster}
-            onDirtyChange={setTabDirty}
-          />
-        </div>
-      ),
-    },
-    {
-      value: 'uoms',
-      label: t('admin.catalog.tabUoms'),
-      content: (
-        <div className="mt-6">
-          <UomBarcodeTab
-            tenantSlug={tenantSlug}
-            detail={detail}
-            uoms={uoms}
-            canEditMaster={canEditMaster}
-            canManageTenantWide={canManageTenantWide}
-            onDirtyChange={setTabDirty}
-          />
-        </div>
-      ),
-    },
-    ...(visible.has('prices')
-      ? [
-          {
-            value: 'prices',
-            label: t('admin.catalog.tabPrices'),
-            content: (
-              <div className="mt-6">
-                <ProductPricesTab
-                  tenantSlug={tenantSlug}
-                  detail={detail}
-                  uoms={uoms}
-                  canEditDefault={canManageTenantWide}
-                  scopedOutletIds={scopedOutletIds}
-                  onDirtyChange={setTabDirty}
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(visible.has('availability')
-      ? [
-          {
-            value: 'availability',
-            label: t('admin.catalog.tabAvailability'),
-            content: (
-              <div className="mt-6">
-                <ProductAvailabilityTab
-                  tenantSlug={tenantSlug}
-                  detail={detail}
-                  scopedOutletIds={scopedOutletIds}
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(visible.has('modifiers')
-      ? [
-          {
-            value: 'modifiers',
-            label: t('admin.catalog.tabModifiers'),
-            content: (
-              <div className="mt-6">
-                <ModifierGroupsEditor
-                  tenantSlug={tenantSlug}
-                  productId={detail.product.id}
-                  canEdit={canEditMaster}
-                  mode={editorMode}
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(visible.has('recipe')
-      ? [
-          {
-            value: 'recipe',
-            label: t('admin.catalog.tabRecipe'),
-            content: (
-              <div className="mt-6">
-                <RecipeEditor
-                  tenantSlug={tenantSlug}
-                  detail={detail}
-                  canEdit={canEditMaster}
-                  mode={editorMode}
-                  onDirtyChange={setTabDirty}
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-    ...(visible.has('history')
-      ? [
-          {
-            value: 'history',
-            label: t('admin.audit.history.tabLabel'),
-            content: (
-              <div className="mt-6">
-                <AuditHistoryList
-                  entityType="product"
-                  entityId={detail.product.id}
-                  canViewSensitive={Boolean(canViewAuditSensitive)}
-                />
-              </div>
-            ),
-          },
-        ]
-      : []),
-  ]
-
   return (
     <>
       {dirtyBlocker}
-      <Tabs
-        items={tabs}
-        value={activeTab}
-        onValueChange={setActiveTab}
-        size="md"
-        ariaLabel={t('admin.catalog.tabsLabel')}
+      <ProductDetailTabs
+        tenantSlug={tenantSlug}
+        detail={detail}
+        uoms={uoms}
+        canEditMaster={canEditMaster}
+        canManageTenantWide={canManageTenantWide}
+        scopedOutletIds={scopedOutletIds}
+        historyEnabled={historyEnabled}
+        canViewAuditSensitive={canViewAuditSensitive}
+        businessType={businessType}
+        infoContent={infoContent}
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        onDirtyChange={setTabDirty}
       />
     </>
   )

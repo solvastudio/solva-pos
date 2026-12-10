@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { toMoney } from '~/lib/kernel'
 import { barcodeKey } from '~/modules/catalog/shared'
-import { createCatalogScanDeps, searchProducts } from '../../data/catalog.repo'
+import { createCatalogScanDeps } from '../../data/catalog.repo'
 import { stagePullRows } from '../../data/pull-stage.repo'
 import { clearCatalogIndexCache } from '../../db/catalog-index'
 import { deleteTenantDbForTests, openTenantDb } from '../../db/solva-db'
 import { applyPullCycle } from '../../sync/applier'
-import { resolveScan, resolveSearch, type ScanLookupDeps } from './resolve-scan'
+import { resolveScan, type ScanLookupDeps } from './resolve-scan'
 
 const TENANT = '0192a000-0000-7000-8000-00000000b365'
 const OUTLET_A = '0192a000-0000-7000-8000-00000000c021'
@@ -272,15 +272,5 @@ describe('pos/usecases/catalog/resolve-scan', () => {
       productName: 'Kaos Polos',
     })
 
-    const searchRes = await resolveSearch(
-      'kaos',
-      { outletId: OUTLET_A },
-      {
-        searchProducts: (q, opts) => searchProducts(db, q, opts),
-        getPrice: scanDeps.getPrice,
-      },
-    )
-    expect(searchRes).toHaveLength(1)
-    expect(searchRes[0]?.price).toEqual({ kind: 'PRICE', price: 75000, source: 'DEFAULT' })
   })
 })

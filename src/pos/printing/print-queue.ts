@@ -1,7 +1,8 @@
 import type { LocaleId } from '~/lib/kernel'
 import { getCachedAsset } from '../data/asset-cache.repo'
 import { getLocalBillWithItems } from '../data/bill.repo'
-import { getCreditNoteWithDetails } from '../data/credit-note.repo'
+import { listCashMovementsForShift } from '../data/cash-movement.repo'
+import { getCreditNoteWithDetails, listCreditNoteRefundsForShift } from '../data/credit-note.repo'
 import {
   getOutlet,
   getOutletReceiptSetting,
@@ -13,6 +14,7 @@ import { getTableById } from '../data/table.repo'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { computeBillTotals } from '../domain/bill-totals'
 import { buildConfigSnapshot } from '../domain/config-snapshot'
+import { computeLocalShiftRecap } from '../domain/local-shift-recap'
 import { buildPrebillDoc } from './prebill'
 import {
   claimNextPrintJob,
@@ -21,7 +23,8 @@ import {
   recoverStalePrintingJobs,
   requeuePrintJobForRetry,
 } from '../data/print-job.repo'
-import { getSaleWithDetails } from '../data/sale.repo'
+import { getSaleWithDetails, listSalePaymentsForShift, listSalesForShift } from '../data/sale.repo'
+import { getShiftById } from '../data/shift.repo'
 import type { SolvaDb } from '../db/solva-db'
 import type { PrintJobRecord } from '../db/types'
 import { withResourceLock } from '../locks/resource-lock'
@@ -29,7 +32,7 @@ import { logDevice } from '../maintenance/device-log'
 import { PrinterAdapterError, type PrinterAdapter } from './adapters/types'
 import { encodeEscPos } from './escpos/encoder'
 import { findPrinterProfile } from './printer-profiles'
-import { buildCreditNoteReceipt, buildReceipt, buildTestPage } from './receipt-builder'
+import { buildCreditNoteReceipt, buildReceipt, buildShiftRecap, buildTestPage } from './receipt-builder'
 import type { RasterAsset, ReceiptDoc } from './receipt-doc'
 
 const RETRY_DELAYS_MS = [1_000, 3_000, 5_000] as const
@@ -91,6 +94,25 @@ async function resolveReceiptDocForJob(
 
   const reg = regs.find((r) => r.id === deviceMeta.register_id)
   const staffMap = new Map(staffList.map((s) => [s.id, s.display_name]))
+
+  if (job.kind === 'SHIFT_RECAP') {
+    const shift = await getShiftById(db, job.entity_id)
+    if (!shift) return null
+    const [sales, salePayments, cashMovements, creditNoteRefunds] = await Promise.all([
+      listSalesForShift(db, shift.id),
+      listSalePaymentsForShift(db, shift.id),
+      listCashMovementsForShift(db, shift.id),
+      listCreditNoteRefundsForShift(db, shift.id),
+    ])
+    return buildShiftRecap({
+      shift,
+      recap: computeLocalShiftRecap({ shift, sales, salePayments, cashMovements, creditNoteRefunds }),
+      outlet,
+      registerCode: reg?.code ?? '',
+      cashierName: staffMap.get(shift.opened_by) ?? shift.opened_by,
+      locale,
+    })
+  }
 
   if (job.kind === 'CREDIT_NOTE' || job.entity_type === 'CREDIT_NOTE') {
     const cnDetails = await getCreditNoteWithDetails(db, job.entity_id)

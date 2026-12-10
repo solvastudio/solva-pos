@@ -1476,7 +1476,7 @@ Keputusan: **(D)**. Pemantauan lewat log `warn` (hash pendek) memungkinkan evalu
 | Aturan | Isi | Mencegah |
 |---|---|---|
 | **Domain tanpa UI** | Logika kasir berada di `src/pos/usecases/*` (fungsi/kelas murni terhadap Dexie + kernel; tanpa React, tanpa DOM): `addItem`, `setQty`, `applyDiscount`, `pay`, `finalize`, `openShift`, `closeShift`, `createReturn`, `voidSale`, `openBill`, `addBillItem`, `splitBill`, `mergeBill`, `handOver`, … Mengembalikan hasil terstruktur (sukses / alasan penolakan sebagai kode) | Duplikasi aturan bisnis per tata letak; menguji aturan tanpa merender layar |
-| **Hook sebagai jembatan** | `src/pos/hooks/use-*.ts` membungkus use case + `liveQuery` menjadi state reaktif (`useCart`, `usePaymentState`, `useShift`, `useCatalogSearch`, `useSyncState`) | Komponen tidak menyentuh Dexie/kernel langsung |
+| **Hook sebagai jembatan** | `src/pos/hooks/use-*.ts` membungkus use case + `liveQuery` menjadi state reaktif (`useCart`, `usePaymentState`, `useShift`, `useSyncState`) | Komponen tidak menyentuh Dexie/kernel langsung |
 | **Presenter vs layout** | Komponen layar dibagi: *container* (memanggil hook) dan *presenter* (props → JSX) yang sama dipakai semua kelas perangkat; **tata letak** dipilih dengan CSS (breakpoint Tailwind `sm/md/lg/xl`, varian `portrait:/landscape:`, `pointer-coarse:/pointer-fine:`) | Tiga versi layar yang menyimpang |
 | **Fitur, bukan platform** | Deteksi **kemampuan** (`'usb' in navigator`, `navigator.bluetooth`, `BarcodeDetector`, `matchMedia('(hover: hover)')`, `navigator.storage`) lewat satu `capabilities` service; **tidak ada UA sniffing** | Cabang `if (isAndroid)` tersebar dan rapuh |
 | **JS untuk perilaku, CSS untuk bentuk** | Hanya perbedaan perilaku (panel keranjang ↔ *bottom sheet* di < `lg`; rail ↔ bottom nav) yang memakai `useMediaQuery` yang sama dengan breakpoint token | Layout shift dan hidrasi tak konsisten |
@@ -1536,6 +1536,7 @@ interface PrinterAdapter {
 | Urutan | FIFO per printer; pulsa laci diantrikan **sebelum** teks struk bila pembayaran tunai (laci terbuka seketika) |
 | Kegagalan | Tidak mengubah penjualan; chip `print_failed` + tombol **Cetak ulang** (DESIGN §5.2 #18); entri `device_log` (`PRINT_FAILED`) ikut sync; job `FAILED` dipertahankan sampai dicetak ulang/diabaikan |
 | Cetak ulang | Membuat job `REPRINT` baru dari dokumen tersimpan; tersedia untuk semua dokumen di riwayat lokal (FR-PRN-004). Risiko diterima: bila printer putus di tengah cetakan, percobaan ulang dapat menghasilkan struk ganda/terpotong (tak ada konfirmasi cetak dari perangkat) |
+| Cetak ulang dari daftar gagal (SCR-P16) | Struk dan nota kredit: job `REPRINT` baru. Pra-bill, uji cetak, rekap shift: job yang sama diantrekan lagi. Job gagal baru dihapus setelah penggantinya tersimpan. Laci kas **tidak** ditawarkan ulang (buka laci manual butuh izin `drawer.open` dan diaudit) |
 | Jenis | `RECEIPT`, `REPRINT`, `PREBILL`, `SHIFT_RECAP`, `CASH_DRAWER`, `TEST` |
 | Kinerja | Teks ≤ 2 KB ⇒ pengiriman USB ≪ 200 ms; **jaga koneksi tetap hangat** (BLE GATT terhubung, USB `claimInterface` terbuka) agar tak ada ongkos `connect` di jalur cetak; logo raster/NV dihitung sebelumnya |
 
@@ -1641,7 +1642,7 @@ solva-pos/
    │  ├─ db/                      instance Dexie, definisi versi + upgrade (migrasi), tipe store
    │  ├─ data/                    repo Dexie per modul (catalog, sales, shift, fnb, outbox, meta…) — satu-satunya penyentuh store
    │  ├─ usecases/<modul>/        use case murni (addItem, finalize, openShift, createReturn, handOver…) — tanpa React/DOM
-   │  ├─ hooks/                   use-cart, use-shift, use-catalog-search, use-sync-state… (jembatan liveQuery ⇄ komponen)
+   │  ├─ hooks/                   use-cart, use-shift, use-sync-state… (jembatan liveQuery ⇄ komponen)
    │  ├─ session/                 PIN (worker Argon2id), lease, jam tepercaya, kunci layar, supervisor override
    │  ├─ sync/                    scheduler, connectivity, pusher, puller, applier, snapshots, signals(SSE), clock, update-manager, log-shipper
    │  ├─ printing/                receipt-builder (ReceiptDoc), escpos/, html-print/, adapters/{webusb,webbluetooth,browser-print}, print-queue

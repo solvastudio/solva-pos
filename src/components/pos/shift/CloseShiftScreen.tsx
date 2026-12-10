@@ -10,9 +10,12 @@ import { Dialog } from '~/components/ui/Dialog'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
 import { MoneyInput } from '~/components/ui/MoneyInput'
+import { useToast } from '~/components/ui/Toast'
 import { Check, Clock } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
+import { kickActivePrintQueue } from '~/pos/printing/runtime'
+import { printShiftRecap } from '~/pos/usecases/print/print-shift-recap'
 import { closeShift, type CloseShiftResult } from '~/pos/usecases/shift/close-shift'
 
 export interface CloseShiftScreenProps {
@@ -23,6 +26,7 @@ export interface CloseShiftScreenProps {
 export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
+  const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
 
   const [countedCash, setCountedCash] = useState<number | null>(null)
@@ -50,6 +54,18 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
     } finally {
       setSubmitting(false)
     }
+  }
+
+  async function handlePrintRecap(shiftId: string) {
+    if (!shell.db) return
+    try {
+      await printShiftRecap(shell.db, shiftId)
+    } catch {
+      showToast({ tone: 'danger', message: t('pos.closeShift.printRecapFailed') })
+      return
+    }
+    void kickActivePrintQueue()
+    showToast({ tone: 'info', message: t('pos.closeShift.printRecapQueued') })
   }
 
   return (
@@ -127,6 +143,15 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
             </div>
 
             <div className="flex flex-wrap gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                size="lg"
+                className="flex-1"
+                onClick={() => void handlePrintRecap(closedResult.shift.id)}
+              >
+                {t('pos.closeShift.printRecapButton')}
+              </Button>
               <Button
                 type="button"
                 variant="secondary"

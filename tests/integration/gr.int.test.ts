@@ -108,6 +108,8 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
     expect(posted.totalValue).toBe(618044)
     expect(await balance(t, t.skuA)).toEqual({ qty: '72', value: 470389 })
     expect(await balance(t, t.skuB)).toEqual({ qty: '10', value: 147655 })
+    // Each line keeps its own computed columns.
+    expect((await getGr(t.actor, draft.id)).lines.map((l) => l.costValue)).toEqual([470389, 147655])
 
     await withTenant(t.tenantId, async (tx) => {
       const r = await tx.execute<{ is_pkp: boolean | null }>(

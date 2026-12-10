@@ -17,7 +17,7 @@ import {
   isDeviceActiveInTenant,
 } from '~/modules/identity/public'
 import { executeOnlineCommand, publishBillsChanged, type SyncDeviceIdentity } from '~/modules/sync/public'
-import { registerAfterCommit } from '~/server/db'
+import { registerAfterCommit, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import {
   insertBillEvents,
@@ -68,23 +68,27 @@ function wrapOnlineConflict(err: unknown): never {
   throw err
 }
 
-/**
- * Online-only voluntary handover initiation (`BILL_HANDED_OVER`, BR-FNB-012, FLOW-19).
- */
-export async function handOverBill(
-  device: SyncDeviceIdentity,
-  rawBody: unknown,
-  meta: HandoverRequestMeta,
-): Promise<HandoverResponse> {
-  const body: HandOverBillInput = HandOverBillPayloadV1.parse(rawBody)
-  assertSupportedSchema(body.schema_version)
+type LockedBill = NonNullable<Awaited<ReturnType<typeof lockBillForUpdate>>>
+type HandoverBody = HandOverBillInput | AcceptBillInput | CancelBillHandoverInput
+type HandoverResult = Omit<HandoverResponse, 'server_time'>
 
+/**
+ * Envelope shared by the three online handover commands: idempotent execution, staff check, bill lock.
+ * `apply` holds the rules and writes of one command and runs inside the same transaction.
+ */
+async function runHandoverCommand(
+  device: SyncDeviceIdentity,
+  meta: HandoverRequestMeta,
+  commandType: 'HandOverBill' | 'AcceptBill' | 'CancelBillHandover',
+  body: HandoverBody,
+  apply: (tx: TenantTx, nowIso: string, locked: LockedBill) => Promise<HandoverResult>,
+): Promise<HandoverResponse> {
   try {
     const exec = await executeOnlineCommand(
       {
         device,
         commandId: body.event_id,
-        commandType: 'HandOverBill',
+        commandType,
         schemaVersion: body.schema_version,
         appVersion: body.app_version ?? meta.appVersion,
         requestRef: meta.requestRef,
@@ -101,88 +105,8 @@ export async function handOverBill(
         if (!locked) {
           throw new AppError('VALIDATION_FAILED', 'Bill not found')
         }
-        if (locked.outletId !== device.outletId || locked.leaseDeviceId !== device.deviceId) {
-          throw new AppError('FORBIDDEN', 'Only the current lease holder can hand over this bill')
-        }
-        if (locked.status !== 'OPEN') {
-          throw new AppError('VALIDATION_FAILED', 'Only OPEN bills can be handed over')
-        }
-        if (locked.handoverStatus !== 'NONE') {
-          throw new AppError('VALIDATION_FAILED', 'Bill already has a pending handover')
-        }
-        if (body.client_last_event_seq !== locked.lastEventSeq) {
-          if (body.client_last_event_seq < locked.lastEventSeq) {
-            throw new AppError('EVENTS_PENDING', 'Bill has un-synced or newer events on server')
-          }
-          throw new AppError('EVENTS_PENDING', 'Client bill events must be synced before handover')
-        }
 
-        const target = await getRegisterHandoverTarget(
-          tx,
-          device.tenantId,
-          body.target_register_id,
-        )
-        if (
-          !target ||
-          target.outletId !== device.outletId ||
-          !target.isActive ||
-          target.registerType !== 'CASHIER' ||
-          !target.activeDeviceId
-        ) {
-          throw new AppError('VALIDATION_FAILED', 'fnb.handover.targetInvalid')
-        }
-
-        const nextSeq = locked.lastEventSeq + 1
-        const bizDate = await resolveBusinessDate(tx, device.tenantId, device.outletId, nowIso)
-
-        await insertBillEvents(tx, [
-          {
-            id: body.event_id,
-            tenantId: device.tenantId,
-            outletId: device.outletId,
-            billId: locked.id,
-            billSeq: nextSeq,
-            deviceId: device.deviceId,
-            registerId: device.registerId,
-            deviceSeq: body.device_seq,
-            staffId: body.staff_id,
-            eventType: 'BILL_HANDED_OVER',
-            payload: { target_register_id: body.target_register_id },
-            reasonCode: null,
-            reasonText: null,
-            originBillId: null,
-            originEventIds: null,
-            targetRegisterId: body.target_register_id,
-            handoverEventId: null,
-            createdAtDevice: body.created_at_device,
-            clockOffsetMs: body.clock_offset_ms,
-            occurredAt: nowIso,
-            businessDate: bizDate,
-            receivedAt: nowIso,
-            commandId: body.event_id,
-            schemaVersion: body.schema_version ?? SCHEMA_VERSION,
-            appVersion: body.app_version ?? meta.appVersion,
-          },
-        ])
-
-        await updateBillHandoverPending(tx, {
-          tenantId: device.tenantId,
-          billId: locked.id,
-          targetRegisterId: body.target_register_id,
-          handoverEventId: body.event_id,
-          nextSeq,
-          nowIso,
-        })
-
-        registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
-
-        return {
-          bill_id: locked.id,
-          bill_seq: nextSeq,
-          status: 'ACK' as const,
-          lease_register_id: locked.leaseRegisterId,
-          last_event_seq: nextSeq,
-        }
+        return apply(tx, nowIso, locked)
       },
     )
 
@@ -193,6 +117,124 @@ export async function handOverBill(
   } catch (err) {
     wrapOnlineConflict(err)
   }
+}
+
+/** Appends one handover event to the bill log. */
+async function insertHandoverEvent(
+  tx: TenantTx,
+  device: SyncDeviceIdentity,
+  meta: HandoverRequestMeta,
+  body: HandoverBody,
+  nowIso: string,
+  event: {
+    readonly billId: string
+    readonly billSeq: number
+    readonly eventType: 'BILL_HANDED_OVER' | 'BILL_ACCEPTED' | 'BILL_HANDOVER_CANCELED'
+    readonly payload: Record<string, string>
+    readonly targetRegisterId: string | null
+    readonly handoverEventId: string | null
+  },
+): Promise<void> {
+  const bizDate = await resolveBusinessDate(tx, device.tenantId, device.outletId, nowIso)
+  await insertBillEvents(tx, [
+    {
+      id: body.event_id,
+      tenantId: device.tenantId,
+      outletId: device.outletId,
+      billId: event.billId,
+      billSeq: event.billSeq,
+      deviceId: device.deviceId,
+      registerId: device.registerId,
+      deviceSeq: body.device_seq,
+      staffId: body.staff_id,
+      eventType: event.eventType,
+      payload: event.payload,
+      reasonCode: null,
+      reasonText: null,
+      originBillId: null,
+      originEventIds: null,
+      targetRegisterId: event.targetRegisterId,
+      handoverEventId: event.handoverEventId,
+      createdAtDevice: body.created_at_device,
+      clockOffsetMs: body.clock_offset_ms,
+      occurredAt: nowIso,
+      businessDate: bizDate,
+      receivedAt: nowIso,
+      commandId: body.event_id,
+      schemaVersion: body.schema_version ?? SCHEMA_VERSION,
+      appVersion: body.app_version ?? meta.appVersion,
+    },
+  ])
+}
+
+/**
+ * Online-only voluntary handover initiation (`BILL_HANDED_OVER`, BR-FNB-012, FLOW-19).
+ */
+export async function handOverBill(
+  device: SyncDeviceIdentity,
+  rawBody: unknown,
+  meta: HandoverRequestMeta,
+): Promise<HandoverResponse> {
+  const body: HandOverBillInput = HandOverBillPayloadV1.parse(rawBody)
+  assertSupportedSchema(body.schema_version)
+
+  return runHandoverCommand(device, meta, 'HandOverBill', body, async (tx, nowIso, locked) => {
+    if (locked.outletId !== device.outletId || locked.leaseDeviceId !== device.deviceId) {
+      throw new AppError('FORBIDDEN', 'Only the current lease holder can hand over this bill')
+    }
+    if (locked.status !== 'OPEN') {
+      throw new AppError('VALIDATION_FAILED', 'Only OPEN bills can be handed over')
+    }
+    if (locked.handoverStatus !== 'NONE') {
+      throw new AppError('VALIDATION_FAILED', 'Bill already has a pending handover')
+    }
+    if (body.client_last_event_seq !== locked.lastEventSeq) {
+      if (body.client_last_event_seq < locked.lastEventSeq) {
+        throw new AppError('EVENTS_PENDING', 'Bill has un-synced or newer events on server')
+      }
+      throw new AppError('EVENTS_PENDING', 'Client bill events must be synced before handover')
+    }
+
+    const target = await getRegisterHandoverTarget(tx, device.tenantId, body.target_register_id)
+    if (
+      !target ||
+      target.outletId !== device.outletId ||
+      !target.isActive ||
+      target.registerType !== 'CASHIER' ||
+      !target.activeDeviceId
+    ) {
+      throw new AppError('VALIDATION_FAILED', 'fnb.handover.targetInvalid')
+    }
+
+    const nextSeq = locked.lastEventSeq + 1
+    await insertHandoverEvent(tx, device, meta, body, nowIso, {
+      billId: locked.id,
+      billSeq: nextSeq,
+      eventType: 'BILL_HANDED_OVER',
+      payload: { target_register_id: body.target_register_id },
+      targetRegisterId: body.target_register_id,
+      handoverEventId: null,
+    })
+
+    await updateBillHandoverPending(tx, {
+      tenantId: device.tenantId,
+      billId: locked.id,
+      targetRegisterId: body.target_register_id,
+      handoverEventId: body.event_id,
+      nextSeq,
+      nowIso,
+    })
+
+    registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
+
+    return {
+      bill_id: locked.id,
+      bill_seq: nextSeq,
+      status: 'ACK' as const,
+      lease_register_id: locked.leaseRegisterId,
+      last_event_seq: nextSeq,
+    }
+  })
 }
 
 /**
@@ -206,107 +248,51 @@ export async function acceptBill(
   const body: AcceptBillInput = AcceptBillPayloadV1.parse(rawBody)
   assertSupportedSchema(body.schema_version)
 
-  try {
-    const exec = await executeOnlineCommand(
-      {
-        device,
-        commandId: body.event_id,
-        commandType: 'AcceptBill',
-        schemaVersion: body.schema_version,
-        appVersion: body.app_version ?? meta.appVersion,
-        requestRef: meta.requestRef,
-        payload: body,
-        nowIso: meta.nowIso,
-      },
-      async (tx, nowIso) => {
-        const missingStaff = await findMissingAppUserId(tx, device.tenantId, [body.staff_id])
-        if (missingStaff) {
-          throw new AppError('VALIDATION_FAILED', `Unknown staff_id ${missingStaff}`)
-        }
+  return runHandoverCommand(device, meta, 'AcceptBill', body, async (tx, nowIso, locked) => {
+    if (locked.outletId !== device.outletId) {
+      throw new AppError('FORBIDDEN', 'Bill belongs to another outlet')
+    }
+    if (locked.status !== 'OPEN' || locked.handoverStatus !== 'PENDING' || !locked.handoverEventId) {
+      throw new AppError('HANDOVER_NOT_PENDING', 'Bill does not have a pending handover')
+    }
+    if (device.registerType !== 'CASHIER' || locked.handoverTargetRegisterId !== device.registerId) {
+      throw new AppError('FORBIDDEN', 'Device register is not the handover target')
+    }
 
-        const locked = await lockBillForUpdate(tx, device.tenantId, body.bill_id)
-        if (!locked) {
-          throw new AppError('VALIDATION_FAILED', 'Bill not found')
-        }
-        if (locked.outletId !== device.outletId) {
-          throw new AppError('FORBIDDEN', 'Bill belongs to another outlet')
-        }
-        if (locked.status !== 'OPEN' || locked.handoverStatus !== 'PENDING' || !locked.handoverEventId) {
-          throw new AppError('HANDOVER_NOT_PENDING', 'Bill does not have a pending handover')
-        }
-        if (
-          device.registerType !== 'CASHIER' ||
-          locked.handoverTargetRegisterId !== device.registerId
-        ) {
-          throw new AppError('FORBIDDEN', 'Device register is not the handover target')
-        }
+    const senderActive = await isDeviceActiveInTenant(tx, device.tenantId, locked.leaseDeviceId)
+    if (!senderActive) {
+      throw new AppError('VALIDATION_FAILED', 'Sender device has been revoked')
+    }
 
-        const senderActive = await isDeviceActiveInTenant(tx, device.tenantId, locked.leaseDeviceId)
-        if (!senderActive) {
-          throw new AppError('VALIDATION_FAILED', 'Sender device has been revoked')
-        }
+    const nextSeq = locked.lastEventSeq + 1
+    await insertHandoverEvent(tx, device, meta, body, nowIso, {
+      billId: locked.id,
+      billSeq: nextSeq,
+      eventType: 'BILL_ACCEPTED',
+      payload: { handover_event_id: locked.handoverEventId },
+      targetRegisterId: null,
+      handoverEventId: locked.handoverEventId,
+    })
 
-        const nextSeq = locked.lastEventSeq + 1
-        const bizDate = await resolveBusinessDate(tx, device.tenantId, device.outletId, nowIso)
+    await updateBillHandoverAccepted(tx, {
+      tenantId: device.tenantId,
+      billId: locked.id,
+      leaseDeviceId: device.deviceId,
+      leaseRegisterId: device.registerId,
+      nextSeq,
+      nowIso,
+    })
 
-        await insertBillEvents(tx, [
-          {
-            id: body.event_id,
-            tenantId: device.tenantId,
-            outletId: device.outletId,
-            billId: locked.id,
-            billSeq: nextSeq,
-            deviceId: device.deviceId,
-            registerId: device.registerId,
-            deviceSeq: body.device_seq,
-            staffId: body.staff_id,
-            eventType: 'BILL_ACCEPTED',
-            payload: { handover_event_id: locked.handoverEventId },
-            reasonCode: null,
-            reasonText: null,
-            originBillId: null,
-            originEventIds: null,
-            targetRegisterId: null,
-            handoverEventId: locked.handoverEventId,
-            createdAtDevice: body.created_at_device,
-            clockOffsetMs: body.clock_offset_ms,
-            occurredAt: nowIso,
-            businessDate: bizDate,
-            receivedAt: nowIso,
-            commandId: body.event_id,
-            schemaVersion: body.schema_version ?? SCHEMA_VERSION,
-            appVersion: body.app_version ?? meta.appVersion,
-          },
-        ])
-
-        await updateBillHandoverAccepted(tx, {
-          tenantId: device.tenantId,
-          billId: locked.id,
-          leaseDeviceId: device.deviceId,
-          leaseRegisterId: device.registerId,
-          nextSeq,
-          nowIso,
-        })
-
-        registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
-
-        return {
-          bill_id: locked.id,
-          bill_seq: nextSeq,
-          status: 'ACK' as const,
-          lease_register_id: device.registerId,
-          last_event_seq: nextSeq,
-        }
-      },
-    )
+    registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
 
     return {
-      ...exec.result,
-      server_time: exec.serverTime,
+      bill_id: locked.id,
+      bill_seq: nextSeq,
+      status: 'ACK' as const,
+      lease_register_id: device.registerId,
+      last_event_seq: nextSeq,
     }
-  } catch (err) {
-    wrapOnlineConflict(err)
-  }
+  })
 }
 
 /**
@@ -320,95 +306,42 @@ export async function cancelBillHandover(
   const body: CancelBillHandoverInput = CancelBillHandoverPayloadV1.parse(rawBody)
   assertSupportedSchema(body.schema_version)
 
-  try {
-    const exec = await executeOnlineCommand(
-      {
-        device,
-        commandId: body.event_id,
-        commandType: 'CancelBillHandover',
-        schemaVersion: body.schema_version,
-        appVersion: body.app_version ?? meta.appVersion,
-        requestRef: meta.requestRef,
-        payload: body,
-        nowIso: meta.nowIso,
-      },
-      async (tx, nowIso) => {
-        const missingStaff = await findMissingAppUserId(tx, device.tenantId, [body.staff_id])
-        if (missingStaff) {
-          throw new AppError('VALIDATION_FAILED', `Unknown staff_id ${missingStaff}`)
-        }
+  return runHandoverCommand(device, meta, 'CancelBillHandover', body, async (tx, nowIso, locked) => {
+    if (locked.outletId !== device.outletId) {
+      throw new AppError('FORBIDDEN', 'Bill belongs to another outlet')
+    }
+    if (locked.status !== 'OPEN' || locked.handoverStatus !== 'PENDING' || !locked.handoverEventId) {
+      throw new AppError('HANDOVER_NOT_PENDING', 'Bill does not have a pending handover')
+    }
+    if (locked.leaseDeviceId !== device.deviceId) {
+      throw new AppError('FORBIDDEN', 'Only the current lease holder can cancel handover')
+    }
 
-        const locked = await lockBillForUpdate(tx, device.tenantId, body.bill_id)
-        if (!locked) {
-          throw new AppError('VALIDATION_FAILED', 'Bill not found')
-        }
-        if (locked.outletId !== device.outletId) {
-          throw new AppError('FORBIDDEN', 'Bill belongs to another outlet')
-        }
-        if (locked.status !== 'OPEN' || locked.handoverStatus !== 'PENDING' || !locked.handoverEventId) {
-          throw new AppError('HANDOVER_NOT_PENDING', 'Bill does not have a pending handover')
-        }
-        if (locked.leaseDeviceId !== device.deviceId) {
-          throw new AppError('FORBIDDEN', 'Only the current lease holder can cancel handover')
-        }
+    const nextSeq = locked.lastEventSeq + 1
+    await insertHandoverEvent(tx, device, meta, body, nowIso, {
+      billId: locked.id,
+      billSeq: nextSeq,
+      eventType: 'BILL_HANDOVER_CANCELED',
+      payload: { handover_event_id: locked.handoverEventId },
+      targetRegisterId: null,
+      handoverEventId: locked.handoverEventId,
+    })
 
-        const nextSeq = locked.lastEventSeq + 1
-        const bizDate = await resolveBusinessDate(tx, device.tenantId, device.outletId, nowIso)
+    await updateBillHandoverCanceled(tx, {
+      tenantId: device.tenantId,
+      billId: locked.id,
+      nextSeq,
+      nowIso,
+    })
 
-        await insertBillEvents(tx, [
-          {
-            id: body.event_id,
-            tenantId: device.tenantId,
-            outletId: device.outletId,
-            billId: locked.id,
-            billSeq: nextSeq,
-            deviceId: device.deviceId,
-            registerId: device.registerId,
-            deviceSeq: body.device_seq,
-            staffId: body.staff_id,
-            eventType: 'BILL_HANDOVER_CANCELED',
-            payload: { handover_event_id: locked.handoverEventId },
-            reasonCode: null,
-            reasonText: null,
-            originBillId: null,
-            originEventIds: null,
-            targetRegisterId: null,
-            handoverEventId: locked.handoverEventId,
-            createdAtDevice: body.created_at_device,
-            clockOffsetMs: body.clock_offset_ms,
-            occurredAt: nowIso,
-            businessDate: bizDate,
-            receivedAt: nowIso,
-            commandId: body.event_id,
-            schemaVersion: body.schema_version ?? SCHEMA_VERSION,
-            appVersion: body.app_version ?? meta.appVersion,
-          },
-        ])
-
-        await updateBillHandoverCanceled(tx, {
-          tenantId: device.tenantId,
-          billId: locked.id,
-          nextSeq,
-          nowIso,
-        })
-
-        registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
-
-        return {
-          bill_id: locked.id,
-          bill_seq: nextSeq,
-          status: 'ACK' as const,
-          lease_register_id: locked.leaseRegisterId,
-          last_event_seq: nextSeq,
-        }
-      },
-    )
+    registerAfterCommit(tx, () => publishBillsChanged(device.tenantId, device.outletId))
 
     return {
-      ...exec.result,
-      server_time: exec.serverTime,
+      bill_id: locked.id,
+      bill_seq: nextSeq,
+      status: 'ACK' as const,
+      lease_register_id: locked.leaseRegisterId,
+      last_event_seq: nextSeq,
     }
-  } catch (err) {
-    wrapOnlineConflict(err)
-  }
+  })
 }

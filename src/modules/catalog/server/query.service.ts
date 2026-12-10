@@ -2,7 +2,13 @@ import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
-import { visibleSkusForOutlet, type AvailabilityStatus, type ProductType } from '../shared'
+import {
+  visibleSkusForOutlet,
+  type AdminProductListItem,
+  type AdminProductListResult,
+  type AvailabilityStatus,
+  type ProductType,
+} from '../shared'
 import { requireCatalogPermission, requireCatalogView, type CatalogActor } from './auth'
 import {
   listAvailabilityByProductIds,
@@ -33,26 +39,8 @@ import {
   type SkuRow,
 } from './variant.repo'
 
-export interface AdminProductListItem {
-  id: string
-  code: string
-  name: string
-  categoryId: string
-  categoryPath: string
-  productType: ProductType
-  skuCount: number
-  priceRange: { min: number; max: number } | null
-  availability: { available: number; total: number }
-  isActive: boolean
-  isSellable: boolean
-}
+export type { AdminProductListItem, AdminProductListResult }
 
-export interface AdminProductListResult {
-  items: AdminProductListItem[]
-  total: number
-  page: number
-  pageSize: number
-}
 
 export interface AdminProductDetail {
   product: ProductRow

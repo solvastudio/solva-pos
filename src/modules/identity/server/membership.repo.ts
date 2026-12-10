@@ -4,7 +4,7 @@ import type { Locale } from '~/i18n/resolve-locale'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { NoTenantTx, TenantTx } from '~/server/db'
 import type { PermissionCode } from '../domain/permissions'
-import { member, organization, session } from './auth-schema'
+import { member, session } from './auth-schema'
 import { appUser, role, rolePermission, tenant, userOutlet } from './schema'
 
 export interface TenantAuthMetaRow {
@@ -84,18 +84,6 @@ export async function findMemberByOrgAndUser(
     .where(and(eq(member.organizationId, organizationId), eq(member.userId, userId)))
     .limit(1)
 
-  return rows[0] ?? null
-}
-
-export async function findOrgBySlug(
-  tx: NoTenantTx,
-  slug: string,
-): Promise<{ id: string; slug: string } | null> {
-  const rows = await tx
-    .select({ id: organization.id, slug: organization.slug })
-    .from(organization)
-    .where(eq(organization.slug, slug))
-    .limit(1)
   return rows[0] ?? null
 }
 

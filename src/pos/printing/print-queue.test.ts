@@ -4,6 +4,7 @@ import { setMeta } from '../data/meta.repo'
 import { addPrintJob, getPrintJobById } from '../data/print-job.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import { addItem, createEmptyCart } from '../domain/cart'
+import { printShiftRecap } from '../usecases/print/print-shift-recap'
 import { finalizeSale } from '../usecases/sales/finalize-sale'
 import { openShift } from '../usecases/shift/open-shift'
 import { VirtualPrinterAdapter } from './adapters/virtual'
@@ -78,6 +79,27 @@ async function seedPrintDb() {
 }
 
 describe('pos/printing/print-queue', () => {
+  it('prints the shift recap from the shift stored on the device', async () => {
+    const db = await seedPrintDb()
+    const now = () => Date.parse('2026-11-20T07:05:00.000Z')
+    await openShift(db, { openingCash: 100_000, staffId: STAFF }, { nowMs: now })
+    const shift = (await db.shift.toArray())[0]!
+
+    const job = await printShiftRecap(db, shift.id)
+    const adapter = new VirtualPrinterAdapter({ profileId: 'escpos-58' })
+    const worker = new PrintQueueWorker({
+      db,
+      getAdapter: () => adapter,
+      retryDelaysMs: [0, 0, 0],
+      sleep: async () => {},
+    })
+    await worker.kick()
+
+    expect((await getPrintJobById(db, job.id))!.status).toBe('DONE')
+    const printed = adapter.printedBatches.map((b) => new TextDecoder('latin1').decode(b)).join('')
+    expect(printed).toContain('REKAP SHIFT')
+  })
+
   it('runs CASH_DRAWER ahead of RECEIPT FIFO, handles retries, boot recovery, passive skip, and non-blocking failure', async () => {
     const db = await seedPrintDb()
     const now = () => Date.parse('2026-11-20T07:05:00.000Z')

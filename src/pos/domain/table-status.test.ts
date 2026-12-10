@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { BillRecord, BillSnapshotRecord } from '../db/types'
-import { deriveTableStatus, groupBillsByTable } from './table-status'
+import { groupBillsByTable } from './table-status'
 
 const DEV_SELF = '01950000-0000-7000-8000-000000000001'
 const DEV_OTHER = '01950000-0000-7000-8000-000000000002'
@@ -68,6 +68,15 @@ function makeSnapBill(overrides: Partial<BillSnapshotRecord> = {}): BillSnapshot
     items: [],
     ...overrides,
   }
+}
+
+function deriveTableStatus(
+  tableId: string,
+  localBills: readonly BillRecord[],
+  snapshotBills: readonly BillSnapshotRecord[],
+  currentDeviceId: string,
+) {
+  return groupBillsByTable([tableId], localBills, snapshotBills, currentDeviceId).get(tableId)!
 }
 
 describe('pos/domain/table-status', () => {

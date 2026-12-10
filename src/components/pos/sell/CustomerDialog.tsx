@@ -25,12 +25,14 @@ export function CustomerDialog({
   const [name, setName] = useState(initialCustomer?.name ?? '')
   const [phone, setPhone] = useState(initialCustomer?.phone ?? '')
 
+  // Fill the form on open only: the parent passes a new object whenever a sync re-renders it.
   useEffect(() => {
     if (open) {
       setName(initialCustomer?.name ?? '')
       setPhone(initialCustomer?.phone ?? '')
     }
-  }, [initialCustomer, open])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()

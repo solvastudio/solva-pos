@@ -186,13 +186,13 @@ function CatalogListPage() {
         <Select
           value={search.categoryId ?? ''}
           onValueChange={(v) => updateFilters({ categoryId: v || undefined })}
-          aria-label={t('admin.catalog.categoryFilterLabel')}
+          ariaLabel={t('admin.catalog.categoryFilterLabel')}
           options={categoryOptions}
         />
         <Select
           value={search.type}
           onValueChange={(v) => updateFilters({ type: v as 'ALL' | 'RETAIL' | 'MENU_FNB' })}
-          aria-label={t('admin.catalog.typeFilterLabel')}
+          ariaLabel={t('admin.catalog.typeFilterLabel')}
           options={[
             { value: 'ALL', label: t('admin.catalog.typeAll') },
             { value: 'RETAIL', label: t('admin.catalog.typeRETAIL') },
@@ -202,7 +202,7 @@ function CatalogListPage() {
         <Select
           value={search.sellable}
           onValueChange={(v) => updateFilters({ sellable: v as 'ALL' | 'YES' | 'NO' })}
-          aria-label={t('admin.catalog.sellableFilterLabel')}
+          ariaLabel={t('admin.catalog.sellableFilterLabel')}
           options={[
             { value: 'ALL', label: t('admin.catalog.sellableALL') },
             { value: 'YES', label: t('admin.catalog.sellableYES') },

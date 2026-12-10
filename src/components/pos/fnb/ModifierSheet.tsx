@@ -73,6 +73,7 @@ export function ModifierSheet({
   const [qtyInput, setQtyInput] = useState(initialQty)
   const [note, setNote] = useState(initialNote)
 
+  // Fill the form on open only: the parent passes new objects whenever a sync re-renders it.
   useEffect(() => {
     if (!open) return
     const next = new Map<string, number>()
@@ -82,7 +83,8 @@ export function ModifierSheet({
     setSelected(next)
     setQtyInput(initialQty)
     setNote(initialNote)
-  }, [initialNote, initialQty, initialSelected, open])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
 
   const optionById = useMemo(() => {
     const map = new Map<string, { group: ModifierGroupRecord; mod: ModifierRecord }>()

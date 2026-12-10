@@ -19,6 +19,10 @@ export class ShiftAlreadyOpenError extends Error {
   }
 }
 
+export async function getShiftById(db: SolvaDb, shiftId: string): Promise<ShiftRecord | null> {
+  return (await db.shift.get(shiftId)) ?? null
+}
+
 export async function getOpenShiftForRegister(
   db: SolvaDb,
   registerId: string,

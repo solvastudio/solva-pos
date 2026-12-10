@@ -824,7 +824,10 @@
       "noOpenShiftTitle": "Belum ada shift aktif",
       "noOpenShiftDesc": "Buka shift untuk mulai bertransaksi di register ini.",
       "openShiftButton": "Buka Shift",
-      "errorGeneric": "Gagal menutup shift."
+      "errorGeneric": "Gagal menutup shift.",
+      "printRecapButton": "Cetak rekap",
+      "printRecapQueued": "Rekap shift ditambahkan ke antrean cetak.",
+      "printRecapFailed": "Rekap shift gagal dibuat."
     },
     "more": {
       "title": "Menu Lainnya",
@@ -848,6 +851,7 @@
       "testFailed": "Cetak uji gagal. Periksa sambungan printer.",
       "dismissJob": "Abaikan",
       "retryJob": "Cetak ulang",
+      "retryJobFailed": "Cetak ulang gagal. Cetakan tetap ada di daftar.",
       "noFailedJobs": "Tidak ada cetak gagal.",
       "jobKindRECEIPT": "Struk",
       "jobKindREPRINT": "Cetak ulang",

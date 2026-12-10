@@ -472,54 +472,6 @@ export async function previewPurchaseReturn(actor: IdentityAuthActor, id: string
   return previewInRollback(actor.tenantId, (tx) => postGrrCore(tx, actor, id))
 }
 
-export async function listPurchaseReturns(
-  actor: IdentityAuthActor,
-  filter: { outletId?: string; goodsReceiptId?: string } = {},
-): Promise<GrrListRow[]> {
-  requireActorPermission(actor, 'inventory.cost_adjust', filter.outletId ? { outletId: filter.outletId } : undefined)
-  const canViewCost = actor.permissions.has('inventory.view_cost')
-  const scope = scopeOf(actor)
-  if (filter.outletId) assertOutletInScope(scope, filter.outletId)
-  if (scope !== null && scope.length === 0) return []
-
-  return withTenant(actor.tenantId, async (tx) => {
-    const conds = [eq(grrTable.tenantId, actor.tenantId)]
-    if (filter.outletId) conds.push(eq(grrTable.outletId, filter.outletId))
-    else if (scope !== null) conds.push(inArray(grrTable.outletId, [...scope]))
-    if (filter.goodsReceiptId) conds.push(eq(grrTable.goodsReceiptId, filter.goodsReceiptId))
-
-    const rows = await tx
-      .select({
-        id: grrTable.id,
-        docNo: grrTable.docNo,
-        status: grrTable.status,
-        outletId: grrTable.outletId,
-        businessDate: grrTable.businessDate,
-        goodsReceiptId: grrTable.goodsReceiptId,
-        grDocNo: grTable.docNo,
-        supplierId: grrTable.supplierId,
-        totalValue: grrTable.totalValue,
-      })
-      .from(grrTable)
-      .innerJoin(grTable, and(eq(grTable.tenantId, grrTable.tenantId), eq(grTable.id, grrTable.goodsReceiptId)))
-      .where(and(...conds))
-      .orderBy(desc(grrTable.createdAt))
-      .limit(200)
-
-    return rows.map((r) => ({
-      id: r.id,
-      docNo: r.docNo,
-      status: r.status as GrrListRow['status'],
-      outletId: r.outletId,
-      businessDate: r.businessDate,
-      goodsReceiptId: r.goodsReceiptId,
-      grDocNo: r.grDocNo,
-      supplierId: r.supplierId,
-      totalValue: canViewCost ? r.totalValue : null,
-    }))
-  })
-}
-
 export async function listGrrPage(
   actor: IdentityAuthActor,
   query: StockDocListQuery,

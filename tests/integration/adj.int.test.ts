@@ -182,6 +182,31 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
       ].sort((a, b) => a.skuId.localeCompare(b.skuId)),
     )
 
+    // Two portion groups in one document are expanded together, each keeping its own quantities.
+    const menuLine = (skuId: string, portions: string) => ({
+      skuId,
+      uomId: f.grUomId,
+      qty: '1',
+      fromMenuSkuId: f.menuSkuId,
+      fromMenuPortions: portions,
+    })
+    const twoGroups = await saveAdjDraft(f.actor, {
+      outletId: f.outletA,
+      reason: 'RUSAK',
+      lines: [
+        menuLine(sugarSkuId, '2'),
+        menuLine(f.ingTrackedSkuId, '2'),
+        menuLine(sugarSkuId, '1'),
+        menuLine(f.ingTrackedSkuId, '1'),
+      ],
+    })
+    expect((await getStockAdjustment(f.actor, twoGroups.id)).lines.map((l) => l.qty)).toEqual([
+      '40',
+      '300',
+      '20',
+      '150',
+    ])
+
     // Save draft ignoring arbitrary line qty ('1')
     const draft = await saveAdjDraft(f.actor, {
       outletId: f.outletA,
@@ -343,5 +368,14 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
     await expect(
       previewMenuWaste(t.actor, { menuSkuId: crypto.randomUUID(), portions: '1' }),
     ).rejects.toMatchObject({ code: 'FEATURE_DISABLED' })
+
+    // Only menu lines need F&B: the same RETAIL tenant still adjusts ordinary stock.
+    const retailAdj = await saveAdjDraft(t.actor, {
+      outletId: t.outletA,
+      reason: 'RUSAK',
+      lines: [{ skuId: t.skuB, uomId: t.pcsUomId, qty: '1' }],
+    })
+    await postStockAdjustment(t.actor, retailAdj.id)
+    expect(await balance(t.tenantId, t.outletA, t.skuB)).toMatchObject({ qty: 7 })
   })
 })
