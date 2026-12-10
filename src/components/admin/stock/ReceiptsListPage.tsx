@@ -59,7 +59,7 @@ export function ReceiptsListPage({ search, onSearchChange }: ReceiptsListPagePro
             // A draft opens in the form; every other status opens the read-only detail.
             path={r.status === 'DRAFT' ? stockDocEditPath('receipts', r.id) : stockDocDetailPath('receipts', r.id)}
             search={{ back }}
-            className="font-mono text-action-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+            className="font-mono text-ink-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
           >
             {r.docNo}
           </TenantPathLink>

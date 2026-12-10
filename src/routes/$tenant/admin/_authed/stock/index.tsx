@@ -122,7 +122,7 @@ function AdminStockPage() {
         <TenantLink
           to="/$tenant/admin/stock/card"
           search={{ outletId: r.outletId, skuId: r.skuId, back }}
-          className="text-action-ink underline-offset-2 hover:underline"
+          className="text-ink-brand underline-offset-2 hover:underline"
         >
           <span className="font-mono">{r.skuCode}</span> — {r.productName}
         </TenantLink>
@@ -141,7 +141,9 @@ function AdminStockPage() {
                 <Chip status="flag_warning" label={t('admin.stock.costUnknown')} size="sm" />
               ) : (
                 <span className="inline-flex flex-wrap items-center justify-end gap-1">
-                  <span className="font-mono tabular-nums">{r.avgCost === null ? t('common.dash') : r.avgCost}</span>
+                  <span className="font-mono tabular-nums">
+                    {r.avgCost === null ? t('common.dash') : formatQtyText(r.avgCost, locale)}
+                  </span>
                   {r.costEstimated ? <Chip status="tag" label={t('admin.stock.costEstimated')} size="sm" /> : null}
                 </span>
               ),

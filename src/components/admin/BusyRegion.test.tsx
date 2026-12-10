@@ -18,6 +18,15 @@ describe('BusyRegion', () => {
     expect(container.firstElementChild?.getAttribute('aria-busy')).toBe('true')
   })
 
+  it('puts the layout classes on the direct parent of the content', () => {
+    render(
+      <BusyRegion busy={false} className="flex gap-6">
+        <p>isi</p>
+      </BusyRegion>,
+    )
+    expect(screen.getByText('isi').parentElement?.classList.contains('gap-6')).toBe(true)
+  })
+
   it('is not busy by default flow', () => {
     const { container } = render(
       <BusyRegion busy={false}>

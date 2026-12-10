@@ -55,7 +55,7 @@ export function TransfersListPage({ search, onSearchChange }: TransfersListPageP
         <TenantPathLink
           path={stockDocDetailPath('transfers', r.id)}
           search={{ back }}
-          className="font-mono text-action-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+          className="font-mono text-ink-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
           {r.docNo}
         </TenantPathLink>
