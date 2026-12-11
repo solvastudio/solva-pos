@@ -129,8 +129,10 @@ test.describe('F1-K02 K04 K05 K08 & sync resilience (SSE, 429, lie-fi)', () => {
           tag: offlineTag,
         },
       )
-      const pendingOffline = await page.evaluate(() => window.__solva!.getSyncState().queue.pending)
-      expect(pendingOffline).toBe(1)
+      // The sync store picks up the new outbox row asynchronously.
+      await expect
+        .poll(() => page.evaluate(() => window.__solva!.getSyncState().queue.pending))
+        .toBe(1)
 
       await ctx.setOffline(false)
       await page.evaluate(() => window.__solva!.kickSync())
