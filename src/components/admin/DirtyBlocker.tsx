@@ -33,19 +33,19 @@ export function DirtyBlocker({ dirty, dirtyWithinPage }: DirtyBlockerProps) {
       }}
       title={t('admin.unsaved.title')}
       description={t('admin.unsaved.body')}
-      size="sm"
+      size="md"
+      alert
       footer={
-        <div className="flex flex-wrap justify-end gap-3">
-          <Button type="button" variant="secondary" onClick={() => blocker.reset?.()}>
+        <>
+          {/* The safe choice takes the initial focus (DESIGN confirmation level L2). */}
+          <Button type="button" variant="secondary" autoFocus onClick={() => blocker.reset?.()}>
             {t('admin.unsaved.stay')}
           </Button>
           <Button type="button" variant="danger" onClick={() => blocker.proceed?.()}>
             {t('admin.unsaved.discard')}
           </Button>
-        </div>
+        </>
       }
-    >
-      {null}
-    </Dialog>
+    />
   )
 }

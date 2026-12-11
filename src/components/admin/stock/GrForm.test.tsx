@@ -615,7 +615,7 @@ describe('GrForm', () => {
     const dirtyView = await renderFormWithLeaveLink()
     await user.type(screen.getByLabelText('Note'), 'unsaved edit')
     await user.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(dirtyView.router.state.location.pathname).toBe('/acme/admin/stock/documents/receipts/new')
   })
 })

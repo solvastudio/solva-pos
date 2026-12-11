@@ -95,7 +95,7 @@ describe('StocktakeCountPage', () => {
 
     await user.type(countInput, '2')
     await user.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/acme/admin/stock/documents/stocktakes/s-draft/edit')
 
     await user.click(screen.getByRole('button', { name: 'Stay on this page' }))

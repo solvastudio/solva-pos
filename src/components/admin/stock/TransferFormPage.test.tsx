@@ -102,7 +102,7 @@ describe('TransferFormPage', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/acme/admin/stock/documents/transfers/trf-draft-1'),
     )
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('navigates on Cancel without back and blocks navigation when dirty', async () => {
@@ -115,7 +115,7 @@ describe('TransferFormPage', () => {
     const dirtyView = await renderPage({}, true)
     await user.type(screen.getByLabelText('Qty'), '5')
     await user.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(dirtyView.router.state.location.pathname).toBe('/acme/admin/stock/documents/transfers/new')
   })
 })

@@ -68,6 +68,6 @@ describe('StocktakeFormPage', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/acme/admin/stock/documents/stocktakes/sto-1/edit'),
     )
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 })

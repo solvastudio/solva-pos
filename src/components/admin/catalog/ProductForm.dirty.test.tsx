@@ -96,7 +96,7 @@ describe('ProductForm unsaved changes', () => {
     )
     await router.navigate({ href: '/acme/admin/settings' })
     await waitFor(() => expect(router.state.location.pathname).toBe('/acme/admin/settings'))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('warns before leaving with an edited name and stays on cancel', async () => {
@@ -116,7 +116,7 @@ describe('ProductForm unsaved changes', () => {
     await user.clear(nameInput)
     await user.type(nameInput, 'Kopi Hitam')
     void router.navigate({ href: '/acme/admin/settings' })
-    expect(await screen.findByRole('dialog', { name: 'Perubahan belum disimpan' })).toBeInTheDocument()
+    expect(await screen.findByRole('alertdialog', { name: 'Perubahan belum disimpan' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Tetap di halaman ini' }))
     expect(router.state.location.pathname).toBe('/acme/admin/catalog/p1')
   })
@@ -136,7 +136,7 @@ describe('ProductForm unsaved changes', () => {
     )
     await user.type(screen.getByDisplayValue('Kopi Susu'), ' X')
     await user.click(screen.getByRole('tab', { name: 'Harga' }))
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(router.state.location.pathname).toBe('/acme/admin/catalog/p1')
   })
 })

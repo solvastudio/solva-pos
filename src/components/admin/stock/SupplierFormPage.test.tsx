@@ -64,7 +64,7 @@ describe('SupplierFormPage', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/acme/admin/stock/documents/suppliers'),
     )
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('keeps system supplier non-PKP on edit', async () => {
@@ -95,7 +95,7 @@ describe('SupplierFormPage', () => {
 
     await user.type(screen.getByLabelText('Nama supplier'), 'CV Draft')
     await user.click(screen.getByRole('link', { name: 'Leave' }))
-    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/acme/admin/stock/documents/suppliers/new')
   })
 })

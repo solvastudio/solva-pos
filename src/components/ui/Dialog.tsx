@@ -13,11 +13,13 @@ export interface DialogProps {
   size?: 'sm' | 'md' | 'lg' | 'xl'
   variant?: 'dialog' | 'sheet'
   dismissible?: boolean
+  /** Destructive confirmation: announced as `alertdialog` and not closed by a click outside. */
+  alert?: boolean
   overlayClassName?: string
   contentClassName?: string
   /** Called when the dialog opens; call `event.preventDefault()` to focus a field of your choice instead of the first control. */
   onOpenAutoFocus?: (event: Event) => void
-  children: ReactNode
+  children?: ReactNode
   footer?: ReactNode
 }
 
@@ -36,6 +38,7 @@ export function Dialog({
   size = 'md',
   variant = 'dialog',
   dismissible = true,
+  alert = false,
   overlayClassName,
   contentClassName,
   onOpenAutoFocus,
@@ -60,6 +63,7 @@ export function Dialog({
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={cn('fixed inset-0 z-modal-backdrop bg-scrim', overlayClassName)} />
         <RadixDialog.Content
+          role={alert ? 'alertdialog' : 'dialog'}
           onOpenAutoFocus={onOpenAutoFocus}
           onEscapeKeyDown={(e) => {
             if (!dismissible) e.preventDefault()
@@ -68,7 +72,7 @@ export function Dialog({
             if (!dismissible) e.preventDefault()
           }}
           onInteractOutside={(e) => {
-            if (!dismissible) e.preventDefault()
+            if (!dismissible || alert) e.preventDefault()
           }}
           className={cn(
             contentLayout,
@@ -99,9 +103,11 @@ export function Dialog({
             ) : null}
           </div>
 
-          <div className="-mx-1 mt-4 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pb-1">
-            {children}
-          </div>
+          {children ? (
+            <div className="-mx-1 mt-4 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-1 pb-1">
+              {children}
+            </div>
+          ) : null}
 
           {footer ? (
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
