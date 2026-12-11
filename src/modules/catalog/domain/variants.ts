@@ -2,18 +2,24 @@ export const MAX_PRODUCT_ATTRIBUTES = 3
 export const MAX_ACTIVE_SKUS_PER_PRODUCT = 100
 export const MAX_SKU_CODE_LENGTH = 40
 
-export type VariantErrorCode =
-  | 'MAX_ATTRIBUTES_EXCEEDED'
-  | 'MAX_SKUS_EXCEEDED'
-  | 'DUPLICATE_ATTRIBUTE_NAME'
-  | 'DUPLICATE_VALUE'
+const VARIANT_ERROR_KEYS = {
+  MAX_ATTRIBUTES_EXCEEDED: 'admin.catalog.maxAttributesError',
+  MAX_SKUS_EXCEEDED: 'admin.catalog.maxSkusError',
+  DUPLICATE_ATTRIBUTE_NAME: 'admin.catalog.duplicateAttributeNameError',
+  DUPLICATE_VALUE: 'admin.catalog.duplicateValueError',
+} as const
 
+export type VariantErrorCode = keyof typeof VARIANT_ERROR_KEYS
+
+/** `message` is an i18n key and `params` fills its placeholders, for the form preview and server rejections alike. */
 export class VariantLimitError extends Error {
   constructor(
     public readonly code: VariantErrorCode,
-    message: string,
+    public readonly params?: Record<string, string>,
+    /** Position of the attribute at fault, for the errors that have one. */
+    public readonly attributeIndex?: number,
   ) {
-    super(message)
+    super(VARIANT_ERROR_KEYS[code])
     this.name = 'VariantLimitError'
   }
 }
@@ -72,20 +78,14 @@ export function generateSkus(input: {
   existing: readonly ExistingSkuCombo[]
 }): { create: GeneratedSkuSpec[] } {
   if (input.attributes.length > MAX_PRODUCT_ATTRIBUTES) {
-    throw new VariantLimitError(
-      'MAX_ATTRIBUTES_EXCEEDED',
-      `Product attributes cannot exceed ${MAX_PRODUCT_ATTRIBUTES}`,
-    )
+    throw new VariantLimitError('MAX_ATTRIBUTES_EXCEEDED')
   }
 
   const seenAttrNames = new Set<string>()
-  for (const attr of input.attributes) {
+  for (const [index, attr] of input.attributes.entries()) {
     const normAttr = attr.name.trim().toLowerCase()
     if (seenAttrNames.has(normAttr)) {
-      throw new VariantLimitError(
-        'DUPLICATE_ATTRIBUTE_NAME',
-        `Duplicate attribute name: ${attr.name}`,
-      )
+      throw new VariantLimitError('DUPLICATE_ATTRIBUTE_NAME', { name: attr.name }, index)
     }
     seenAttrNames.add(normAttr)
 
@@ -93,7 +93,7 @@ export function generateSkus(input: {
     for (const v of attr.values) {
       const normVal = v.value.trim().toLowerCase()
       if (seenValues.has(normVal)) {
-        throw new VariantLimitError('DUPLICATE_VALUE', `Duplicate value: ${v.value}`)
+        throw new VariantLimitError('DUPLICATE_VALUE', { value: v.value }, index)
       }
       seenValues.add(normVal)
     }
@@ -120,10 +120,7 @@ export function generateSkus(input: {
       for (const val of attr.values) {
         next.push([...prefix, val])
         if (next.length > MAX_ACTIVE_SKUS_PER_PRODUCT) {
-          throw new VariantLimitError(
-            'MAX_SKUS_EXCEEDED',
-            `Cartesian variant combinations cannot exceed ${MAX_ACTIVE_SKUS_PER_PRODUCT} SKUs`,
-          )
+          throw new VariantLimitError('MAX_SKUS_EXCEEDED')
         }
       }
     }
@@ -156,10 +153,7 @@ export function generateSkus(input: {
   }
 
   if (input.existing.length + create.length > MAX_ACTIVE_SKUS_PER_PRODUCT) {
-    throw new VariantLimitError(
-      'MAX_SKUS_EXCEEDED',
-      `Total active SKUs cannot exceed ${MAX_ACTIVE_SKUS_PER_PRODUCT}`,
-    )
+    throw new VariantLimitError('MAX_SKUS_EXCEEDED')
   }
 
   return { create }

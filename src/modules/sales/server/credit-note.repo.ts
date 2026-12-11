@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import type { FinalizeCreditNotePayloadV1 } from '~/lib/contracts'
 import type { CommandContext } from '~/modules/sync/public'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { creditNote, creditNoteLine, creditNoteRefund, sale } from './schema'
 
 export interface LockedSaleLineForReturn {
@@ -226,7 +226,7 @@ export async function loadSaleLineStockInfo(
     SELECT id, line_no, sku_id, product_type, qty_base::text AS qty_base, cost_snapshot
     FROM sale_line
     WHERE tenant_id = ${tenantId}::uuid
-      AND id IN (${sql.join(saleLineIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND id IN (${uuidList(saleLineIds)})
   `)
   for (const r of res.rows) {
     out.set(r.id, {

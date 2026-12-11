@@ -12,7 +12,6 @@ import {
   createProduct,
   createUom,
   deleteCategory,
-  deleteProduct,
   deleteUom,
   listCategories,
   listPricesForSku,
@@ -398,7 +397,7 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     const sku2Uoms = await listSkuUoms(owner, sku2.id)
     expect(sku2Uoms[0]!.uomId).toBe(box.id)
 
-    // baseUomId change and deleteProduct blocked when hasTransactions === true
+    // baseUomId change blocked when hasTransactions === true
     __clearHasTransactionsPortForTests()
     registerHasTransactionsPort({
       hasTransactions: async (id) => id === prod1.product.id,
@@ -406,11 +405,10 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     await expect(
       updateProduct(owner, { id: prod1.product.id, baseUomId: box.id }),
     ).rejects.toThrow(/admin\.catalog\.baseUomImmutableWithTransactions/)
-    await expect(deleteProduct(owner, prod1.product.id)).rejects.toThrow(/admin\.catalog\.productInUse/)
 
-    // Delete unused prod2 succeeds; referenced UOM cannot be deleted until unused
+    // A referenced UOM cannot be deleted until no product uses it
     await expect(deleteUom(owner, box.id)).rejects.toThrow(/admin\.catalog\.uomInUse/)
-    await deleteProduct(owner, prod2.product.id)
+    await updateProduct(owner, { id: prod2.product.id, baseUomId: pcs.id })
     await deleteUom(owner, box.id)
 
     // Manager scoped to Outlet A may manage tenant-wide master data but cannot mutate Outlet B availability

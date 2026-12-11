@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { addQty, parseQty, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { AppError } from '~/server/error-classify'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import type { GrLineNetState } from '../domain/fifo-semu'
 
 export interface PostedGrHeader {
@@ -158,7 +158,7 @@ export async function listGraLineIdsByGrLine(
   const res = await tx.execute<{ gr_line_id: string; id: string }>(sql`
     SELECT gr_line_id, id FROM gr_adjustment_line
     WHERE tenant_id = ${tenantId}::uuid
-      AND gr_line_id IN (${sql.join(unique.map((id) => sql`${id}::uuid`), sql`, `)})`)
+      AND gr_line_id IN (${uuidList(unique)})`)
   for (const r of res.rows) {
     const ids = out.get(r.gr_line_id)
     if (ids) ids.push(r.id)

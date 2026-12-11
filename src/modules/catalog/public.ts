@@ -124,7 +124,6 @@ export { findProductsByName, suggestProductCode } from './server/product-code.se
 export { type ProductRow } from './server/product.repo'
 export {
   createProduct,
-  deleteProduct,
   getProductById,
   listProducts,
   previewProductCodeChange,

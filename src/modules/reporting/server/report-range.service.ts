@@ -6,7 +6,7 @@ import {
   type OutletDateRange,
 } from '~/lib/contracts/report-range'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 
 /**
  * Date range of each outlet for a report. With an explicit `from`/`to` every outlet gets that range.
@@ -25,10 +25,7 @@ export async function resolveOutletRanges(
   }
   if (outletIds.length === 0) return []
 
-  const idList = sql.join(
-    outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const idList = uuidList(outletIds)
   const res = await tx.execute<{ id: string; timezone: string; day_cutoff_time: string }>(sql`
     SELECT id, timezone, day_cutoff_time::text AS day_cutoff_time
     FROM outlet

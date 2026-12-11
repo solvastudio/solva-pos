@@ -9,7 +9,7 @@ import {
   toMoney,
   ZERO,
 } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import {
   REPORT_MAX_TABLE_ROWS,
@@ -88,10 +88,7 @@ export async function querySalesReport(
     }
   }
 
-  const outletIdSqlList = sql.join(
-    input.outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outletIdSqlList = uuidList(input.outletIds)
 
   const saleExtraPredicates: SQL[] = []
   const cnExtraPredicates: SQL[] = []

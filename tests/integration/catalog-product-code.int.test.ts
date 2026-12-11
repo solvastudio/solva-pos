@@ -7,13 +7,13 @@ import {
   createCategory,
   createProduct,
   createUom,
-  deleteProduct,
   findProductsByName,
   suggestProductCode,
 } from '~/modules/catalog/public'
 import { createTenant } from '~/modules/identity/public'
+import { writeMaster } from '~/modules/sync/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
-import { closePools } from '~/server/db'
+import { closePools, withTenant } from '~/server/db'
 import { uniqueSlug, withTestTenant } from './helpers/tenants'
 
 const testIdGen = createIdGenerator({
@@ -60,6 +60,17 @@ async function addProduct(
     hasVariants: false,
     baseUomId: fx.uomId,
     isActive,
+  })
+}
+
+/** The app has no way to delete a product; set the tombstone directly to test how reads treat it. */
+async function softDeleteProduct(actor: CatalogActor, productId: string): Promise<void> {
+  await withTenant(actor.tenantId, async (tx) => {
+    await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
+      await tx.execute(
+        sql`UPDATE product SET deleted_at = now(), version = ${w.version} WHERE id = ${productId}::uuid`,
+      )
+    })
   })
 }
 
@@ -140,7 +151,7 @@ describe('suggestProductCode and findProductsByName (BR-CAT-049, BR-CAT-050)', (
     const gone = await addProduct(fx, 'KP-0', 'Teh Botol')
     await addProduct(fx, 'KP-2', 'Teh Botol')
     await addProduct(fx, 'KP-1', 'Teh Botol')
-    await deleteProduct(fx.owner, gone.product.id)
+    await softDeleteProduct(fx.owner, gone.product.id)
     expect(await findProductsByName(fx.owner, { name: 'Teh Botol' })).toEqual({ total: 2, firstCode: 'KP-1' })
   })
 
@@ -222,7 +233,7 @@ describe('suggestProductCode and findProductsByName (BR-CAT-049, BR-CAT-050)', (
     }
 
     const created = await createProduct(fx.owner, { ...base, code: 'ROTI-0001', name: 'Roti A', codeSource: 'auto' })
-    await deleteProduct(fx.owner, created.product.id)
+    await softDeleteProduct(fx.owner, created.product.id)
     expect(await suggestProductCode(fx.owner, { name: 'Roti Bakar' })).toEqual({ code: 'ROTI-0002' })
   })
 })

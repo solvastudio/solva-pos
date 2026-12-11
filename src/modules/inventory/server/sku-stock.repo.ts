@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { TenantTx } from '~/server/db'
 import { goodsReceipt, goodsReceiptLine, stockBalance, transfer, transferLine } from './schema'
 
-/** Stock rows with a non-zero quantity for the given SKUs, per outlet (one product: at most 100 SKUs). */
+/** Stock rows with a non-zero quantity for the given SKUs, per outlet (callers pass at most 1,000 SKUs). */
 export async function listNonZeroStockBySkus(
   tx: TenantTx,
   tenantId: string,

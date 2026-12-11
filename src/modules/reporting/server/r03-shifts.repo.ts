@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import { addMoney, subMoney, toMoney, ZERO } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import {
   REPORT_MAX_TABLE_ROWS,
   type ShiftNonCashMethodItem,
@@ -39,10 +39,7 @@ export async function queryShiftReport(
     return { range: summarizeRanges(input.ranges), rows: [], truncated: false }
   }
 
-  const outletIdSqlList = sql.join(
-    input.outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outletIdSqlList = uuidList(input.outletIds)
 
   const extraPredicates: SQL[] = []
   if (input.cashierId) {
@@ -142,10 +139,7 @@ export async function queryShiftReport(
 
   const nonCashMap = new Map<string, ShiftNonCashMethodItem[]>()
   if (boundedRows.length > 0) {
-    const shiftIdsSql = sql.join(
-      boundedRows.map((r) => sql`${r.shift_id}::uuid`),
-      sql`, `,
-    )
+    const shiftIdsSql = uuidList(boundedRows.map((r) => r.shift_id))
     const nonCashRes = await tx.execute(sql`
       SELECT
         sp.shift_id,

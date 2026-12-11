@@ -40,6 +40,15 @@ describe('integration: product type change rules (BR-CAT-042, BR-CAT-047)', () =
     await closePools()
   })
 
+  it('locks product types for more SKUs than one query can take (large CSV import)', async () => {
+    const tenantId = newTestId()
+    const skuIds = Array.from({ length: 70_000 }, () => newTestId())
+    const found = await withTenant(tenantId, (tx) =>
+      getSkuProductTypes(tx, tenantId, skuIds, { lock: 'update' }),
+    )
+    expect(found.size).toBe(0)
+  })
+
   it('allows RETAIL -> MENU_FNB when clear, sets isSellable=true, keeps trackStock, and records audit', async () => {
     const f = await setupFnbTenant('ptc-ok')
     const prodRes = await createProduct(f.catalogActor, {

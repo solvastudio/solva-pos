@@ -123,7 +123,7 @@ export async function convertToVariants(
         }).create
       } catch (err) {
         if (err instanceof VariantLimitError) {
-          throw new AppError('VALIDATION_FAILED', err.message)
+          throw new AppError('VALIDATION_FAILED', err.message, { params: err.params })
         }
         throw err
       }

@@ -41,7 +41,6 @@ import {
 import {
   listActiveOutletIds,
   listAvailabilityByProductIds,
-  tombstoneAvailabilityForProduct,
   upsertAvailabilityBatch,
   type AvailabilityRow,
 } from './availability.repo'
@@ -50,25 +49,20 @@ import { findCategoryById } from './category.repo'
 import { getHasTransactionsPort } from './ports'
 import { getProductCodeSequence, raiseProductCodeSequence } from './product-code-sequence.repo'
 import { findTypeChangeBlock } from './product-type-change.service'
-import { tombstonePriceEntriesForSkus } from './price.repo'
 import {
   findProductById,
   insertProductRow,
   listProducts as listProductRows,
-  tombstoneProductRow,
   updateProductRow,
   type ProductRow,
 } from './product.repo'
 import {
   findBarcodeHolderByKey,
   insertBarcodeRow,
-  tombstoneBarcodesBySkuUomIds,
   type SkuUomBarcodeRow,
 } from './sku-uom-barcode.repo'
 import {
   hasNonBaseActiveSkuUomForProductAndUom,
-  listSkuUomsBySkuIds,
-  tombstoneSkuUomsBySkus,
   updateBaseSkuUomForProduct,
   upsertSkuUomBatch,
 } from './sku-uom.repo'
@@ -80,10 +74,6 @@ import {
   listAttributeValuesByAttributes,
   listProductAttributes,
   listSkusByProduct,
-  tombstoneAttributeValueRows,
-  tombstoneProductAttributeRows,
-  tombstoneSkuAttributeValuesForSkus,
-  tombstoneSkuRows,
   updateSkuCodesAndLabels,
   upsertSkuBatch,
   type AttributeValueRow,
@@ -211,7 +201,7 @@ export async function createProduct(
       }).create
     } catch (err) {
       if (err instanceof VariantLimitError) {
-        throw new AppError('VALIDATION_FAILED', err.message)
+        throw new AppError('VALIDATION_FAILED', err.message, { params: err.params })
       }
       throw err
     }
@@ -659,82 +649,4 @@ export async function updateProduct(
     }
     throw err
   }
-}
-
-export async function deleteProduct(
-  actor: CatalogActor,
-  rawId: string,
-  deps?: CatalogServiceDeps,
-): Promise<{ id: string }> {
-  requireCatalogPermission(actor)
-  const idRes = uuidSchema.safeParse(rawId)
-  if (!idRes.success) {
-    throw new AppError('VALIDATION_FAILED', 'Invalid product id')
-  }
-  const productId = idRes.data
-  const nowIso = nowIsoFrom(deps)
-
-  return withTenant(actor.tenantId, async (tx) => {
-    const existing = await findProductById(tx, actor.tenantId, productId)
-    if (!existing) {
-      throw new AppError('VALIDATION_FAILED', 'Product not found')
-    }
-    if (await getHasTransactionsPort().hasTransactions(productId, tx)) {
-      throw new AppError('VALIDATION_FAILED', 'admin.catalog.productInUse')
-    }
-
-    const skus = await listSkusByProduct(tx, actor.tenantId, productId)
-    const attrs = await listProductAttributes(tx, actor.tenantId, productId)
-    const attrValues = await listAttributeValuesByAttributes(
-      tx,
-      actor.tenantId,
-      attrs.map((a) => a.id),
-    )
-
-    const skuIds = skus.map((s) => s.id)
-    const skuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, skuIds)
-    const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing, skus.length)
-
-    await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-      await tombstonePriceEntriesForSkus(tx, w, skuIds, nowIso)
-      await tombstoneBarcodesBySkuUomIds(
-        tx,
-        w,
-        skuUoms.map((u) => u.id),
-        nowIso,
-      )
-      await tombstoneSkuUomsBySkus(tx, w, skuIds, nowIso)
-      await tombstoneSkuAttributeValuesForSkus(tx, w.tenantId, w.actorUserId, skuIds, nowIso)
-      await tombstoneSkuRows(tx, w, skuIds, nowIso)
-      await tombstoneAttributeValueRows(
-        tx,
-        w.tenantId,
-        w.actorUserId,
-        attrValues.map((av) => av.id),
-        nowIso,
-      )
-      await tombstoneProductAttributeRows(
-        tx,
-        w.tenantId,
-        w.actorUserId,
-        attrs.map((a) => a.id),
-        nowIso,
-      )
-      await tombstoneAvailabilityForProduct(tx, w, productId, nowIso)
-      await tombstoneProductRow(tx, w, productId, nowIso)
-    })
-
-    const deletedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
-      verb: 'deleted',
-      before: beforeAudit,
-      after: null,
-      actorUserId: actor.appUserId,
-      occurredAt: nowIso,
-    })
-    if (deletedEntry) {
-      await appendAudit(tx, deletedEntry, auditDepsFrom(deps, nowIso))
-    }
-
-    return { id: productId }
-  })
 }

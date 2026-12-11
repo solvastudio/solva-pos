@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import type { Money } from '~/lib/kernel'
 import { AppError } from '~/server/error-classify'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 
 /** Throws a `VALIDATION_FAILED` error with an i18n key (stock document rules). */
 export function fail(key: string): never {
@@ -22,7 +22,7 @@ export async function loadSkuNames(
     SELECT s.id AS sku_id, s.sku_code, p.name AS product_name
     FROM sku s JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
     WHERE s.tenant_id = ${tenantId}::uuid
-      AND s.id IN (${sql.join(unique.map((id) => sql`${id}::uuid`), sql`, `)})`)
+      AND s.id IN (${uuidList(unique)})`)
   for (const r of res.rows) out.set(r.sku_id, { skuCode: r.sku_code, productName: r.product_name })
   return out
 }

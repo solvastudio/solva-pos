@@ -123,6 +123,224 @@ export function validateBarcodeCell(
   return valid ? barcodePieces : false
 }
 
+type CatalogCells = ReturnType<typeof parseCsv<CatalogCsvCol>>['rows'][number]['cells']
+
+function parseCatalogCsv(csvText: string) {
+  try {
+    return parseCsv<CatalogCsvCol>(csvText, {
+      aliases: CATALOG_CSV_ALIASES,
+      requiredColumns: ['category', 'product_code', 'product_name', 'base_uom'],
+    })
+  } catch (err) {
+    if (err instanceof CsvImportError) {
+      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
+    }
+    throw err
+  }
+}
+
+function pushRequired(rn: number, column: string, col: ErrorCollector): void {
+  col.push(rn, column, 'REQUIRED', 'import.error.required')
+}
+
+function pushInvalidFormat(rn: number, column: string, col: ErrorCollector): void {
+  col.push(rn, column, 'INVALID_FORMAT', 'import.error.invalidFormat')
+}
+
+function readCategory(cells: CatalogCells, rn: number, col: ErrorCollector): string[] {
+  const segments = (cells.category?.trim() ?? '')
+    .split('>')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+  if (segments.length === 0) {
+    pushRequired(rn, 'category', col)
+  } else if (segments.length > 2) {
+    col.push(rn, 'category', 'CATEGORY_DEPTH', 'import.error.categoryDepth')
+  } else if (segments.some((s) => s.length > 80)) {
+    pushInvalidFormat(rn, 'category', col)
+  }
+  return segments
+}
+
+function readProductCode(cells: CatalogCells, mode: ImportMode, rn: number, col: ErrorCollector): string {
+  const code = cells.product_code?.trim() ?? ''
+  if (code.length === 0) {
+    // Only "add" mode may leave the code empty; it is resolved after the variant label is known.
+    if (mode === 'update') pushRequired(rn, 'product_code', col)
+  } else if (!PRODUCT_CODE_RE.test(code)) {
+    pushInvalidFormat(rn, 'product_code', col)
+  }
+  return code
+}
+
+function readProductName(cells: CatalogCells, rn: number, col: ErrorCollector): string {
+  const name = cells.product_name?.trim() ?? ''
+  if (name.length === 0) {
+    pushRequired(rn, 'product_name', col)
+  } else if (name.length > 160) {
+    pushInvalidFormat(rn, 'product_name', col)
+  }
+  return name
+}
+
+function readProductType(cells: CatalogCells, rn: number, col: ErrorCollector): ProductType {
+  const type = cells.type?.trim().toUpperCase() || 'RETAIL'
+  if (type !== 'RETAIL' && type !== 'MENU_FNB') {
+    pushInvalidFormat(rn, 'type', col)
+  }
+  // An unknown value never reaches a returned row: the error above rejects the whole row.
+  return type as ProductType
+}
+
+function readBaseUom(cells: CatalogCells, rn: number, col: ErrorCollector): string {
+  const code = (cells.base_uom?.trim() ?? '').toLowerCase()
+  if (code.length === 0) {
+    pushRequired(rn, 'base_uom', col)
+  } else if (!/^[a-z0-9]{1,12}$/.test(code)) {
+    pushInvalidFormat(rn, 'base_uom', col)
+  }
+  return code
+}
+
+function readVariantLabel(cells: CatalogCells, rn: number, col: ErrorCollector): string | null {
+  const label = cells.variant_label?.trim() ?? ''
+  if (label.length > 80) pushInvalidFormat(rn, 'variant_label', col)
+  return label.length > 0 ? label : null
+}
+
+/**
+ * Settles the product code and the SKU code together, because an empty one is either
+ * filled from the other or generated at commit (BR-CAT-023, BR-CAT-051).
+ */
+function readCodes(
+  cells: CatalogCells,
+  given: { productCode: string; variantLabel: string | null; mode: ImportMode },
+  rn: number,
+  col: ErrorCollector,
+): { productCode: string; skuCode: string; autoProductCode: boolean; skuDerived: boolean } {
+  const { variantLabel, mode } = given
+  const rawSkuCode = cells.sku_code?.trim() ?? ''
+  let productCode = given.productCode
+  let autoProductCode = false
+  if (productCode.length === 0 && mode === 'add') {
+    if (variantLabel === null && rawSkuCode.length > 0) {
+      // One "Code" field (BR-CAT-023): a plain product's SKU code doubles as its product code.
+      productCode = rawSkuCode
+      if (!PRODUCT_CODE_RE.test(productCode)) pushInvalidFormat(rn, 'sku_code', col)
+    } else {
+      autoProductCode = true
+    }
+  }
+
+  let skuCode = rawSkuCode
+  let skuDerived = false
+  if (skuCode.length === 0) {
+    if (variantLabel === null) {
+      skuCode = productCode
+      skuDerived = true
+    } else if (mode === 'add') {
+      skuDerived = true
+    } else {
+      pushRequired(rn, 'sku_code', col)
+    }
+  }
+  if (skuCode.length > 0 && !SKU_CODE_RE.test(skuCode)) {
+    pushInvalidFormat(rn, 'sku_code', col)
+  }
+  if (variantLabel === null && skuCode.length > 0 && skuCode !== productCode) {
+    col.push(rn, 'sku_code', 'SKU_CODE_MISMATCH', 'import.error.skuCodeMustMatchProduct')
+  }
+  return { productCode, skuCode, autoProductCode, skuDerived }
+}
+
+function readDefaultPrice(cells: CatalogCells, rn: number, col: ErrorCollector): number | null {
+  const raw = cells.default_price?.trim() ?? ''
+  if (raw.length === 0) return null
+  if (!INTEGER_RE.test(raw)) {
+    pushInvalidFormat(rn, 'default_price', col)
+    return null
+  }
+  const price = Number(raw)
+  if (!Number.isSafeInteger(price) || price < 0) {
+    col.push(rn, 'default_price', 'PRICE_RANGE', 'import.error.priceRange')
+    return null
+  }
+  return price
+}
+
+/** Y/N cell; an empty cell means `fallback`. */
+function readFlag(
+  cells: CatalogCells,
+  column: 'taxable' | 'track_stock' | 'open_price' | 'active',
+  fallback: boolean,
+  rn: number,
+  col: ErrorCollector,
+): boolean {
+  const value = parseBoolYN(cells[column], fallback)
+  if (value === null) pushInvalidFormat(rn, column, col)
+  return value ?? fallback
+}
+
+function readSellable(
+  cells: CatalogCells,
+  productType: ProductType,
+  rn: number,
+  col: ErrorCollector,
+): boolean | null {
+  const raw = cells.sellable?.trim() ?? ''
+  if (raw.length === 0) return null
+  const value = parseBoolYN(raw, true)
+  if (value === null) {
+    pushInvalidFormat(rn, 'sellable', col)
+  } else if (value === false && productType === 'MENU_FNB') {
+    col.push(rn, 'sellable', 'SELLABLE_RETAIL_ONLY', 'import.error.sellableRetailOnly')
+  }
+  return value
+}
+
+/** Validates one row. All of its errors go to `col`; returns null when there is at least one. */
+function validateCatalogRow(
+  cells: CatalogCells,
+  rn: number,
+  mode: ImportMode,
+  col: ErrorCollector,
+): ValidatedCatalogCsvRow | null {
+  const errorsBefore = col.totalErrors
+  // Keep this order: it is the order in which errors are listed for the user.
+  const categorySegments = readCategory(cells, rn, col)
+  const productCodeCell = readProductCode(cells, mode, rn, col)
+  const productName = readProductName(cells, rn, col)
+  const productType = readProductType(cells, rn, col)
+  const baseUomCode = readBaseUom(cells, rn, col)
+  const variantLabel = readVariantLabel(cells, rn, col)
+  const codes = readCodes(cells, { productCode: productCodeCell, variantLabel, mode }, rn, col)
+  const barcodes = validateBarcodeCell(cells.barcode, rn, col)
+  const defaultPrice = readDefaultPrice(cells, rn, col)
+  const taxable = readFlag(cells, 'taxable', true, rn, col)
+  const trackStock = readFlag(cells, 'track_stock', true, rn, col)
+  const isOpenPrice = readFlag(cells, 'open_price', false, rn, col)
+  const isActive = readFlag(cells, 'active', true, rn, col)
+  const isSellable = readSellable(cells, productType, rn, col)
+
+  if (barcodes === false || col.totalErrors > errorsBefore) return null
+  return {
+    rowNumber: rn,
+    categorySegments,
+    productName,
+    productType,
+    baseUomCode,
+    variantLabel,
+    ...codes,
+    barcodes,
+    defaultPrice,
+    taxable,
+    trackStock,
+    isOpenPrice,
+    isActive,
+    isSellable,
+  }
+}
+
 /**
  * Pure row-level parser/validator for catalog CSV rows (structural + format checks).
  * Separated from DB lookups so unit tests can verify error tables cleanly without Postgres.
@@ -135,204 +353,11 @@ export function parseAndValidateCatalogCsvRows(csvText: string, mode: ImportMode
   errors: RowError[]
   totalErrors: number
 } {
-  let parsed: ReturnType<typeof parseCsv<CatalogCsvCol>>
-  try {
-    parsed = parseCsv<CatalogCsvCol>(csvText, {
-      aliases: CATALOG_CSV_ALIASES,
-      requiredColumns: ['category', 'product_code', 'product_name', 'base_uom'],
-    })
-  } catch (err) {
-    if (err instanceof CsvImportError) {
-      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
-    }
-    throw err
-  }
-
+  const parsed = parseCatalogCsv(csvText)
   const col = createErrorCollector()
-  const rows: ValidatedCatalogCsvRow[] = []
-
-  for (const rawRow of parsed.rows) {
-    const c = rawRow.cells
-    const rn = rawRow.rowNumber
-    let rowOk = true
-
-    const rawCat = c.category?.trim() ?? ''
-    const categorySegments = rawCat
-      .split('>')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0)
-    if (categorySegments.length === 0) {
-      col.push(rn, 'category', 'REQUIRED', 'import.error.required')
-      rowOk = false
-    } else if (categorySegments.length > 2) {
-      col.push(rn, 'category', 'CATEGORY_DEPTH', 'import.error.categoryDepth')
-      rowOk = false
-    } else if (categorySegments.some((s) => s.length > 80)) {
-      col.push(rn, 'category', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    let productCode = c.product_code?.trim() ?? ''
-    if (productCode.length === 0) {
-      // Only "add" mode may leave the code empty; it is resolved after the variant label is known.
-      if (mode === 'update') {
-        col.push(rn, 'product_code', 'REQUIRED', 'import.error.required')
-        rowOk = false
-      }
-    } else if (!PRODUCT_CODE_RE.test(productCode)) {
-      col.push(rn, 'product_code', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    const productName = c.product_name?.trim() ?? ''
-    if (productName.length === 0) {
-      col.push(rn, 'product_name', 'REQUIRED', 'import.error.required')
-      rowOk = false
-    } else if (productName.length > 160) {
-      col.push(rn, 'product_name', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    const rawType = c.type?.trim().toUpperCase() || 'RETAIL'
-    if (rawType !== 'RETAIL' && rawType !== 'MENU_FNB') {
-      col.push(rn, 'type', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    const baseUomCode = (c.base_uom?.trim() ?? '').toLowerCase()
-    if (baseUomCode.length === 0) {
-      col.push(rn, 'base_uom', 'REQUIRED', 'import.error.required')
-      rowOk = false
-    } else if (!/^[a-z0-9]{1,12}$/.test(baseUomCode)) {
-      col.push(rn, 'base_uom', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    const rawVariant = c.variant_label?.trim() ?? ''
-    const variantLabel = rawVariant.length > 0 ? rawVariant : null
-    if (variantLabel !== null && variantLabel.length > 80) {
-      col.push(rn, 'variant_label', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-
-    const rawSkuCode = c.sku_code?.trim() ?? ''
-    let autoProductCode = false
-    if (productCode.length === 0 && mode === 'add') {
-      if (variantLabel === null && rawSkuCode.length > 0) {
-        // One "Code" field (BR-CAT-023): a plain product's SKU code doubles as its product code.
-        productCode = rawSkuCode
-        if (!PRODUCT_CODE_RE.test(productCode)) {
-          col.push(rn, 'sku_code', 'INVALID_FORMAT', 'import.error.invalidFormat')
-          rowOk = false
-        }
-      } else {
-        autoProductCode = true
-      }
-    }
-
-    let skuCode = rawSkuCode
-    let skuDerived = false
-    if (skuCode.length === 0) {
-      if (variantLabel === null) {
-        skuCode = productCode
-        skuDerived = true
-      } else if (mode === 'add') {
-        skuDerived = true
-      } else {
-        col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
-        rowOk = false
-      }
-    }
-    if (skuCode.length > 0 && !SKU_CODE_RE.test(skuCode)) {
-      col.push(rn, 'sku_code', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-    if (variantLabel === null && skuCode.length > 0 && skuCode !== productCode) {
-      col.push(rn, 'sku_code', 'SKU_CODE_MISMATCH', 'import.error.skuCodeMustMatchProduct')
-      rowOk = false
-    }
-
-    const barcodeResult = validateBarcodeCell(c.barcode, rn, col)
-    if (barcodeResult === false) {
-      rowOk = false
-    }
-    const barcodes = barcodeResult === false ? null : barcodeResult
-
-    let defaultPrice: number | null = null
-    const rawPrice = c.default_price?.trim() ?? ''
-    if (rawPrice.length > 0) {
-      if (!INTEGER_RE.test(rawPrice)) {
-        col.push(rn, 'default_price', 'INVALID_FORMAT', 'import.error.invalidFormat')
-        rowOk = false
-      } else {
-        const n = Number(rawPrice)
-        if (!Number.isSafeInteger(n) || n < 0) {
-          col.push(rn, 'default_price', 'PRICE_RANGE', 'import.error.priceRange')
-          rowOk = false
-        } else {
-          defaultPrice = n
-        }
-      }
-    }
-
-    const taxable = parseBoolYN(c.taxable, true)
-    if (taxable === null) {
-      col.push(rn, 'taxable', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-    const trackStock = parseBoolYN(c.track_stock, true)
-    if (trackStock === null) {
-      col.push(rn, 'track_stock', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-    const isOpenPrice = parseBoolYN(c.open_price, false)
-    if (isOpenPrice === null) {
-      col.push(rn, 'open_price', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-    const isActive = parseBoolYN(c.active, true)
-    if (isActive === null) {
-      col.push(rn, 'active', 'INVALID_FORMAT', 'import.error.invalidFormat')
-      rowOk = false
-    }
-    let isSellable: boolean | null = null
-    const rawSellable = c.sellable?.trim() ?? ''
-    if (rawSellable.length > 0) {
-      const v = parseBoolYN(rawSellable, true)
-      if (v === null) {
-        col.push(rn, 'sellable', 'INVALID_FORMAT', 'import.error.invalidFormat')
-        rowOk = false
-      } else if (v === false && rawType === 'MENU_FNB') {
-        col.push(rn, 'sellable', 'SELLABLE_RETAIL_ONLY', 'import.error.sellableRetailOnly')
-        rowOk = false
-      } else {
-        isSellable = v
-      }
-    }
-
-    if (rowOk && taxable !== null && trackStock !== null && isOpenPrice !== null && isActive !== null) {
-      rows.push({
-        rowNumber: rn,
-        categorySegments,
-        productCode,
-        productName,
-        productType: rawType as ProductType,
-        baseUomCode,
-        skuCode,
-        autoProductCode,
-        skuDerived,
-        variantLabel,
-        barcodes,
-        defaultPrice,
-        taxable,
-        trackStock,
-        isOpenPrice,
-        isActive,
-        isSellable,
-      })
-    }
-  }
-
+  const rows = parsed.rows.flatMap(
+    (row) => validateCatalogRow(row.cells, row.rowNumber, mode, col) ?? [],
+  )
   return {
     headers: parsed.headers,
     warnings: parsed.warnings,

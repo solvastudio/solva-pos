@@ -4,7 +4,7 @@ import { D, normalizeQty, parseQty } from '~/lib/kernel'
 import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
 import { BARCODE_MAX_LENGTH, barcodeKey, type ProductType } from '~/modules/catalog/shared'
 import { requireActorAnyPermission, type IdentityAuthActor } from '~/modules/identity/public'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { stockBalance } from './schema'
 
@@ -61,7 +61,7 @@ export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOptio
         JOIN uom u ON u.tenant_id = su.tenant_id AND u.id = su.uom_id
         WHERE su.tenant_id = ${actor.tenantId}::uuid
           AND su.deleted_at IS NULL
-          AND su.sku_id = ANY(ARRAY[${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)}])
+          AND su.sku_id = ANY(ARRAY[${uuidList(skuIds)}])
         ORDER BY su.is_base DESC, u.code
       `)
       for (const u of uomRes.rows) {

@@ -351,7 +351,8 @@ export async function findMissingModifierId(
 /**
  * Product type / track_stock per SKU. `lock` row-locks the product rows until the transaction ends, in id order
  * so concurrent lockers cannot deadlock: 'update' for a type change, 'share' for stock documents that must not
- * race a type change (BR-CAT-042).
+ * race a type change (BR-CAT-042). Long lists are read in batches, so a caller that locks more than one batch
+ * (1,000 SKUs) passes them grouped by product, in product id order.
  */
 export async function getSkuProductTypes(
   tx: TenantTx,
@@ -360,20 +361,20 @@ export async function getSkuProductTypes(
   opts: { lock?: 'update' | 'share' } = {},
 ): Promise<Map<string, { productType: ProductType; trackStock: boolean }>> {
   const out = new Map<string, { productType: ProductType; trackStock: boolean }>()
-  const uniqueIds = [...new Set(skuIds)]
-  if (uniqueIds.length === 0) return out
-  const query = tx
-    .select({
-      skuId: sku.id,
-      productType: product.productType,
-      trackStock: product.trackStock,
-    })
-    .from(sku)
-    .innerJoin(product, and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId)))
-    .where(and(eq(sku.tenantId, tenantId), inArray(sku.id, uniqueIds)))
-  const rows = opts.lock ? await query.orderBy(product.id).for(opts.lock, { of: product }) : await query
-  for (const r of rows) {
-    out.set(r.skuId, { productType: r.productType as ProductType, trackStock: r.trackStock })
+  for (const batch of chunkArray([...new Set(skuIds)])) {
+    const query = tx
+      .select({
+        skuId: sku.id,
+        productType: product.productType,
+        trackStock: product.trackStock,
+      })
+      .from(sku)
+      .innerJoin(product, and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId)))
+      .where(and(eq(sku.tenantId, tenantId), inArray(sku.id, batch)))
+    const rows = opts.lock ? await query.orderBy(product.id).for(opts.lock, { of: product }) : await query
+    for (const r of rows) {
+      out.set(r.skuId, { productType: r.productType as ProductType, trackStock: r.trackStock })
+    }
   }
   return out
 }

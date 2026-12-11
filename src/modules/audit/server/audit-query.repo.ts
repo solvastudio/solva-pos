@@ -15,7 +15,7 @@ import {
   sql,
   type SQL,
 } from 'drizzle-orm'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { AUDIT_ACTIONS } from '../domain/actions'
 import { actorKindOf } from '../domain/actor-kind'
 import { actionGroup } from '../domain/groups'
@@ -168,10 +168,7 @@ export async function queryAuditRows(
 
   const userNameMap = new Map<string, string>()
   if (userIds.length > 0) {
-    const userIdList = sql.join(
-      userIds.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )
+    const userIdList = uuidList(userIds)
     const userRes = await tx.execute(
       sql`SELECT id, display_name FROM app_user WHERE tenant_id = ${tenantId}::uuid AND id IN (${userIdList})`,
     )
@@ -182,10 +179,7 @@ export async function queryAuditRows(
 
   const outletMap = new Map<string, { name: string; timezone: string }>()
   if (outletIds.length > 0) {
-    const outletIdList = sql.join(
-      outletIds.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )
+    const outletIdList = uuidList(outletIds)
     const outletRes = await tx.execute(
       sql`SELECT id, name, timezone FROM outlet WHERE tenant_id = ${tenantId}::uuid AND id IN (${outletIdList})`,
     )

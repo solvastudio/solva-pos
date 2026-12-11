@@ -3,6 +3,7 @@ import type { ProductType } from '~/lib/contracts'
 import { normalizeQty, parseQty } from '~/lib/kernel'
 import { listOutletsRows } from '~/modules/identity/public'
 import type { TenantTx } from '~/server/db'
+import { chunkArray } from './chunk'
 import {
   getOpenBillsBySkuReaderPort,
   getPendingStockDocsReaderPort,
@@ -78,4 +79,42 @@ export async function findTypeChangeBlock(
   }
 
   return null
+}
+
+export interface PlannedTypeChange {
+  skuIds: readonly string[]
+  from: ProductType
+  to: ProductType
+}
+
+/**
+ * findTypeChangeBlock for many products at once (CSV import). Every rule asks "does any of these SKUs
+ * have X?", so a direction is answered by asking about all its SKUs together. Products are checked
+ * one by one only inside a direction that has a block, to find which of them to report.
+ */
+export async function findTypeChangeBlocks<T extends PlannedTypeChange>(
+  tx: TenantTx,
+  tenantId: string,
+  changes: readonly T[],
+): Promise<Array<{ change: T; block: TypeChangeBlock }>> {
+  const directionBlocked = new Map<string, boolean>()
+  const blocked: Array<{ change: T; block: TypeChangeBlock }> = []
+  for (const change of changes) {
+    const { from, to } = change
+    const direction = `${from}>${to}`
+    if (!directionBlocked.has(direction)) {
+      const skuIds = changes.filter((c) => c.from === from && c.to === to).flatMap((c) => c.skuIds)
+      // In batches: one query cannot take more than 65,535 parameters.
+      let found = false
+      for (const batch of chunkArray(skuIds)) {
+        found = (await findTypeChangeBlock(tx, { tenantId, skuIds: batch, from, to })) !== null
+        if (found) break
+      }
+      directionBlocked.set(direction, found)
+    }
+    if (!directionBlocked.get(direction)) continue
+    const block = await findTypeChangeBlock(tx, { tenantId, skuIds: change.skuIds, from, to })
+    if (block) blocked.push({ change, block })
+  }
+  return blocked
 }

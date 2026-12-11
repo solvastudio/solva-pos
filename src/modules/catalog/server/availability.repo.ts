@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import type { AvailabilityStatus } from '../shared'
 import { chunkArray } from './chunk'
 import { itemOutletAvailability } from './schema'
@@ -223,31 +223,6 @@ export async function tombstoneAvailabilityRow(
   return rows[0] ? toAvailabilityRow(rows[0]) : null
 }
 
-export async function tombstoneAvailabilityForProduct(
-  tx: TenantTx,
-  w: MasterWriter,
-  productId: string,
-  nowIso: string,
-): Promise<void> {
-  await tx
-    .update(itemOutletAvailability)
-    .set({
-      deletedAt: nowIso,
-      changedAt: nowIso,
-      changedBy: w.actorUserId,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(
-      and(
-        eq(itemOutletAvailability.tenantId, w.tenantId),
-        eq(itemOutletAvailability.productId, productId),
-        isNull(itemOutletAvailability.deletedAt),
-      ),
-    )
-}
-
 export async function tombstoneAvailabilityForSkus(
   tx: TenantTx,
   w: MasterWriter,
@@ -385,15 +360,9 @@ export async function insertDefaultAvailabilityForProductsBatch(
   nowIso: string,
 ): Promise<void> {
   if (productIds.length === 0 || outletIds.length === 0) return
-  const outletSqlList = sql.join(
-    outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outletSqlList = uuidList(outletIds)
   for (const prodBatch of chunkArray(productIds)) {
-    const prodSqlList = sql.join(
-      prodBatch.map((id) => sql`${id}::uuid`),
-      sql`, `,
-    )
+    const prodSqlList = uuidList(prodBatch)
     await tx.execute(sql`
       INSERT INTO item_outlet_availability (
         id,

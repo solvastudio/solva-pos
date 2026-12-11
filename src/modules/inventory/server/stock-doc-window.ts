@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import type { DocDateWindow } from '~/lib/contracts/inventory'
 import { defaultDocWindow } from './stock-doc-list'
 
@@ -24,10 +24,7 @@ export async function resolveDocDateWindow(
   const idFilter =
     ids === null
       ? sql``
-      : sql`AND id IN (${sql.join(
-          ids.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )})`
+      : sql`AND id IN (${uuidList(ids)})`
   const res = await tx.execute<{ timezone: string; day_cutoff_time: string }>(sql`
     SELECT timezone, day_cutoff_time::text AS day_cutoff_time
     FROM outlet

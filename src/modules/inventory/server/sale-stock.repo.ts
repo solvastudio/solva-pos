@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { stockMovement } from './schema'
 
 /** Outlet stock tracking activation time (BR-STK-004); `null` when not yet enabled. */
@@ -123,7 +123,7 @@ export async function nonNegativeSkuIds(
     SELECT sku_id FROM stock_balance
     WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid
       AND qty >= 0
-      AND sku_id IN (${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND sku_id IN (${uuidList(skuIds)})
   `)
   return res.rows.map((r) => r.sku_id)
 }

@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import type { FinalizeSalePayloadV2, SaleLineModifierInput } from '~/lib/contracts'
 import { runtimeIdGenerator as saleRepoIdGen } from '~/lib/runtime-id'
 import type { CommandContext } from '~/modules/sync/public'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import type { LineTypeSnapshot } from './line-type-snapshot'
 import { creditNote, sale, saleLine, saleLineModifier, salePayment } from './schema'
 
@@ -375,7 +375,7 @@ export async function loadReturnedTotals(
     FROM credit_note_line cl
     WHERE cl.tenant_id = ${tenantId}::uuid
       AND cl.disposition = 'KEMBALI_STOK'
-      AND cl.sale_line_id IN (${sql.join(saleLineIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND cl.sale_line_id IN (${uuidList(saleLineIds)})
     GROUP BY cl.sale_line_id
   `)
   for (const r of res.rows) out.set(r.sale_line_id, { qty: r.qty, cost: Number(r.cost) })
@@ -397,7 +397,7 @@ export async function hasSiblingStockBasisConsumption(
     FROM sale s
     JOIN sale_line sl ON sl.tenant_id = s.tenant_id AND sl.sale_id = s.id
     WHERE s.tenant_id = ${tenantId}::uuid
-      AND s.bill_id IN (${sql.join(siblingBillIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND s.bill_id IN (${uuidList(siblingBillIds)})
       AND s.status = 'PAID'
       AND sl.line_kind = 'STOCK_BASIS'
     LIMIT 1

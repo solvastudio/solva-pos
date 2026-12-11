@@ -4,7 +4,7 @@ import { cmpQty, isUuid, parseQty, subQty, toMoney, type Money, type Qty } from 
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
 import { cancelStockDocDraft } from './doc-cancel.service'
 import { applyMovements, type MovementIntent } from './ledger.service'
@@ -56,7 +56,7 @@ async function currentBalances(tx: TenantTx, tenantId: string, outletId: string,
            cost_unknown, uncosted_out_qty::text AS uncosted_out_qty, cost_estimated
     FROM stock_balance
     WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${outletId}::uuid
-      AND sku_id IN (${sql.join(skuIds.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND sku_id IN (${uuidList(skuIds)})
   `)
   for (const r of res.rows) {
     out.set(r.sku_id, {

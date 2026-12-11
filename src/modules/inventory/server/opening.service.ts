@@ -15,7 +15,7 @@ import {
 } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { ZERO_QTY } from '../domain/costing'
 import { auditInventoryEvent } from './audit'
@@ -90,13 +90,6 @@ interface PlannedLine extends OpeningPreviewLine {
   readonly baseUomId: string
 }
 
-function idList(ids: readonly string[]) {
-  return sql.join(
-    ids.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
-}
-
 async function planLines(
   tx: TenantTx,
   tenantId: string,
@@ -123,7 +116,7 @@ async function planLines(
     JOIN sku s ON s.tenant_id = su.tenant_id AND s.id = su.sku_id
     JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
     JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
-    WHERE su.tenant_id = ${tenantId}::uuid AND su.deleted_at IS NULL AND su.sku_id IN (${idList(skuIds)})`)
+    WHERE su.tenant_id = ${tenantId}::uuid AND su.deleted_at IS NULL AND su.sku_id IN (${uuidList(skuIds)})`)
   const unitByKey = new Map(units.rows.map((r) => [`${r.sku_id}|${r.uom_id}`, r]))
   const doneRes = await tx.execute<{ sku_id: string }>(sql`
     SELECT DISTINCT l.sku_id
@@ -131,7 +124,7 @@ async function planLines(
     JOIN goods_receipt_line l ON l.tenant_id = g.tenant_id AND l.goods_receipt_id = g.id
     WHERE g.tenant_id = ${tenantId}::uuid AND g.outlet_id = ${outletId}::uuid
       AND g.kind = 'OPENING' AND g.status = 'POSTED'
-      AND l.sku_id IN (${idList(skuIds)})`)
+      AND l.sku_id IN (${uuidList(skuIds)})`)
   const done = new Set(doneRes.rows.map((r) => r.sku_id))
   const labels = await loadSkuLabels(tx, tenantId, skuIds)
   const seen = new Set<string>()

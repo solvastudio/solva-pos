@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
-import { withTenantReadOnly } from '~/server/db'
+import { uuidList, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { maskOperatorId } from '../domain/actor-kind'
 import {
@@ -214,10 +214,7 @@ export async function listAuditFilterOptions(
     const scopeClause =
       scope === null
         ? sql``
-        : sql`AND (a.outlet_id IS NULL OR a.outlet_id IN (${sql.join(
-            scope.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )}))`
+        : sql`AND (a.outlet_id IS NULL OR a.outlet_id IN (${uuidList(scope)}))`
     const actorsRes = await tx.execute(
       sql`SELECT u.id, u.display_name
           FROM app_user u

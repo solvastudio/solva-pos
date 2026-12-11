@@ -5,7 +5,7 @@ import { toCsv } from '~/lib/format/csv'
 import { normalizeQty, parseQty } from '~/lib/kernel'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { nowIsoFrom } from '~/server/service-deps'
 import type { MovementType, StockSourceType } from '../domain/movement-types'
 import { outletBusinessDateNow } from './gr-context.repo'
@@ -149,7 +149,7 @@ async function loadBackfillSources(
   const res = await tx.execute<{ id: string; source_type: string; source_id: string }>(sql`
     SELECT id, source_type, source_id FROM cost_backfill
     WHERE tenant_id = ${tenantId}::uuid
-      AND id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND id IN (${uuidList(ids)})
   `)
   return res.rows
 }
@@ -190,7 +190,7 @@ async function loadDocNos(
       JOIN ${sql.identifier(cfg.doc)} d
         ON d.tenant_id = l.tenant_id AND d.id = l.${sql.identifier(cfg.fk)}
       WHERE l.tenant_id = ${tenantId}::uuid
-        AND l.id IN (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})
+        AND l.id IN (${uuidList(ids)})
     `)
     for (const r of res.rows) {
       out.set(r.id, r.doc_no)

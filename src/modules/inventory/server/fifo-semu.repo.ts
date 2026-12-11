@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { parseQty, type Qty } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 
 /**
  * `bal_seq` of the GR_IN movement per goods receipt line (pseudo-FIFO anchor, BR-HPP-009), keyed by GR line id.
@@ -42,10 +42,7 @@ export async function sumLaterInQty(
   const exclude =
     p.excludeSourceIds.length === 0
       ? sql``
-      : sql`AND source_id NOT IN (${sql.join(
-          p.excludeSourceIds.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )})`
+      : sql`AND source_id NOT IN (${uuidList(p.excludeSourceIds)})`
   const r = await tx.execute<{ q: string }>(sql`
     SELECT COALESCE(sum(qty_delta), 0)::text AS q FROM stock_movement
     WHERE tenant_id = ${tenantId}::uuid AND outlet_id = ${p.outletId}::uuid AND sku_id = ${p.skuId}::uuid

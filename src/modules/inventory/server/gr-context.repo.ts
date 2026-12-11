@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { getOutletBusinessDateConfig } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 
 /** PKP status of the outlet's legal entity right now (snapshot source, BR-STK-036). */
 export async function loadOutletIsPkp(tx: TenantTx, tenantId: string, outletId: string): Promise<boolean> {
@@ -39,7 +39,7 @@ export async function loadSkuTaxable(tx: TenantTx, tenantId: string, skuIds: rea
     SELECT s.id AS sku_id, p.taxable
     FROM sku s JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
     WHERE s.tenant_id = ${tenantId}::uuid
-      AND s.id IN (${sql.join([...new Set(skuIds)].map((id) => sql`${id}::uuid`), sql`, `)})`)
+      AND s.id IN (${uuidList([...new Set(skuIds)])})`)
   for (const r of res.rows) out.set(r.sku_id, r.taxable)
   return out
 }

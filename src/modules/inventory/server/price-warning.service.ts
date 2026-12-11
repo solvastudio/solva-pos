@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { GR_PRICE_WARNING_FLAG, GR_PRICE_WARNING_FLAG_KEY, resolveFlag, resolveIntParam } from '~/lib/feature-flags'
 import { cmpQty, parseQty, subMoney, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { findFeatureFlagByKey } from '~/modules/identity/public'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { ZERO_QTY } from '../domain/costing'
 import { deviationPct, exceedsThreshold, formatPct, formatUnitPrice, type UnitPrice } from '../domain/price-deviation'
 import type { GrWarning } from './gr.service'
@@ -39,10 +39,7 @@ export async function buildPriceWarnings(
   if (priced.length === 0) return []
 
   const skuIds = [...new Set(priced.map((l) => l.skuId))]
-  const skuList = sql.join(
-    skuIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const skuList = uuidList(skuIds)
 
   const lastRes = await tx.execute<{ sku_id: string; value: string | number; qty: string }>(sql`
     WITH last_gr AS (

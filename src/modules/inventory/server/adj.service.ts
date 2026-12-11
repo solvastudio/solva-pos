@@ -9,7 +9,7 @@ import { getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
 import { effectiveIngredients } from '~/modules/catalog/shared'
 import { assertTenantAllowsFnb, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { nowIsoFrom } from '~/server/service-deps'
 import { ZERO_QTY } from '../domain/costing'
 import {
@@ -162,7 +162,7 @@ async function expandMenus(
     JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
     JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
     WHERE s.tenant_id = ${tenantId}::uuid
-      AND s.id IN (${sql.join(ingIds.map((id) => sql`${id}::uuid`), sql`, `)})`)
+      AND s.id IN (${uuidList(ingIds)})`)
   const uomBySku = new Map(uomRes.rows.map((r) => [r.sku_id, r]))
 
   return expanded.map((effective) =>

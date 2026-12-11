@@ -120,7 +120,7 @@ describe('catalog/domain/variants (BR-CAT-002 & BR-CAT-005)', () => {
         attributes: [{ name: 'Num', values: values101 }],
         existing: [],
       }),
-    ).toThrow(/100/)
+    ).toThrow('admin.catalog.maxSkusError')
   })
 
   it('avoids SKU codes that differ only in letter case (BR-CAT-024)', () => {

@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
+import { uuidList } from '~/server/db'
 import type { IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 
@@ -18,8 +19,5 @@ export function outletInScopeSql(column: SQL, scope: readonly string[]): SQL {
   if (scope.length === 0) {
     return sql`FALSE`
   }
-  return sql`${column} = ANY(ARRAY[${sql.join(
-    scope.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )}])`
+  return sql`${column} = ANY(ARRAY[${uuidList(scope)}])`
 }

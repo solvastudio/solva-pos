@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
-import { parseSafeBigint, type TenantTx } from '~/server/db'
+import { uuidList, parseSafeBigint, type TenantTx } from '~/server/db'
 import type { ProductType } from '../shared'
 import { chunkArray } from './chunk'
 import { sku, skuUom } from './schema'
@@ -62,10 +62,7 @@ export async function queryScopedOutlets(
   const scopeFilter =
     allowedOutletIds === null
       ? sql`TRUE`
-      : sql`id = ANY(ARRAY[${sql.join(
-          allowedOutletIds.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}])`
+      : sql`id = ANY(ARRAY[${uuidList(allowedOutletIds)}])`
   const res = await tx.execute(sql`
     SELECT id, code, name
     FROM outlet
@@ -84,20 +81,14 @@ function buildCategoryFilterSql(col: SQL, categoryIds?: readonly string[] | null
   if (!categoryIds || categoryIds.length === 0) {
     return sql`TRUE`
   }
-  return sql`${col} = ANY(ARRAY[${sql.join(
-    categoryIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )}])`
+  return sql`${col} = ANY(ARRAY[${uuidList(categoryIds)}])`
 }
 
 function buildOutletScopeSql(col: SQL, outletIds: readonly string[]): SQL {
   if (outletIds.length === 0) {
     return sql`FALSE`
   }
-  return sql`${col} = ANY(ARRAY[${sql.join(
-    outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )}])`
+  return sql`${col} = ANY(ARRAY[${uuidList(outletIds)}])`
 }
 
 export async function queryAdminProductList(

@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import { attentionItem, idempotencyCommand } from './schema'
 
 export interface AttentionDbRow {
@@ -77,10 +77,7 @@ export async function listAttentionRows(
 
   const regIds = [...new Set(rows.map((r) => r.registerId))]
   const regCodeMap = new Map<string, string>()
-  const regIdList = sql.join(
-    regIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const regIdList = uuidList(regIds)
   const regRes = await tx.execute(
     sql`SELECT id, code FROM cash_master WHERE tenant_id = ${tenantId}::uuid AND id IN (${regIdList})`,
   )

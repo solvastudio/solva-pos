@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import {
   maskCustomerPhone,
   type DashboardAttentionCounts,
@@ -121,10 +121,7 @@ export async function queryOpsReport(
     }
   }
 
-  const outletIdSqlList = sql.join(
-    input.outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outletIdSqlList = uuidList(input.outletIds)
 
   const staleHarga = await queryStaleHarga(tx, input, outletIdSqlList)
   const itemNonaktifTarifBeda = await queryItemNonaktifTarifBeda(tx, input, outletIdSqlList)
@@ -185,10 +182,7 @@ export async function queryDashboardAttentionCounts(
       totalNeedsAttention: 0,
     }
   }
-  const outletIdSqlList = sql.join(
-    input.outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outletIdSqlList = uuidList(input.outletIds)
 
   const countsRes = await tx.execute<DashboardAttentionCountsDbRow>(sql`
     SELECT

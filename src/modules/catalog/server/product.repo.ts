@@ -167,25 +167,6 @@ export async function updateProductRow(
   return rows[0] ? toProductRow(rows[0]) : null
 }
 
-export async function tombstoneProductRow(
-  tx: TenantTx,
-  w: MasterWriter,
-  id: string,
-  nowIso: string,
-): Promise<boolean> {
-  const rows = await tx
-    .update(product)
-    .set({
-      deletedAt: nowIso,
-      version: w.version,
-      updatedAt: nowIso,
-      updatedBy: w.actorUserId,
-    })
-    .where(and(eq(product.tenantId, w.tenantId), eq(product.id, id), isNull(product.deletedAt)))
-    .returning({ id: product.id })
-  return rows.length > 0
-}
-
 /** Case-insensitive code match (BR-CAT-024); uses the lower() unique index. */
 export async function listProductsByCodes(
   tx: TenantTx,

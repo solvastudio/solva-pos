@@ -18,7 +18,7 @@ import { upsertCategoryBatch } from '../category.repo'
 import { upsertPriceEntryBatch } from '../price.repo'
 import { listProductsByCodes, upsertProductBatch } from '../product.repo'
 import { getSkuProductTypes } from '../catalog-read.repo'
-import { findTypeChangeBlock } from '../product-type-change.service'
+import { findTypeChangeBlocks } from '../product-type-change.service'
 import {
   insertBarcodeRowsBatch,
   listActiveBarcodesByKeys,
@@ -142,29 +142,14 @@ export async function previewCatalogImport(
   } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps, mode })
 
   if (typeChanges.length > 0) {
-    await withTenantReadOnly(
+    const blocked = await withTenantReadOnly(
       actor.tenantId,
-      async (tx) => {
-        // shortcut: one block check per changed product; batch it if imports with many type changes appear.
-        for (const change of typeChanges) {
-          const block = await findTypeChangeBlock(tx, {
-            tenantId: actor.tenantId,
-            skuIds: change.skuIds,
-            from: change.from,
-            to: change.to,
-          })
-          if (block) {
-            col.push(
-              change.rowNumber,
-              'type',
-              'TYPE_CHANGE_BLOCKED',
-              importKeyForTypeChangeBlock(block.key),
-            )
-          }
-        }
-      },
+      (tx) => findTypeChangeBlocks(tx, actor.tenantId, typeChanges),
       IMPORT_TX_OPTIONS,
     )
+    for (const { change, block } of blocked) {
+      col.push(change.rowNumber, 'type', 'TYPE_CHANGE_BLOCKED', importKeyForTypeChangeBlock(block.key))
+    }
   }
 
   if (mode === 'update') {
@@ -309,22 +294,17 @@ export async function commitCatalogImport(
       )
     }
     // Lock the changing products first so a concurrent stock document cannot land between check and write.
+    // In product id order, because a long list is locked in batches.
+    const lockOrder = [...plan.typeChanges].sort((a, b) => (a.productId < b.productId ? -1 : 1))
     await getSkuProductTypes(
       tx,
       actor.tenantId,
-      plan.typeChanges.flatMap((c) => c.skuIds),
+      lockOrder.flatMap((c) => c.skuIds),
       { lock: 'update' },
     )
-    for (const change of plan.typeChanges) {
-      const block = await findTypeChangeBlock(tx, {
-        tenantId: actor.tenantId,
-        skuIds: change.skuIds,
-        from: change.from,
-        to: change.to,
-      })
-      if (block) {
-        throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
-      }
+    const blocked = await findTypeChangeBlocks(tx, actor.tenantId, plan.typeChanges)
+    if (blocked.length > 0) {
+      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
     }
 
     const { version: nextVersion } = await writeMaster(

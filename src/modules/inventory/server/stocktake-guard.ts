@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { AppError } from '~/server/error-classify'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 
 /**
  * Per-outlet advisory lock serialising stocktake creation (exclusive) against quantity-changing
@@ -32,7 +32,7 @@ export async function assertNoOpenStocktake(
     WHERE s.tenant_id = ${tenantId}::uuid
       AND s.outlet_id = ${outletId}::uuid
       AND s.status = 'DRAFT'
-      AND l.sku_id IN (${sql.join(unique.map((id) => sql`${id}::uuid`), sql`, `)})
+      AND l.sku_id IN (${uuidList(unique)})
     ORDER BY s.doc_no
     LIMIT 1`)
   const hit = res.rows[0]

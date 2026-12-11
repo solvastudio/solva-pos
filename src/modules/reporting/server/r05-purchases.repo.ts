@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
 import { addMoney, subMoney, toMoney } from '~/lib/kernel'
-import type { TenantTx } from '~/server/db'
+import { uuidList, type TenantTx } from '~/server/db'
 import {
   REPORT_MAX_TABLE_ROWS,
   type PurchaseSummaryGroupBy,
@@ -32,10 +32,7 @@ interface RawAggRow {
 }
 
 function factsCte(q: PurchaseSummaryQuery) {
-  const outlets = sql.join(
-    q.outletIds.map((id) => sql`${id}::uuid`),
-    sql`, `,
-  )
+  const outlets = uuidList(q.outletIds)
   return sql`
     WITH facts AS (
       SELECT g.supplier_id, l.sku_id,

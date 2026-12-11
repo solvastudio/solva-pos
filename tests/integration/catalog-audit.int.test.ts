@@ -7,7 +7,6 @@ import {
   verifyTenantAuditChain,
   type AuditActorContext,
 } from '~/modules/audit/public'
-import { auditRisk } from '~/modules/audit/shared'
 import {
   __clearHasTransactionsPortForTests,
   addSkuUom,
@@ -15,7 +14,6 @@ import {
   createProduct,
   createUom,
   deleteCategory,
-  deleteProduct,
   deleteUom,
   removeSkuUom,
   setPrice,
@@ -289,7 +287,7 @@ describe('catalog & supplier generic audit engine integration', () => {
     })
 
     // Other product to ensure history isolation
-    const otherProd = await createProduct(owner, {
+    await createProduct(owner, {
       categoryId: catMinuman.id,
       code: 'KP-99',
       name: 'Kopi Tubruk',
@@ -310,16 +308,6 @@ describe('catalog & supplier generic audit engine integration', () => {
     expect(historyActions).toContain('sku.updated')
     expect(historyActions).toContain('price.changed')
     expect(history.rows.every((r) => r.entityId === prodId || r.rootEntityId === prodId)).toBe(true)
-
-    // 10. deleteProduct (using otherProd) -> product.deleted + HIGH risk
-    await deleteProduct(owner, otherProd.product.id)
-    expect(await latestAuditRow(tenantId)).toMatchObject({
-      action: 'product.deleted',
-      entity_id: otherProd.product.id,
-      entity_label: 'Kopi Tubruk',
-      after_data: null,
-    })
-    expect(auditRisk('product.deleted')).toBe('HIGH')
 
     // 13. saveSupplier create, update, deleteSupplier
     const sup = await saveSupplier(idActor, { name: 'PT Kopi', contact: '0811' })

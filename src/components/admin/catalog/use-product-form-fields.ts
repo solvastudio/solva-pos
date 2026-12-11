@@ -7,6 +7,30 @@ export interface DraftAttribute {
   valuesRaw: string
 }
 
+/** Why the variant draft cannot be saved, and which input to mark. */
+export interface VariantProblem {
+  message: string
+  input: 'name' | 'values'
+  /** Index of the row at fault; null when all rows share it (too many combinations). */
+  row: number | null
+}
+
+/**
+ * The input that is still missing: a row with only a name or only values, or the first name when
+ * no row is filled at all. Rows left completely empty are fine.
+ */
+export function findIncompleteDraft(
+  draftAttrs: readonly DraftAttribute[],
+): Pick<VariantProblem, 'input' | 'row'> | null {
+  const filled = draftAttrs.map((a) => ({
+    name: a.name.trim() !== '',
+    values: a.valuesRaw.split(',').some((v) => v.trim() !== ''),
+  }))
+  const half = filled.findIndex((f) => f.name !== f.values)
+  if (half >= 0) return { row: half, input: filled[half]!.name ? 'values' : 'name' }
+  return filled.some((f) => f.name) ? null : { row: 0, input: 'name' }
+}
+
 /** Trims draft attributes and splits their comma-separated values; drops attributes without a name or any value. */
 export function parseDraftAttributes(
   draftAttrs: readonly DraftAttribute[],
