@@ -262,7 +262,7 @@ export function BillPanel({
           <div className="flex justify-between text-ink-soft">
             <span>{t('receipt.subtotal')}</span>
             <span className="font-mono tabular-nums">
-              {formatMoney(totals.calc.netSubtotal, locale)}
+              {formatMoney(toMoney(totals.calc.netSubtotal + totals.calc.billDiscountTotal), locale)}
             </span>
           </div>
           {totals.calc.billDiscountTotal > 0 ? (

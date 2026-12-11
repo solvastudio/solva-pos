@@ -236,6 +236,41 @@ describe('pos/printing/receipt-builder', () => {
     expect(rendered).toBe(golden)
   })
 
+  it('prints the subtotal before the bill discount', () => {
+    const sample = createContoh1Sample()
+    const doc = buildReceipt({
+      ...sample,
+      kind: 'RECEIPT',
+      sale: { ...sample.sale, bill_discount_total: 1_330, net_subtotal: 100_000 },
+      cashierName: 'Dewi',
+    })
+    expect(renderReceiptDocText(doc, 32)).toMatch(/Subtotal +101\.330\nDiskon bill +-1\.330/)
+  })
+
+  it('labels the credit note tax with the original sale profile and rate', () => {
+    const sample = createContoh1Sample()
+    const doc = buildCreditNoteReceipt({
+      creditNote: {
+        cn_no: 'NK-1',
+        original_invoice_no: sample.sale.invoice_no,
+        occurred_at: sample.sale.occurred_at,
+        receipt_locale: 'id-ID',
+        price_tax_mode: 'EXCLUSIVE',
+        net_total: 10_000,
+        tax_total: 1_000,
+        rounding: 0,
+        refund_gross: 11_000,
+      } as Parameters<typeof buildCreditNoteReceipt>[0]['creditNote'],
+      originalSale: { tax_profile: 'PB1', tax_rate: '10.0000' },
+      lines: [],
+      refunds: [],
+      outlet: sample.outlet,
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+    })
+    expect(renderReceiptDocText(doc, 32)).toMatch(/PB1 10% +1\.000/)
+  })
+
   it('F3-K06: receipt uses the outlet snapshot locale (en-US) and per-locale number format; no UI fallback locale', () => {
     const sample = createContoh1Sample()
     const idDoc = buildReceipt({
@@ -383,6 +418,9 @@ describe('pos/printing/receipt-builder', () => {
     expect(nkTxt).toContain('OUT01-POS02-NK-1126-000001')
     expect(nkTxt).toContain('TOTAL RETUR')
     expect(nkTxt).toContain('17.900')
+    // Original sale not on this device: generic label, no empty rate.
+    expect(nkTxt).toContain('Pajak')
+    expect(nkTxt).not.toContain('%')
 
     // Shift recap must hide expectedCash while OPEN, and include it when CLOSED
     const recapData = {

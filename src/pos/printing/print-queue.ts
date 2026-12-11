@@ -134,6 +134,7 @@ async function resolveReceiptDocForJob(
       receiptSetting,
       cashierName: staffMap.get(cnDetails.creditNote.created_by) ?? cnDetails.creditNote.created_by,
       isReprint: job.kind === 'REPRINT',
+      originalSale: origSale?.sale,
     })
   }
 

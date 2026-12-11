@@ -70,4 +70,48 @@ describe('pos/printing/prebill', () => {
     expect(html).toContain('PRA-BILL')
     expect(html).toContain('M05-0003')
   })
+
+  it('prints the subtotal before the bill discount', () => {
+    const items = [
+      {
+        item_name: 'Nasi Goreng',
+        qty: '1',
+        unit_price: 100_050,
+        taxable: true,
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        status: 'ACTIVE' as const,
+        modifiers: [],
+      },
+    ]
+    const bill = { bill_discount_type: 'NOMINAL' as const, bill_discount_pct: null, bill_discount_input: 10_000 }
+    const config = {
+      priceTaxMode: 'EXCLUSIVE' as const,
+      taxProfile: 'NONE' as const,
+      taxRate: '0',
+      serviceChargeEnabled: false,
+      serviceChargeRate: '0',
+      serviceChargeTaxable: true,
+    }
+    const doc = buildPrebillDoc({
+      billRef: 'M05-0004',
+      tableName: 'M05',
+      occurredAt: '2026-11-24T12:00:00.000Z',
+      staffName: 'Rina',
+      customerName: null,
+      items,
+      bill,
+      totals: computeBillTotals({ bill, items, cashRoundingUnit: 100, config }),
+      priceTaxMode: config.priceTaxMode,
+      taxProfile: config.taxProfile,
+      taxRate: config.taxRate,
+      outlet: { name: 'Warung Solva', address: null, phone: null, timezone: 'Asia/Jakarta' },
+      receiptSetting: null,
+      locale: 'id-ID',
+    })
+
+    // 90.050 would round to 90.100 in cash, but the pre-bill shows the exact total only.
+    expect(renderReceiptDocText(doc, 32)).toMatch(/Subtotal +100\.050\nDiskon bill +-10\.000\nTOTAL +90\.050/)
+  })
 })

@@ -1080,6 +1080,7 @@
     "subtotal": "Subtotal",
     "billDiscount": "Diskon bill",
     "serviceCharge": "Service charge",
+    "tax": "Pajak",
     "taxLine": "{{profile}} {{rate}}%",
     "taxInclusiveSuffix": " (termasuk)",
     "rounding": "Pembulatan",

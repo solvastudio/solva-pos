@@ -1080,6 +1080,7 @@
     "subtotal": "Subtotal",
     "billDiscount": "Bill discount",
     "serviceCharge": "Service charge",
+    "tax": "Tax",
     "taxLine": "{{profile}} {{rate}}%",
     "taxInclusiveSuffix": " (incl.)",
     "rounding": "Rounding",

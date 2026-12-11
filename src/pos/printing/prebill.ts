@@ -109,7 +109,8 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
   })
 
   nodes.push({ t: 'sep' })
-  nodes.push({ t: 'row', left: t('receipt.subtotal'), right: formatNumberPlain(input.totals.calc.netSubtotal, locale) })
+  const subtotal = input.totals.calc.netSubtotal + input.totals.calc.billDiscountTotal
+  nodes.push({ t: 'row', left: t('receipt.subtotal'), right: formatNumberPlain(subtotal, locale) })
 
   if (input.totals.calc.billDiscountTotal > 0) {
     nodes.push({ t: 'row', left: t('receipt.billDiscount'), right: formatNumberPlain(-input.totals.calc.billDiscountTotal, locale) })
@@ -125,10 +126,7 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
       right: formatNumberPlain(input.totals.calc.taxAmount, locale),
     })
   }
-  if (input.totals.roundingDelta !== 0) {
-    nodes.push({ t: 'row', left: t('receipt.rounding'), right: formatNumberPlain(input.totals.roundingDelta, locale) })
-  }
-
+  // No rounding row: it applies to cash only (BR-TAX-009) and the payment method is not known yet.
   nodes.push({ t: 'row', left: t('receipt.total'), right: formatNumberPlain(input.totals.calc.grandTotal, locale), bold: true })
   nodes.push({ t: 'sep' })
   nodes.push({ t: 'text', text: t('pos.prebill.notOfficialReceipt'), align: 'center' })

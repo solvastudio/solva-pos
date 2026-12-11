@@ -185,7 +185,8 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
   nodes.push({
     t: 'row',
     left: t('receipt.subtotal'),
-    right: formatNumberPlain(input.sale.net_subtotal, locale),
+    // Before the bill discount, which is listed on its own row below.
+    right: formatNumberPlain(input.sale.net_subtotal + input.sale.bill_discount_total, locale),
   })
 
   if (input.sale.bill_discount_total > 0) {
@@ -292,6 +293,8 @@ export interface BuildCreditNoteReceiptInput {
   > | null
   readonly cashierName: string
   readonly isReprint?: boolean
+  /** Absent when the original sale is not on this device. */
+  readonly originalSale?: Pick<SaleRecord, 'tax_profile' | 'tax_rate'>
 }
 
 export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): ReceiptDoc {
@@ -339,7 +342,12 @@ export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): Rece
   if (input.creditNote.price_tax_mode !== 'INCLUSIVE' && input.creditNote.tax_total > 0) {
     nodes.push({
       t: 'row',
-      left: t('receipt.taxLine', { profile: 'PPN', rate: '' }).trim(),
+      left: input.originalSale
+        ? t('receipt.taxLine', {
+            profile: input.originalSale.tax_profile,
+            rate: formatReceiptTaxRate(input.originalSale.tax_rate),
+          })
+        : t('receipt.tax'),
       right: formatNumberPlain(input.creditNote.tax_total, locale),
     })
   }
