@@ -106,6 +106,112 @@ function mapReleaseBlock(release: ReleaseBlock) {
   }
 }
 
+/** The app error code in a `{ error: { code } }` body; undefined for anything else (e.g. a proxy HTML page). */
+function readErrorCode(body: unknown): string | undefined {
+  if (!body || typeof body !== 'object' || !('error' in body)) return undefined
+  const error = body.error
+  if (!error || typeof error !== 'object') return undefined
+  const code = (error as { code?: unknown }).code
+  return typeof code === 'string' ? code : undefined
+}
+
+function buildRequestInit(credential: string, options: DeviceFetchOptions): RequestInit {
+  const headers = new Headers({
+    Authorization: `Bearer ${credential}`,
+    [HEADER_APP_VERSION]: APP_VERSION,
+    [HEADER_SCHEMA_VERSION]: String(SCHEMA_VERSION),
+    [HEADER_SYNC_PROTOCOL]: String(SYNC_PROTOCOL_VERSION),
+  })
+  if (options.body !== undefined) {
+    headers.set('Content-Type', 'application/json')
+  }
+  const canTimeOut =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+  return {
+    method: options.method ?? 'GET',
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    signal: options.timeoutMs && canTimeOut ? AbortSignal.timeout(options.timeoutMs) : undefined,
+  }
+}
+
+/** HTTP 426: this app version is too old to sync. */
+async function handleUpdateRequired(db: SolvaDb, body: unknown): Promise<DeviceResult<never>> {
+  const release =
+    body && typeof body === 'object' && 'release' in body
+      ? ((body as { release?: ReleaseBlock | null }).release ?? null)
+      : null
+  if (release) {
+    await setMeta(db, 'min_supported', mapReleaseBlock(release))
+  }
+  await persistSyncFlag(db, { update_required: true })
+  return { kind: 'update_required', release }
+}
+
+/** Sync flag to set for each auth code after which the device must be paired again. */
+const TERMINAL_LOCK_FLAG = {
+  DEVICE_REVOKED: 'revoked',
+  CREDENTIAL_EXPIRED: 'credential_expired',
+  TENANT_SUSPENDED: 'tenant_suspended',
+  // The server does not know this credential (e.g. its device row is gone): retrying can never succeed.
+  UNAUTHORIZED: 'unauthorized',
+} as const satisfies Record<TerminalAuthLockCode, string>
+
+/** HTTP 401/403. */
+async function handleAuthFailure(
+  status: number,
+  body: unknown,
+  options: DeviceFetchOptions,
+): Promise<DeviceResult<never>> {
+  const code = readErrorCode(body) as DeviceAuthFailureCode | undefined
+  // Missing app error code (e.g. proxy/WAF HTML 401/403) is treated as transient per §C.
+  if (!code || !KNOWN_AUTH_CODES.has(code)) {
+    return { kind: 'server_error', status }
+  }
+  if (code !== 'FORBIDDEN') {
+    await persistSyncFlag(options.db, { [TERMINAL_LOCK_FLAG[code]]: true })
+    options.onTerminalAuthLock?.(code)
+  }
+  return { kind: 'auth', code }
+}
+
+/** Turns a non-2xx response (other than 429) into a result, setting sync flags where the status demands it. */
+async function handleFailedResponse(
+  status: number,
+  body: unknown,
+  options: DeviceFetchOptions,
+): Promise<DeviceResult<never>> {
+  if (status === 426) return handleUpdateRequired(options.db, body)
+  if (status === 401 || status === 403) return handleAuthFailure(status, body, options)
+  if (status === 400 || status === 422) return { kind: 'invalid' }
+  return { kind: 'server_error', status, code: readErrorCode(body) }
+}
+
+/** Stores the release and schema information the server adds to successful responses. */
+async function storeServerVersionInfo(db: SolvaDb, record: Record<string, unknown>): Promise<void> {
+  if ('release' in record && record.release && typeof record.release === 'object') {
+    const release = record.release as ReleaseBlock
+    await setMeta(db, 'min_supported', mapReleaseBlock(release))
+    const schemaStillSupported = SCHEMA_VERSION >= release.min_supported_schema_version
+    await persistSyncFlag(db, {
+      update_required: !schemaStillSupported,
+      ...(typeof release.max_schema_version === 'number'
+        ? {
+            server_max_schema: release.max_schema_version,
+            server_behind: release.max_schema_version < SCHEMA_VERSION,
+          }
+        : {}),
+    })
+  }
+
+  if (typeof record.max_schema_version === 'number' && record.max_schema_version > 0) {
+    await persistSyncFlag(db, {
+      server_max_schema: record.max_schema_version,
+      server_behind: record.max_schema_version < SCHEMA_VERSION,
+    })
+  }
+}
+
 /**
  * Authenticated device HTTP client attaching Bearer credential & version headers,
  * updating clock samples, release metadata, and auth/schema sync flags automatically.
@@ -125,32 +231,13 @@ export async function deviceFetch<T>(
     return { kind: 'auth', code: 'UNAUTHORIZED' }
   }
 
-  const headers = new Headers({
-    Authorization: `Bearer ${device.credential}`,
-    [HEADER_APP_VERSION]: APP_VERSION,
-    [HEADER_SCHEMA_VERSION]: String(SCHEMA_VERSION),
-    [HEADER_SYNC_PROTOCOL]: String(SYNC_PROTOCOL_VERSION),
-  })
-  if (options.body !== undefined) {
-    headers.set('Content-Type', 'application/json')
-  }
-
+  const init = buildRequestInit(device.credential, options)
   const tSendWall = nowMs()
   const pStart = perfNow()
   let res: Response
 
   try {
-    res = await fetchFn(path, {
-      method: options.method ?? 'GET',
-      headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-      signal:
-        options.timeoutMs &&
-        typeof AbortSignal !== 'undefined' &&
-        typeof AbortSignal.timeout === 'function'
-          ? AbortSignal.timeout(options.timeoutMs)
-          : undefined,
-    })
+    res = await fetchFn(path, init)
   } catch (err) {
     const name = err instanceof Error ? err.name : ''
     if (name === 'TimeoutError' || name === 'AbortError') {
@@ -175,66 +262,8 @@ export async function deviceFetch<T>(
     body = null
   }
 
-  if (res.status === 426) {
-    const release =
-      body && typeof body === 'object' && 'release' in body
-        ? ((body as { release?: ReleaseBlock | null }).release ?? null)
-        : null
-    if (release) {
-      await setMeta(options.db, 'min_supported', mapReleaseBlock(release))
-    }
-    await persistSyncFlag(options.db, { update_required: true })
-    return { kind: 'update_required', release }
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    const errCode =
-      body &&
-      typeof body === 'object' &&
-      'error' in body &&
-      body.error &&
-      typeof body.error === 'object' &&
-      typeof (body.error as { code?: unknown }).code === 'string'
-        ? ((body.error as { code: string }).code as DeviceAuthFailureCode)
-        : null
-
-    // Missing app error code (e.g. proxy/WAF HTML 401/403) is treated as transient per §C.
-    if (!errCode || !KNOWN_AUTH_CODES.has(errCode)) {
-      return { kind: 'server_error', status: res.status }
-    }
-
-    if (errCode === 'DEVICE_REVOKED') {
-      await persistSyncFlag(options.db, { revoked: true })
-      options.onTerminalAuthLock?.('DEVICE_REVOKED')
-    } else if (errCode === 'CREDENTIAL_EXPIRED') {
-      await persistSyncFlag(options.db, { credential_expired: true })
-      options.onTerminalAuthLock?.('CREDENTIAL_EXPIRED')
-    } else if (errCode === 'TENANT_SUSPENDED') {
-      await persistSyncFlag(options.db, { tenant_suspended: true })
-      options.onTerminalAuthLock?.('TENANT_SUSPENDED')
-    } else if (errCode === 'UNAUTHORIZED') {
-      // The server does not know this credential (e.g. its device row is gone): retrying can never succeed.
-      await persistSyncFlag(options.db, { unauthorized: true })
-      options.onTerminalAuthLock?.('UNAUTHORIZED')
-    }
-    return { kind: 'auth', code: errCode }
-  }
-
-  if (res.status === 400 || res.status === 422) {
-    return { kind: 'invalid' }
-  }
-
-  if (res.status >= 500 || !res.ok) {
-    const errCode =
-      body &&
-      typeof body === 'object' &&
-      'error' in body &&
-      body.error &&
-      typeof body.error === 'object' &&
-      typeof (body.error as { code?: unknown }).code === 'string'
-        ? (body.error as { code: string }).code
-        : undefined
-    return { kind: 'server_error', status: res.status, code: errCode }
+  if (!res.ok) {
+    return handleFailedResponse(res.status, body, options)
   }
 
   const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
@@ -246,28 +275,7 @@ export async function deviceFetch<T>(
       serverTimeMs,
     })
   }
-
-  if ('release' in record && record.release && typeof record.release === 'object') {
-    const releaseObj = record.release as ReleaseBlock
-    await setMeta(options.db, 'min_supported', mapReleaseBlock(releaseObj))
-    const schemaStillSupported = SCHEMA_VERSION >= releaseObj.min_supported_schema_version
-    await persistSyncFlag(options.db, {
-      update_required: !schemaStillSupported,
-      ...(typeof releaseObj.max_schema_version === 'number'
-        ? {
-            server_max_schema: releaseObj.max_schema_version,
-            server_behind: releaseObj.max_schema_version < SCHEMA_VERSION,
-          }
-        : {}),
-    })
-  }
-
-  if (typeof record.max_schema_version === 'number' && record.max_schema_version > 0) {
-    await persistSyncFlag(options.db, {
-      server_max_schema: record.max_schema_version,
-      server_behind: record.max_schema_version < SCHEMA_VERSION,
-    })
-  }
+  await storeServerVersionInfo(options.db, record)
 
   return {
     kind: 'ok',
