@@ -84,7 +84,7 @@ export function CancelDraftDialog({ open, kind, id, docNo, onClose, onCanceled }
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           className={cn(
-            'w-full rounded-control border bg-surface px-3 py-2 text-body-sm text-ink focus:border-accent-solid focus:outline-none',
+            'w-full rounded-control border bg-surface px-3 py-2 text-body-sm text-ink focus:border-action focus:outline-none',
             reasonForm.has('reason') ? 'border-2 border-danger-solid' : 'border-line',
           )}
         />

@@ -98,7 +98,7 @@ export function BillItemRow({
                   const next = Math.max(1, numQty - 1)
                   onChangeQty(item.id, String(next))
                 }}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-card border border-line bg-surface-sunken text-ink disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-subtle"
+                className="flex min-h-11 min-w-11 items-center justify-center rounded-card border border-line bg-surface-sunken text-ink disabled:cursor-not-allowed disabled:bg-surface disabled:text-ink-disabled"
               >
                 <Minus className="size-4" aria-hidden="true" />
               </button>

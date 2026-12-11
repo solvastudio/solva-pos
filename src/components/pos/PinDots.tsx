@@ -36,7 +36,7 @@ export function PinDots({
                 filled
                   ? invalid
                     ? 'border-danger-solid bg-danger-solid'
-                    : 'border-accent bg-accent'
+                    : 'border-action bg-action'
                   : invalid
                     ? 'border-danger-solid bg-transparent'
                     : 'border-line-strong bg-transparent',

@@ -141,7 +141,7 @@ export function RecoveryScreen({
           {safeModeHref ? (
             <a
               href={safeModeHref}
-              className="inline-flex h-12 w-full items-center justify-center rounded-input border border-line-strong bg-surface px-5 text-button font-semibold text-ink transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="inline-flex h-12 w-full items-center justify-center rounded-input border border-line-strong bg-surface px-5 text-button font-semibold text-ink transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               {t('error.recovery.safeMode')}
             </a>

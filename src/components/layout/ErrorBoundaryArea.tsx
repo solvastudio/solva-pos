@@ -79,7 +79,7 @@ function ErrorBoundaryFallback({
           {homeHref ? (
             <a
               href={homeHref}
-              className="inline-flex h-12 items-center justify-center rounded-input border border-line-strong bg-surface px-5 text-button font-semibold text-ink transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="inline-flex h-12 items-center justify-center rounded-input border border-line-strong bg-surface px-5 text-button font-semibold text-ink transition-colors hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             >
               {t('error.boundary.home')}
             </a>

@@ -57,7 +57,7 @@ export function StaffPicker({
             className={cn(
               'flex min-h-14 w-full items-center gap-3 rounded-control border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring',
               isSelected
-                ? 'border-accent bg-accent-soft text-ink ring-1 ring-accent'
+                ? 'border-action bg-action-soft text-ink ring-1 ring-action'
                 : 'border-line bg-surface text-ink hover:bg-surface-hover',
             )}
           >

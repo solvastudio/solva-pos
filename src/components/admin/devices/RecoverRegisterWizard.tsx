@@ -271,7 +271,7 @@ export function RecoverRegisterWizard({
             <h3 className="text-body font-semibold text-ink">
               {t('admin.devices.recover.step3Title')}
             </h3>
-            <div className="rounded-control border border-border bg-surface-muted p-3 text-body-sm">
+            <div className="rounded-control border border-line bg-surface-subtle p-3 text-body-sm">
               <p className="font-mono font-medium text-ink">
                 {t('admin.devices.recover.nextInvoiceSeq', {
                   seq: formatSeqPad(preview.invoice.nextSeq),
@@ -287,7 +287,7 @@ export function RecoverRegisterWizard({
                   : t('admin.devices.recover.noGapCreated', { type: 'INVOICE' })}
               </p>
             </div>
-            <div className="rounded-control border border-border bg-surface-muted p-3 text-body-sm">
+            <div className="rounded-control border border-line bg-surface-subtle p-3 text-body-sm">
               <p className="font-mono font-medium text-ink">
                 {t('admin.devices.recover.nextCreditSeq', {
                   seq: formatSeqPad(preview.creditNote.nextSeq),

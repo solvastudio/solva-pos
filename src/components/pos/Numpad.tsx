@@ -95,7 +95,7 @@ export function Numpad({
               disabled={disabled || submitDisabled}
               aria-label={t('pos.numpad.submit')}
               onClick={onSubmit}
-              className="flex min-h-14 min-w-14 size-key w-full items-center justify-center rounded-control bg-accent text-accent-ink font-semibold transition-colors hover:bg-accent-hover active:bg-accent-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
+              className="flex min-h-14 min-w-14 size-key w-full items-center justify-center rounded-control bg-action text-on-action font-semibold transition-colors hover:bg-action-hover active:bg-action-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
             >
               <Check className="size-5" aria-hidden="true" />
             </button>

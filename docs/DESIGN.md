@@ -2187,7 +2187,7 @@ Kartu stok — Susu UHT 1L · OUT01            [01/12/2026 - 07/12/2026 v]  [Exp
 [< Sebelumnya]  Halaman 1  [Berikutnya >]
 ```
 
-- Urut waktu proses server; **Saldo qty/Saldo nilai** = saldo berjalan setelah baris itu. Baris **Penyesuaian HPP** disisipkan menurut waktunya, berlatar `surface-muted`, dengan teks "tidak mengubah saldo" pada kolom saldo.
+- Urut waktu proses server; **Saldo qty/Saldo nilai** = saldo berjalan setelah baris itu. Baris **Penyesuaian HPP** disisipkan menurut waktunya, berlatar `surface-subtle`, dengan teks "tidak mengubah saldo" pada kolom saldo.
 - Filter rentang tanggal bisnis (default 7 hari terakhir), 100 baris per halaman (CMP-29), **Export CSV** (maks. 10.000 baris; lebih dari itu → pesan "Persempit rentang tanggal").
 - Tanpa izin `inventory.view_cost`: kolom Nilai dan Saldo nilai tidak ditampilkan, dan baris Penyesuaian HPP tidak ditampilkan.
 - Pergerakan yang terjadi saat harga modal belum diketahui (BR-HPP-014) menampilkan "—" pada Nilai dan Saldo nilai, bukan Rp0.
