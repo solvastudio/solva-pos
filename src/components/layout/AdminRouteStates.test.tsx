@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
 import { renderWithRouter } from '../../../tests/helpers/render-with-router'
-import { AdminErrorView, AdminNotFoundView, AdminPendingView } from './AdminRouteStates'
+import {
+  AdminErrorView,
+  AdminNotFoundView,
+  AdminPendingView,
+  AdminShellPendingView,
+} from './AdminRouteStates'
 
 beforeEach(async () => {
   await changeLocale('id-ID')
@@ -34,6 +39,23 @@ describe('AdminPendingView', () => {
       url: '/acme/admin/login',
     })
     expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+})
+
+describe('AdminShellPendingView', () => {
+  it('draws the shell frame and announces loading once', async () => {
+    const { container } = await renderWithRouter(<AdminShellPendingView />, {
+      url: '/acme/admin',
+    })
+    expect(container.querySelector('.lg\\:w-sidebar')).not.toBeNull()
+    expect(screen.getAllByText('Memuat…')).toHaveLength(1)
+  })
+
+  it('renders nothing on POS pages', async () => {
+    const { container } = await renderWithRouter(<AdminShellPendingView />, {
+      url: '/acme/pos/sell',
+    })
+    expect(container.firstElementChild).toBeNull()
   })
 })
 

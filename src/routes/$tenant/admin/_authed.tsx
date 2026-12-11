@@ -1,6 +1,10 @@
 import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 import { AdminShell } from '~/components/layout/AdminShell'
-import { AdminErrorView, AdminNotFoundView } from '~/components/layout/AdminRouteStates'
+import {
+  AdminErrorView,
+  AdminNotFoundView,
+  AdminShellPendingView,
+} from '~/components/layout/AdminRouteStates'
 import { ToastProvider } from '~/components/ui'
 import { getSessionFn, type AdminSessionView } from '~/functions/auth/session.fn'
 import { changeLocale, i18next } from '~/i18n'
@@ -101,6 +105,7 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
   },
   notFoundComponent: AdminNotFoundView,
   errorComponent: AdminErrorView,
+  pendingComponent: AdminShellPendingView,
   component: AdminAuthedLayout,
 })
 

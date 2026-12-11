@@ -5,30 +5,77 @@ import { buttonVariants, Button } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
 import { Compass, TriangleAlert } from '~/components/ui/icons'
 import { Skeleton } from '~/components/ui/Skeleton'
+import { parseNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
 import { newLocalRef } from '~/lib/client-errors/local-ref'
 import { logClientError } from '~/lib/client-errors/report-schema'
+import { cn } from '~/lib/cn'
 import { TenantLink } from './TenantLink'
 
 /** `/<slug>/admin/...` pages that render inside the shell (the login page is outside it). */
 const ADMIN_SHELL_PATH = /^\/[^/]+\/admin(?:\/|$)/
 const ADMIN_LOGIN_PATH = /^\/[^/]+\/admin\/login\/?$/
 
+function useIsAdminShellPage(): boolean {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  return ADMIN_SHELL_PATH.test(pathname) && !ADMIN_LOGIN_PATH.test(pathname)
+}
+
 /**
  * Skeleton shown while an admin page loads for longer than the router's pending threshold.
  * It renders nothing outside the admin shell so POS and public routes keep their own behaviour.
  */
 export function AdminPendingView() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  if (!ADMIN_SHELL_PATH.test(pathname) || ADMIN_LOGIN_PATH.test(pathname)) return null
+  if (!useIsAdminShellPage()) return null
 
+  // Only the first block keeps its label, so screen readers hear "loading" once.
   return (
     <div className="flex flex-col gap-6" aria-busy="true">
       <Skeleton className="h-9 w-64" />
       <div className="flex flex-col gap-3">
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
-        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" label="" />
+        <Skeleton className="h-12 w-full" label="" />
+        <Skeleton className="h-12 w-full" label="" />
+        <Skeleton className="h-12 w-full" label="" />
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Pending view for the routes above `AdminShell`: the shell is not mounted while they load, so this
+ * draws a skeleton of its frame (header, sidebar, padded content) around the page skeleton.
+ */
+export function AdminShellPendingView() {
+  if (!useIsAdminShellPage()) return null
+  const collapsed = typeof document !== 'undefined' && parseNavCollapsed(document.cookie)
+
+  return (
+    <div className="min-h-screen bg-app">
+      <div className="flex h-16 items-center justify-between border-b border-line bg-surface px-4 md:px-6">
+        <Skeleton className="h-6 w-40" label="" />
+        <Skeleton className="hidden h-9 w-24 sm:block" label="" />
+      </div>
+      <div
+        className={cn(
+          'fixed top-16 bottom-0 left-0 hidden w-rail flex-col border-r border-line bg-surface md:flex',
+          !collapsed && 'lg:w-sidebar',
+        )}
+      >
+        <div className="border-b border-line p-3">
+          <Skeleton className="h-10 w-full" label="" />
+        </div>
+        <div className="flex flex-col gap-3 p-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <Skeleton key={i} className="h-9 w-full" label="" />
+          ))}
+        </div>
+      </div>
+      <div className={cn('md:pl-rail', !collapsed && 'lg:pl-sidebar')}>
+        <div className="p-4 md:p-6">
+          <div className="mx-auto w-full max-w-screen-xl">
+            <AdminPendingView />
+          </div>
+        </div>
       </div>
     </div>
   )

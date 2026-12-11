@@ -1,4 +1,5 @@
 import { Outlet, createFileRoute, notFound, redirect } from '@tanstack/react-router'
+import { AdminShellPendingView } from '~/components/layout/AdminRouteStates'
 import { NotFoundView } from '~/components/layout/NotFoundView'
 import { SuspendedView } from '~/components/layout/SuspendedView'
 import { resolveTenantFn } from '~/functions/tenant/resolve.fn'
@@ -93,6 +94,7 @@ export const Route = createFileRoute('/$tenant')({
     }
   },
   notFoundComponent: NotFoundView,
+  pendingComponent: AdminShellPendingView,
   component: TenantLayoutComponent,
 })
 
