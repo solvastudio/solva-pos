@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Chip, Field, Input, PencilLine, Plus, Switch, Trash2, useToast } from '~/components/ui'
+import { Button, Chip, Dialog, EmptyState, Field, Input, PencilLine, Plus, Switch, Trash2, useToast } from '~/components/ui'
 import { deleteUomFn, saveUomFn } from '~/functions/catalog/catalog-write.fn'
-import type { UomView } from '~/modules/catalog/shared'
+import { useFormIssues } from '~/hooks/use-form-issues'
+import { createUomSchema, type UomView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 
 export interface UomManagerProps {
@@ -21,8 +22,15 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
   const [name, setName] = useState('')
   const [allowFraction, setAllowFraction] = useState(false)
   const [editing, setEditing] = useState<UomView | null>(null)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [deleting, setDeleting] = useState<UomView | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
+
+  const codeError = !code.trim()
+    ? t('validation.fieldRequired', { field: t('admin.catalog.uomCodeLabel') })
+    : createUomSchema.shape.code.safeParse(code).success
+      ? undefined
+      : t('admin.catalog.uomCodeInvalid')
+  const form = useFormIssues(codeError ? [{ field: 'code', focusId: `${idPrefix}-code` }] : [])
 
   const saveMut = useMutation({
     retry: 0,
@@ -38,12 +46,13 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
         return
       }
       setFormError(null)
+      form.reset()
       setEditing(null)
       setCode('')
       setName('')
       setAllowFraction(false)
       queryClient.invalidateQueries({ queryKey: qk.uoms(tenantSlug) })
-      toast.show({ tone: 'success', message: t('common.save') })
+      toast.show({ tone: 'success', message: t('admin.settings.saved') })
     },
     onError: (err) => setFormError(err.message),
   })
@@ -52,6 +61,7 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
     retry: 0,
     mutationFn: async (id: string) => deleteUomFn({ data: { id } }),
     onSuccess: (res) => {
+      setDeleting(null)
       if (!res.ok) {
         setFormError(t(res.errorKey as never))
         return
@@ -59,22 +69,15 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
       setFormError(null)
       queryClient.invalidateQueries({ queryKey: qk.uoms(tenantSlug) })
     },
-    onError: (err) => setFormError(err.message),
+    onError: (err) => {
+      setDeleting(null)
+      setFormError(err.message)
+    },
   })
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    const nextErrors: Record<string, string> = {}
-    if (!code.trim()) {
-      nextErrors.code = t('validation.fieldRequired', {
-        field: t('admin.catalog.uomCodeLabel'),
-      })
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors)
-      return
-    }
-    setFieldErrors({})
+    if (!form.guard()) return
     saveMut.mutate()
   }
 
@@ -87,16 +90,14 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
             <Field
               label={t('admin.catalog.uomCodeLabel')}
               htmlFor={`${idPrefix}-code`}
-              error={fieldErrors.code}
+              error={form.has('code') ? codeError : undefined}
             >
               <Input
                 id={`${idPrefix}-code`}
                 value={code}
-                invalid={Boolean(fieldErrors.code)}
-                onChange={(e) => {
-                  setCode(e.target.value.toLowerCase())
-                  setFieldErrors((prev) => (prev.code ? { ...prev, code: '' } : prev))
-                }}
+                invalid={form.has('code')}
+                onChange={(e) => setCode(e.target.value.toLowerCase())}
+                maxLength={12}
                 disabled={saveMut.isPending}
               />
             </Field>
@@ -110,6 +111,7 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
                 value={name}
                 placeholder={code.trim() || undefined}
                 onChange={(e) => setName(e.target.value)}
+                maxLength={80}
                 disabled={saveMut.isPending}
               />
             </Field>
@@ -130,6 +132,7 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
                     setCode('')
                     setName('')
                     setAllowFraction(false)
+                    form.reset()
                   }}
                 >
                   {t('common.cancel')}
@@ -153,7 +156,8 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
         </p>
       ) : null}
 
-      <ul className="divide-y divide-line rounded-sm border border-line bg-surface">
+      {uoms.length === 0 ? <EmptyState title={t('admin.catalog.uomEmpty')} className="p-4" /> : null}
+      <ul className="divide-y divide-line rounded-sm border border-line bg-surface empty:hidden">
         {uoms.map((u) => (
           <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -174,6 +178,7 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
                     setCode(u.code)
                     setName(u.name)
                     setAllowFraction(u.allowFraction)
+                    form.reset()
                   }}
                 >
                   <PencilLine className="size-4" />
@@ -183,7 +188,7 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => deleteMut.mutate(u.id)}
+                  onClick={() => setDeleting(u)}
                 >
                   <Trash2 className="size-4" />
                   {t('admin.catalog.deleteAction')}
@@ -193,6 +198,29 @@ export function UomManager({ tenantSlug, uoms, canManage }: UomManagerProps) {
           </li>
         ))}
       </ul>
+
+      <Dialog
+        open={Boolean(deleting)}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null)
+        }}
+        title={t('admin.catalog.deleteAction')}
+      >
+        <p className="text-body text-ink-soft">{deleting ? `${deleting.code} - ${deleting.name}` : null}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={() => setDeleting(null)}>
+            {t('common.cancel')}
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            loading={deleteMut.isPending}
+            onClick={() => deleting && deleteMut.mutate(deleting.id)}
+          >
+            {t('admin.catalog.deleteAction')}
+          </Button>
+        </div>
+      </Dialog>
     </section>
   )
 }

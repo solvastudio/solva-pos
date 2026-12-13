@@ -20,6 +20,7 @@ import {
   type DataTableColumn,
 } from '~/components/ui'
 import { createOutletFn, updateOutletFn } from '~/functions/identity/org.fn'
+import { useFormIssues } from '~/hooks/use-form-issues'
 import { AuditHistoryButton } from '../audit/AuditHistoryButton'
 import {
   createOutletSchema,
@@ -64,7 +65,6 @@ export function OutletsSection({
   const [priceTaxMode, setPriceTaxMode] = useState<PriceTaxMode | ''>('')
   const [taxProfile, setTaxProfile] = useState<TaxProfile>('NONE')
   const [isActive, setIsActive] = useState(true)
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
 
   const saveMutation = useMutation({
@@ -129,7 +129,7 @@ export function OutletsSection({
     setPriceTaxMode(row?.priceTaxMode ?? '')
     setTaxProfile(row?.taxProfile ?? 'NONE')
     setIsActive(row?.isActive ?? true)
-    setFieldErrors({})
+    form.reset()
     setFormError(null)
     setDialogOpen(true)
   }
@@ -142,62 +142,77 @@ export function OutletsSection({
     applyForm(row)
   }
 
+  const entitySelectId = `${formIdPrefix}-out-entity`
+  const codeId = `${formIdPrefix}-out-code`
+  const nameId = `${formIdPrefix}-out-name`
+  const tzId = `${formIdPrefix}-out-tz`
+  const cutoffId = `${formIdPrefix}-out-cutoff`
+  const taxModeId = `${formIdPrefix}-out-tax-mode`
+  const taxProfileId = `${formIdPrefix}-out-tax-profile`
+  const addressId = `${formIdPrefix}-out-address`
+  const phoneId = `${formIdPrefix}-out-phone`
+
+  // Parsed on every render so that, once shown, each message follows its input (DESIGN CMP-28).
+  const schemaResult = editing
+    ? updateOutletSchema.safeParse({
+        id: editing.id,
+        name: name.trim(),
+        address: address.trim() || null,
+        phone: phone.trim() || null,
+        timezone,
+        dayCutoffTime: dayCutoffTime.trim(),
+        isActive,
+      })
+    : createOutletSchema.safeParse({
+        legalEntityId,
+        code: code.trim(),
+        name: name.trim(),
+        address: address.trim() || null,
+        phone: phone.trim() || null,
+        timezone,
+        dayCutoffTime: dayCutoffTime.trim(),
+        priceTaxMode: priceTaxMode || undefined,
+        taxProfile,
+      })
+
+  function issueMessage(key: string): string {
+    const required = (field: string) => t('validation.fieldRequired', { field })
+    const select = (field: string) => t('validation.selectRequired', { field })
+    if (key === 'code') return t('admin.settings.outlet.codeInvalid')
+    if (key === 'legalEntityId') return select(t('admin.settings.outlet.legalEntityLabel'))
+    if (key === 'priceTaxMode') return select(t('admin.settings.outlet.priceTaxModeLabel'))
+    if (key === 'name') return required(t('admin.settings.outlet.nameLabel'))
+    if (key === 'dayCutoffTime') return t('validation.timeHhMm')
+    return t('validation.required')
+  }
+
+  const errors: Record<string, string> = {}
+  for (const issue of schemaResult.error?.issues ?? []) {
+    const key = String(issue.path[0] ?? 'form')
+    errors[key] ??= issueMessage(key)
+  }
+
+  // In on-screen order, so the first failing field takes focus.
+  const focusIds = {
+    legalEntityId: entitySelectId,
+    code: codeId,
+    name: nameId,
+    dayCutoffTime: cutoffId,
+    priceTaxMode: taxModeId,
+    address: addressId,
+    phone: phoneId,
+  }
+  const form = useFormIssues(
+    Object.entries(focusIds)
+      .filter(([field]) => errors[field])
+      .map(([field, focusId]) => ({ field, focusId })),
+  )
+  const fieldError = (field: keyof typeof focusIds) => (form.has(field) ? errors[field] : undefined)
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setFormError(null)
-
-    const schemaResult = editing
-      ? updateOutletSchema.safeParse({
-          id: editing.id,
-          name: name.trim(),
-          address: address.trim() || null,
-          phone: phone.trim() || null,
-          timezone,
-          dayCutoffTime: dayCutoffTime.trim(),
-          isActive,
-        })
-      : createOutletSchema.safeParse({
-          legalEntityId,
-          code: code.trim(),
-          name: name.trim(),
-          address: address.trim() || null,
-          phone: phone.trim() || null,
-          timezone,
-          dayCutoffTime: dayCutoffTime.trim(),
-          priceTaxMode: priceTaxMode || undefined,
-          taxProfile,
-        })
-
-    if (!schemaResult.success) {
-      const nextErrors: Record<string, string> = {}
-      for (const issue of schemaResult.error.issues) {
-        const key = String(issue.path[0] ?? 'form')
-        if (!nextErrors[key]) {
-          if (key === 'code') {
-            nextErrors[key] = t('admin.settings.outlet.codeInvalid')
-          } else if (key === 'legalEntityId') {
-            nextErrors[key] = t('validation.selectRequired', {
-              field: t('admin.settings.outlet.legalEntityLabel'),
-            })
-          } else if (key === 'name') {
-            nextErrors[key] = t('validation.fieldRequired', {
-              field: t('admin.settings.outlet.nameLabel'),
-            })
-          } else if (key === 'dayCutoffTime') {
-            nextErrors[key] = t('validation.timeHhMm')
-          } else if (key === 'priceTaxMode') {
-            nextErrors[key] = t('validation.selectRequired', {
-              field: t('admin.settings.outlet.priceTaxModeLabel'),
-            })
-          } else {
-            nextErrors[key] = t('validation.required')
-          }
-        }
-      }
-      setFieldErrors(nextErrors)
-      return
-    }
-    setFieldErrors({})
+    if (!form.guard() || !schemaResult.success) return
     saveMutation.mutate()
   }
 
@@ -212,11 +227,13 @@ export function OutletsSection({
   ]
 
   const entityOptions = entities.map((e) => ({ value: e.id, label: e.name }))
-  const taxProfileOptions = [
-    { value: 'NONE', label: t('admin.settings.outlet.taxNone') },
-    { value: 'PPN', label: t('admin.settings.outlet.taxPpn') },
-    { value: 'PB1', label: t('admin.settings.outlet.taxPb1') },
-  ]
+  const isPkp = (entityId: string) => entities.some((e) => e.id === entityId && e.isPkp)
+  // PPN needs a PKP entity (FR-TNT-002). PPN_PB1 is only reachable by changing an existing outlet.
+  const profiles = isPkp(legalEntityId) ? (['NONE', 'PPN', 'PB1'] as const) : (['NONE', 'PB1'] as const)
+  const taxProfileOptions = profiles.map((p) => ({
+    value: p,
+    label: t(`admin.settings.tax.profile${p}`),
+  }))
 
   const columns: readonly DataTableColumn<OutletView>[] = [
     {
@@ -253,7 +270,7 @@ export function OutletsSection({
       header: t('admin.settings.outlet.colTax'),
       cell: (row) => (
         <span className="inline-flex items-center rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-label-sm font-medium text-ink">
-          {row.taxProfile}
+          {t(`admin.settings.tax.profile${row.taxProfile}`)}
         </span>
       ),
     },
@@ -310,15 +327,6 @@ export function OutletsSection({
     },
   ]
 
-  const entitySelectId = `${formIdPrefix}-out-entity`
-  const codeId = `${formIdPrefix}-out-code`
-  const nameId = `${formIdPrefix}-out-name`
-  const tzId = `${formIdPrefix}-out-tz`
-  const cutoffId = `${formIdPrefix}-out-cutoff`
-  const taxModeId = `${formIdPrefix}-out-tax-mode`
-  const taxProfileId = `${formIdPrefix}-out-tax-profile`
-  const addressId = `${formIdPrefix}-out-address`
-  const phoneId = `${formIdPrefix}-out-phone`
 
   return (
     <section aria-labelledby="outlets-heading" className="flex flex-col gap-4">
@@ -393,15 +401,18 @@ export function OutletsSection({
               <Field
                 label={t('admin.settings.outlet.legalEntityLabel')}
                 htmlFor={entitySelectId}
-                error={fieldErrors.legalEntityId}
+                error={fieldError('legalEntityId')}
               >
                 <Select
                   id={entitySelectId}
                   value={legalEntityId}
-                  onValueChange={setLegalEntityId}
+                  onValueChange={(v) => {
+                    setLegalEntityId(v)
+                    if (taxProfile === 'PPN' && !isPkp(v)) setTaxProfile('NONE')
+                  }}
                   options={entityOptions}
                   placeholder={t('admin.settings.outlet.legalEntityPlaceholder')}
-                  invalid={Boolean(fieldErrors.legalEntityId)}
+                  invalid={form.has('legalEntityId')}
                   size="md"
                 />
               </Field>
@@ -411,14 +422,14 @@ export function OutletsSection({
               label={t('admin.settings.outlet.codeLabel')}
               htmlFor={codeId}
               hint={t('admin.settings.outlet.codeHint')}
-              error={fieldErrors.code}
+              error={fieldError('code')}
             >
               <Input
                 id={codeId}
                 controlSize="md"
                 value={code}
                 disabled={Boolean(editing)}
-                invalid={Boolean(fieldErrors.code)}
+                invalid={form.has('code')}
                 className="font-mono uppercase"
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
                 maxLength={10}
@@ -428,13 +439,13 @@ export function OutletsSection({
             <Field
               label={t('admin.settings.outlet.nameLabel')}
               htmlFor={nameId}
-              error={fieldErrors.name}
+              error={fieldError('name')}
             >
               <Input
                 id={nameId}
                 controlSize="md"
                 value={name}
-                invalid={Boolean(fieldErrors.name)}
+                invalid={form.has('name')}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={120}
               />
@@ -453,13 +464,13 @@ export function OutletsSection({
             <Field
               label={t('admin.settings.outlet.cutoffLabel')}
               htmlFor={cutoffId}
-              error={fieldErrors.dayCutoffTime}
+              error={fieldError('dayCutoffTime')}
             >
               <Input
                 id={cutoffId}
                 controlSize="md"
                 value={dayCutoffTime}
-                invalid={Boolean(fieldErrors.dayCutoffTime)}
+                invalid={form.has('dayCutoffTime')}
                 className="font-mono tabular-nums"
                 onChange={(e) => setDayCutoffTime(e.target.value)}
                 maxLength={5}
@@ -471,9 +482,11 @@ export function OutletsSection({
                 <Field
                   label={t('admin.settings.outlet.priceTaxModeLabel')}
                   htmlFor={taxModeId}
-                  error={fieldErrors.priceTaxMode}
+                  error={fieldError('priceTaxMode')}
                 >
                   <Radio
+                    id={taxModeId}
+                    invalid={form.has('priceTaxMode')}
                     ariaLabel={t('admin.settings.outlet.priceTaxModeLabel')}
                     value={priceTaxMode}
                     onValueChange={(v) => setPriceTaxMode(v as PriceTaxMode)}
@@ -484,7 +497,11 @@ export function OutletsSection({
                   />
                 </Field>
 
-                <Field label={t('admin.settings.outlet.taxProfileLabel')} htmlFor={taxProfileId}>
+                <Field
+                  label={t('admin.settings.outlet.taxProfileLabel')}
+                  htmlFor={taxProfileId}
+                  hint={isPkp(legalEntityId) ? undefined : t('admin.settings.outlet.ppnRequiresPkp')}
+                >
                   <Select
                     id={taxProfileId}
                     value={taxProfile}
@@ -492,6 +509,9 @@ export function OutletsSection({
                     options={taxProfileOptions}
                     size="md"
                   />
+                  {isPkp(legalEntityId) && taxProfile === 'NONE' ? (
+                    <p className="text-caption text-warning-ink">{t('admin.settings.tax.pkpUntaxedWarning')}</p>
+                  ) : null}
                 </Field>
               </>
             ) : null}
@@ -499,13 +519,13 @@ export function OutletsSection({
             <Field
               label={t('admin.settings.outlet.addressLabel')}
               htmlFor={addressId}
-              error={fieldErrors.address}
+              error={fieldError('address')}
             >
               <Input
                 id={addressId}
                 controlSize="md"
                 value={address}
-                invalid={Boolean(fieldErrors.address)}
+                invalid={form.has('address')}
                 onChange={(e) => setAddress(e.target.value)}
                 maxLength={400}
               />
@@ -514,13 +534,13 @@ export function OutletsSection({
             <Field
               label={t('admin.settings.outlet.phoneLabel')}
               htmlFor={phoneId}
-              error={fieldErrors.phone}
+              error={fieldError('phone')}
             >
               <Input
                 id={phoneId}
                 controlSize="md"
                 value={phone}
-                invalid={Boolean(fieldErrors.phone)}
+                invalid={form.has('phone')}
                 onChange={(e) => setPhone(e.target.value)}
                 maxLength={40}
               />

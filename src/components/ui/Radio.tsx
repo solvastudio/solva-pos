@@ -15,6 +15,9 @@ export interface RadioProps {
   ariaLabel: string
   disabled?: boolean
   className?: string
+  /** Lets a form move focus to the group. */
+  id?: string
+  invalid?: boolean
 }
 
 export function Radio({
@@ -24,11 +27,15 @@ export function Radio({
   ariaLabel,
   disabled = false,
   className,
+  id,
+  invalid = false,
 }: RadioProps) {
   const baseId = useId()
 
   return (
     <RadixRadioGroup.Root
+      id={id}
+      aria-invalid={invalid || undefined}
       value={value}
       onValueChange={onValueChange}
       aria-label={ariaLabel}
@@ -44,7 +51,10 @@ export function Radio({
               id={itemId}
               value={opt.value}
               disabled={isDisabled}
-              className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-line-input bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 data-[state=checked]:border-action disabled:border-line disabled:bg-surface-sunken disabled:cursor-not-allowed"
+              className={cn(
+                'flex size-6 shrink-0 items-center justify-center rounded-full border-2 bg-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 data-[state=checked]:border-action disabled:border-line disabled:bg-surface-sunken disabled:cursor-not-allowed',
+                invalid ? 'border-danger-solid' : 'border-line-input',
+              )}
             >
               <RadixRadioGroup.Indicator className="flex items-center justify-center">
                 <span className="size-3 rounded-full bg-action" aria-hidden="true" />
