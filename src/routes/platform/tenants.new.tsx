@@ -1,8 +1,13 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { z } from 'zod'
+import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { PlatformShell } from '~/components/layout/PlatformShell'
 import { Button, Card, Check, CircleAlert, Field, Input, Select } from '~/components/ui'
+import { buttonVariants } from '~/components/ui/Button'
+import { useFormIssues } from '~/hooks/use-form-issues'
+import { validateSlug } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 
 interface CreatedTenantSummary {
@@ -16,6 +21,19 @@ interface CreatedTenantSummary {
     appUserId: string
   }
 }
+
+const ownerEmailSchema = z.string().trim().email().max(254)
+
+/** Element to focus for each field, in the order the fields appear. */
+const FIELD_IDS = {
+  name: 'tenant-name',
+  slug: 'tenant-slug',
+  ownerName: 'owner-name',
+  ownerEmail: 'owner-email',
+  businessType: 'tenant-business-type',
+} as const
+
+type FieldName = keyof typeof FIELD_IDS
 
 export const Route = createFileRoute('/platform/tenants/new')({
   component: PlatformNewTenantPage,
@@ -51,12 +69,37 @@ function PlatformNewTenantPage() {
       .catch(() => window.location.assign('/platform/login'))
   }, [])
 
+  // Same rules as createTenant on the server, so a mistake is shown next to its field.
+  const required = (field: string) => t('validation.fieldRequired', { field })
+  const slugCheck = validateSlug(slug)
+  const errors: Record<FieldName, string | undefined> = {
+    name: name.trim() ? undefined : required(t('platform.create.nameLabel')),
+    slug: !slug
+      ? required(t('platform.create.slugLabel'))
+      : slugCheck.ok
+        ? undefined
+        : t(slugCheck.reason === 'RESERVED' ? 'platform.create.slugReserved' : 'platform.create.slugInvalid'),
+    ownerName: ownerDisplayName.trim() ? undefined : required(t('platform.create.ownerNameLabel')),
+    ownerEmail: !ownerEmail.trim()
+      ? required(t('platform.create.ownerEmailLabel'))
+      : ownerEmailSchema.safeParse(ownerEmail).success
+        ? undefined
+        : t('validation.emailInvalid'),
+    businessType: businessType
+      ? undefined
+      : t('validation.selectRequired', { field: t('platform.create.businessTypeLabel') }),
+  }
+  const issues = useFormIssues<FieldName>(
+    (Object.keys(FIELD_IDS) as FieldName[])
+      .filter((field) => errors[field])
+      .map((field) => ({ field, focusId: FIELD_IDS[field] })),
+  )
+  const shownError = (field: FieldName) => (issues.has(field) ? errors[field] : undefined)
+  const dirty = !created && Boolean(name || slug || ownerDisplayName || ownerEmail || businessType)
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!businessType) {
-      setErrorMessage(t('platform.create.businessTypeRequired'))
-      return
-    }
+    if (!issues.guard()) return
     setErrorMessage(null)
     setSubmitting(true)
 
@@ -98,6 +141,7 @@ function PlatformNewTenantPage() {
 
   return (
     <PlatformShell operatorEmail={operatorEmail} activeSection="create">
+      <DirtyBlocker dirty={dirty} />
       <div className="max-w-dialog-lg">
         <Link
           to="/platform"
@@ -167,9 +211,11 @@ function PlatformNewTenantPage() {
                 label={t('platform.create.nameLabel')}
                 hint={t('platform.create.nameHint')}
                 htmlFor="tenant-name"
+                error={shownError('name')}
               >
                 <Input
                   id="tenant-name"
+                  invalid={issues.has('name')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   disabled={submitting}
@@ -182,9 +228,11 @@ function PlatformNewTenantPage() {
                 label={t('platform.create.slugLabel')}
                 hint={t('platform.create.slugHint')}
                 htmlFor="tenant-slug"
+                error={shownError('slug')}
               >
                 <Input
                   id="tenant-slug"
+                  invalid={issues.has('slug')}
                   className="font-mono"
                   value={slug}
                   onChange={(e) => setSlug(e.target.value)}
@@ -199,9 +247,11 @@ function PlatformNewTenantPage() {
                 <p className="mt-0.5 truncate font-mono text-body-sm text-ink">{adminUrlPreview}</p>
               </div>
 
-              <Field label={t('platform.create.ownerNameLabel')} htmlFor="owner-name">
+              <Field label={t('platform.create.ownerNameLabel')} htmlFor="owner-name"
+                error={shownError('ownerName')}>
                 <Input
                   id="owner-name"
+                  invalid={issues.has('ownerName')}
                   value={ownerDisplayName}
                   onChange={(e) => setOwnerDisplayName(e.target.value)}
                   disabled={submitting}
@@ -210,9 +260,11 @@ function PlatformNewTenantPage() {
                 />
               </Field>
 
-              <Field label={t('platform.create.ownerEmailLabel')} htmlFor="owner-email">
+              <Field label={t('platform.create.ownerEmailLabel')} htmlFor="owner-email"
+                error={shownError('ownerEmail')}>
                 <Input
                   id="owner-email"
+                  invalid={issues.has('ownerEmail')}
                   type="email"
                   value={ownerEmail}
                   onChange={(e) => setOwnerEmail(e.target.value)}
@@ -225,9 +277,11 @@ function PlatformNewTenantPage() {
                 label={t('platform.create.businessTypeLabel')}
                 hint={t('platform.create.businessTypeHint')}
                 htmlFor="tenant-business-type"
+                error={shownError('businessType')}
               >
                 <Select
                   id="tenant-business-type"
+                  invalid={issues.has('businessType')}
                   value={businessType}
                   onValueChange={setBusinessType}
                   placeholder={t('platform.create.businessTypePlaceholder')}
@@ -240,9 +294,14 @@ function PlatformNewTenantPage() {
                 />
               </Field>
 
-              <Button type="submit" loading={submitting} disabled={!businessType} className="mt-2">
-                {t('platform.create.submit')}
-              </Button>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button type="submit" loading={submitting}>
+                  {t('platform.create.submit')}
+                </Button>
+                <Link to="/platform" className={buttonVariants({ variant: 'secondary' })}>
+                  {t('common.cancel')}
+                </Link>
+              </div>
             </form>
           </Card>
         )}
