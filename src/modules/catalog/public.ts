@@ -45,6 +45,7 @@ export {
   listIngredientOptions,
   registerRecipeCostReaderPort,
   saveRecipe,
+  clearRecipes,
   type RecipeCostReaderPort,
 } from './server/recipe.service'
 export {

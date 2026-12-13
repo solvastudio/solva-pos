@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IncomingBillsList } from '~/components/pos/fnb/IncomingBillsList'
 import { formatTimeHhMm } from '~/components/pos/fnb/TableCard'
@@ -8,12 +8,9 @@ import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
 import { cn } from '~/lib/cn'
 import type { BootResult } from '~/pos/boot/boot'
-import { listLocalBills, observeLocalBills } from '~/pos/data/bill.repo'
-import { listBillSnapshots, observeBillSnapshots } from '~/pos/data/bill-snapshot.repo'
-import { listActiveTables } from '~/pos/data/table.repo'
-import type { BillRecord, BillSnapshotRecord, FnbTableRecord } from '~/pos/db/types'
 import { canAccept } from '~/pos/domain/bill-guards'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
+import { useTablesAndBills } from '~/pos/hooks/use-tables-and-bills'
 import { acceptBillClient } from '~/pos/sync/handover-client'
 
 export interface BillsListScreenProps {
@@ -25,11 +22,9 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const { tables, localBills, snapshots } = useTablesAndBills(shell.db, shell.device?.outlet_id)
   const { syncState } = useSyncState()
 
-  const [tables, setTables] = useState<FnbTableRecord[]>([])
-  const [localBills, setLocalBills] = useState<BillRecord[]>([])
-  const [snapshots, setSnapshots] = useState<BillSnapshotRecord[]>([])
   const [filter, setFilter] = useState<'MINE' | 'OTHER'>('MINE')
   const [acceptingBillId, setAcceptingBillId] = useState<string | null>(null)
   const [acceptError, setAcceptError] = useState<string | null>(null)
@@ -37,40 +32,6 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
   const isOnline = syncState.conn !== 'OFFLINE'
   const regId = shell.device?.register_id ?? ''
   const regType = shell.device?.register_type === 'WAITER' ? 'WAITER' : 'CASHIER'
-
-  useEffect(() => {
-    const db = shell.db
-    const dev = shell.device
-    if (!db || !dev) return
-    let cancelled = false
-
-    void Promise.all([
-      listActiveTables(db, dev.outlet_id),
-      listLocalBills(db),
-      listBillSnapshots(db),
-    ]).then(([tbls, locals, snaps]) => {
-      if (cancelled) return
-      setTables(tbls)
-      setLocalBills(locals)
-      setSnapshots(snaps)
-    })
-
-    const subLocal = observeLocalBills(db).subscribe({
-      next: (rows) => {
-        if (!cancelled) setLocalBills(rows)
-      },
-    })
-    const subSnap = observeBillSnapshots(db).subscribe({
-      next: (rows) => {
-        if (!cancelled) setSnapshots(rows)
-      },
-    })
-    return () => {
-      cancelled = true
-      subLocal.unsubscribe()
-      subSnap.unsubscribe()
-    }
-  }, [shell.db, shell.device])
 
   const tableCodeById = useMemo(
     () => new Map(tables.map((tbl) => [tbl.id, tbl.code])),

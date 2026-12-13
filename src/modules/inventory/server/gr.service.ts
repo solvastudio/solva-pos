@@ -378,6 +378,28 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
     const supplierInvoiceDate = input.supplierInvoiceDate ?? null
     const note = input.note?.trim() ? input.note.trim() : null
 
+    // Everything a draft save writes, whether the draft is new or already stored.
+    const draft = {
+      supplierId: input.supplierId,
+      supplierRef: inv.supplierRef,
+      noInvoiceReason: inv.noInvoiceReason,
+      supplierInvoiceDate,
+      note,
+      docDiscountType: docDisc.discountType,
+      docDiscountPct: docDisc.discountPct,
+      docDiscountInput: docDisc.discountInput,
+      docDiscountAmount: costs.docDiscountAmount,
+      grossTotal: costs.grossTotal,
+      lineDiscountTotal: costs.lineDiscountTotal,
+      chargesTotal: costs.chargesTotal,
+      ppnAmount: costs.ppnAmount,
+      pricesIncludePpn,
+      invoiceTotal: costs.invoiceTotal,
+      allocMode,
+      totalValue: costs.totalValue,
+      businessDate: bd,
+    }
+
     let id: string
     let docNo: string
     if (input.id) {
@@ -394,27 +416,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
       await tx.delete(grChargeTable).where(and(eq(grChargeTable.tenantId, actor.tenantId), eq(grChargeTable.goodsReceiptId, id)))
       await tx
         .update(grTable)
-        .set({
-          supplierId: input.supplierId,
-          supplierRef: inv.supplierRef,
-          noInvoiceReason: inv.noInvoiceReason,
-          supplierInvoiceDate,
-          note,
-          docDiscountType: docDisc.discountType,
-          docDiscountPct: docDisc.discountPct,
-          docDiscountInput: docDisc.discountInput,
-          docDiscountAmount: costs.docDiscountAmount,
-          grossTotal: costs.grossTotal,
-          lineDiscountTotal: costs.lineDiscountTotal,
-          chargesTotal: costs.chargesTotal,
-          ppnAmount: costs.ppnAmount,
-          pricesIncludePpn,
-          invoiceTotal: costs.invoiceTotal,
-          allocMode,
-          totalValue: costs.totalValue,
-          businessDate: bd,
-          updatedAt: nowIso,
-        })
+        .set({ ...draft, updatedAt: nowIso })
         .where(and(eq(grTable.tenantId, actor.tenantId), eq(grTable.id, id)))
     } else {
       id = idGen.newId()
@@ -426,25 +428,8 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
         outletTimezone: await getOutletTimezone(tx, actor.tenantId, input.outletId),
         docNo,
         status: 'DRAFT',
-        businessDate: bd,
         createdBy: actor.appUserId,
-        supplierId: input.supplierId,
-        supplierRef: inv.supplierRef,
-        noInvoiceReason: inv.noInvoiceReason,
-        supplierInvoiceDate,
-        note,
-        docDiscountType: docDisc.discountType,
-        docDiscountPct: docDisc.discountPct,
-        docDiscountInput: docDisc.discountInput,
-        docDiscountAmount: costs.docDiscountAmount,
-        grossTotal: costs.grossTotal,
-        lineDiscountTotal: costs.lineDiscountTotal,
-        chargesTotal: costs.chargesTotal,
-        ppnAmount: costs.ppnAmount,
-        pricesIncludePpn,
-        invoiceTotal: costs.invoiceTotal,
-        allocMode,
-        totalValue: costs.totalValue,
+        ...draft,
       })
     }
 

@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { saveRecipeSchema, type SaveRecipeInput } from '~/lib/contracts'
+import { clearRecipesSchema, saveRecipeSchema, type SaveRecipeInput } from '~/lib/contracts'
 import { D, normalizeQty } from '~/lib/kernel'
 import { appendAudit } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
@@ -118,6 +118,91 @@ export async function getRecipeForMenuSku(
   })
 }
 
+/** Replaces the recipe of one menu SKU and audits it, inside the caller's transaction. */
+async function replaceRecipe(
+  tx: TenantTx,
+  actor: CatalogActor,
+  parsed: SaveRecipeInput,
+  nowIso: string,
+  deps?: CatalogServiceDeps,
+): Promise<void> {
+  const menuMeta = await findMenuSkuMeta(tx, actor.tenantId, parsed.menuSkuId)
+  if (!menuMeta) {
+    throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
+  }
+  if (parsed.items.length > 0) {
+    await assertTenantAllowsFnb(tx, actor.tenantId)
+  }
+
+  const ingredientsMeta = await findIngredientSkusMeta(
+    tx,
+    actor.tenantId,
+    parsed.items.map((i) => i.ingredientSkuId),
+  )
+
+  const validation = validateRecipe(parsed.menuSkuId, parsed.items, {
+    menuProductType: menuMeta.productType,
+    menuUsedAsIngredient: menuMeta.usedAsIngredient,
+    ingredientsBySkuId: ingredientsMeta,
+  })
+
+  if (!validation.ok) {
+    const firstErr = validation.errors[0]
+    const ingredientMeta = firstErr?.ingredientSkuId
+      ? ingredientsMeta.get(firstErr.ingredientSkuId)
+      : undefined
+    // A RETAIL ingredient that still stores a recipe from its F&B days (BR-RCP-001, BR-CAT-043).
+    if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
+      throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
+    }
+    throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
+  }
+
+  const beforeRows = await listRecipeRowsForMenuSku(tx, actor.tenantId, parsed.menuSkuId)
+  const normalizedToInsert = validation.normalizedItems.map((item) => ({
+    id: newIdFrom(deps),
+    ingredientSkuId: item.ingredientSkuId,
+    qty: normalizeQty(item.qty),
+  }))
+
+  await softDeleteRecipeRowsForMenuSku(
+    tx,
+    actor.tenantId,
+    parsed.menuSkuId,
+    actor.appUserId,
+    nowIso,
+  )
+  await insertRecipeRows(
+    tx,
+    actor.tenantId,
+    parsed.menuSkuId,
+    normalizedToInsert,
+    actor.appUserId,
+    nowIso,
+  )
+
+  await appendAudit(
+    tx,
+    {
+      actorUserId: actor.appUserId,
+      action: 'recipe.changed',
+      entityType: 'recipe',
+      entityId: parsed.menuSkuId,
+      beforeData: {
+        items: beforeRows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
+      },
+      afterData: {
+        items: normalizedToInsert.map((r) => ({
+          ingredientSkuId: r.ingredientSkuId,
+          qty: r.qty,
+        })),
+      },
+      occurredAt: nowIso,
+    },
+    { newId: () => newIdFrom(deps), nowIso: () => nowIso },
+  )
+}
+
 export async function saveRecipe(
   actor: CatalogActor,
   rawInput: SaveRecipeInput,
@@ -128,84 +213,26 @@ export async function saveRecipe(
   const nowIso = nowIsoFrom(deps)
 
   return withTenant(actor.tenantId, async (tx) => {
-    const menuMeta = await findMenuSkuMeta(tx, actor.tenantId, parsed.menuSkuId)
-    if (!menuMeta) {
-      throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
-    }
-    if (parsed.items.length > 0) {
-      await assertTenantAllowsFnb(tx, actor.tenantId)
-    }
-
-    const ingredientsMeta = await findIngredientSkusMeta(
-      tx,
-      actor.tenantId,
-      parsed.items.map((i) => i.ingredientSkuId),
-    )
-
-    const validation = validateRecipe(parsed.menuSkuId, parsed.items, {
-      menuProductType: menuMeta.productType,
-      menuUsedAsIngredient: menuMeta.usedAsIngredient,
-      ingredientsBySkuId: ingredientsMeta,
-    })
-
-    if (!validation.ok) {
-      const firstErr = validation.errors[0]
-      const ingredientMeta = firstErr?.ingredientSkuId
-        ? ingredientsMeta.get(firstErr.ingredientSkuId)
-        : undefined
-      // A RETAIL ingredient that still stores a recipe from its F&B days (BR-RCP-001, BR-CAT-043).
-      if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
-        throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
-      }
-      throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
-    }
-
-    const beforeRows = await listRecipeRowsForMenuSku(tx, actor.tenantId, parsed.menuSkuId)
-    const normalizedToInsert = validation.normalizedItems.map((item) => ({
-      id: newIdFrom(deps),
-      ingredientSkuId: item.ingredientSkuId,
-      qty: normalizeQty(item.qty),
-    }))
-
-    await softDeleteRecipeRowsForMenuSku(
-      tx,
-      actor.tenantId,
-      parsed.menuSkuId,
-      actor.appUserId,
-      nowIso,
-    )
-    await insertRecipeRows(
-      tx,
-      actor.tenantId,
-      parsed.menuSkuId,
-      normalizedToInsert,
-      actor.appUserId,
-      nowIso,
-    )
-
-    await appendAudit(
-      tx,
-      {
-        actorUserId: actor.appUserId,
-        action: 'recipe.changed',
-        entityType: 'recipe',
-        entityId: parsed.menuSkuId,
-        beforeData: {
-          items: beforeRows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
-        },
-        afterData: {
-          items: normalizedToInsert.map((r) => ({
-            ingredientSkuId: r.ingredientSkuId,
-            qty: r.qty,
-          })),
-        },
-        occurredAt: nowIso,
-      },
-      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-    )
-
+    await replaceRecipe(tx, actor, parsed, nowIso, deps)
     const afterRows = await listRecipeRowsForMenuSku(tx, actor.tenantId, parsed.menuSkuId)
     return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows)
+  })
+}
+
+/** Empties several recipes in one transaction, so a failure leaves all of them as they were. */
+export async function clearRecipes(
+  actor: CatalogActor,
+  rawInput: { menuSkuIds: string[] },
+  deps?: CatalogServiceDeps,
+): Promise<void> {
+  requireCatalogPermission(actor)
+  const { menuSkuIds } = parseOrThrow(clearRecipesSchema, rawInput, 'Invalid recipe input')
+  const nowIso = nowIsoFrom(deps)
+
+  await withTenant(actor.tenantId, async (tx) => {
+    for (const menuSkuId of menuSkuIds) {
+      await replaceRecipe(tx, actor, { menuSkuId, items: [] }, nowIso, deps)
+    }
   })
 }
 

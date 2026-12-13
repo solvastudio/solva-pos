@@ -302,7 +302,7 @@ export function BillPanel({
               <span>
                 {t('receipt.taxLine', {
                   profile: taxProfile,
-                  rate: taxRate.replace(/\.?0+$/, ''),
+                  rate: formatTaxRate(taxRate),
                 })}
               </span>
               <span className="font-mono tabular-nums">

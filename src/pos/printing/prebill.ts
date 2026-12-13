@@ -147,10 +147,9 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
     input.priceTaxMode !== 'INCLUSIVE' &&
     (input.totals.calc.taxAmount > 0 || Number(input.taxRate) > 0)
   ) {
-    const rateClean = input.taxRate.includes('.') ? input.taxRate.replace(/\.?0+$/, '') : input.taxRate
     nodes.push({
       t: 'row',
-      left: t('receipt.taxLine', { profile: input.taxProfile, rate: rateClean }),
+      left: t('receipt.taxLine', { profile: input.taxProfile, rate: formatTaxRate(input.taxRate) }),
       right: formatNumberPlain(input.totals.calc.taxAmount, locale),
     })
   }

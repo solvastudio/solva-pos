@@ -1,11 +1,11 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { addQty, allocateLR, cmpQty, parseQty, toMoney, ZERO } from '~/lib/kernel'
-import { calcLineDiscount, calcLineGross } from '~/lib/sales-calc'
+import { addQty, cmpQty, parseQty } from '~/lib/kernel'
 import { getOutletTimezone } from '~/modules/identity/public'
 import { CommandRejected, type CommandContext } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import {
+  allocateSplitDiscounts,
   BillMergedPayloadSchema,
   BillSplitPayloadSchema,
   mergeSimilarItems,
@@ -36,17 +36,6 @@ async function allocateDeviceSeqBase(tx: TenantTx, tenantId: string, deviceId: s
       AND device_id = ${deviceId}::uuid
   `)
   return Number(res.rows[0]?.max_seq ?? 0)
-}
-
-function sumActiveItemNet(item: BillProjectionItem): number {
-  const gross = calcLineGross(toMoney(item.unitPrice), parseQty(item.qty))
-  const disc =
-    item.discountType === 'PERCENT' && item.discountPct !== null
-      ? calcLineDiscount(gross, { kind: 'PERCENT', percent: item.discountPct })
-      : item.discountType === 'NOMINAL' && item.discountInput !== null
-        ? calcLineDiscount(gross, { kind: 'NOMINAL', amount: toMoney(item.discountInput) })
-        : ZERO
-  return gross - disc
 }
 
 /**
@@ -114,10 +103,8 @@ export async function executeBillSplit(
 
   // Validate full item/qty partition coverage when ITEM or QTY mode.
   const movedSums = new Map<string, ReturnType<typeof parseQty>>()
-  const specsBySourceItem = new Map<string, { childIdx: number; qty: string; itemId: string }[]>()
   if (payload.split_mode !== 'EQUAL') {
-    for (let ci = 0; ci < payload.children.length; ci += 1) {
-      const child = payload.children[ci]!
+    for (const child of payload.children) {
       for (const spec of child.items) {
         const src = activeItems.get(spec.source_bill_item_id)
         if (!src) {
@@ -130,12 +117,6 @@ export async function executeBillSplit(
         const prevSum = movedSums.get(spec.source_bill_item_id)
         const specQty = parseQty(spec.qty)
         movedSums.set(spec.source_bill_item_id, prevSum ? parseQty(addQty(prevSum, specQty)) : specQty)
-        let list = specsBySourceItem.get(spec.source_bill_item_id)
-        if (!list) {
-          list = []
-          specsBySourceItem.set(spec.source_bill_item_id, list)
-        }
-        list.push({ childIdx: ci, qty: spec.qty, itemId: spec.item_id })
       }
     }
 
@@ -151,52 +132,15 @@ export async function executeBillSplit(
     }
   }
 
-  // Compute nominal line discount allocations per split spec when an active item with NOMINAL discount splits across children.
-  const specLineDiscountByItemId = new Map<string, number | null>()
-  if (payload.split_mode !== 'EQUAL') {
-    for (const [srcId, srcItem] of activeItems.entries()) {
-      const specs = specsBySourceItem.get(srcId) ?? []
-      if (srcItem.discountType === 'NOMINAL' && srcItem.discountInput !== null) {
-        if (specs.length === 1) {
-          specLineDiscountByItemId.set(specs[0]!.itemId, srcItem.discountInput)
-        } else {
-          const weights = specs.map((sp) => Math.max(1, calcLineGross(toMoney(srcItem.unitPrice), parseQty(sp.qty))))
-          const allocs = allocateLR(toMoney(srcItem.discountInput), weights)
-          specs.forEach((sp, idx) => specLineDiscountByItemId.set(sp.itemId, allocs[idx]!))
-        }
-      } else {
-        specs.forEach((sp) => specLineDiscountByItemId.set(sp.itemId, null))
-      }
-    }
-  }
-
-  // Compute per-child bill discount for ITEM / QTY splits (PERCENT inherits; NOMINAL allocates LR).
-  let childBillNominalDiscounts: readonly (number | null)[] = payload.children.map(
-    () => parentState.billDiscountInput,
-  )
-  if (payload.split_mode !== 'EQUAL' && parentState.billDiscountType === 'NOMINAL' && parentState.billDiscountInput !== null) {
-    const childNets = payload.children.map((c) => {
-      let sum = 0
-      for (const sp of c.items) {
-        const src = activeItems.get(sp.source_bill_item_id)!
-        const discAmt = specLineDiscountByItemId.get(sp.item_id) ?? src.discountInput
-        const mock: BillProjectionItem = {
-          ...src,
-          qty: sp.qty,
-          discountInput: discAmt,
-        }
-        sum += sumActiveItemNet(mock)
-      }
-      return sum
-    })
-    const totalChildNet = childNets.reduce((a, b) => a + b, 0)
-    const capped = toMoney(Math.min(parentState.billDiscountInput, totalChildNet))
-    if (totalChildNet > 0 && capped > 0) {
-      childBillNominalDiscounts = allocateLR(capped, childNets)
-    } else {
-      childBillNominalDiscounts = payload.children.map(() => 0)
-    }
-  }
+  // An equal split shares the total, so no item or discount is divided.
+  const shares =
+    payload.split_mode === 'EQUAL'
+      ? null
+      : allocateSplitDiscounts(
+          activeItems,
+          payload.children,
+          parentState.billDiscountType === 'NOMINAL' ? parentState.billDiscountInput : null,
+        )
 
   // 1. Update parent bill -> status = 'SPLIT' (keep splitMode null on EQUAL to satisfy ck_bill__equal_share_fields)
   await tx
@@ -301,7 +245,9 @@ export async function executeBillSplit(
         billDiscountType: parentState.billDiscountType,
         billDiscountPct: parentState.billDiscountPct,
         billDiscountInput:
-          parentState.billDiscountType === 'NOMINAL' ? (childBillNominalDiscounts[index] ?? 0) : null,
+          parentState.billDiscountType === 'NOMINAL'
+            ? (shares?.billDiscounts?.[index] ?? parentState.billDiscountInput ?? 0)
+            : null,
         billDiscountApprovedBy: parentState.billDiscountApprovedBy,
         customerName: child.customer_name !== undefined ? child.customer_name : parentState.customerName,
         customerPhone: child.customer_phone !== undefined ? child.customer_phone : parentState.customerPhone,
@@ -323,7 +269,7 @@ export async function executeBillSplit(
     const { child, childEventId } = entry
     for (const sp of child.items) {
       const src = activeItems.get(sp.source_bill_item_id)!
-      const lineDiscInput = specLineDiscountByItemId.get(sp.item_id) ?? src.discountInput
+      const lineDiscInput = shares?.lineDiscounts.get(sp.item_id) ?? src.discountInput
       childItemRows.push(
         buildBillItemInsertRow({
           tenantId,
