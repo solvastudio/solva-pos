@@ -191,6 +191,65 @@ describe('pos/domain/computeEqualShareTotals', () => {
     expect(
       computeEqualShareTotals({ ...base, parentItems: [parentItems[3]!], shareIndex: 1 }),
     ).toBeNull()
-    expect(computeEqualShareTotals({ ...base, parentItems, shareIndex: 3 })).toBeNull()
+    expect(computeEqualShareTotals({ ...base, parentItems, parentBill, shareIndex: 3 })).toBeNull()
+  })
+
+  it('computes PPN_PB1 dual-tax bill totals (V-80) using taxLookup', () => {
+    const dualConfig = {
+      priceTaxMode: 'EXCLUSIVE' as const,
+      taxProfile: 'PPN_PB1' as const,
+      taxRate: '0',
+      ppnRate: '11.0000',
+      pb1Rate: '10.0000',
+      serviceChargeEnabled: true,
+      serviceChargeRate: '5.0000',
+      serviceChargeTaxable: true,
+    }
+    const items = [
+      {
+        product_id: 'p-pb1',
+        qty: '1',
+        unit_price: 20000,
+        taxable: true,
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        status: 'ACTIVE' as const,
+      },
+      {
+        product_id: 'p-ppn',
+        qty: '1',
+        unit_price: 10000,
+        taxable: true,
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        status: 'ACTIVE' as const,
+      },
+      {
+        product_id: 'p-ex',
+        qty: '1',
+        unit_price: 5000,
+        taxable: false,
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        status: 'ACTIVE' as const,
+      },
+    ]
+    const lookup = (id: string | null | undefined) =>
+      id === 'p-pb1' ? 'PB1' : id === 'p-ppn' ? 'PPN' : id === 'p-ex' ? 'EXEMPT' : 'UNRESOLVED'
+
+    const view = computeBillTotals({
+      bill: { bill_discount_type: null, bill_discount_pct: null, bill_discount_input: null },
+      items,
+      config: dualConfig,
+      cashRoundingUnit: 0,
+      taxLookup: lookup,
+    })
+
+    expect(view.calc.serviceCharge).toBe(1000)
+    expect(view.calc.taxAmount).toBe(3200)
+    expect(view.calc.grandTotal).toBe(39200)
   })
 })

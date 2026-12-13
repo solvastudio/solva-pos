@@ -1,7 +1,12 @@
 import '@tanstack/react-start/server-only'
 
 export { cashCashier, cashMovement } from './server/schema'
-export { getShiftForCommand, type ShiftCommandSummary } from './server/shift.repo'
+export {
+  countOpenShiftsInOutlet,
+  countOpenShiftsInTenant,
+  getShiftForCommand,
+  type ShiftCommandSummary,
+} from './server/shift.repo'
 export { openShiftCommandHandler } from './server/open-shift.command'
 export { recordCashMovementCommandHandler } from './server/cash-movement.command'
 export { closeShiftCommandHandler } from './server/close-shift.command'

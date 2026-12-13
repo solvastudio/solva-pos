@@ -114,7 +114,7 @@ async function wrap(ui: ReactNode) {
 }
 
 const CATEGORIES: CategoryView[] = [
-  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0 },
+  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0, taxCode: null },
 ]
 const UOMS: UomView[] = [
   { id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false },
@@ -132,6 +132,7 @@ function makeDetail(overrides: Partial<AdminProductDetail['product']> = {}, coun
       baseUomId: 'u1',
       trackStock: false,
       taxable: true,
+      taxCode: null,
       isActive: true,
       isOpenPrice: false,
       isSellable: true,

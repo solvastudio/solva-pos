@@ -296,6 +296,7 @@ function buildChildBill(
     created_at_device: env.createdAtDevice,
     occurred_at: env.occurredAt,
     business_date: env.businessDate,
+    outlet_timezone: parent.outlet_timezone ?? env.outlet.timezone,
     closed_at: null,
     sync_status: 'PENDING',
   }
@@ -365,7 +366,11 @@ async function writeChildBill(
     device_seq: child.deviceSeq,
     staff_id: childBill.created_by,
     event_type: 'BILL_OPENED',
-    payload: { table_id: child.tableId, bill_ref: child.billRef },
+    payload: {
+      table_id: child.tableId,
+      bill_ref: child.billRef,
+      ...(childBill.outlet_timezone ? { outlet_timezone: childBill.outlet_timezone } : {}),
+    },
     reason_code: null,
     reason_text: null,
     created_at_device: env.createdAtDevice,

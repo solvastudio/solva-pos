@@ -55,6 +55,7 @@ vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
     ...actual,
     previewConvertToSingleFn: (...args: Parameters<typeof actual.previewConvertToSingleFn>) =>
       previewConvertToSingleMock(...args),
+    getDualTaxStateFn: vi.fn(async () => ({ hasDualTaxOutlet: false })),
   }
 })
 
@@ -78,7 +79,7 @@ afterEach(() => {
 })
 
 const CATEGORIES: CategoryView[] = [
-  { id: 'c1', parentId: null, name: 'Beverages', sortOrder: 0 },
+  { id: 'c1', parentId: null, name: 'Beverages', sortOrder: 0, taxCode: null },
 ]
 
 const UOMS: UomView[] = [
@@ -182,6 +183,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -321,6 +323,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: false,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -466,6 +469,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -534,6 +538,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -578,6 +583,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -636,6 +642,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,
@@ -688,6 +695,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         baseUomId: 'u1',
         trackStock: true,
         taxable: true,
+        taxCode: null,
         isActive: true,
         isOpenPrice: false,
         isSellable: true,

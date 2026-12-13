@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import type { FinalizeSalePayloadV2, SaleLineModifierInput } from '~/lib/contracts'
 import { runtimeIdGenerator as saleRepoIdGen } from '~/lib/runtime-id'
+import { getOutletTimezone } from '~/modules/identity/public'
 import type { CommandContext } from '~/modules/sync/public'
 import { uuidList, type TenantTx } from '~/server/db'
 import type { LineTypeSnapshot } from './line-type-snapshot'
@@ -32,6 +33,7 @@ export async function insertSaleFacts(
     clockOffsetMs: s.clock_offset_ms,
     occurredAt: s.occurred_at,
     businessDate: s.business_date,
+    outletTimezone: s.outlet_timezone ?? (await getOutletTimezone(tx, ctx.device.tenantId, ctx.device.outletId)),
     receivedAt: ctx.receivedAtIso,
     commandId: ctx.commandId,
     schemaVersion: ctx.schemaVersion,
@@ -53,6 +55,8 @@ export async function insertSaleFacts(
     serviceChargeTaxable: s.service_charge_taxable,
     cashRoundingUnit: s.cash_rounding_unit,
     taxRateId: s.tax_rate_id,
+    ppnRate: s.ppn_rate ?? null,
+    pb1Rate: s.pb1_rate ?? null,
     receiptLocale: s.receipt_locale,
     legalEntityNpwp: s.legal_entity_npwp,
     legalEntityIsPkp: s.legal_entity_is_pkp,
@@ -98,6 +102,7 @@ export async function insertSaleFacts(
       priceSource: l.price_source,
       isOpenPrice: l.is_open_price,
       taxable: l.taxable,
+      taxCode: l.tax_code ?? null,
       productType: lineTypes.get(l.id)?.productType ?? null,
       trackStock: lineTypes.get(l.id)?.trackStock ?? null,
       discountType: l.discount_type,

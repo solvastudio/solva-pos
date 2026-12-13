@@ -177,7 +177,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
             {sale.status === 'VOID' && sale.voided_at ? (
               <Card className="border-danger-line bg-danger-soft p-4 text-body font-medium text-danger-ink">
                 {t('pos.history.voidBanner', {
-                  date: new Date(sale.voided_at).toLocaleString(locale),
+                  date: new Date(sale.voided_at).toLocaleString(locale, {
+                    timeZone: sale.outlet_timezone || shell.outlet?.timezone,
+                  }),
                 })}
                 {sale.void_reason_text ? ` — ${sale.void_reason_text}` : ''}
               </Card>
@@ -209,7 +211,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                 </span>
                 <span className="text-ink-soft">{t('pos.history.timeLabel')}</span>
                 <span className="text-right text-ink">
-                  {new Date(sale.occurred_at).toLocaleString(locale)}
+                  {new Date(sale.occurred_at).toLocaleString(locale, {
+                    timeZone: sale.outlet_timezone || shell.outlet?.timezone,
+                  })}
                 </span>
               </div>
 

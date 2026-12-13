@@ -13,9 +13,11 @@ import { getOutlet, listActivePaymentMethods, listActiveStaff, listRegisters } f
 import { setMeta } from '~/pos/data/meta.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import { buildCartFromBill } from '~/pos/domain/bill-payment'
+import { findUnresolvedBillItems } from '~/pos/domain/bill-tax'
 import type { DetailedPaymentEntry } from '~/pos/domain/build-finalize-payload'
 import type { CartState } from '~/pos/domain/cart'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
+import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 import { useCart } from '~/pos/hooks/use-cart'
 import { useShift } from '~/pos/hooks/use-shift'
 import { exportPending, triggerBlobDownload } from '~/pos/maintenance/export-pending'
@@ -43,9 +45,11 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
 
   const retailCart = useCart((s) => s.cart)
   const { openShift } = useShift(db, device?.register_id ?? null)
+  const taxLookup = useBillTaxLookup(db, device?.outlet_id ?? null)
 
   const [billCart, setBillCart] = useState<CartState | null>(null)
   const [billLoaded, setBillLoaded] = useState(!billId)
+  const [unresolvedNames, setUnresolvedNames] = useState<string | null>(null)
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [staffName, setStaffName] = useState('')
   const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
@@ -86,6 +90,20 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           setBillLoaded(true)
           return
         }
+        if (cfg.config.taxProfile === 'PPN_PB1' && !taxLookup) {
+          return
+        }
+        const unresolved = findUnresolvedBillItems(
+          cfg.config.taxProfile,
+          billWithItems.items.filter((i) => i.status === 'ACTIVE'),
+          taxLookup,
+        )
+        if (unresolved.length > 0) {
+          setUnresolvedNames(unresolved.map((u) => u.item_name).join(', '))
+          setBillLoaded(true)
+          return
+        }
+        setUnresolvedNames(null)
         const parentBillWithItems =
           billWithItems.bill.split_mode === 'EQUAL' && billWithItems.bill.parent_bill_id
             ? await getLocalBillWithItems(db, billWithItems.bill.parent_bill_id)
@@ -106,6 +124,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
             cashRoundingUnit: cfg.cashRoundingUnit,
             taxRateId: cfg.taxRateId,
             nowIso,
+            taxLookup,
           }),
         )
         setBillLoaded(true)
@@ -114,7 +133,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
     return () => {
       cancelled = true
     }
-  }, [billId, db, device, navigate, openShift?.id])
+  }, [billId, db, device, navigate, openShift?.id, taxLookup])
 
   const activeCart = billId ? billCart : retailCart
 
@@ -228,7 +247,22 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           </div>
         </div>
       ) : null}
-      {billLoaded && activeCart ? (
+      {unresolvedNames && billId ? (
+        <div className="mx-auto mt-6 flex w-full max-w-lg flex-col gap-3 rounded-lg border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
+          <p>{t('pos.pay.taxUnresolved', { names: unresolvedNames })}</p>
+          <div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
+            >
+              {t('pos.pay.backToCart')}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      {!unresolvedNames && billLoaded && activeCart ? (
         <PaymentScreen
           cart={activeCart}
           paymentMethods={paymentMethods}

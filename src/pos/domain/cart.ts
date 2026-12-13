@@ -8,8 +8,9 @@ import {
   type Money,
   type Qty,
 } from '~/lib/kernel'
-import type { DiscountInput, SaleCalc, SaleCalcInput, SaleConfigSnapshot } from '~/lib/sales-calc'
-import type { PriceResolution } from '~/modules/catalog/shared'
+import type { DiscountInput, LineTaxCode, SaleCalc, SaleCalcInput, SaleConfigSnapshot, ShareGroupCalc } from '~/lib/sales-calc'
+import type { EffectiveTax, PriceResolution } from '~/modules/catalog/shared'
+import { resolveItemTax } from './item-tax'
 
 export type CartPriceSource = 'OUTLET' | 'TENANT_DEFAULT' | 'OPEN_PRICE'
 
@@ -39,6 +40,10 @@ export interface CartLine {
   readonly priceSource: CartPriceSource
   readonly isOpenPrice: boolean
   readonly taxable: boolean
+  /** Tax charged on this line under PPN_PB1; null for single-tax profiles and tax-free lines (BR-TAX-012). */
+  readonly taxCode?: LineTaxCode | null
+  /** Index into `cart.equalShare.groups` for a SHARE line under PPN_PB1 (BR-SPL-025). */
+  readonly shareGroupIndex?: number
   /**
    * Product type / track_stock snapshot taken when the line entered the cart (BR-CAT-044).
    * Optional: lines restored from older drafts may lack it; the payload then sends null.
@@ -68,6 +73,7 @@ export interface EqualShareCartSnapshot {
   readonly shareIndex: number
   readonly shareCount: number
   readonly calc: Omit<SaleCalc, 'lines'>
+  readonly groups?: readonly ShareGroupCalc[]
 }
 
 export interface CartState {
@@ -96,6 +102,8 @@ export interface ResolvedCartItem {
   readonly uomCode: string
   readonly conversionFactor: string | Qty
   readonly taxable: boolean
+  /** Tax resolved from the product and its category chain; absent only in older callers (treated as unresolved under PPN_PB1). */
+  readonly effectiveTax?: EffectiveTax
   readonly productType: 'RETAIL' | 'MENU_FNB'
   readonly trackStock: boolean
   readonly allowFraction: boolean
@@ -112,6 +120,7 @@ export type CartMutationErrorCode =
   | 'INVALID_PRICE'
   | 'INVALID_DISCOUNT'
   | 'INVALID_CUSTOMER'
+  | 'TAX_UNRESOLVED'
 
 export type CartResult =
   | { readonly ok: true; readonly cart: CartState }
@@ -178,6 +187,8 @@ export function addItem(
   if (item.price.kind === 'NO_PRICE') {
     return { ok: false, error: 'NO_PRICE' }
   }
+  const itemTax = resolveItemTax(cart.config.taxProfile, item)
+  if (!itemTax.ok) return { ok: false, error: itemTax.error }
 
   let unitPrice: Money
   let priceSource: CartPriceSource
@@ -246,7 +257,8 @@ export function addItem(
     unitPrice,
     priceSource,
     isOpenPrice,
-    taxable: item.taxable,
+    taxable: itemTax.taxable,
+    taxCode: itemTax.taxCode,
     productType: item.productType,
     trackStock: item.trackStock,
     allowFraction: item.allowFraction,
@@ -457,6 +469,7 @@ export function toCalcInput(cart: CartState): SaleCalcInput {
     qty: l.qty,
     unitPrice: l.unitPrice,
     taxable: l.taxable,
+    ...(l.taxCode ? { taxCode: l.taxCode } : {}),
     isOpenPrice: l.isOpenPrice,
     discount: mapDiscountInput(l.discount),
   }))

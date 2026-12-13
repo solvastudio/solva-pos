@@ -18,7 +18,7 @@ import {
   type Qty,
 } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { nowIsoFrom } from '~/server/service-deps'
@@ -277,6 +277,7 @@ export async function saveGraDraft(
         id,
         tenantId: actor.tenantId,
         outletId: gr.outletId,
+        outletTimezone: await getOutletTimezone(tx, actor.tenantId, gr.outletId),
         docNo,
         status: 'DRAFT',
         businessDate: bd,

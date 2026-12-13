@@ -45,6 +45,7 @@ export function ImportWizard({
   canExport = true,
 }: ImportWizardProps) {
   const { t } = useTranslation()
+  const translate = t as (k: string, p?: Record<string, string>) => string
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -76,7 +77,7 @@ export function ImportWizard({
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
@@ -98,7 +99,7 @@ export function ImportWizard({
     onSuccess: (res) => {
       setConfirmOpen(false)
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)

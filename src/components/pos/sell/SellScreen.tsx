@@ -18,12 +18,13 @@ import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { CircleAlert, TriangleAlert } from '~/components/ui/icons'
 import { toMoney } from '~/lib/kernel'
-import { BARCODE_MAX_LENGTH, type PriceResolution } from '~/modules/catalog/shared'
+import { BARCODE_MAX_LENGTH, resolveEffectiveTax, type PriceResolution } from '~/modules/catalog/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import { createCatalogScanDeps, findByBarcode } from '~/pos/data/catalog.repo'
 import { recordUnknownBarcode } from '~/pos/data/unknown-barcode.repo'
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 import type { CartDiscount, CartLine, ResolvedCartItem } from '~/pos/domain/cart'
+import { resolveItemTax } from '~/pos/domain/item-tax'
 import { useCart, useCartLines, useSelectedCartLineId } from '~/pos/hooks/use-cart'
 import { useCartTotals } from '~/pos/hooks/use-cart-totals'
 import { useSellShortcuts } from '~/pos/hooks/use-shortcuts'
@@ -75,7 +76,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const totals = useCartTotals()
 
   const { catalog, loadFailed: catalogLoadFailed } = useSellCatalog(db, device?.outlet_id ?? null)
-  const { categories, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap } = catalog
+  const { categories, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap, categoryTax } = catalog
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
@@ -126,6 +127,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const handleResolvedAdd = useCallback(
     (resolved: ResolvedCartItem) => {
       setFeedbackError(null)
+      const taxCheck = resolveItemTax(posCartStore.getState().cart.config.taxProfile, resolved)
+      if (!taxCheck.ok) {
+        setFeedbackError(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
+        return
+      }
       if (resolved.price.kind === 'OPEN_PRICE') {
         setOpenPriceModal({
           mode: 'ADD',
@@ -139,7 +145,9 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         setFeedbackError(
           res.error === 'NO_PRICE'
             ? t('pos.scan.noPrice', { name: resolved.itemName })
-            : t('pos.cart.qtyErrorInvalid'),
+            : res.error === 'TAX_UNRESOLVED'
+              ? t('pos.sell.taxUnresolved', { name: resolved.itemName })
+              : t('pos.cart.qtyErrorInvalid'),
         )
       }
     },
@@ -197,21 +205,31 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
         uomCode: matchedOpt.uom.code,
         conversionFactor: scanRes.conversionFactor,
         taxable: matchedItem?.product.taxable ?? true,
+        effectiveTax: matchedItem
+          ? resolveEffectiveTax(
+              {
+                taxable: matchedItem.product.taxable,
+                taxCode: matchedItem.product.tax_code ?? null,
+                categoryId: matchedItem.product.category_id,
+              },
+              categoryTax,
+            )
+          : 'UNRESOLVED',
         productType: scanRes.productType,
         trackStock: scanRes.trackStock,
         allowFraction: matchedOpt.uom.allow_fraction,
         price: scanRes.price,
       })
     },
-    [catalogItems, db, device, handleResolvedAdd, t, uomOptionsBySku],
+    [catalogItems, categoryTax, db, device, handleResolvedAdd, t, uomOptionsBySku],
   )
 
   useWedgeScanner(handleBarcodeScan, () => setSearchQuery(''))
 
   const buildItemForSku = useCallback(
     (product: ProductRecord, sku: SkuRecord, price: PriceResolution): ResolvedCartItem | null =>
-      buildCartItemForSku(product, sku, price, uomOptionsBySku.get(sku.id) ?? []),
-    [uomOptionsBySku],
+      buildCartItemForSku(product, sku, price, uomOptionsBySku.get(sku.id) ?? [], categoryTax),
+    [categoryTax, uomOptionsBySku],
   )
 
   const addItemForSku = useCallback(

@@ -75,4 +75,47 @@ describe('pos/domain/config-snapshot', () => {
 
     expect(res).toEqual({ ok: false, reason: 'TAX_RATE_NOT_CONFIGURED' })
   })
+
+  it('resolves PPN_PB1 with separate ppnRate/pb1Rate, rejects when one is missing, and falls back unknown profiles to NONE', () => {
+    const dualRes = resolveOutletConfigSnapshot({
+      outlet: { ...BASE_OUTLET, tax_profile: 'PPN_PB1' },
+      businessDate: '2026-11-20',
+      taxRates: [
+        { id: 'r1', tax_code: 'PPN', outlet_id: null, outlet_key: '*', effective_from: '2026-01-01', rate: '11.0000' },
+        { id: 'r2', tax_code: 'PB1', outlet_id: null, outlet_key: '*', effective_from: '2026-01-01', rate: '10.0000' },
+      ],
+    })
+    expect(dualRes).toEqual({
+      ok: true,
+      cashRoundingUnit: 100,
+      taxRateId: null,
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: true,
+        serviceChargeRate: '5.0000',
+        serviceChargeTaxable: true,
+      },
+    })
+
+    const missingOne = resolveOutletConfigSnapshot({
+      outlet: { ...BASE_OUTLET, tax_profile: 'PPN_PB1' },
+      businessDate: '2026-11-20',
+      taxRates: [
+        { id: 'r1', tax_code: 'PPN', outlet_id: null, outlet_key: '*', effective_from: '2026-01-01', rate: '11.0000' },
+      ],
+    })
+    expect(missingOne).toEqual({ ok: false, reason: 'TAX_RATE_NOT_CONFIGURED' })
+
+    const unknown = resolveOutletConfigSnapshot({
+      outlet: { ...BASE_OUTLET, tax_profile: 'XYZ' as unknown as 'NONE' },
+      businessDate: '2026-11-20',
+      taxRates: [],
+    })
+    expect(unknown.ok).toBe(true)
+    if (unknown.ok) expect(unknown.config.taxProfile).toBe('NONE')
+  })
 })

@@ -6,7 +6,7 @@ import { resolveDocDateWindow } from './stock-doc-window'
 import { addQty, cmpQty, isUuid, mulQty, mulRound, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { selectTaxRate } from '~/lib/sales-calc'
-import { getTaxRateHistory, requireActorAnyPermission, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { getOutletTimezone, getTaxRateHistory, requireActorAnyPermission, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { nowIsoFrom } from '~/server/service-deps'
@@ -423,6 +423,7 @@ export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput)
         id,
         tenantId: actor.tenantId,
         outletId: input.outletId,
+        outletTimezone: await getOutletTimezone(tx, actor.tenantId, input.outletId),
         docNo,
         status: 'DRAFT',
         businessDate: bd,

@@ -8,6 +8,7 @@ import {
   BILL_SPLIT_MODE,
   BILL_STATUS,
   CASH_MOVEMENT_DIRECTION,
+  CATEGORY_TAX_CODE,
   COMMAND_TYPE,
   DATA_FLAG_STATUS,
   DISCOUNT_TYPE,
@@ -19,6 +20,7 @@ import {
   ITEM_AVAILABILITY_STATUS,
   MEMBERSHIP_STATUS,
   OUTBOX_STATUS,
+  OUTLET_TIMEZONE,
   PAYMENT_METHOD_KIND,
   PRICE_SOURCE,
   PRICE_TAX_MODE,
@@ -42,8 +44,10 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
   it('matches all required enums verbatim against the schema document', () => {
     expect(TENANT_STATUS).toEqual(['ACTIVE', 'SUSPENDED', 'CLOSED'])
     expect(REGISTER_TYPE).toEqual(['CASHIER', 'WAITER'])
-    expect(TAX_PROFILE).toEqual(['NONE', 'PPN', 'PB1'])
+    expect(TAX_PROFILE).toEqual(['NONE', 'PPN', 'PB1', 'PPN_PB1'])
     expect(TAX_CODE).toEqual(['PPN', 'PB1'])
+    expect(CATEGORY_TAX_CODE).toEqual(['PPN', 'PB1', 'EXEMPT'])
+    expect(OUTLET_TIMEZONE).toEqual(['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'])
     expect(PRICE_TAX_MODE).toEqual(['INCLUSIVE', 'EXCLUSIVE'])
     expect(PAYMENT_METHOD_KIND).toEqual(['CASH', 'NON_CASH'])
     expect(PRODUCT_TYPE).toEqual(['RETAIL', 'MENU_FNB'])

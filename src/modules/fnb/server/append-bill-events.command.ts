@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { parseCommandPayload, type AppendBillEventsPayloadV2 } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
 import { filterMissingCatalogRefs, findMissingModifierId } from '~/modules/catalog/public'
-import { findMissingAppUserId, findTenantBusinessType } from '~/modules/identity/public'
+import { findMissingAppUserId, findTenantBusinessType, getOutletTimezone } from '~/modules/identity/public'
 import {
   CommandRejected,
   createDataFlags,
@@ -349,6 +349,7 @@ export const appendBillEventsCommandHandler: CommandHandler<AppendBillEventsPayl
         commandId: ctx.commandId,
         schemaVersion: first.schema_version,
         appVersion: first.app_version ?? ctx.appVersion,
+        outletTimezone: opened.outlet_timezone ?? (await getOutletTimezone(tx, tenantId, outletId)),
       })
       prevState = emptyBill(payload.bill_id)
     } else {

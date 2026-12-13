@@ -15,6 +15,7 @@ export interface TableGridProps {
   selectedArea: string | null
   openOnly: boolean
   searchQuery: string
+  timeZone?: string
   onAreaChange: (area: string | null) => void
   onOpenOnlyChange: (openOnly: boolean) => void
   onSearchChange: (q: string) => void
@@ -28,6 +29,7 @@ export function TableGrid({
   selectedArea,
   openOnly,
   searchQuery,
+  timeZone,
   onAreaChange,
   onOpenOnlyChange,
   onSearchChange,
@@ -148,6 +150,7 @@ export function TableGrid({
                 table={tbl}
                 derived={derived}
                 summaryTotal={totalsByTable?.get(tbl.id) ?? null}
+                timeZone={timeZone}
                 onSelect={onSelectTable}
               />
             )

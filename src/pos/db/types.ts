@@ -267,7 +267,7 @@ export interface OutletRecord extends IdRecord {
   timezone: string
   day_cutoff_time: string
   price_tax_mode: 'INCLUSIVE' | 'EXCLUSIVE' | string
-  tax_profile?: 'NONE' | 'PPN' | 'PB1' | string
+  tax_profile?: 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1' | string
   cash_rounding_unit?: number
   service_charge_enabled?: boolean
   service_charge_rate?: string | number
@@ -302,6 +302,7 @@ export interface ShiftRecord extends IdRecord {
   created_at_device: string
   occurred_at: string
   business_date: string
+  outlet_timezone?: string
   closed_at: string | null
   closed_at_device?: string | null
   count_submitted_at?: string | null
@@ -370,6 +371,7 @@ export interface SaleRecord extends IdRecord {
   clock_offset_ms: number
   occurred_at: string
   business_date: string
+  outlet_timezone?: string
   invoice_no: string
   invoice_prefix: string
   invoice_period: string
@@ -378,8 +380,10 @@ export interface SaleRecord extends IdRecord {
   legal_entity_npwp: string | null
   legal_entity_is_pkp: boolean
   price_tax_mode: 'INCLUSIVE' | 'EXCLUSIVE'
-  tax_profile: 'NONE' | 'PPN' | 'PB1'
+  tax_profile: 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1'
   tax_rate: string
+  ppn_rate?: string
+  pb1_rate?: string
   tax_rate_id: string | null
   service_charge_rate: string
   service_charge_taxable: boolean
@@ -434,6 +438,7 @@ export interface SaleLineRecord extends IdRecord {
   price_source: 'OUTLET' | 'TENANT_DEFAULT' | 'OPEN_PRICE'
   is_open_price: boolean
   taxable: boolean
+  tax_code?: 'NONE' | 'PPN' | 'PB1'
   /** Snapshot copied from the FinalizeSale payload line (BR-CAT-044); absent on older local sales. */
   product_type?: 'RETAIL' | 'MENU_FNB' | null
   track_stock?: boolean | null
@@ -499,6 +504,7 @@ export interface CreditNoteRecord extends IdRecord {
   clock_offset_ms: number
   occurred_at: string
   business_date: string
+  outlet_timezone?: string
   cn_no: string
   cn_prefix: string
   cn_period: string
@@ -645,6 +651,7 @@ export interface CategoryRecord extends IdRecord {
   parent_id: string | null
   name: string
   sort_order: number
+  tax_code?: 'PPN' | 'PB1' | 'EXEMPT' | null
   deleted_at?: string | null
 }
 
@@ -664,6 +671,7 @@ export interface ProductRecord extends IdRecord {
   base_uom_id: string
   track_stock: boolean
   taxable: boolean
+  tax_code?: 'PPN' | 'PB1' | null
   is_active: boolean
   is_open_price: boolean
   /** "Sold at the register" (BR-CAT-046). Missing on rows pulled before Dexie v4: treat as true. */
@@ -779,6 +787,7 @@ export interface BillRecord extends IdRecord {
   device_id: string
   table_id: string
   bill_ref: string
+  outlet_timezone?: string
   status: 'OPEN' | 'PAID' | 'CANCELED' | 'SPLIT' | 'CLOSED_BY_SPLIT' | 'MERGED'
   lease_device_id: string
   lease_register_id: string

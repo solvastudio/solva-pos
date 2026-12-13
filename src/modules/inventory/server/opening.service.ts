@@ -14,7 +14,7 @@ import {
   type Qty,
 } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { ZERO_QTY } from '../domain/costing'
@@ -251,6 +251,7 @@ export async function postOpeningBalance(actor: IdentityAuthActor, input: Openin
       id: input.id,
       tenantId,
       outletId: input.outletId,
+      outletTimezone: await getOutletTimezone(tx, tenantId, input.outletId),
       docNo,
       status: 'DRAFT',
       businessDate,

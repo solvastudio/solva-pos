@@ -57,7 +57,7 @@ export async function queryShiftReport(
       sh.outlet_id,
       o.code AS outlet_code,
       o.name AS outlet_name,
-      o.timezone AS outlet_timezone,
+      sh.outlet_timezone AS outlet_timezone,
       sh.register_id,
       r.code AS register_code,
       r.name AS register_name,

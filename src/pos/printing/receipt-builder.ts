@@ -18,6 +18,8 @@ import type {
   ShiftRecord,
 } from '~/pos/db/types'
 import type { LocalShiftRecap } from '~/pos/domain/local-shift-recap'
+import { formatTaxRate } from '../domain/tax-rows'
+import { dualTaxRows } from './receipt-tax'
 import type { ReceiptDoc, ReceiptNode } from './receipt-doc'
 
 function formatReceiptTimestamp(iso: string, tz: OutletTimezone): string {
@@ -81,10 +83,6 @@ function appendDateCashierNodes(
   })
 }
 
-function formatReceiptTaxRate(rate: string): string {
-  return rate.includes('.') ? rate.replace(/\.?0+$/, '') : rate
-}
-
 function appendFooterNodes(
   nodes: ReceiptNode[],
   receiptSetting: Pick<OutletReceiptSettingRecord, 'footer_text'> | null,
@@ -128,7 +126,7 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
   const locale: LocaleId =
     input.locale ?? (input.sale.receipt_locale === 'en-US' ? 'en-US' : 'id-ID')
   const t = i18next.getFixedT(locale)
-  const tz = (input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
+  const tz = (input.sale.outlet_timezone || input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
   const nodes: ReceiptNode[] = []
 
   if (input.kind === 'REPRINT') {
@@ -155,8 +153,15 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
   }
   nodes.push({ t: 'sep' })
 
+  let hasPpnItem = false
   for (const line of input.lines) {
-    nodes.push({ t: 'text', text: line.item_name, align: 'left' })
+    const isPpnItem = line.line_kind === 'ITEM' && line.tax_code === 'PPN'
+    hasPpnItem ||= isPpnItem
+    nodes.push({
+      t: 'text',
+      text: isPpnItem ? `${line.item_name} ${t('receipt.ppnMark')}` : line.item_name,
+      align: 'left',
+    })
     const qtyText = formatQty(parseQty(line.qty), locale)
     const leftDetail = ` ${qtyText} x ${formatNumberPlain(line.unit_price, locale)}`
     nodes.push({
@@ -205,14 +210,35 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
     })
   }
 
-  if (
+  if (input.sale.tax_profile === 'PPN_PB1') {
+    if (input.sale.price_tax_mode !== 'INCLUSIVE') {
+      const rows = dualTaxRows(input.sale, input.lines)
+      if (rows.length > 0) {
+        for (const r of rows) {
+          nodes.push({
+            t: 'row',
+            left: t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) }),
+            right: formatNumberPlain(r.amount, locale),
+          })
+        }
+      } else if (input.sale.tax_amount > 0) {
+        // Fallback: a total without a per-tax split (never fails printing, AP-10).
+        nodes.push({
+          t: 'row',
+          left: t('receipt.tax'),
+          right: formatNumberPlain(input.sale.tax_amount, locale),
+        })
+      }
+    }
+    if (hasPpnItem) nodes.push({ t: 'text', text: t('receipt.ppnLegend'), align: 'left' })
+  } else if (
     input.sale.tax_profile !== 'NONE' &&
     input.sale.price_tax_mode !== 'INCLUSIVE' &&
     (input.sale.tax_amount > 0 || Number(input.sale.tax_rate) > 0)
   ) {
     const label = t('receipt.taxLine', {
       profile: input.sale.tax_profile,
-      rate: formatReceiptTaxRate(input.sale.tax_rate),
+      rate: formatTaxRate(input.sale.tax_rate),
     })
     nodes.push({
       t: 'row',
@@ -284,7 +310,11 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
 
 export interface BuildCreditNoteReceiptInput {
   readonly creditNote: CreditNoteRecord
-  readonly lines: readonly (CreditNoteLineRecord & { readonly item_name: string; readonly uom_code: string })[]
+  readonly lines: readonly (CreditNoteLineRecord & {
+    readonly item_name: string
+    readonly uom_code: string
+    readonly tax_code?: 'PPN' | 'PB1' | null
+  })[]
   readonly refunds: readonly CreditNoteRefundRecord[]
   readonly outlet: Pick<OutletRecord, 'name' | 'address' | 'phone' | 'timezone'>
   readonly receiptSetting: Pick<
@@ -294,13 +324,13 @@ export interface BuildCreditNoteReceiptInput {
   readonly cashierName: string
   readonly isReprint?: boolean
   /** Absent when the original sale is not on this device. */
-  readonly originalSale?: Pick<SaleRecord, 'tax_profile' | 'tax_rate'>
+  readonly originalSale?: Pick<SaleRecord, 'tax_profile' | 'tax_rate' | 'ppn_rate' | 'pb1_rate'>
 }
 
 export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): ReceiptDoc {
   const locale: LocaleId = input.creditNote.receipt_locale === 'en-US' ? 'en-US' : 'id-ID'
   const t = i18next.getFixedT(locale)
-  const tz = (input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
+  const tz = (input.creditNote.outlet_timezone || input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
   const nodes: ReceiptNode[] = []
 
   if (input.isReprint) {
@@ -323,8 +353,15 @@ export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): Rece
   appendDateCashierNodes(nodes, locale, input.creditNote.occurred_at, tz, input.cashierName)
   nodes.push({ t: 'sep' })
 
+  let hasPpnItem = false
   for (const line of input.lines) {
-    nodes.push({ t: 'text', text: line.item_name, align: 'left' })
+    const isPpnItem = line.line_kind === 'ITEM' && line.tax_code === 'PPN'
+    hasPpnItem ||= isPpnItem
+    nodes.push({
+      t: 'text',
+      text: isPpnItem ? `${line.item_name} ${t('receipt.ppnMark')}` : line.item_name,
+      align: 'left',
+    })
     const qtyStr = formatQty(parseQty(line.qty_returned), locale)
     nodes.push({
       t: 'row',
@@ -340,16 +377,38 @@ export function buildCreditNoteReceipt(input: BuildCreditNoteReceiptInput): Rece
     right: formatNumberPlain(input.creditNote.net_total, locale),
   })
   if (input.creditNote.price_tax_mode !== 'INCLUSIVE' && input.creditNote.tax_total > 0) {
-    nodes.push({
-      t: 'row',
-      left: input.originalSale
-        ? t('receipt.taxLine', {
-            profile: input.originalSale.tax_profile,
-            rate: formatReceiptTaxRate(input.originalSale.tax_rate),
+    const orig = input.originalSale
+    if (orig?.tax_profile === 'PPN_PB1' && orig.ppn_rate != null && orig.pb1_rate != null) {
+      // PB1 first, then PPN: one row per tax with the returned amount of its lines.
+      const byCode = { PB1: 0, PPN: 0 }
+      for (const line of input.lines) {
+        if (line.tax_code) byCode[line.tax_code] += line.refund_tax
+      }
+      const rows: Array<['PB1' | 'PPN', string]> = [
+        ['PB1', orig.pb1_rate],
+        ['PPN', orig.ppn_rate],
+      ]
+      for (const [code, rate] of rows) {
+        if (byCode[code] > 0) {
+          nodes.push({
+            t: 'row',
+            left: t('receipt.taxLine', { profile: code, rate: formatTaxRate(rate) }),
+            right: formatNumberPlain(byCode[code], locale),
           })
-        : t('receipt.tax'),
-      right: formatNumberPlain(input.creditNote.tax_total, locale),
-    })
+        }
+      }
+    } else {
+      nodes.push({
+        t: 'row',
+        left: orig
+          ? t('receipt.taxLine', {
+              profile: orig.tax_profile,
+              rate: formatTaxRate(orig.tax_rate),
+            })
+          : t('receipt.tax'),
+        right: formatNumberPlain(input.creditNote.tax_total, locale),
+      })
+    }
   }
   if (input.creditNote.rounding !== 0) {
     nodes.push({
@@ -395,7 +454,7 @@ export interface BuildShiftRecapInput {
  */
 export function buildShiftRecap(input: BuildShiftRecapInput): ReceiptDoc {
   const t = i18next.getFixedT(input.locale)
-  const tz = (input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
+  const tz = (input.shift.outlet_timezone || input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
   const nodes: ReceiptNode[] = [
     { t: 'text', text: t('receipt.shiftRecapTitle'), align: 'center', bold: true },
     { t: 'text', text: input.outlet.name, align: 'center' },

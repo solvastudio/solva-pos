@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { parseCommandPayload, type OpenShiftPayloadV1 } from '~/lib/contracts'
-import { findMissingAppUserId } from '~/modules/identity/public'
+import { findMissingAppUserId, getOutletTimezone } from '~/modules/identity/public'
 import { CommandRejected, type CommandContext, type CommandHandler } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { findOpenShiftIdByRegister, insertOpenShiftRow } from './shift.repo'
@@ -35,6 +35,9 @@ export const openShiftCommandHandler: CommandHandler<OpenShiftPayloadV1, TenantT
       throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', 'SHIFT_ALREADY_OPEN')
     }
 
+    const outletTimezone =
+      s.outlet_timezone ?? (await getOutletTimezone(tx, tenantId, ctx.device.outletId))
+
     await tx.execute(sql`SAVEPOINT sp_open_shift`)
     try {
       await insertOpenShiftRow(tx, {
@@ -48,6 +51,7 @@ export const openShiftCommandHandler: CommandHandler<OpenShiftPayloadV1, TenantT
         clockOffsetMs: s.clock_offset_ms,
         occurredAt: s.occurred_at,
         businessDate: s.business_date,
+        outletTimezone,
         receivedAt: ctx.receivedAtIso,
         commandId: ctx.commandId,
         schemaVersion: ctx.schemaVersion,

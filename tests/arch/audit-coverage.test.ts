@@ -61,6 +61,7 @@ const AUDIT_COLUMN_MAP: Readonly<
       base_uom_id: 'baseUom',
       track_stock: 'trackStock',
       taxable: 'taxable',
+      tax_code: 'taxCode',
       is_active: 'isActive',
       is_open_price: 'isOpenPrice',
       is_sellable: 'isSellable',
@@ -106,6 +107,7 @@ const AUDIT_COLUMN_MAP: Readonly<
     columns: {
       parent_id: 'parent',
       name: 'name',
+      tax_code: 'taxCode',
       sort_order: { skip: 'cosmetic display order, not business data' },
     },
   },

@@ -101,6 +101,7 @@ export async function openShift(
     created_at_device: createdAtDevice,
     occurred_at: occurredAt,
     business_date: bDate,
+    outlet_timezone: outlet.timezone as OutletTimezone,
     closed_at: null,
     counted_cash: null,
     sync_status: 'PENDING',
@@ -114,6 +115,7 @@ export async function openShift(
       clock_offset_ms: offsetMs,
       occurred_at: occurredAt,
       business_date: bDate,
+      outlet_timezone: outlet.timezone as OutletTimezone,
       opening_cash: input.openingCash,
     },
   }

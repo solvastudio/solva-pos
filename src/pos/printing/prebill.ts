@@ -7,8 +7,10 @@ import {
   type LocaleId,
   type OutletTimezone,
 } from '~/lib/kernel'
-import { calcLineGross } from '~/lib/sales-calc'
+import { calcLineGross, type SaleConfigSnapshot } from '~/lib/sales-calc'
 import type { OutletReceiptSettingRecord, OutletRecord } from '~/pos/db/types'
+import type { BillTaxLookup } from '../domain/bill-tax'
+import { dualTaxDisplayRows, formatTaxRate } from '../domain/tax-rows'
 import type { BillDiscountFields, BillItemTotalFields, BillTotalsView } from '../domain/bill-totals'
 import type { ReceiptDoc, ReceiptNode } from './receipt-doc'
 
@@ -27,9 +29,13 @@ export interface BuildPrebillDocInput {
   readonly bill: BillDiscountFields
   readonly totals: BillTotalsView
   readonly priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
-  readonly taxProfile: 'NONE' | 'PPN' | 'PB1'
+  readonly taxProfile: SaleConfigSnapshot['taxProfile']
   readonly taxRate: string
+  readonly ppnRate?: string
+  readonly pb1Rate?: string
+  readonly taxLookup?: BillTaxLookup
   readonly outlet: Pick<OutletRecord, 'name' | 'address' | 'phone' | 'timezone'>
+  readonly billTimezone?: string
   readonly receiptSetting: Pick<OutletReceiptSettingRecord, 'header_text' | 'footer_text' | 'logo_sha256'> | null
   readonly locale?: LocaleId
 }
@@ -54,7 +60,7 @@ function formatPrebillTime(iso: string, tz: OutletTimezone): string {
 export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
   const locale: LocaleId = input.locale ?? 'id-ID'
   const t = i18next.getFixedT(locale)
-  const tz = (input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
+  const tz = (input.billTimezone || input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
   const nodes: ReceiptNode[] = []
 
   nodes.push({ t: 'text', text: t('receipt.prebillBadge'), align: 'center', bold: true })
@@ -84,11 +90,18 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
   }
   nodes.push({ t: 'sep' })
 
+  let hasPpnItem = false
   const activeItems = input.items.filter((i) => i.status === 'ACTIVE')
   activeItems.forEach((item, idx) => {
     const lineCalc = input.totals.calc.lines[idx]
     const gross = lineCalc?.lineGross ?? calcLineGross(toMoney(item.unit_price), parseQty(item.qty))
-    nodes.push({ t: 'text', text: item.item_name, align: 'left' })
+    const isPpnItem = input.taxProfile === 'PPN_PB1' && input.taxLookup?.(item.product_id) === 'PPN'
+    hasPpnItem ||= isPpnItem
+    nodes.push({
+      t: 'text',
+      text: isPpnItem ? `${item.item_name} ${t('receipt.ppnMark')}` : item.item_name,
+      align: 'left',
+    })
     const qtyText = formatQty(parseQty(item.qty), locale)
     nodes.push({
       t: 'row',
@@ -118,7 +131,22 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
   if (input.totals.calc.serviceCharge > 0) {
     nodes.push({ t: 'row', left: t('receipt.serviceCharge'), right: formatNumberPlain(input.totals.calc.serviceCharge, locale) })
   }
-  if (input.taxProfile !== 'NONE' && input.priceTaxMode !== 'INCLUSIVE' && (input.totals.calc.taxAmount > 0 || Number(input.taxRate) > 0)) {
+  if (input.taxProfile === 'PPN_PB1') {
+    if (input.priceTaxMode !== 'INCLUSIVE') {
+      for (const r of dualTaxDisplayRows(input, input.totals.calc)) {
+        nodes.push({
+          t: 'row',
+          left: t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) }),
+          right: formatNumberPlain(r.amount, locale),
+        })
+      }
+    }
+    if (hasPpnItem) nodes.push({ t: 'text', text: t('receipt.ppnLegend'), align: 'left' })
+  } else if (
+    input.taxProfile !== 'NONE' &&
+    input.priceTaxMode !== 'INCLUSIVE' &&
+    (input.totals.calc.taxAmount > 0 || Number(input.taxRate) > 0)
+  ) {
     const rateClean = input.taxRate.includes('.') ? input.taxRate.replace(/\.?0+$/, '') : input.taxRate
     nodes.push({
       t: 'row',

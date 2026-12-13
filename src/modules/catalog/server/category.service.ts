@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
+import { assertTenantNotInOperation, tenantHasDualTaxOutlet } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
@@ -22,6 +23,7 @@ import {
   type CatalogServiceDeps,
 } from './auth'
 import {
+  findCategoriesWithoutEffectiveTax,
   findCategoryById,
   hasActiveChildCategories,
   hasActiveProductsInCategory,
@@ -37,6 +39,22 @@ const uuidSchema = z.string().uuid()
 export async function listCategories(actor: CatalogActor): Promise<CategoryRow[]> {
   requireCatalogView(actor)
   return withTenantReadOnly(actor.tenantId, (tx) => listCategoryRows(tx, actor.tenantId))
+}
+
+/** True when any outlet charges PPN and PB1 together; the admin UI shows the product tax override only then. */
+export async function getDualTaxState(actor: CatalogActor): Promise<{ hasDualTaxOutlet: boolean }> {
+  requireCatalogView(actor)
+  return withTenantReadOnly(actor.tenantId, async (tx) => ({
+    hasDualTaxOutlet: await tenantHasDualTaxOutlet(tx, actor.tenantId),
+  }))
+}
+
+/** Categories that still lack an effective tax (BR-TAX-016); used by the outlet tax form. */
+export async function listCategoriesWithoutTax(actor: CatalogActor): Promise<CategoryRow[]> {
+  requireCatalogView(actor)
+  return withTenantReadOnly(actor.tenantId, async (tx) =>
+    findCategoriesWithoutEffectiveTax(await listCategoryRows(tx, actor.tenantId)),
+  )
 }
 
 export async function createCategory(
@@ -62,12 +80,18 @@ export async function createCategory(
         }
       }
 
+      const taxCode = parsed.taxCode ?? null
+      if (parentId === null && taxCode === null && (await tenantHasDualTaxOutlet(tx, actor.tenantId))) {
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.categoryTaxRequired')
+      }
+
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, (w) =>
         insertCategoryRow(tx, w, {
           id,
           parentId,
           name: parsed.name,
           sortOrder: parsed.sortOrder,
+          taxCode,
           nowIso,
         }),
       )
@@ -122,6 +146,22 @@ export async function updateCategory(
         }
       }
 
+      const nextParentId = parsed.parentId !== undefined ? parsed.parentId : existing.parentId
+      const nextTaxCode = parsed.taxCode !== undefined ? parsed.taxCode : existing.taxCode
+      const hasDualTax = await tenantHasDualTaxOutlet(tx, actor.tenantId)
+      if (nextParentId === null && nextTaxCode === null && hasDualTax) {
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.categoryTaxRequired')
+      }
+      if (
+        (parsed.taxCode !== undefined && parsed.taxCode !== existing.taxCode) ||
+        (parsed.parentId !== undefined &&
+          parsed.parentId !== existing.parentId &&
+          existing.taxCode === null &&
+          hasDualTax)
+      ) {
+        await assertTenantNotInOperation(tx, actor.tenantId)
+      }
+
       const beforeAudit = await toCategoryAuditRow(tx, actor.tenantId, existing)
 
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -130,6 +170,7 @@ export async function updateCategory(
           ...(parsed.parentId !== undefined ? { parentId: parsed.parentId } : {}),
           ...(parsed.name !== undefined ? { name: parsed.name } : {}),
           ...(parsed.sortOrder !== undefined ? { sortOrder: parsed.sortOrder } : {}),
+          ...(parsed.taxCode !== undefined ? { taxCode: parsed.taxCode } : {}),
           nowIso,
         })
         if (!updated) {

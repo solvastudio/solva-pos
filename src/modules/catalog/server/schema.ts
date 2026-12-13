@@ -22,6 +22,8 @@ export const category = pgTable(
     parentId: uuidId('parent_id'),
     name: text('name').notNull(),
     sortOrder: integer('sort_order').notNull().default(0),
+    /** PPN / PB1 / EXEMPT; null = inherit from the parent category (BR-TAX-013). */
+    taxCode: text('tax_code'),
   },
   (t) => [
     unique('uq_category__tenant_id_id').on(t.tenantId, t.id),
@@ -29,6 +31,7 @@ export const category = pgTable(
     check('ck_category__version', sql`${t.version} > 0`),
     check('ck_category__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 80`),
     check('ck_category__not_self_parent', sql`${t.parentId} IS DISTINCT FROM ${t.id}`),
+    check('ck_category__tax_code', sql`${t.taxCode} IS NULL OR ${t.taxCode} IN ('PPN', 'PB1', 'EXEMPT')`),
   ],
 )
 
@@ -60,6 +63,8 @@ export const product = pgTable(
     baseUomId: uuidId('base_uom_id').notNull(),
     trackStock: boolean('track_stock').notNull().default(true),
     taxable: boolean('taxable').notNull().default(true),
+    /** Overrides the category tax; null = follow the category (BR-TAX-013). */
+    taxCode: text('tax_code'),
     isActive: boolean('is_active').notNull().default(true),
     isOpenPrice: boolean('is_open_price').notNull().default(false),
     // "Sold at the register" flag; meaningful for RETAIL only (BR-CAT-046).
@@ -91,6 +96,7 @@ export const product = pgTable(
     check('ck_product__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 160`),
     check('ck_product__type', sql`${t.productType} IN ('RETAIL', 'MENU_FNB')`),
     check('ck_product__sellable_retail_only', sql`${t.productType} = 'RETAIL' OR ${t.isSellable}`),
+    check('ck_product__tax_code', sql`${t.taxCode} IS NULL OR ${t.taxCode} IN ('PPN', 'PB1')`),
   ],
 )
 

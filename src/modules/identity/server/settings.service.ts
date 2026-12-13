@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, desc, eq, isNull, or } from 'drizzle-orm'
+import { and, asc, desc, eq, isNull, lte, or } from 'drizzle-orm'
 import {
   businessDate,
   isUuid,
@@ -14,6 +14,7 @@ import {
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError, uniqueViolationConstraint } from '~/server/error-classify'
+import { listUntaxedCategoryNames } from './category-tax.port'
 import {
   addTaxRateSchema,
   savePaymentMethodSchema,
@@ -30,6 +31,7 @@ import {
   type IdentityAuthActor,
   type IdentityServiceDeps,
 } from './code-crypto'
+import { assertOutletNotInOperation } from './operation-activity.port'
 import { findLegalEntityById } from './legal-entity.repo'
 import {
   legalEntity,
@@ -265,12 +267,58 @@ export async function updateOutletTaxSettings(
   return withTenant(actor.tenantId, async (tx) => {
     const current = await loadActiveOutletOrThrow(tx, actor.tenantId, input.outletId)
 
+    const sameServiceRate = Number(current.serviceChargeRate) === Number(effectiveServiceRate)
+    const guardedChanged =
+      current.taxProfile !== input.taxProfile ||
+      current.priceTaxMode !== input.priceTaxMode ||
+      current.cashRoundingUnit !== input.cashRoundingUnit ||
+      current.serviceChargeEnabled !== input.serviceChargeEnabled ||
+      !sameServiceRate ||
+      current.serviceChargeTaxable !== input.serviceChargeTaxable
+    if (guardedChanged) {
+      await assertOutletNotInOperation(tx, actor.tenantId, input.outletId)
+    }
+
     const le = await findLegalEntityById(tx, actor.tenantId, current.legalEntityId)
     if (input.taxProfile === 'PPN' && !le?.isPkp) {
       throw new AppError(
         'VALIDATION_FAILED',
         'PPN tax profile requires a PKP-registered legal entity',
       )
+    }
+    if (input.taxProfile === 'PPN_PB1') {
+      if (!le?.isPkp) {
+        throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.dualRequiresPkp')
+      }
+      if (current.taxProfile !== 'PPN_PB1') {
+        // Only rates already in effect count: a future rate would leave the register unable to sell.
+        const today = businessDate(
+          ts,
+          current.timezone as OutletTimezone,
+          current.dayCutoffTime.slice(0, 5),
+        )
+        const rates = await tx
+          .select({ taxCode: taxRateHistory.taxCode })
+          .from(taxRateHistory)
+          .where(
+            and(
+              eq(taxRateHistory.tenantId, actor.tenantId),
+              isNull(taxRateHistory.deletedAt),
+              or(isNull(taxRateHistory.outletId), eq(taxRateHistory.outletId, input.outletId)),
+              lte(taxRateHistory.effectiveFrom, today),
+            ),
+          )
+        const have = new Set(rates.map((r) => r.taxCode))
+        if (!have.has('PPN') || !have.has('PB1')) {
+          throw new AppError('VALIDATION_FAILED', 'admin.settings.tax.dualRatesMissing')
+        }
+        const untaxed = await listUntaxedCategoryNames(tx, actor.tenantId)
+        if (untaxed.length > 0) {
+          throw new AppError('VALIDATION_FAILED', 'admin.settings.tax.dualCategoriesMissing', {
+            params: { count: String(untaxed.length), categories: untaxed.slice(0, 5).join(', ') },
+          })
+        }
+      }
     }
 
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {

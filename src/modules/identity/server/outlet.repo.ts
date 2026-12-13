@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
+import { AppError } from '~/server/error-classify'
 import { legalEntity, outlet, outletReceiptSetting } from './schema'
 
 export interface OutletDbRow {
@@ -100,6 +101,29 @@ export async function findOutletById(
     )
     .limit(1)
   return rows[0] ?? null
+}
+
+/** Current IANA time zone of an outlet; used to fill snapshots when a device omits `outlet_timezone`. */
+export async function getOutletTimezone(
+  tx: TenantTx,
+  tenantId: string,
+  outletId: string,
+): Promise<'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'> {
+  const row = await findOutletById(tx, tenantId, outletId)
+  if (!row) {
+    throw new AppError('VALIDATION_FAILED', 'Outlet not found')
+  }
+  return row.timezone as 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'
+}
+
+/** True when any active outlet of the tenant charges PPN and PB1 together (BR-TAX-011). */
+export async function tenantHasDualTaxOutlet(tx: TenantTx, tenantId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: outlet.id })
+    .from(outlet)
+    .where(and(eq(outlet.tenantId, tenantId), eq(outlet.taxProfile, 'PPN_PB1'), isNull(outlet.deletedAt)))
+    .limit(1)
+  return rows.length > 0
 }
 
 export async function findOutletByCode(

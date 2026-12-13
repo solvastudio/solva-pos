@@ -1,10 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { Chip, Field, Input, Segmented, Select, Switch } from '~/components/ui'
-import type {
-  AdminProductDetail,
-  CategoryView,
-  ProductType,
-  UomView,
+import {
+  resolveCategoryTax,
+  toCategoryTaxMap,
+  type AdminProductDetail,
+  type CategoryView,
+  type ProductType,
+  type UomView,
 } from '~/modules/catalog/shared'
 import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
 import { ProductNameWarning } from './ProductNameWarning'
@@ -19,6 +21,7 @@ export interface ProductInfoFieldsProps {
   categories: readonly CategoryView[]
   uoms: readonly UomView[]
   businessType: BusinessType
+  hasDualTaxOutlet: boolean
   disabled: boolean
   fieldErrors: Record<string, string>
   nameMatches: ReturnType<typeof useProductNameMatches>
@@ -35,6 +38,7 @@ export function ProductInfoFields({
   categories,
   uoms,
   businessType,
+  hasDualTaxOutlet,
   disabled,
   fieldErrors,
   nameMatches,
@@ -58,6 +62,8 @@ export function ProductInfoFields({
     setTrackStock,
     taxable,
     setTaxable,
+    taxCode,
+    setTaxCode,
     isOpenPrice,
     setIsOpenPrice,
     isSellable,
@@ -68,6 +74,7 @@ export function ProductInfoFields({
   } = fields
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
+  const inherited = resolveCategoryTax(categoryId || null, toCategoryTaxMap(categories))
   const categoryOptions = categories.map((c) => {
     const parent = c.parentId ? catMap.get(c.parentId) : null
     return {
@@ -201,6 +208,34 @@ export function ProductInfoFields({
           disabled={disabled}
           onCheckedChange={setTaxable}
         />
+        {taxable && (hasDualTaxOutlet || taxCode !== '') ? (
+          <Field
+            label={t('admin.catalog.productTaxLabel')}
+            htmlFor={`${idPrefix}-tax-code`}
+            className="sm:col-span-2"
+          >
+            <Select
+              id={`${idPrefix}-tax-code`}
+              value={taxCode}
+              onValueChange={(v) => setTaxCode(v as '' | 'PPN' | 'PB1')}
+              disabled={disabled}
+              options={[
+                {
+                  value: '',
+                  label:
+                    inherited === 'UNRESOLVED'
+                      ? t('admin.catalog.productTaxInheritUnset')
+                      : t('admin.catalog.productTaxInherit', {
+                          tax: t(`admin.catalog.taxCode${inherited}` as never),
+                        }),
+                },
+                { value: 'PB1', label: t('admin.catalog.taxCodePB1') },
+                { value: 'PPN', label: t('admin.catalog.taxCodePPN') },
+              ]}
+            />
+            <p className="text-caption text-ink-muted">{t('admin.catalog.productTaxHint')}</p>
+          </Field>
+        ) : null}
         <Switch
           label={t('admin.catalog.isOpenPriceLabel')}
           checked={isOpenPrice}

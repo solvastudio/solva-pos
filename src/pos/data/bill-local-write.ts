@@ -152,6 +152,7 @@ export async function applyProjectionInTx(
     created_at_device: params.baseBill.created_at_device!,
     occurred_at: params.baseBill.occurred_at!,
     business_date: params.baseBill.business_date!,
+    ...(params.baseBill.outlet_timezone ? { outlet_timezone: params.baseBill.outlet_timezone } : {}),
     closed_at: nextState.closedAt,
     sync_status: 'PENDING',
   }
@@ -362,6 +363,7 @@ export async function appendLocalEventsTx(
         created_at_device: env.createdAtDevice,
         occurred_at: env.occurredAt,
         business_date: env.businessDate,
+        outlet_timezone: env.outlet.timezone,
       }
     }
 

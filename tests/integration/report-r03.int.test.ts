@@ -96,13 +96,13 @@ describe('R-03 Shift Recap & Cash Variance Report', () => {
           created_at_device, clock_offset_ms, occurred_at, business_date,
           command_id, schema_version, app_version,
           status, opening_cash, closed_at, closed_at_device, close_command_id,
-          counted_cash, count_submitted_at, recap_status
+          counted_cash, count_submitted_at, recap_status, outlet_timezone
         ) VALUES (
           ${r03ShiftId}::uuid, ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, ${fix.reg2.id}::uuid, ${fix.dev2.deviceId}::uuid, ${fix.cashierId}::uuid,
           '2026-11-18T08:00:00.000Z', 0, '2026-11-18T08:00:00.000Z', '2026-11-18',
           ${openCmdId}::uuid, 1, 'v1.0.0',
           'CLOSED', 500000, '2026-11-18T16:00:00.000Z', '2026-11-18T16:00:00.000Z', ${closeCmdId}::uuid,
-          1780000, '2026-11-18T16:00:00.000Z', 'COMPLETE'
+          1780000, '2026-11-18T16:00:00.000Z', 'COMPLETE', 'Asia/Jayapura'
         )
       `)
 
@@ -329,6 +329,7 @@ describe('R-03 Shift Recap & Cash Variance Report', () => {
     const prdShift = rpt.rows.find((r) => r.shiftId === r03ShiftId)!
     expect(prdShift).toBeDefined()
     expect(prdShift.registerLabel).toBe('OUT01-POS02')
+    expect(prdShift.outletTimezone).toBe('Asia/Jayapura')
     expect(prdShift.cashierName).toBe('Dewi Kasir')
     expect(prdShift.openingCash).toBe(500_000)
     expect(prdShift.cashSales).toBe(1_250_000)

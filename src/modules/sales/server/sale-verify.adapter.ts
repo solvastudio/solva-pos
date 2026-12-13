@@ -44,6 +44,7 @@ export function verifyFinalizeSalePayload(payload: FinalizeSalePayloadV2): SaleV
     qty: parseQty(l.qty),
     unitPrice: toMoney(l.unit_price),
     taxable: l.taxable,
+    taxCode: l.tax_code,
     isOpenPrice: l.is_open_price,
     discount: buildDiscount(l.discount_type, l.discount_pct, l.discount_input),
   }))
@@ -68,6 +69,8 @@ export function verifyFinalizeSalePayload(payload: FinalizeSalePayloadV2): SaleV
           priceTaxMode: s.price_tax_mode,
           taxProfile: s.tax_profile,
           taxRate: s.tax_rate,
+          ppnRate: s.ppn_rate,
+          pb1Rate: s.pb1_rate,
           serviceChargeEnabled: Number(s.service_charge_rate) > 0 || s.service_charge > 0,
           serviceChargeRate: s.service_charge_rate,
           serviceChargeTaxable: s.service_charge_taxable,

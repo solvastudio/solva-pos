@@ -16,6 +16,7 @@ export interface ProductRow {
   baseUomId: string
   trackStock: boolean
   taxable: boolean
+  taxCode: 'PPN' | 'PB1' | null
   isActive: boolean
   isOpenPrice: boolean
   isSellable: boolean
@@ -36,6 +37,7 @@ const productSelect = {
   baseUomId: product.baseUomId,
   trackStock: product.trackStock,
   taxable: product.taxable,
+  taxCode: product.taxCode,
   isActive: product.isActive,
   isOpenPrice: product.isOpenPrice,
   isSellable: product.isSellable,
@@ -46,10 +48,13 @@ const productSelect = {
   updatedAt: product.updatedAt,
 }
 
-function toProductRow(row: Omit<ProductRow, 'productType'> & { productType: string }): ProductRow {
+function toProductRow(
+  row: Omit<ProductRow, 'productType' | 'taxCode'> & { productType: string; taxCode: string | null },
+): ProductRow {
   return {
     ...row,
     productType: row.productType as ProductType,
+    taxCode: row.taxCode as ProductRow['taxCode'],
   }
 }
 
@@ -88,6 +93,7 @@ export async function insertProductRow(
     baseUomId: string
     trackStock: boolean
     taxable: boolean
+    taxCode?: 'PPN' | 'PB1' | null
     isActive: boolean
     isOpenPrice: boolean
     isSellable?: boolean
@@ -114,6 +120,7 @@ export async function insertProductRow(
       baseUomId: params.baseUomId,
       trackStock: params.trackStock,
       taxable: params.taxable,
+      taxCode: params.taxCode ?? null,
       isActive: params.isActive,
       isOpenPrice: params.isOpenPrice,
       isSellable: params.isSellable ?? true,
@@ -136,6 +143,7 @@ export async function updateProductRow(
     baseUomId?: string
     trackStock?: boolean
     taxable?: boolean
+    taxCode?: 'PPN' | 'PB1' | null
     isActive?: boolean
     isOpenPrice?: boolean
     isSellable?: boolean
@@ -154,6 +162,7 @@ export async function updateProductRow(
       ...(params.baseUomId !== undefined ? { baseUomId: params.baseUomId } : {}),
       ...(params.trackStock !== undefined ? { trackStock: params.trackStock } : {}),
       ...(params.taxable !== undefined ? { taxable: params.taxable } : {}),
+      ...(params.taxCode !== undefined ? { taxCode: params.taxCode } : {}),
       ...(params.isActive !== undefined ? { isActive: params.isActive } : {}),
       ...(params.isOpenPrice !== undefined ? { isOpenPrice: params.isOpenPrice } : {}),
       ...(params.isSellable !== undefined ? { isSellable: params.isSellable } : {}),
@@ -271,6 +280,7 @@ export async function upsertProductBatch(
     baseUomId: string
     trackStock: boolean
     taxable: boolean
+    taxCode?: 'PPN' | 'PB1' | null
     isActive: boolean
     isOpenPrice: boolean
     isSellable: boolean
@@ -299,6 +309,7 @@ export async function upsertProductBatch(
           baseUomId: p.baseUomId,
           trackStock: p.trackStock,
           taxable: p.taxable,
+          taxCode: p.taxCode ?? null,
           isActive: p.isActive,
           isOpenPrice: p.isOpenPrice,
           isSellable: p.isSellable,
@@ -316,6 +327,7 @@ export async function upsertProductBatch(
           baseUomId: sql`excluded.base_uom_id`,
           trackStock: sql`excluded.track_stock`,
           taxable: sql`excluded.taxable`,
+          taxCode: sql`excluded.tax_code`,
           isActive: sql`excluded.is_active`,
           isOpenPrice: sql`excluded.is_open_price`,
           isSellable: sql`excluded.is_sellable`,

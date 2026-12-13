@@ -13,6 +13,7 @@ export interface IncomingBillsListProps {
   canAcceptFn: (bill: BillSnapshotRecord) => boolean
   acceptingBillId: string | null
   errorMessage?: string | null
+  timeZone?: string
   onAccept: (billId: string) => void
   onView: (billId: string) => void
 }
@@ -23,6 +24,7 @@ export function IncomingBillsList({
   canAcceptFn,
   acceptingBillId,
   errorMessage = null,
+  timeZone,
   onAccept,
   onView,
 }: IncomingBillsListProps) {
@@ -76,7 +78,7 @@ export function IncomingBillsList({
                     </span>
                     {b.customer_name ? <span>· {b.customer_name}</span> : null}
                     {b.last_event_at ? (
-                      <span>· {t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at) })}</span>
+                      <span>· {t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at, timeZone) })}</span>
                     ) : null}
                   </div>
                 </div>

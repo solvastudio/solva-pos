@@ -6,11 +6,17 @@ export type TenantStatus = (typeof TENANT_STATUS)[number]
 export const REGISTER_TYPE = ['CASHIER', 'WAITER'] as const
 export type RegisterType = (typeof REGISTER_TYPE)[number]
 
-export const TAX_PROFILE = ['NONE', 'PPN', 'PB1'] as const
+export const TAX_PROFILE = ['NONE', 'PPN', 'PB1', 'PPN_PB1'] as const
 export type TaxProfile = (typeof TAX_PROFILE)[number]
 
 export const TAX_CODE = ['PPN', 'PB1'] as const
 export type TaxCode = (typeof TAX_CODE)[number]
+
+/** Category-level tax setting; EXEMPT = every item of the category is tax free (BR-TAX-013). */
+export const CATEGORY_TAX_CODE = ['PPN', 'PB1', 'EXEMPT'] as const
+export type CategoryTaxCode = (typeof CATEGORY_TAX_CODE)[number]
+
+export const OUTLET_TIMEZONE = ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura'] as const
 
 export const PRICE_TAX_MODE = ['INCLUSIVE', 'EXCLUSIVE'] as const
 export type PriceTaxMode = (typeof PRICE_TAX_MODE)[number]
@@ -211,6 +217,7 @@ function makeEnumGuard<const T extends readonly string[]>(values: T) {
 export const isTenantStatus = makeEnumGuard(TENANT_STATUS)
 export const isRegisterType = makeEnumGuard(REGISTER_TYPE)
 export const isTaxProfile = makeEnumGuard(TAX_PROFILE)
+export const isCategoryTaxCode = makeEnumGuard(CATEGORY_TAX_CODE)
 export const isPriceTaxMode = makeEnumGuard(PRICE_TAX_MODE)
 export const isCommandType = makeEnumGuard(COMMAND_TYPE)
 export const isOutboxStatus = makeEnumGuard(OUTBOX_STATUS)

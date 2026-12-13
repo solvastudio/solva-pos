@@ -1,6 +1,8 @@
 import type { LocaleId } from '~/lib/kernel'
+import type { SaleConfigSnapshot } from '~/lib/sales-calc'
 import { getCachedAsset } from '../data/asset-cache.repo'
 import { getLocalBillWithItems } from '../data/bill.repo'
+import { loadBillTaxLookup } from '../data/bill-tax.repo'
 import { listCashMovementsForShift } from '../data/cash-movement.repo'
 import { getCreditNoteWithDetails, listCreditNoteRefundsForShift } from '../data/credit-note.repo'
 import {
@@ -127,6 +129,7 @@ async function resolveReceiptDocForJob(
           ...l,
           item_name: orig?.item_name ?? l.sale_line_id,
           uom_code: orig?.uom_code ?? '',
+          tax_code: orig?.tax_code === 'PPN' || orig?.tax_code === 'PB1' ? orig.tax_code : null,
         }
       }),
       refunds: cnDetails.refunds,
@@ -141,24 +144,25 @@ async function resolveReceiptDocForJob(
   if (job.kind === 'PREBILL' && job.entity_type === 'BILL') {
     const details = await getLocalBillWithItems(db, job.entity_id)
     if (!details) return null
-    const [table, bConfig] = await Promise.all([
+    const [table, bConfig, taxLookup] = await Promise.all([
       getTableById(db, details.bill.table_id),
       buildConfigSnapshot(db, {
         outletId: outlet.id,
         businessDate: businessDate(
           details.bill.last_event_at ?? details.bill.occurred_at,
-          outlet.timezone as OutletTimezone,
+          (details.bill.outlet_timezone || outlet.timezone) as OutletTimezone,
           outlet.day_cutoff_time.slice(0, 5),
         ),
       }),
+      loadBillTaxLookup(db),
     ])
-    const fallbackConfig = {
-      priceTaxMode: outlet.price_tax_mode === 'INCLUSIVE' ? ('INCLUSIVE' as const) : ('EXCLUSIVE' as const),
-      taxProfile: (outlet.tax_profile === 'PB1' || outlet.tax_profile === 'PPN' ? outlet.tax_profile : 'NONE') as
-        | 'NONE'
-        | 'PB1'
-        | 'PPN',
+    const fallbackConfig: SaleConfigSnapshot = {
+      priceTaxMode: outlet.price_tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE',
+      taxProfile: (['PPN', 'PB1', 'PPN_PB1'].includes(outlet.tax_profile ?? '')
+        ? outlet.tax_profile
+        : 'NONE') as SaleConfigSnapshot['taxProfile'],
       taxRate: '0',
+      ...(outlet.tax_profile === 'PPN_PB1' ? { ppnRate: '0', pb1Rate: '0' } : {}),
       serviceChargeEnabled: Boolean(outlet.service_charge_enabled),
       serviceChargeRate: String(outlet.service_charge_rate ?? '0'),
       serviceChargeTaxable: outlet.service_charge_taxable ?? true,
@@ -170,6 +174,7 @@ async function resolveReceiptDocForJob(
       items: details.items,
       config,
       cashRoundingUnit,
+      taxLookup,
     })
     return buildPrebillDoc({
       billRef: details.bill.bill_ref,
@@ -183,7 +188,11 @@ async function resolveReceiptDocForJob(
       priceTaxMode: config.priceTaxMode,
       taxProfile: config.taxProfile,
       taxRate: config.taxRate,
+      ...(config.ppnRate !== undefined ? { ppnRate: config.ppnRate } : {}),
+      ...(config.pb1Rate !== undefined ? { pb1Rate: config.pb1Rate } : {}),
+      taxLookup,
       outlet,
+      billTimezone: details.bill.outlet_timezone,
       receiptSetting,
       locale,
     })

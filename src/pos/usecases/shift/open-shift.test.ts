@@ -76,8 +76,9 @@ describe('pos/usecases/shift/open-shift', () => {
     expect(res.shift.status).toBe('OPEN')
     expect(res.shift.opening_cash).toBe(250_000)
     expect(res.shift.business_date).toBe('2026-11-18')
+    expect(res.shift.outlet_timezone).toBe('Asia/Jakarta')
     expect(res.shift.sync_status).toBe('PENDING')
-    expect(() => OpenShiftPayloadV1.parse(res.command.payload)).not.toThrow()
+    expect(OpenShiftPayloadV1.parse(res.command.payload).shift.outlet_timezone).toBe('Asia/Jakarta')
     expect(fetchSpy).not.toHaveBeenCalled()
 
     const outbox = await listSendable(db, { nowIso: '2026-11-17T21:05:00.000Z' })

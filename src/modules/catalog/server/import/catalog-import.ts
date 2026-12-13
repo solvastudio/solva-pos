@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { appendAudit } from '~/modules/audit/public'
+import { assertTenantNotInOperation, tenantHasDualTaxOutlet } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
@@ -139,6 +140,8 @@ export async function previewCatalogImport(
     expectedNewSkuCodes,
     autoCodeGroups,
     typeChanges,
+    taxChangedProductIds,
+    categoryTaxMoveProductIds,
   } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps, mode })
 
   if (typeChanges.length > 0) {
@@ -161,6 +164,35 @@ export async function previewCatalogImport(
       newProductCodes: new Set(expectedNewProductCodes.map((c) => c.toLowerCase())),
       newSkuCodes: new Set(expectedNewSkuCodes.map((c) => c.toLowerCase())),
     })
+  }
+
+  const hasDualTax = await withTenantReadOnly(
+    actor.tenantId,
+    async (tx) => {
+      const dual = await tenantHasDualTaxOutlet(tx, actor.tenantId)
+      // Added before the check so the commit re-checks them too (BR-TEN-017).
+      if (dual) taxChangedProductIds.push(...categoryTaxMoveProductIds)
+      if (taxChangedProductIds.length > 0 && col.totalErrors === 0) {
+        await assertTenantNotInOperation(tx, actor.tenantId)
+      }
+      return dual
+    },
+    IMPORT_TX_OPTIONS,
+  )
+  if (hasDualTax) {
+    const newRootIds = new Set(
+      Array.from(plannedNewCats.values()).filter((c) => c.parentId === null).map((c) => c.id),
+    )
+    const planned = Array.from(plannedNewCats.values())
+    for (const row of structural.rows) {
+      const leafId = resolvedCatIdByRow.get(row.rowNumber)
+      if (!leafId) continue
+      const leaf = planned.find((c) => c.id === leafId)
+      const rootId = leaf && leaf.parentId !== null ? leaf.parentId : leafId
+      if (newRootIds.has(rootId)) {
+        col.push(row.rowNumber, 'category', 'CATEGORY_TAX_REQUIRED', 'import.error.categoryTaxRequired')
+      }
+    }
   }
 
   if (col.totalErrors > 0) {
@@ -197,6 +229,7 @@ export async function previewCatalogImport(
     expectedNewSkuCodes,
     autoCodeGroups,
     typeChanges,
+    taxChangedProductIds,
     summary,
   }
 
@@ -268,6 +301,9 @@ export async function commitCatalogImport(
   }
 
   const { version, autoCodes } = await withTenant(actor.tenantId, async (tx) => {
+    if (consumed.taxChangedProductIds.length > 0) {
+      await assertTenantNotInOperation(tx, actor.tenantId)
+    }
     // Auto-coded products get their numbers here, inside the commit transaction (BR-CAT-049, BR-CAT-051).
     const explicitCodes = new Set(
       [...consumed.expectedNewProductCodes, ...consumed.expectedNewSkuCodes].map((c) => c.toLowerCase()),

@@ -254,6 +254,7 @@ export async function finalizeSale(
             legalEntityNpwp: legalEntity?.npwp ?? null,
             legalEntityIsPkp: Boolean(legalEntity?.is_pkp),
             receiptLocale,
+            timezone: outlet.timezone as OutletTimezone,
           },
         })
       } catch (err) {

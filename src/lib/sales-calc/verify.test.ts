@@ -96,4 +96,26 @@ describe('sales-calc/verify (BR-MNY-007, EC-029)', () => {
       { path: 'refundCashApplied', expected: 17900, actual: 17800 },
     ])
   })
+
+  it('verifies V-80 dual-tax sale cleanly and flags tampered taxAmount', () => {
+    const v80 = SALES_CALC_VECTORS.find((v) => v.id === 'V-80')!
+    const payments = [
+      { methodCode: 'CASH', kind: 'CASH' as const, amount: toMoney(40000) },
+    ]
+    const settled = calcAndSettle(v80.input, payments, 100)
+    const stored = {
+      ...settled.calc,
+      rounding: settled.settlement.rounding,
+      totalDue: settled.settlement.totalDue,
+    }
+    expect(verifySale({ input: v80.input, payments, cashRoundingUnit: 100, stored })).toEqual({
+      ok: true,
+      diffs: [],
+    })
+
+    const tampered = { ...stored, taxAmount: toMoney(stored.taxAmount + 1) }
+    const diffRes = verifySale({ input: v80.input, payments, cashRoundingUnit: 100, stored: tampered })
+    expect(diffRes.ok).toBe(false)
+    expect(diffRes.diffs.some((d) => d.path === 'taxAmount')).toBe(true)
+  })
 })

@@ -99,7 +99,9 @@ export function OutletsSection({
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setFormError(t(res.errorKey, { defaultValue: t('admin.settings.failed') }))
+        setFormError(
+          t(res.errorKey, { ...res.errorParams, defaultValue: t('admin.settings.failed') }),
+        )
         return
       }
       void queryClient.invalidateQueries({ queryKey: qk.outlets(tenantSlug) })
@@ -376,6 +378,13 @@ export function OutletsSection({
             <div className="flex items-start gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink">
               <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
               <span>{t('admin.settings.outlet.nextTxBanner')}</span>
+            </div>
+          ) : null}
+
+          {timeSettingsChanged ? (
+            <div className="flex items-start gap-2 rounded-control border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink">
+              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>{t('admin.settings.outlet.timeChangeWarning')}</span>
             </div>
           ) : null}
 

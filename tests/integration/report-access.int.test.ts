@@ -109,7 +109,9 @@ describe('Report concurrency semaphore (±2 per tenant), access scope, and CSV e
     })
     expect(csvRes.filename).toBe('solva-sales-2026-11-17-2026-11-17.csv')
     expect(csvRes.csv.startsWith('\uFEFF')).toBe(true)
-    expect(csvRes.csv).toContain('2026-11-17,OUT01,Outlet Utama,3,176700,7370,169330,0,18626,44,188000,17900,170100,1')
+    expect(csvRes.csv).toContain('service_charge,tax,net_tax,net_tax_pb1,net_tax_ppn,rounding')
+    // The PB1/PPN split comes from sale lines; this fixture seeds headers only, so both are 0.
+    expect(csvRes.csv).toContain('2026-11-17,OUT01,Outlet Utama,3,176700,7370,169330,0,18626,16854,0,0,44,188000,17900,170100,1')
   })
 
   it('treats an actor with no outlet scope at all as having no outlets, while null still means every outlet', async () => {

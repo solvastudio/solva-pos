@@ -25,6 +25,7 @@ export interface BillRow {
   readonly id: string
   readonly tenantId: string
   readonly outletId: string
+  readonly outletTimezone: string
   readonly tableId: string
   readonly billRef: string
   readonly status: BillStatus
@@ -58,6 +59,7 @@ function mapBillRow(r: typeof bill.$inferSelect): BillRow {
     id: r.id,
     tenantId: r.tenantId,
     outletId: r.outletId,
+    outletTimezone: r.outletTimezone,
     tableId: r.tableId,
     billRef: r.billRef,
     status: r.status as BillStatus,
@@ -487,6 +489,7 @@ export async function insertInitialBillRow(
     clockOffsetMs: number
     occurredAt: string
     businessDate: string
+    outletTimezone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'
     receivedAtIso: string
     commandId: string
     schemaVersion: number
@@ -504,6 +507,7 @@ export async function insertInitialBillRow(
     clockOffsetMs: params.clockOffsetMs,
     occurredAt: params.occurredAt,
     businessDate: params.businessDate,
+    outletTimezone: params.outletTimezone,
     receivedAt: params.receivedAtIso,
     commandId: params.commandId,
     schemaVersion: params.schemaVersion,
@@ -712,6 +716,22 @@ export async function countOpenBills(tx: TenantTx, tenantId: string): Promise<nu
     SELECT count(*)::int AS cnt
     FROM bill
     WHERE tenant_id = ${tenantId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
+}
+
+/** OPEN bills of one outlet (guards outlet settings changes). */
+export async function countOpenBillsInOutlet(
+  tx: TenantTx,
+  tenantId: string,
+  outletId: string,
+): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM bill
+    WHERE tenant_id = ${tenantId}::uuid
+      AND outlet_id = ${outletId}::uuid
       AND status = 'OPEN'
   `)
   return Number(res.rows[0]?.cnt ?? 0)

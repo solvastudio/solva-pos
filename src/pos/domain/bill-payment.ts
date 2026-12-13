@@ -1,7 +1,8 @@
-import { parseQty, qtyToBase, toMoney, ZERO, type CashRoundingUnit } from '~/lib/kernel'
-import { calcEqualSplit, type SaleConfigSnapshot } from '~/lib/sales-calc'
+import { parseQty, qtyToBase, toMoney, ZERO, type CashRoundingUnit, type Money } from '~/lib/kernel'
+import { calcEqualSplit, type LineTaxCode, type SaleConfigSnapshot } from '~/lib/sales-calc'
 import type { BillRecord } from '../db/types'
 import type { LocalBillWithItems } from '../data/bill.repo'
+import { lineTaxForBillItem, type BillTaxLookup } from './bill-tax'
 import { toCalcInput, type CartDiscount, type CartLine, type CartState } from './cart'
 
 function mapBillItemDiscount(it: LocalBillWithItems['items'][number]): CartDiscount | undefined {
@@ -44,6 +45,8 @@ function mapActiveBillItemsToCartLines(
   items: LocalBillWithItems['items'],
   lineKind: 'ITEM' | 'STOCK_BASIS',
   startLineNo = 1,
+  taxProfile: SaleConfigSnapshot['taxProfile'] = 'NONE',
+  taxLookup?: BillTaxLookup,
 ): CartLine[] {
   return items
     .filter((it) => it.status === 'ACTIVE')
@@ -52,6 +55,7 @@ function mapActiveBillItemsToCartLines(
       const factor = parseQty(it.conversion_factor)
       const qtyBase = qtyToBase({ qty, factor, allowFraction: true })
       const discount = lineKind === 'ITEM' ? mapBillItemDiscount(it) : undefined
+      const itemTax = lineTaxForBillItem(taxProfile, it, taxLookup)
 
       return {
         id: lineKind === 'STOCK_BASIS' ? `${it.id}:stock` : it.id,
@@ -69,7 +73,8 @@ function mapActiveBillItemsToCartLines(
         unitPrice: lineKind === 'STOCK_BASIS' ? ZERO : toMoney(it.unit_price),
         priceSource: it.price_source,
         isOpenPrice: lineKind === 'STOCK_BASIS' ? false : it.is_open_price,
-        taxable: it.taxable,
+        taxable: lineKind === 'STOCK_BASIS' ? it.taxable : itemTax.taxable,
+        ...(lineKind === 'ITEM' && itemTax.taxCode ? { taxCode: itemTax.taxCode } : {}),
         productType: it.product_type ?? null,
         trackStock: it.track_stock ?? null,
         allowFraction: true,
@@ -84,6 +89,42 @@ function mapActiveBillItemsToCartLines(
         })),
       }
     })
+}
+
+function buildShareLine(p: {
+  id: string
+  lineNo: number
+  skuCode: string
+  itemName: string
+  unitPrice: Money
+  taxable: boolean
+  taxCode: LineTaxCode | null
+  shareGroupIndex?: number
+}): CartLine {
+  return {
+    id: p.id,
+    lineNo: p.lineNo,
+    lineKind: 'SHARE',
+    skuId: null,
+    productId: null,
+    uomId: null,
+    skuCode: p.skuCode,
+    itemName: p.itemName,
+    uomCode: 'share',
+    qty: parseQty('1'),
+    conversionFactor: parseQty('1'),
+    qtyBase: parseQty('1'),
+    unitPrice: p.unitPrice,
+    priceSource: 'TENANT_DEFAULT',
+    isOpenPrice: false,
+    taxable: p.taxable,
+    ...(p.taxCode ? { taxCode: p.taxCode } : {}),
+    ...(p.shareGroupIndex !== undefined ? { shareGroupIndex: p.shareGroupIndex } : {}),
+    productType: null,
+    trackStock: null,
+    allowFraction: false,
+    modifiers: [],
+  }
 }
 
 /**
@@ -101,6 +142,7 @@ export function buildCartFromBill(input: {
   cashRoundingUnit: CashRoundingUnit
   taxRateId: string | null
   nowIso: string
+  taxLookup?: BillTaxLookup
 }): CartState {
   const { bill, items } = input.billWithItems
   const billDiscount = mapBillDiscount(bill)
@@ -118,7 +160,13 @@ export function buildCartFromBill(input: {
     bill.share_count !== null &&
     input.parentBillWithItems
   ) {
-    const parentItems = mapActiveBillItemsToCartLines(input.parentBillWithItems.items, 'ITEM', 1)
+    const parentItems = mapActiveBillItemsToCartLines(
+      input.parentBillWithItems.items,
+      'ITEM',
+      1,
+      input.config.taxProfile,
+      input.taxLookup,
+    )
     const parentDiscount = mapBillDiscount(input.parentBillWithItems.bill)
     const parentCalcInput = toCalcInput({
       finalizeId: input.finalizeId,
@@ -133,39 +181,51 @@ export function buildCartFromBill(input: {
     const splitRes = calcEqualSplit(parentCalcInput, bill.share_count)
     const share = splitRes.shares[bill.share_index - 1]!
 
-    const shareLine: CartLine = {
-      id: `${bill.id}:share:${bill.share_index}`,
-      lineNo: 1,
-      lineKind: 'SHARE',
-      skuId: null,
-      productId: null,
-      uomId: null,
-      skuCode: `SHARE-${bill.share_index}/${bill.share_count}`,
-      itemName: `Bagian ${bill.share_index}/${bill.share_count} (${input.parentBillWithItems.bill.bill_ref})`,
-      uomCode: 'share',
-      qty: parseQty('1'),
-      conversionFactor: parseQty('1'),
-      qtyBase: parseQty('1'),
-      unitPrice: toMoney(share.calc.netSubtotal + share.calc.billDiscountTotal),
-      priceSource: 'TENANT_DEFAULT',
-      isOpenPrice: false,
-      taxable: true,
-      productType: null,
-      trackStock: null,
-      allowFraction: false,
-      modifiers: [],
-    }
+    const baseLabel = `Bagian ${bill.share_index}/${bill.share_count}`
+    const refLabel = input.parentBillWithItems.bill.bill_ref
+    const groups = share.groups
+    const shareLines: CartLine[] =
+      input.config.taxProfile === 'PPN_PB1' && groups && groups.length > 0
+        ? groups.map((g, i) =>
+            buildShareLine({
+              id: `${bill.id}:share:${bill.share_index}:${g.taxCode ?? 'FREE'}`,
+              lineNo: i + 1,
+              skuCode: `SHARE-${bill.share_index}/${bill.share_count}-${g.taxCode ?? 'FREE'}`,
+              itemName: `${baseLabel} · ${g.taxCode ?? 'FREE'} (${refLabel})`,
+              unitPrice: toMoney(g.netSubtotal + (i === 0 ? share.calc.billDiscountTotal : 0)),
+              taxable: g.taxCode !== null,
+              taxCode: g.taxCode,
+              shareGroupIndex: i,
+            }),
+          )
+        : [
+            buildShareLine({
+              id: `${bill.id}:share:${bill.share_index}`,
+              lineNo: 1,
+              skuCode: `SHARE-${bill.share_index}/${bill.share_count}`,
+              itemName: `${baseLabel} (${refLabel})`,
+              unitPrice: toMoney(share.calc.netSubtotal + share.calc.billDiscountTotal),
+              taxable: true,
+              taxCode: null,
+            }),
+          ]
 
     const siblings = input.siblingBills ?? []
     const isLastUnsettledSibling =
       siblings.length > 0 && siblings.every((s) => s.id === bill.id || s.status !== 'OPEN')
     const stockBasisLines = isLastUnsettledSibling
-      ? mapActiveBillItemsToCartLines(input.parentBillWithItems.items, 'STOCK_BASIS', 2)
+      ? mapActiveBillItemsToCartLines(
+          input.parentBillWithItems.items,
+          'STOCK_BASIS',
+          shareLines.length + 1,
+          input.config.taxProfile,
+          input.taxLookup,
+        )
       : []
 
     return {
       finalizeId: input.finalizeId,
-      lines: [shareLine, ...stockBasisLines],
+      lines: [...shareLines, ...stockBasisLines],
       ...(customer ? { customer } : {}),
       config: input.config,
       cashRoundingUnit: input.cashRoundingUnit,
@@ -180,7 +240,7 @@ export function buildCartFromBill(input: {
 
   return {
     finalizeId: input.finalizeId,
-    lines: mapActiveBillItemsToCartLines(items, 'ITEM', 1),
+    lines: mapActiveBillItemsToCartLines(items, 'ITEM', 1, input.config.taxProfile, input.taxLookup),
     ...(billDiscount ? { billDiscount } : {}),
     ...(customer ? { customer } : {}),
     config: input.config,

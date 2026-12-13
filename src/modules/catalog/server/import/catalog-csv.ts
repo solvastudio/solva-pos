@@ -44,6 +44,8 @@ export interface ValidatedCatalogCsvRow {
   isActive: boolean
   /** Null = column empty or absent: keep the current value, or Y for a new product (BR-CAT-046). */
   isSellable: boolean | null
+  /** Null = column empty or absent: keep the current override, or none for a new product (BR-CAT-052). */
+  taxCode: 'PPN' | 'PB1' | null
 }
 
 export interface ErrorCollector {
@@ -298,6 +300,14 @@ function readSellable(
   return value
 }
 
+function readTaxCode(cells: CatalogCells, rn: number, col: ErrorCollector): 'PPN' | 'PB1' | null {
+  const raw = cells.tax_code?.trim().toUpperCase() ?? ''
+  if (raw.length === 0) return null
+  if (raw === 'PPN' || raw === 'PB1') return raw
+  pushInvalidFormat(rn, 'tax_code', col)
+  return null
+}
+
 /** Validates one row. All of its errors go to `col`; returns null when there is at least one. */
 function validateCatalogRow(
   cells: CatalogCells,
@@ -321,6 +331,7 @@ function validateCatalogRow(
   const isOpenPrice = readFlag(cells, 'open_price', false, rn, col)
   const isActive = readFlag(cells, 'active', true, rn, col)
   const isSellable = readSellable(cells, productType, rn, col)
+  const taxCode = readTaxCode(cells, rn, col)
 
   if (barcodes === false || col.totalErrors > errorsBefore) return null
   return {
@@ -338,6 +349,7 @@ function validateCatalogRow(
     isOpenPrice,
     isActive,
     isSellable,
+    taxCode,
   }
 }
 

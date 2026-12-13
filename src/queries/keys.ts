@@ -51,6 +51,7 @@ export const qk = {
   productDetail: (tenantSlug: string, productId: string) =>
     ['catalog', tenantSlug, 'product', productId] as const,
   categories: (tenantSlug: string) => ['catalog', tenantSlug, 'categories'] as const,
+  dualTaxState: (tenantSlug: string) => ['catalog', tenantSlug, 'dual-tax-state'] as const,
   uoms: (tenantSlug: string) => ['catalog', tenantSlug, 'uoms'] as const,
   outletOptions: (tenantSlug: string) => ['admin', tenantSlug, 'outlet-options'] as const,
   priceMatrix: (tenantSlug: string, filter?: PriceMatrixQueryFilter) =>

@@ -7,6 +7,7 @@ import {
   type SaleConfigSnapshot,
 } from '~/lib/sales-calc'
 import type { BillItemRecord, BillRecord } from '../db/types'
+import { lineTaxForBillItem, type BillTaxLookup } from './bill-tax'
 
 export function canSplitBill(
   bill: Pick<BillRecord, 'status' | 'lease_device_id' | 'handover_status' | 'split_mode'>,
@@ -24,8 +25,10 @@ export function canSplitBill(
 function toCartLineInputs(
   items: readonly Pick<
     BillItemRecord,
-    'id' | 'sku_id' | 'uom_id' | 'qty' | 'unit_price' | 'taxable' | 'discount_type' | 'discount_pct' | 'discount_input'
+    'id' | 'product_id' | 'sku_id' | 'uom_id' | 'qty' | 'unit_price' | 'taxable' | 'discount_type' | 'discount_pct' | 'discount_input'
   >[],
+  taxProfile: SaleConfigSnapshot['taxProfile'],
+  taxLookup?: BillTaxLookup,
 ): CartLineInput[] {
   return items.map((it, idx) => ({
     lineNo: idx + 1,
@@ -33,7 +36,7 @@ function toCartLineInputs(
     uomId: it.uom_id,
     qty: it.qty as CartLineInput['qty'],
     unitPrice: toMoney(it.unit_price),
-    taxable: it.taxable,
+    ...lineTaxForBillItem(taxProfile, it, taxLookup),
     discount:
       it.discount_type === 'PERCENT' && it.discount_pct
         ? { kind: 'PERCENT' as const, percent: it.discount_pct }
@@ -66,11 +69,12 @@ export function previewEqualSplit(input: {
   shareCount: number
   config: SaleConfigSnapshot
   cashRoundingUnit: CashRoundingUnit
+  taxLookup?: BillTaxLookup
 }): readonly SplitChildPreview[] {
   if (input.activeItems.length === 0 || input.shareCount < 2) return []
   const res = calcEqualSplit(
     {
-      lines: toCartLineInputs(input.activeItems),
+      lines: toCartLineInputs(input.activeItems, input.config.taxProfile, input.taxLookup),
       billDiscount: mapBillDiscount(input.bill),
       config: input.config,
     },
@@ -136,16 +140,17 @@ export function previewGroupSplit(input: {
   groups: readonly (readonly BillItemRecord[])[]
   config: SaleConfigSnapshot
   cashRoundingUnit: CashRoundingUnit
+  taxLookup?: BillTaxLookup
 }): readonly SplitChildPreview[] {
   if (input.groups.length < 2 || input.groups.some((g) => g.length === 0)) return []
   const allItems = input.groups.flat()
   const res = calcGroupSplit(
     {
-      lines: toCartLineInputs(allItems),
+      lines: toCartLineInputs(allItems, input.config.taxProfile, input.taxLookup),
       billDiscount: mapBillDiscount(input.bill),
       config: input.config,
     },
-    input.groups.map((g) => toCartLineInputs(g)),
+    input.groups.map((g) => toCartLineInputs(g, input.config.taxProfile, input.taxLookup)),
   )
   return res.children.map((calc, i) => ({
     label: `${input.bill.bill_ref}-${i + 1}`,

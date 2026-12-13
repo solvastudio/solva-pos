@@ -50,6 +50,7 @@ function baseMeta(cashRoundingUnit: 0 | 100 | 500 | 1000) {
       legalEntityNpwp: null,
       legalEntityIsPkp: false,
       receiptLocale: 'id-ID' as const,
+      timezone: 'Asia/Jakarta' as const,
     },
     cashRoundingUnit,
   }
@@ -463,5 +464,114 @@ describe('pos/domain/build-finalize-payload (V-04, V-05, V-11, V-30)', () => {
     expect(() => FinalizeSalePayloadV2.parse(shareRes.payload)).not.toThrow()
     expect(shareRes.payload.lines[0]!.product_type).toBeNull()
     expect(shareRes.payload.lines[0]!.track_stock).toBeNull()
+    expect(shareRes.payload.sale.outlet_timezone).toBe('Asia/Jakarta')
+
+    const makassarMeta = baseMeta(100)
+    const makassarRes = buildFinalizeSalePayload({
+      ...makassarMeta,
+      outletMeta: { ...makassarMeta.outletMeta, timezone: 'Asia/Makassar' },
+      cart: shareCart,
+      payments: [
+        { methodId: PM_CASH, methodCode: 'CASH', methodName: 'Tunai', kind: 'CASH', amount: toMoney(20_000) },
+      ],
+      lineIds: [uuid(23)],
+      paymentIds: [uuid(32)],
+    })
+    expect(makassarRes.payload.sale.outlet_timezone).toBe('Asia/Makassar')
+  })
+
+  it('builds V-80 PPN_PB1 dual-tax payload with ppn_rate, pb1_rate, and per-line tax_code', () => {
+    let cart = createEmptyCart({
+      finalizeId: SALE_ID,
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: true,
+        serviceChargeRate: '5.0000',
+        serviceChargeTaxable: true,
+      },
+      cashRoundingUnit: 0,
+      taxRateId: null,
+      createdAt: '2026-11-20T05:00:00.000Z',
+      shiftId: SHIFT_ID,
+    })
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(1),
+        productId: uuid(2),
+        uomId: uuid(3),
+        skuCode: 'MAKAN',
+        itemName: 'Nasi Goreng',
+        uomCode: 'porsi',
+        conversionFactor: '1',
+        taxable: true,
+        effectiveTax: 'PB1',
+        productType: 'MENU_FNB',
+        trackStock: false,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(20_000), source: 'OUTLET' },
+      },
+      { newId: uuid(4), qtyInput: '1' },
+    ))
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(5),
+        productId: uuid(6),
+        uomId: uuid(3),
+        skuCode: 'MERCH',
+        itemName: 'Tumbler',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: true,
+        effectiveTax: 'PPN',
+        productType: 'RETAIL',
+        trackStock: true,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(10_000), source: 'OUTLET' },
+      },
+      { newId: uuid(7), qtyInput: '1' },
+    ))
+    cart = mustOk(addItem(
+      cart,
+      {
+        skuId: uuid(8),
+        productId: uuid(9),
+        uomId: uuid(3),
+        skuCode: 'AIR',
+        itemName: 'Air Mineral',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: false,
+        effectiveTax: 'EXEMPT',
+        productType: 'RETAIL',
+        trackStock: false,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(5_000), source: 'OUTLET' },
+      },
+      { newId: uuid(10), qtyInput: '1' },
+    ))
+    const built = buildFinalizeSalePayload({
+      ...baseMeta(0),
+      cart,
+      payments: [
+        { methodId: PM_CASH, methodCode: 'CASH', methodName: 'Tunai', kind: 'CASH', amount: toMoney(39_200) },
+      ],
+      lineIds: [uuid(20), uuid(21), uuid(22)],
+      paymentIds: [uuid(30)],
+    })
+    const parsed = FinalizeSalePayloadV2.parse(built.payload)
+    expect(parsed.sale.tax_profile).toBe('PPN_PB1')
+    expect(parsed.sale.ppn_rate).toBe('11.0000')
+    expect(parsed.sale.pb1_rate).toBe('10.0000')
+    expect(parsed.sale.tax_amount).toBe(3_200)
+    expect(parsed.sale.grand_total).toBe(39_200)
+    expect(parsed.lines[0]!.tax_code).toBe('PB1')
+    expect(parsed.lines[1]!.tax_code).toBe('PPN')
+    expect(parsed.lines[2]!.tax_code).toBeUndefined()
   })
 })

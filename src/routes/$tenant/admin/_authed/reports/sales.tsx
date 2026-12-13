@@ -116,6 +116,26 @@ function AdminSalesReportPage() {
   const isBusy = Boolean(outcome && !outcome.ok && outcome.busy)
   const rpt = outcome && outcome.ok ? outcome.data : null
 
+  // PB1 and PPN are paid to different offices; the split only says something when both occur.
+  const hasTaxSplit = Boolean(rpt && rpt.totals.netTaxPb1 !== 0 && rpt.totals.netTaxPpn !== 0)
+  const taxSplitColumns: DataTableColumn<SalesReportGroupRow>[] = hasTaxSplit
+    ? (
+        [
+          ['netTax', 'admin.report.sales.colNetTax'],
+          ['netTaxPb1', 'admin.report.sales.colNetTaxPb1'],
+          ['netTaxPpn', 'admin.report.sales.colNetTaxPpn'],
+        ] as const
+      ).map(([key, label]) => ({
+        id: key,
+        header: t(label),
+        align: 'right' as const,
+        numeric: true,
+        cell: (r: SalesReportGroupRow) => (
+          <span className="font-mono tabular-nums">{formatMoney(toMoney(r[key]), locale)}</span>
+        ),
+      }))
+    : []
+
   const columns: readonly DataTableColumn<SalesReportGroupRow>[] = [
     {
       id: 'period',
@@ -184,6 +204,7 @@ function AdminSalesReportPage() {
         <span className="font-mono tabular-nums">{formatMoney(toMoney(r.tax), locale)}</span>
       ),
     },
+    ...taxSplitColumns,
     {
       id: 'rounding',
       header: t('admin.report.sales.colRounding'),

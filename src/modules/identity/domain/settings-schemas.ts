@@ -33,7 +33,7 @@ export interface PaymentMethodView {
 export interface OutletTaxSettingsView {
   readonly outletId: string
   readonly legalEntityIsPkp: boolean
-  readonly taxProfile: 'NONE' | 'PPN' | 'PB1'
+  readonly taxProfile: 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1'
   readonly priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
   readonly cashRoundingUnit: 0 | 100 | 500 | 1000
   readonly serviceChargeEnabled: boolean
@@ -46,7 +46,7 @@ export interface OutletTaxSettingsView {
 
 export const updateOutletTaxSettingsSchema = z.object({
   outletId: z.string().uuid(),
-  taxProfile: z.enum(['NONE', 'PPN', 'PB1']),
+  taxProfile: z.enum(['NONE', 'PPN', 'PB1', 'PPN_PB1']),
   priceTaxMode: z.enum(['INCLUSIVE', 'EXCLUSIVE']),
   cashRoundingUnit: z.union([z.literal(0), z.literal(100), z.literal(500), z.literal(1000)]),
   serviceChargeEnabled: z.boolean(),

@@ -33,6 +33,7 @@ const STORED = {
   baseUomId: 'u1',
   trackStock: true,
   taxable: true,
+  taxCode: null,
   isActive: true,
   isOpenPrice: false,
   isSellable: true,
@@ -48,6 +49,7 @@ const STORED_VALUES: ProductFormValues = {
   barcode: '',
   trackStock: true,
   taxable: true,
+  taxCode: '',
   isOpenPrice: false,
   isSellable: true,
   isActive: true,
@@ -72,6 +74,7 @@ describe('isProductFormDirty', () => {
   it('is dirty when a stored product field changes', () => {
     expect(isProductFormDirty(STORED, { ...STORED_VALUES, name: 'Kopi' }, false)).toBe(true)
     expect(isProductFormDirty(STORED, { ...STORED_VALUES, taxable: false }, false)).toBe(true)
+    expect(isProductFormDirty(STORED, { ...STORED_VALUES, taxCode: 'PB1' }, false)).toBe(true)
     expect(isProductFormDirty(STORED, { ...STORED_VALUES, productType: 'MENU_FNB' }, false)).toBe(true)
   })
 

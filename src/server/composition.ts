@@ -8,6 +8,7 @@ import {
   catalogFeedSources,
   catalogFnbFeedSources,
   createDefaultAvailabilityForOutlet,
+  listUntaxedCategoryNames,
   registerHasTransactionsPort,
   registerOpenBillsBySkuReaderPort,
   registerPendingStockDocsReaderPort,
@@ -17,6 +18,8 @@ import {
 } from '~/modules/catalog/public'
 import {
   appendBillEventsCommandHandler,
+  countOpenBills,
+  countOpenBillsInOutlet,
   fnbFeedSources,
   getBillForPayment,
   getBillsSnapshot,
@@ -24,11 +27,15 @@ import {
   markBillPaid,
 } from '~/modules/fnb/public'
 import {
+  __clearCategoryTaxPortForTests,
   __clearEnrollmentCounterProviderForTests,
+  __clearOperationActivityPortForTests,
   __clearOutletCreatedHooksForTests,
   extendCredentialIfNeeded,
   identityFeedSources,
+  registerCategoryTaxPort,
   registerEnrollmentCounterProvider,
+  registerOperationActivityPort,
   registerOutletCreatedHook,
   reportPinStateCommandHandler,
   touchDeviceStatus,
@@ -58,6 +65,8 @@ import {
 import {
   __clearShiftRecapSalesPortForTests,
   closeShiftCommandHandler,
+  countOpenShiftsInOutlet,
+  countOpenShiftsInTenant,
   openShiftCommandHandler,
   recordCashMovementCommandHandler,
   registerShiftRecapSalesPort,
@@ -137,6 +146,13 @@ export function composeServer(): void {
   registerEnrollmentCounterProvider({
     getCountersAndBindDevice: getRecoveryCountersAndBindDevice,
   })
+  registerOperationActivityPort({
+    countOpenShiftsInOutlet,
+    countOpenBillsInOutlet,
+    countOpenShiftsInTenant,
+    countOpenBillsInTenant: countOpenBills,
+  })
+  registerCategoryTaxPort({ listUntaxedCategoryNames })
   registerOutletCreatedHook((tx, w, outlet) =>
     createDefaultAvailabilityForOutlet(tx, w, outlet.id),
   )
@@ -173,6 +189,8 @@ function clearRegistries(): void {
   __clearOutletCreatedHooksForTests()
   __clearShiftRecapSalesPortForTests()
   __clearEnrollmentCounterProviderForTests()
+  __clearOperationActivityPortForTests()
+  __clearCategoryTaxPortForTests()
   __clearSaleStockPortForTests()
   __clearBillPortForTests()
   __clearOutletStockReaderForTests()

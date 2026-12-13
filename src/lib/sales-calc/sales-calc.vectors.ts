@@ -109,6 +109,23 @@ const V06_LINES: SaleCalcInput['lines'] = [
   },
 ]
 
+const V80_LINES: readonly CartLineInput[] = [
+  { lineNo: 1, skuId: 'sku-a', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(20000), taxable: true, taxCode: 'PB1' },
+  { lineNo: 2, skuId: 'sku-b', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+  { lineNo: 3, skuId: 'sku-c', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(5000), taxable: false },
+]
+
+const V80_CONFIG: SaleCalcInput['config'] = {
+  priceTaxMode: 'EXCLUSIVE',
+  taxProfile: 'PPN_PB1',
+  taxRate: '0',
+  ppnRate: '11.0000',
+  pb1Rate: '10.0000',
+  serviceChargeEnabled: true,
+  serviceChargeRate: '5.0000',
+  serviceChargeTaxable: true,
+}
+
 export const SALES_CALC_VECTORS: readonly SalesCalcVector[] = [
   {
     id: 'V-04',
@@ -321,6 +338,113 @@ export const SALES_CALC_VECTORS: readonly SalesCalcVector[] = [
       expected: { rounding: -45, totalDue: 54900, changeTotal: 5100, applied: [54900] },
     },
   },
+  {
+    id: 'V-79',
+    description: 'PB1 + PPN exclusive, no service charge',
+    input: {
+      lines: [
+        { lineNo: 1, skuId: 'sku-a', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(20000), taxable: true, taxCode: 'PB1' },
+        { lineNo: 2, skuId: 'sku-b', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+      ],
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0.0000',
+        serviceChargeTaxable: true,
+      },
+    },
+    expected: {
+      netSubtotal: toMoney(30000),
+      serviceCharge: toMoney(0),
+      taxBase: toMoney(30000),
+      taxAmount: toMoney(3100),
+      dpp: toMoney(30000),
+      grandTotal: toMoney(33100),
+      taxAllocs: [2000, 1100],
+    },
+  },
+  {
+    id: 'V-80',
+    description: 'PB1 + PPN + exempt exclusive, taxable service charge 5%',
+    input: {
+      lines: V80_LINES,
+      config: V80_CONFIG,
+    },
+    expected: {
+      netSubtotal: toMoney(35000),
+      serviceCharge: toMoney(1000),
+      taxBase: toMoney(31000),
+      taxAmount: toMoney(3200),
+      dpp: toMoney(31000),
+      grandTotal: toMoney(39200),
+      taxAllocs: [2100, 1100, 0],
+    },
+  },
+  {
+    id: 'V-81',
+    description: 'PB1 + PPN inclusive, no service charge',
+    input: {
+      lines: [
+        { lineNo: 1, skuId: 'sku-a', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(11000), taxable: true, taxCode: 'PB1' },
+        { lineNo: 2, skuId: 'sku-b', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(11100), taxable: true, taxCode: 'PPN' },
+      ],
+      config: {
+        priceTaxMode: 'INCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0.0000',
+        serviceChargeTaxable: true,
+      },
+    },
+    expected: {
+      netSubtotal: toMoney(22100),
+      taxBase: toMoney(22100),
+      taxAmount: toMoney(2100),
+      dpp: toMoney(20000),
+      grandTotal: toMoney(22100),
+      taxAllocs: [1000, 1100],
+    },
+  },
+  {
+    id: 'V-82',
+    description: 'PB1 + PPN + exempt exclusive, non-taxable SC 10%, 10% bill discount',
+    input: {
+      lines: [
+        { lineNo: 1, skuId: 'sku-a', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(30000), taxable: true, taxCode: 'PB1' },
+        { lineNo: 2, skuId: 'sku-b', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(20000), taxable: true, taxCode: 'PPN' },
+        { lineNo: 3, skuId: 'sku-c', uomId: 'uom-pcs', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: false },
+      ],
+      billDiscount: { kind: 'PERCENT', percent: '10.0000' },
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: true,
+        serviceChargeRate: '10.0000',
+        serviceChargeTaxable: false,
+      },
+    },
+    expected: {
+      billDiscountTotal: toMoney(6000),
+      netSubtotal: toMoney(54000),
+      serviceCharge: toMoney(2700),
+      taxBase: toMoney(45000),
+      taxAmount: toMoney(4680),
+      dpp: toMoney(45000),
+      grandTotal: toMoney(61380),
+      billDiscountAllocs: [3000, 2000, 1000],
+      taxAllocs: [2700, 1980, 0],
+    },
+  },
 ]
 
 export const SPLIT_CALC_VECTORS: readonly SplitCalcVector[] = [
@@ -429,6 +553,42 @@ export const SPLIT_CALC_VECTORS: readonly SplitCalcVector[] = [
         taxAmount: toMoney(3737),
         dpp: toMoney(37370),
         grandTotal: toMoney(41107),
+      },
+    ],
+  },
+  {
+    id: 'V-83',
+    description: 'Equal split 3-way of V-80 (PB1 + PPN + exempt, exclusive, taxable SC 5%)',
+    mode: 'EQUAL',
+    shareCount: 3,
+    input: {
+      lines: V80_LINES,
+      config: V80_CONFIG,
+    },
+    expectedChildren: [
+      {
+        netSubtotal: toMoney(11668),
+        serviceCharge: toMoney(333),
+        taxBase: toMoney(10334),
+        taxAmount: toMoney(1066),
+        dpp: toMoney(10334),
+        grandTotal: toMoney(13067),
+      },
+      {
+        netSubtotal: toMoney(11667),
+        serviceCharge: toMoney(333),
+        taxBase: toMoney(10333),
+        taxAmount: toMoney(1067),
+        dpp: toMoney(10333),
+        grandTotal: toMoney(13067),
+      },
+      {
+        netSubtotal: toMoney(11665),
+        serviceCharge: toMoney(334),
+        taxBase: toMoney(10333),
+        taxAmount: toMoney(1067),
+        dpp: toMoney(10333),
+        grandTotal: toMoney(13066),
       },
     ],
   },

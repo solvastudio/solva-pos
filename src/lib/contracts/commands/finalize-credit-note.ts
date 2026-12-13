@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { PAYMENT_METHOD_KIND, PRICE_TAX_MODE, RETURN_DISPOSITION } from '../enums'
+import { OUTLET_TIMEZONE, PAYMENT_METHOD_KIND, PRICE_TAX_MODE, RETURN_DISPOSITION } from '../enums'
 import {
   zBusinessDate,
   zCashRoundingUnit,
@@ -24,6 +24,7 @@ export const CreditNoteHeaderV1Schema = z
     clock_offset_ms: zMoney,
     occurred_at: zIso,
     business_date: zBusinessDate,
+    outlet_timezone: z.enum(OUTLET_TIMEZONE).optional(),
     cn_no: z.string().min(1).max(40),
     cn_prefix: z.string().min(2).max(16),
     cn_period: zPeriod,

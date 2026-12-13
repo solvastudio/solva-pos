@@ -123,7 +123,7 @@ export const outlet = pgTable(
     ),
     check('ck_outlet__cash_rounding_unit', sql`${t.cashRoundingUnit} IN (0, 100, 500, 1000)`),
     check('ck_outlet__price_tax_mode', sql`${t.priceTaxMode} IN ('INCLUSIVE', 'EXCLUSIVE')`),
-    check('ck_outlet__tax_profile', sql`${t.taxProfile} IN ('NONE', 'PPN', 'PB1')`),
+    check('ck_outlet__tax_profile', sql`${t.taxProfile} IN ('NONE', 'PPN', 'PB1', 'PPN_PB1')`),
     check(
       'ck_outlet__service_charge_rate_range',
       sql`${t.serviceChargeRate} >= 0 AND ${t.serviceChargeRate} <= 100`,

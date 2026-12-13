@@ -90,6 +90,7 @@ export const catalogRowWriter: ExportRowWriter = {
           prod.isOpenPrice ? 'Y' : 'N',
           prod.isActive && skuRow.isActive ? 'Y' : 'N',
           prod.isSellable ? 'Y' : 'N',
+          prod.taxCode ?? '',
         ])
       }
     }

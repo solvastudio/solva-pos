@@ -57,6 +57,7 @@ export function useProductFormFields(prod: AdminProductDetail['product'] | null)
   const [barcode, setBarcode] = useState('')
   const [trackStock, setTrackStock] = useState(prod?.trackStock ?? true)
   const [taxable, setTaxable] = useState(prod?.taxable ?? true)
+  const [taxCode, setTaxCode] = useState<'' | 'PPN' | 'PB1'>(prod?.taxCode ?? '')
   const [isOpenPrice, setIsOpenPrice] = useState(prod?.isOpenPrice ?? false)
   const [isSellable, setIsSellable] = useState(prod?.isSellable ?? true)
   const [isActive, setIsActive] = useState(prod?.isActive ?? true)
@@ -82,6 +83,8 @@ export function useProductFormFields(prod: AdminProductDetail['product'] | null)
     setTrackStock,
     taxable,
     setTaxable,
+    taxCode,
+    setTaxCode,
     isOpenPrice,
     setIsOpenPrice,
     isSellable,
@@ -104,6 +107,7 @@ export interface ProductFormValues {
   barcode: string
   trackStock: boolean
   taxable: boolean
+  taxCode: '' | 'PPN' | 'PB1'
   isOpenPrice: boolean
   isSellable: boolean
   isActive: boolean
@@ -130,6 +134,7 @@ export function isProductFormDirty(
       values.baseUomId !== (prod.baseUomId ?? '') ||
       values.trackStock !== prod.trackStock ||
       values.taxable !== prod.taxable ||
+      values.taxCode !== (prod.taxCode ?? '') ||
       values.isOpenPrice !== prod.isOpenPrice ||
       values.isSellable !== prod.isSellable ||
       values.isActive !== prod.isActive
@@ -144,6 +149,7 @@ export function isProductFormDirty(
     values.barcode.trim() !== '' ||
     !values.trackStock ||
     !values.taxable ||
+    values.taxCode !== '' ||
     values.isOpenPrice ||
     !values.isSellable ||
     !values.isActive ||

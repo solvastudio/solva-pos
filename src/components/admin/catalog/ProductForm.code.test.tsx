@@ -19,6 +19,7 @@ vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
     ...actual,
     suggestProductCodeFn: (...args: unknown[]) => suggestMock(...args),
     findProductsByNameFn: (...args: unknown[]) => findByNameMock(...args),
+    getDualTaxStateFn: vi.fn(async () => ({ hasDualTaxOutlet: false })),
   }
 })
 
@@ -27,7 +28,7 @@ vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
   return { ...actual, createProductFn: (...args: unknown[]) => createProductMock(...args) }
 })
 
-const CATEGORIES: CategoryView[] = [{ id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0 }]
+const CATEGORIES: CategoryView[] = [{ id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0, taxCode: null }]
 const UOMS: UomView[] = [{ id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false }]
 
 async function renderForm() {

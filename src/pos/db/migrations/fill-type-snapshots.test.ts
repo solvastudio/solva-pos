@@ -162,8 +162,8 @@ describe('pos/db/migrations/fill-type-snapshots (v3 -> v4 upgrade)', () => {
     v3.close()
 
     const db = await openTenantDb(TENANT_ID)
-    expect(db.verno).toBe(4)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(4)
+    expect(db.verno).toBe(5)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
     expect((await db.meta.get('cursor'))?.value).toBeNull()
 
     const draft = await db.cart_draft.get('draft-1')

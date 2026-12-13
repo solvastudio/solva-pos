@@ -23,6 +23,7 @@ export interface ProductAuditRow {
   readonly baseUomCode: string | null
   readonly trackStock: boolean
   readonly taxable: boolean
+  readonly taxCode: string | null
   readonly isActive: boolean
   readonly isSellable: boolean
   readonly isOpenPrice: boolean
@@ -48,6 +49,7 @@ export async function toProductAuditRow(
     baseUomCode: uom?.code ?? null,
     trackStock: row.trackStock,
     taxable: row.taxable,
+    taxCode: row.taxCode,
     isActive: row.isActive,
     isSellable: row.isSellable,
     isOpenPrice: row.isOpenPrice,
@@ -199,15 +201,16 @@ export interface CategoryAuditRow {
   readonly id: string
   readonly name: string
   readonly parentName: string | null
+  readonly taxCode: string | null
 }
 
 export async function toCategoryAuditRow(
   tx: TenantTx,
   tenantId: string,
-  row: { id: string; name: string; parentId: string | null },
+  row: { id: string; name: string; parentId: string | null; taxCode: string | null },
 ): Promise<CategoryAuditRow> {
   const parent = row.parentId ? await findCategoryById(tx, tenantId, row.parentId) : null
-  return { id: row.id, name: row.name, parentName: parent?.name ?? null }
+  return { id: row.id, name: row.name, parentName: parent?.name ?? null, taxCode: row.taxCode }
 }
 
 /** Label of a product (plus variant) for entries about prices and availability. */

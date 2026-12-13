@@ -1,6 +1,6 @@
 import { liveQuery, type Observable, type Table } from 'dexie'
 import { SCHEMA_VERSION, type BillItemModifierInput } from '~/lib/contracts'
-import { parseQty, qtyToBase, toMoney } from '~/lib/kernel'
+import { parseQty, qtyToBase, toMoney, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
 import { computeModifierDeltaSum, type BillEventEnvelopeV2 } from '~/modules/fnb/shared'
 import type { SolvaDb } from '../db/solva-db'
@@ -159,6 +159,7 @@ export async function openBill(
         payload: {
           table_id: table.id,
           bill_ref: billRef,
+          outlet_timezone: env.outlet.timezone as OutletTimezone,
           ...(input.customer?.name ? { customer_name: input.customer.name.slice(0, 80) } : {}),
           ...(input.customer?.phone ? { customer_phone: input.customer.phone.slice(0, 20) } : {}),
         },

@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { UNKNOWN_BARCODE_STATUS, type UnknownBarcodeStatus } from '~/lib/contracts'
+import {
+  CATEGORY_TAX_CODE,
+  UNKNOWN_BARCODE_STATUS,
+  type CategoryTaxCode,
+  type UnknownBarcodeStatus,
+} from '~/lib/contracts'
 
 export const PRODUCT_TYPES = ['RETAIL', 'MENU_FNB'] as const
 export type ProductType = (typeof PRODUCT_TYPES)[number]
@@ -11,6 +16,7 @@ export * from './domain/availability'
 export * from './domain/barcode'
 export * from './domain/csv-columns'
 export * from './domain/ean-encode'
+export * from './domain/effective-tax'
 export * from './domain/price'
 export * from './domain/price-adjust'
 export * from './domain/product-code'
@@ -27,6 +33,7 @@ export const createCategorySchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
   name: z.string().trim().min(1).max(80),
   sortOrder: z.number().int().default(0),
+  taxCode: z.enum(CATEGORY_TAX_CODE).nullable().optional(),
 })
 
 export const updateCategorySchema = z.object({
@@ -34,6 +41,7 @@ export const updateCategorySchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
   name: z.string().trim().min(1).max(80).optional(),
   sortOrder: z.number().int().optional(),
+  taxCode: z.enum(CATEGORY_TAX_CODE).nullable().optional(),
 })
 
 export const createUomSchema = z.object({
@@ -121,6 +129,7 @@ export const createProductSchema = z.object({
   baseUomId: z.string().uuid(),
   trackStock: z.boolean().default(true),
   taxable: z.boolean().default(true),
+  taxCode: z.enum(['PPN', 'PB1']).nullable().optional(),
   isActive: z.boolean().default(true),
   isOpenPrice: z.boolean().default(false),
   isSellable: z.boolean().optional(),
@@ -194,6 +203,7 @@ export const updateProductSchema = z.object({
   baseUomId: z.string().uuid().optional(),
   trackStock: z.boolean().optional(),
   taxable: z.boolean().optional(),
+  taxCode: z.enum(['PPN', 'PB1']).nullable().optional(),
   isActive: z.boolean().optional(),
   isOpenPrice: z.boolean().optional(),
   isSellable: z.boolean().optional(),
@@ -214,6 +224,7 @@ export interface CategoryView {
   parentId: string | null
   name: string
   sortOrder: number
+  taxCode: CategoryTaxCode | null
 }
 
 export interface UomView {
@@ -233,6 +244,7 @@ export interface ProductView {
   baseUomId: string
   trackStock: boolean
   taxable: boolean
+  taxCode: 'PPN' | 'PB1' | null
   isActive: boolean
   isOpenPrice: boolean
   isSellable: boolean
@@ -407,6 +419,7 @@ export type ImportRowErrorCode =
   | 'TYPE_CHANGE_BLOCKED'
   | 'FNB_NOT_ALLOWED'
   | 'SELLABLE_RETAIL_ONLY'
+  | 'CATEGORY_TAX_REQUIRED'
   | 'PRODUCT_EXISTS'
   | 'SKU_UOM_EXISTS'
   | 'PRODUCT_NAME_EXISTS'

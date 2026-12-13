@@ -19,6 +19,7 @@ describe('catalog/server audit-specs', () => {
       baseUomCode: 'pcs',
       trackStock: true,
       taxable: false,
+      taxCode: null,
       isActive: true,
       isSellable: true,
       isOpenPrice: false,
@@ -36,6 +37,7 @@ describe('catalog/server audit-specs', () => {
         baseUomCode: null,
         trackStock: true,
         taxable: false,
+        taxCode: null,
         isActive: true,
         isSellable: true,
         isOpenPrice: false,
@@ -88,7 +90,7 @@ describe('catalog/server audit-specs', () => {
     }
     expect(UOM_AUDIT_SPEC.label(uomRow)).toBe('Pieces (pcs)')
 
-    const catRow = { id: 'c1', name: 'Minuman', parentName: null }
+    const catRow = { id: 'c1', name: 'Minuman', parentName: null, taxCode: null }
     for (const key of Object.keys(CATEGORY_AUDIT_SPEC.snapshot(catRow))) {
       expect(CATEGORY_AUDIT_SPEC.fields).toContain(key)
     }

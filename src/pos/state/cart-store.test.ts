@@ -80,4 +80,40 @@ describe('pos/state/cart-store', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(await getActiveDraft(db, REG, STAFF1)).toBeNull()
   })
+
+  it('drops a saved cart when the outlet moves into or out of PPN_PB1', async () => {
+    const db = await openTenantDb(T1)
+    const base = {
+      priceTaxMode: 'EXCLUSIVE' as const,
+      taxRate: '10.0000',
+      serviceChargeEnabled: false,
+      serviceChargeRate: '0',
+      serviceChargeTaxable: true,
+    }
+    const ctx = { registerId: REG, staffId: STAFF1, shiftId: SHIFT, cashRoundingUnit: 100 as const, taxRateId: null }
+    const pb1 = { ...ctx, config: { ...base, taxProfile: 'PB1' as const } }
+    const dual = {
+      ...ctx,
+      config: { ...base, taxProfile: 'PPN_PB1' as const, ppnRate: '11.0000', pb1Rate: '10.0000' },
+    }
+    const restoredLines = async (next: typeof pb1 | typeof dual) => {
+      const store = createCartStore()
+      await store.getState().hydrate(db, next)
+      return store.getState().cart.lines.length
+    }
+
+    const first = createCartStore()
+    await first.getState().hydrate(db, pb1)
+    first.getState().addItem(ITEM_A)
+    await first.getState().flushDraft()
+    expect(await restoredLines(pb1)).toBe(1)
+    expect(await restoredLines(dual)).toBe(0)
+
+    const second = createCartStore()
+    await second.getState().hydrate(db, dual)
+    second.getState().addItem({ ...ITEM_A, effectiveTax: 'PPN' })
+    await second.getState().flushDraft()
+    expect(await restoredLines(dual)).toBe(1)
+    expect(await restoredLines(pb1)).toBe(0)
+  })
 })

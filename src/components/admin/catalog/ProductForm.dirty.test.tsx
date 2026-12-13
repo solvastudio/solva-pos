@@ -11,7 +11,7 @@ import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { ProductForm } from './ProductForm'
 
 const CATEGORIES: CategoryView[] = [
-  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0 },
+  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0, taxCode: null },
 ]
 const UOMS: UomView[] = [
   { id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false },
@@ -32,6 +32,7 @@ function makeDetail(
       baseUomId: 'u1',
       trackStock: false,
       taxable: true,
+      taxCode: null,
       isActive: true,
       isOpenPrice: false,
       isSellable: true,

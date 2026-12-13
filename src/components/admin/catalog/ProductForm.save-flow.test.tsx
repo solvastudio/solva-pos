@@ -29,6 +29,7 @@ vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
     findProductsByNameFn: async () => ({ total: 0, firstCode: null }),
     suggestProductCodeFn: async () => ({ code: 'KAOS-0001' }),
     previewProductCodeChangeFn: (...args: unknown[]) => previewMock(...args),
+    getDualTaxStateFn: vi.fn(async () => ({ hasDualTaxOutlet: false })),
   }
 })
 
@@ -43,6 +44,7 @@ const DETAIL: AdminProductDetail = {
     baseUomId: 'u1',
     trackStock: true,
     taxable: true,
+    taxCode: null,
     isActive: true,
     isOpenPrice: false,
     isSellable: true,
@@ -70,7 +72,7 @@ async function renderForm(detail: AdminProductDetail | null = DETAIL) {
         <ProductForm
           tenantSlug="acme"
           detail={detail}
-          categories={[{ id: 'c1', name: 'Pakaian', parentId: null, sortOrder: 0 }]}
+          categories={[{ id: 'c1', name: 'Pakaian', parentId: null, sortOrder: 0, taxCode: null }]}
           uoms={[{ id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false }]}
           canEditMaster={true}
           canManageTenantWide={true}

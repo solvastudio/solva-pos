@@ -34,13 +34,17 @@ export function resolveOutletConfigSnapshot(input: {
 
   const priceTaxMode = outlet.price_tax_mode === 'INCLUSIVE' ? 'INCLUSIVE' : 'EXCLUSIVE'
   const rawTaxProfile = outlet.tax_profile
-  const taxProfile: 'NONE' | 'PPN' | 'PB1' =
-    rawTaxProfile === 'PPN' || rawTaxProfile === 'PB1' ? rawTaxProfile : 'NONE'
+  const taxProfile: SaleConfigSnapshot['taxProfile'] =
+    rawTaxProfile === 'PPN' || rawTaxProfile === 'PB1' || rawTaxProfile === 'PPN_PB1'
+      ? rawTaxProfile
+      : 'NONE'
 
   let taxRate = '0'
   let taxRateId: string | null = null
+  let ppnRate: string | undefined
+  let pb1Rate: string | undefined
 
-  if (taxProfile === 'PPN' || taxProfile === 'PB1') {
+  if (taxProfile !== 'NONE') {
     const history: TaxRateRow[] = input.taxRates
       .filter((r) => !r.deleted_at && (r.tax_code === 'PPN' || r.tax_code === 'PB1'))
       .map((r) => ({
@@ -52,12 +56,23 @@ export function resolveOutletConfigSnapshot(input: {
         deleted: Boolean(r.deleted_at),
       }))
 
-    const selected = selectTaxRate(history, taxProfile, outlet.id, input.businessDate)
-    if (!selected) {
-      return { ok: false, reason: 'TAX_RATE_NOT_CONFIGURED' }
+    if (taxProfile === 'PPN_PB1') {
+      const ppn = selectTaxRate(history, 'PPN', outlet.id, input.businessDate)
+      const pb1 = selectTaxRate(history, 'PB1', outlet.id, input.businessDate)
+      if (!ppn || !pb1) {
+        return { ok: false, reason: 'TAX_RATE_NOT_CONFIGURED' }
+      }
+      ppnRate = ppn.rate
+      pb1Rate = pb1.rate
+      // tax_rate stays '0' and tax_rate_id null: the two rates are stored separately (BR-TAX-011).
+    } else {
+      const selected = selectTaxRate(history, taxProfile, outlet.id, input.businessDate)
+      if (!selected) {
+        return { ok: false, reason: 'TAX_RATE_NOT_CONFIGURED' }
+      }
+      taxRate = selected.rate
+      taxRateId = selected.rowId
     }
-    taxRate = selected.rate
-    taxRateId = selected.rowId
   }
 
   const serviceChargeEnabled = Boolean(outlet.service_charge_enabled)
@@ -72,6 +87,7 @@ export function resolveOutletConfigSnapshot(input: {
       priceTaxMode,
       taxProfile,
       taxRate,
+      ...(ppnRate !== undefined && pb1Rate !== undefined ? { ppnRate, pb1Rate } : {}),
       serviceChargeEnabled,
       serviceChargeRate,
       serviceChargeTaxable,

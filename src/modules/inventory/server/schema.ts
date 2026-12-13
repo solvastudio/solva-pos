@@ -185,6 +185,8 @@ export const goodsReceipt = pgTable(
   'goods_receipt',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     supplierId: uuidId('supplier_id').notNull(),
     /** `OPENING` = opening balance (BR-STK-052): excluded from purchase reports. */
     kind: text('kind').notNull().default('PURCHASE'),
@@ -251,6 +253,10 @@ export const goodsReceipt = pgTable(
       sql`${t.grossTotal} >= 0 AND ${t.lineDiscountTotal} >= 0 AND ${t.docDiscountAmount} >= 0 AND ${t.chargesTotal} >= 0 AND ${t.ppnAmount} >= 0 AND ${t.invoiceTotal} >= 0`,
     ),
     check('ck_goods_receipt__alloc_mode', sql.raw(`alloc_mode IN (${sqlInList(GR_ALLOC_MODES)})`)),
+    check(
+      'ck_goods_receipt__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -352,6 +358,8 @@ export const grAdjustment = pgTable(
   'gr_adjustment',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     goodsReceiptId: uuidId('goods_receipt_id').notNull(),
     reason: text('reason').notNull(),
     /** Copied from the source goods receipt (BR-STK-036). */
@@ -370,6 +378,10 @@ export const grAdjustment = pgTable(
       sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
     ),
     check('ck_gr_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(GR_ADJUSTMENT_REASONS))})`),
+    check(
+      'ck_gr_adjustment__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -422,6 +434,8 @@ export const purchaseReturn = pgTable(
   'purchase_return',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     goodsReceiptId: uuidId('goods_receipt_id').notNull(),
     supplierId: uuidId('supplier_id').notNull(),
     isPkp: boolean('is_pkp').notNull(),
@@ -441,6 +455,10 @@ export const purchaseReturn = pgTable(
     check('ck_purchase_return__ppn_amount', sql`${t.ppnAmount} >= 0`),
     check('ck_purchase_return__ppn_pkp', sql`${t.isPkp} OR ${t.ppnAmount} = 0`),
     check('ck_purchase_return__total_value', sql`${t.totalValue} >= 0`),
+    check(
+      'ck_purchase_return__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -485,6 +503,8 @@ export const stockAdjustment = pgTable(
   'stock_adjustment',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     reason: text('reason').notNull(),
     totalValueDelta: moneyBigint('total_value_delta'),
   },
@@ -498,6 +518,10 @@ export const stockAdjustment = pgTable(
       sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
     ),
     check('ck_stock_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(STOCK_ADJUSTMENT_REASONS))})`),
+    check(
+      'ck_stock_adjustment__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -540,6 +564,8 @@ export const transfer = pgTable(
   'transfer',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     toOutletId: uuidId('to_outlet_id').notNull(),
     sentAt: isoTimestamptz('sent_at'),
     sentBy: uuidId('sent_by'),
@@ -562,6 +588,10 @@ export const transfer = pgTable(
     index('ix_transfer__in_transit')
       .on(t.tenantId, t.toOutletId)
       .where(sql`${t.status} = 'SENT'`),
+    check(
+      'ck_transfer__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -600,6 +630,8 @@ export const stocktake = pgTable(
   'stocktake',
   {
     ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     scope: text('scope').notNull().default('SELECTED'),
     snapshotAt: isoTimestamptz('snapshot_at').notNull(),
   },
@@ -612,6 +644,10 @@ export const stocktake = pgTable(
       sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
     ),
     check('ck_stocktake__scope', sql`${t.scope} IN (${sql.raw(sqlInList(STOCKTAKE_SCOPES))})`),
+    check(
+      'ck_stocktake__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 

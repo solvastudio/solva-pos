@@ -52,6 +52,7 @@ export interface CatalogImportPlan {
     baseUomId: string
     trackStock: boolean
     taxable: boolean
+    taxCode: 'PPN' | 'PB1' | null
     isActive: boolean
     isOpenPrice: boolean
     isSellable: boolean
@@ -110,6 +111,7 @@ export interface CatalogImportPlan {
     to: ProductType
     skuIds: string[]
   }>
+  taxChangedProductIds: string[]
   summary: Record<string, EntityDiffCounts>
 }
 
@@ -429,6 +431,9 @@ interface PlanAccumulator {
   expectedNewSkuCodes: string[]
   autoCodeGroups: AutoCodePlanGroup[]
   typeChanges: CatalogImportPlan['typeChanges']
+  taxChangedProductIds: string[]
+  /** Products whose inherited tax follows a category move; only matters when an outlet is PPN_PB1. */
+  categoryTaxMoveProductIds: string[]
 }
 
 interface PlanContext {
@@ -521,6 +526,8 @@ function createPlanAccumulator(): PlanAccumulator {
     expectedNewSkuCodes: [],
     autoCodeGroups: [],
     typeChanges: [],
+    taxChangedProductIds: [],
+    categoryTaxMoveProductIds: [],
   }
 }
 
@@ -592,6 +599,8 @@ function planProductRecord(
     first.productType === 'MENU_FNB'
       ? true
       : (first.isSellable ?? existingProd?.isSellable ?? true)
+  // An empty cell keeps the stored override (BR-CAT-052).
+  const taxCode = first.taxCode ?? existingProd?.taxCode ?? null
 
   if (!existingProd) {
     summary.product!.create += 1
@@ -620,6 +629,7 @@ function planProductRecord(
       baseUomId: uom.id,
       trackStock: first.trackStock,
       taxable: first.taxable,
+      taxCode,
       isActive: prodIsActive,
       isOpenPrice: first.isOpenPrice,
       isSellable,
@@ -633,6 +643,7 @@ function planProductRecord(
       existingProd.baseUomId === uom.id &&
       existingProd.trackStock === first.trackStock &&
       existingProd.taxable === first.taxable &&
+      existingProd.taxCode === taxCode &&
       existingProd.isActive === prodIsActive &&
       existingProd.isOpenPrice === first.isOpenPrice &&
       existingProd.isSellable === isSellable
@@ -640,6 +651,12 @@ function planProductRecord(
       summary.product!.unchanged += 1
     } else {
       summary.product!.update += 1
+      if (existingProd.taxable !== first.taxable || existingProd.taxCode !== taxCode) {
+        acc.taxChangedProductIds.push(productId)
+      }
+      if (existingProd.categoryId !== catId && existingProd.taxCode === null && existingProd.taxable) {
+        acc.categoryTaxMoveProductIds.push(productId)
+      }
       acc.productsToWrite.push({
         id: productId,
         categoryId: catId,
@@ -650,6 +667,7 @@ function planProductRecord(
         baseUomId: uom.id,
         trackStock: first.trackStock,
         taxable: first.taxable,
+        taxCode,
         isActive: prodIsActive,
         isOpenPrice: first.isOpenPrice,
         isSellable,

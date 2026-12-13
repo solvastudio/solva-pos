@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { addQty, allocateLR, cmpQty, parseQty, toMoney, ZERO } from '~/lib/kernel'
 import { calcLineDiscount, calcLineGross } from '~/lib/sales-calc'
+import { getOutletTimezone } from '~/modules/identity/public'
 import { CommandRejected, type CommandContext } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import {
@@ -268,6 +269,7 @@ export async function executeBillSplit(
   })
 
   if (childInitEvents.length > 0) {
+    const resolvedOutletTimezone = parentRow?.outletTimezone ?? (await getOutletTimezone(tx, tenantId, outletId))
     await tx.insert(bill).values(
       childInitEvents.map(({ child, index, tableId }) => ({
         id: child.child_bill_id,
@@ -284,6 +286,7 @@ export async function executeBillSplit(
         commandId: ctx.commandId,
         schemaVersion: evt.schema_version,
         appVersion: evt.app_version ?? ctx.appVersion,
+        outletTimezone: resolvedOutletTimezone,
         tableId,
         billRef: child.child_bill_ref,
         status: 'OPEN',

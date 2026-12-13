@@ -3,7 +3,7 @@ import {
   SCHEMA_VERSION,
   type FinalizeSalePayloadV2,
 } from '~/lib/contracts'
-import { toMoney, type Money } from '~/lib/kernel'
+import { toMoney, ZERO, type Money, type OutletTimezone } from '~/lib/kernel'
 import {
   calcAndSettle,
   settlePayments,
@@ -61,6 +61,7 @@ export interface BuildFinalizeSaleInput {
     legalEntityNpwp: string | null
     legalEntityIsPkp: boolean
     receiptLocale: 'id-ID' | 'en-US'
+    timezone: OutletTimezone
   }
   billDiscountApprovedBy?: string | null
 }
@@ -113,6 +114,7 @@ function buildSaleHeader(
     clock_offset_ms: input.deviceMeta.clockOffsetMs,
     occurred_at: input.deviceMeta.occurredAt,
     business_date: input.deviceMeta.businessDate,
+    outlet_timezone: input.outletMeta.timezone,
     invoice_no: input.invoice.invoiceNo,
     invoice_prefix: input.invoice.prefix,
     invoice_period: input.invoice.period,
@@ -123,6 +125,12 @@ function buildSaleHeader(
     price_tax_mode: cart.config.priceTaxMode,
     tax_profile: cart.config.taxProfile,
     tax_rate: cart.config.taxRate,
+    ...(cart.config.taxProfile === 'PPN_PB1'
+      ? {
+          ppn_rate: cart.config.ppnRate ?? '0',
+          pb1_rate: cart.config.pb1Rate ?? '0',
+        }
+      : {}),
     tax_rate_id: cart.taxRateId,
     service_charge_rate: cart.config.serviceChargeEnabled
       ? cart.config.serviceChargeRate
@@ -159,10 +167,15 @@ function buildShareLine(
   lineId: string,
 ): FinalizeLine {
   const shareCalc = cart.equalShare!.calc
-  const lineGross = toMoney(
-    shareCalc.netSubtotal + shareCalc.lineDiscountTotal + shareCalc.billDiscountTotal,
-  )
-  const lineNet = toMoney(shareCalc.netSubtotal + shareCalc.billDiscountTotal)
+  const group =
+    line.shareGroupIndex !== undefined ? cart.equalShare!.groups?.[line.shareGroupIndex] : undefined
+  // A PPN_PB1 share line carries the figures of one tax group; the first group also carries the discounts.
+  const isFirst = (line.shareGroupIndex ?? 0) === 0
+  const lineDiscount = group && !isFirst ? ZERO : shareCalc.lineDiscountTotal
+  const billDiscount = group && !isFirst ? ZERO : shareCalc.billDiscountTotal
+  const net = group ? group.netSubtotal : shareCalc.netSubtotal
+  const lineGross = toMoney(net + lineDiscount + billDiscount)
+  const lineNet = toMoney(net + billDiscount)
   return {
     id: lineId,
     line_no: line.lineNo,
@@ -180,6 +193,7 @@ function buildShareLine(
     price_source: line.priceSource,
     is_open_price: false,
     taxable: line.taxable,
+    ...(line.taxCode ? { tax_code: line.taxCode } : {}),
     product_type: null,
     track_stock: null,
     discount_type: null,
@@ -187,11 +201,11 @@ function buildShareLine(
     discount_input: null,
     discount_approved_by: null,
     line_gross: lineGross,
-    line_discount: shareCalc.lineDiscountTotal,
+    line_discount: lineDiscount,
     line_net: lineNet,
-    bill_discount_alloc: shareCalc.billDiscountTotal,
-    service_alloc: shareCalc.serviceCharge,
-    tax_alloc: shareCalc.taxAmount,
+    bill_discount_alloc: billDiscount,
+    service_alloc: group ? group.serviceCharge : shareCalc.serviceCharge,
+    tax_alloc: group ? group.taxAmount : shareCalc.taxAmount,
     note: null,
     source_bill_item_id: null,
     modifiers: [],
@@ -261,6 +275,7 @@ function buildItemLine(
     price_source: line.priceSource,
     is_open_price: line.isOpenPrice,
     taxable: line.taxable,
+    ...(line.taxCode ? { tax_code: line.taxCode } : {}),
     ...typeSnapshotOf(line),
     discount_type: dType,
     discount_pct: dType === 'PERCENT' ? (line.discount?.pct ?? null) : null,

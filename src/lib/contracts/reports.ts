@@ -135,6 +135,10 @@ export interface SalesReportGroupRow {
   readonly netSales: number
   readonly netBeforeTax: number
   readonly netTax: number
+  /** Net PB1 after returns; 0 when the period has no PB1. */
+  readonly netTaxPb1: number
+  /** Net PPN after returns; 0 when the period has no PPN. */
+  readonly netTaxPpn: number
   readonly netRounding: number
   readonly byPaymentMethod: readonly PaymentMethodBreakdownItem[]
 }
@@ -153,6 +157,10 @@ export interface SalesReportTotals {
   readonly netSales: number
   readonly netBeforeTax: number
   readonly netTax: number
+  /** Net PB1 after returns; 0 when the period has no PB1. */
+  readonly netTaxPb1: number
+  /** Net PPN after returns; 0 when the period has no PPN. */
+  readonly netTaxPpn: number
   readonly netRounding: number
   readonly averageTransaction: number
 }

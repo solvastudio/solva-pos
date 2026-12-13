@@ -96,4 +96,33 @@ describe('catalog-import row validation', () => {
       'import.error.typeChange.stockNotZero',
     )
   })
+
+  it('parses optional tax_code (PPN/PB1/empty), rejects EXEMPT, and accepts files without tax_code column', () => {
+    const withCol = [
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active,sellable,tax_code',
+      'Minuman,P-PPN,Air,RETAIL,pcs,P-PPN,,,5000,Y,Y,N,Y,Y,PPN',
+      'Minuman,P-PB1,Kopi,MENU_FNB,pcs,P-PB1,,,15000,Y,N,N,Y,Y,pb1',
+      'Minuman,P-NONE,Teh,RETAIL,pcs,P-NONE,,,5000,Y,Y,N,Y,Y,',
+      'Minuman,P-BAD,Susu,RETAIL,pcs,P-BAD,,,5000,Y,Y,N,Y,Y,EXEMPT',
+    ].join('\n')
+    const res = parseAndValidateCatalogCsvRows(withCol, 'add')
+    expect(res.rows.map((r) => [r.productCode, r.taxCode])).toEqual([
+      ['P-PPN', 'PPN'],
+      ['P-PB1', 'PB1'],
+      ['P-NONE', null],
+    ])
+    expect(res.errors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ row: 5, column: 'tax_code', code: 'INVALID_FORMAT' }),
+      ]),
+    )
+
+    const withoutCol = [
+      'category,product_code,product_name,type,base_uom,sku_code,variant_label,barcode,default_price,taxable,track_stock,open_price,active,sellable',
+      'Minuman,P-OLD,Air,RETAIL,pcs,P-OLD,,,5000,Y,Y,N,Y,Y',
+    ].join('\n')
+    const legacy = parseAndValidateCatalogCsvRows(withoutCol, 'add')
+    expect(legacy.errors).toEqual([])
+    expect(legacy.rows[0]!.taxCode).toBeNull()
+  })
 })

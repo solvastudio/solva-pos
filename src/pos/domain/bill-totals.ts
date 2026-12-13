@@ -18,6 +18,7 @@ import {
   type CartLineInput,
 } from '~/lib/sales-calc'
 import type { BillItemRecord, BillRecord, BillSnapshotItemRecord, BillSnapshotRecord } from '../db/types'
+import { lineTaxForBillItem, type BillTaxLookup } from './bill-tax'
 
 export type BillDiscountFields = Pick<
   BillRecord | BillSnapshotRecord,
@@ -26,7 +27,7 @@ export type BillDiscountFields = Pick<
 
 export type BillItemTotalFields = Pick<
   BillItemRecord | BillSnapshotItemRecord,
-  'qty' | 'unit_price' | 'taxable' | 'discount_type' | 'discount_pct' | 'discount_input' | 'status'
+  'product_id' | 'qty' | 'unit_price' | 'taxable' | 'discount_type' | 'discount_pct' | 'discount_input' | 'status'
 >
 
 export interface BillTotalsView {
@@ -72,6 +73,7 @@ export function computeBillTotals(input: {
   items: readonly BillItemTotalFields[]
   config: SaleConfigSnapshot
   cashRoundingUnit: CashRoundingUnit
+  taxLookup?: BillTaxLookup
 }): BillTotalsView {
   const activeItems = input.items.filter((it) => it.status === 'ACTIVE')
   if (activeItems.length === 0) {
@@ -89,7 +91,7 @@ export function computeBillTotals(input: {
     uomId: '00000000-0000-0000-0000-000000000001',
     qty: it.qty as CartLineInput['qty'],
     unitPrice: toMoney(it.unit_price),
-    taxable: it.taxable,
+    ...lineTaxForBillItem(input.config.taxProfile, it, input.taxLookup),
     discount: toDiscountInput(it.discount_type, it.discount_pct, it.discount_input),
   }))
 
@@ -117,6 +119,7 @@ export function computeBillTotals(input: {
 
 export type EqualShareItemFields = Pick<
   BillItemRecord,
+  | 'product_id'
   | 'sku_id'
   | 'uom_id'
   | 'qty'
@@ -140,6 +143,7 @@ export function computeEqualShareTotals(input: {
   shareCount: number
   config: SaleConfigSnapshot
   cashRoundingUnit: CashRoundingUnit
+  taxLookup?: BillTaxLookup
 }): BillTotalsView | null {
   const activeParent = input.parentItems.filter((i) => i.status === 'ACTIVE')
   if (activeParent.length === 0) return null
@@ -149,7 +153,7 @@ export function computeEqualShareTotals(input: {
     uomId: it.uom_id,
     qty: it.qty as CartLineInput['qty'],
     unitPrice: it.unit_price as CartLineInput['unitPrice'],
-    taxable: it.taxable,
+    ...lineTaxForBillItem(input.config.taxProfile, it, input.taxLookup),
     discount:
       it.discount_type === 'PERCENT' && it.discount_pct
         ? { kind: 'PERCENT', percent: it.discount_pct }

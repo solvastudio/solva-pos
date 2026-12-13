@@ -184,6 +184,9 @@
     "ADMIN_ACCESS_DENIED": {
       "action": "Peran Anda tidak memiliki akses ke halaman ini. Hubungi pemilik atau manager."
     },
+    "OUTLET_IN_OPERATION": {
+      "action": "Pengaturan tidak dapat diubah selama ada shift atau bill yang masih terbuka. Tutup semuanya lalu coba lagi."
+    },
     "codeBlock": {
       "label": "Kode error dan referensi",
       "copy": "Salin kode",
@@ -567,7 +570,8 @@
       "taxMissingTitle": "Tarif pajak belum dikonfigurasi",
       "taxMissingBody": "Tidak ada tarif pajak aktif untuk tanggal bisnis hari ini. Sinkronkan master data atau hubungi admin.",
       "catalogLoadFailed": "Katalog gagal dimuat. Muat ulang halaman atau sinkronkan ulang.",
-      "uomMissing": "Satuan dasar produk {{name}} belum tersinkron. Sinkronkan master data lalu coba lagi."
+      "uomMissing": "Satuan dasar produk {{name}} belum tersinkron. Sinkronkan master data lalu coba lagi.",
+      "taxUnresolved": "{{name}} belum punya pajak. Atur pajak kategorinya di Back-office."
     },
     "cart": {
       "title": "Keranjang",
@@ -643,6 +647,7 @@
       "removePayment": "Hapus pembayaran",
       "nonCashExceedsError": "Nominal non-tunai tidak boleh melebihi sisa tagihan.",
       "underpaidDisabledReason": "Pembayaran belum mencukupi total tagihan.",
+      "taxUnresolved": "Bill tidak bisa dibayar: {{names}} belum punya pajak. Atur pajak kategorinya di Back-office.",
       "finishButton": "Selesai",
       "processing": "Menyimpan penjualan...",
       "errorGeneric": "Gagal menyelesaikan penjualan. Coba lagi.",
@@ -1082,6 +1087,8 @@
     "serviceCharge": "Service charge",
     "tax": "Pajak",
     "taxLine": "{{profile}} {{rate}}%",
+    "ppnLegend": "* Barang kena PPN",
+    "ppnMark": "*",
     "taxInclusiveSuffix": " (termasuk)",
     "rounding": "Pembulatan",
     "total": "TOTAL",

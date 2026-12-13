@@ -144,6 +144,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
             canAcceptFn={(b) => canAccept(b, { registerId: regId, registerType: regType, isOnline })}
             acceptingBillId={acceptingBillId}
             errorMessage={acceptError}
+            timeZone={shell.outlet?.timezone}
             onAccept={(id) => void handleAccept(id)}
             onView={(id) => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: id } })}
           />
@@ -233,7 +234,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
                     </div>
                     <div className="mt-1 text-caption text-violet-ink">
                       {b.last_event_at
-                        ? t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at) })
+                        ? t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at, shell.outlet?.timezone) })
                         : t('pos.table.statusLockedOther')}
                     </div>
                   </div>

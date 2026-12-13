@@ -31,9 +31,14 @@ export const publicErrorMiddleware = createMiddleware({ type: 'function' }).serv
  * (it exports `publicErrorMiddleware` for server-function definitions), where server-only modules such
  * as `~/server/error-classify` are replaced by empty mocks, so importing `AppError` here breaks the
  * browser module graph in dev ("does not provide an export named 'AppError'").
+ * OUTLET_IN_OPERATION is surfaced the same way so forms can show the reason.
  */
-function isValidationFailed(err: unknown): err is Error & { code: 'VALIDATION_FAILED' } {
-  return err instanceof Error && (err as { code?: unknown }).code === 'VALIDATION_FAILED'
+function isValidationFailed(
+  err: unknown,
+): err is Error & { code: 'VALIDATION_FAILED' | 'OUTLET_IN_OPERATION' } {
+  if (!(err instanceof Error)) return false
+  const code = (err as { code?: unknown }).code
+  return code === 'VALIDATION_FAILED' || code === 'OUTLET_IN_OPERATION'
 }
 
 /** Reads optional i18n interpolation params from `AppError.meta.params` (string values only). */

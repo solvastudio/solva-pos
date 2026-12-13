@@ -158,6 +158,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
         selectedArea={selectedArea}
         openOnly={openOnly}
         searchQuery={searchQuery}
+        timeZone={shell.outlet?.timezone}
         onAreaChange={setSelectedArea}
         onOpenOnlyChange={setOpenOnly}
         onSearchChange={setSearchQuery}

@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import type { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { canEditBill, canHandOver, canPay } from '~/pos/domain/bill-guards'
+import type { BillTaxLookup } from '~/pos/domain/bill-tax'
 import { computeBillTotals, computeEqualShareTotals } from '~/pos/domain/bill-totals'
 import { toBillPanelItemView } from './bill-panel-items'
 import type { useBillDetailData } from './useBillDetailData'
@@ -19,6 +20,7 @@ export interface BillDetailDerivedInput {
   device: ShellDevice
   isOnline: boolean
   hasOpenShift: boolean
+  taxLookup?: BillTaxLookup
 }
 
 /**
@@ -36,6 +38,7 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
     device,
     isOnline,
     hasOpenShift,
+    taxLookup,
   } = input
 
   const activeSource = useMemo(() => {
@@ -109,6 +112,7 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
         shareCount: localBill.bill.share_count,
         config: effectiveConfig.config,
         cashRoundingUnit: effectiveConfig.cashRoundingUnit,
+        taxLookup,
       })
       if (shareTotals) return shareTotals
     }
@@ -118,6 +122,7 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
         items: [],
         config: effectiveConfig.config,
         cashRoundingUnit: effectiveConfig.cashRoundingUnit,
+        taxLookup,
       })
     }
     return computeBillTotals({
@@ -125,6 +130,7 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
       items: activeSource?.kind === 'local' ? activeSource.data.items : activeSource!.data.items,
       config: effectiveConfig.config,
       cashRoundingUnit: effectiveConfig.cashRoundingUnit,
+      taxLookup,
     })
   }, [
     activeSource,
@@ -133,6 +139,7 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
     localBill?.bill.share_count,
     localBill?.bill.share_index,
     parentLocalBill,
+    taxLookup,
     viewBill,
   ])
 

@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import type { SellCatalogItem, SellSkuUomOption } from '~/components/pos/sell/types'
 import type { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
-import type { PriceResolution } from '~/modules/catalog/shared'
+import { toCategoryTaxMap, type PriceResolution } from '~/modules/catalog/shared'
 import {
   getLocalBillWithItems,
   observeChildBillsByParent,
@@ -212,6 +212,16 @@ export function useBillDetailData(params: {
     }
   }, [db, familyParentId, localBill?.bill.parent_bill_id])
 
+  const categoryTax = useMemo(
+    () =>
+      toCategoryTaxMap(
+        categories
+          .filter((c) => !c.deleted_at)
+          .map((c) => ({ id: c.id, parentId: c.parent_id, taxCode: c.tax_code ?? null })),
+      ),
+    [categories],
+  )
+
   return {
     localBill,
     snapshotBill,
@@ -224,6 +234,7 @@ export function useBillDetailData(params: {
     catalogItems,
     uomOptionsBySku,
     priceMap,
+    categoryTax,
     roleLimitPct,
     configState,
     pendingOutboxCount,
