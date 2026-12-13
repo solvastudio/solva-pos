@@ -284,6 +284,9 @@ export function TaxSettingsSection({
               {taxProfile === 'PPN_PB1' ? (
                 <p className="mt-1 text-caption text-ink-muted">{t('admin.settings.tax.dualProfileHint')}</p>
               ) : null}
+              {tax.legalEntityIsPkp && taxProfile === 'NONE' ? (
+                <p className="text-caption text-warning-ink">{t('admin.settings.tax.pkpUntaxedWarning')}</p>
+              ) : null}
             </Field>
 
             <Field

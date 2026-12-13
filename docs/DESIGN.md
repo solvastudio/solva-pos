@@ -1972,6 +1972,7 @@ Tab Struk (desktop)
 - **Dialog konfirmasi pajak (CMP-41)** muncul saat Simpan apabila profil pajak, mode harga pajak, service charge, atau pembulatan kas berubah (FR-TNT-006).
 - **Penjaga operasi (`OUTLET_IN_OPERATION`)**: apabila server menolak karena ada shift atau bill yang masih terbuka, banner/toast menampilkan pesan yang menyebut jumlah shift/bill terbuka (FR-TNT-007).
 - **Profil `PPN_PB1`** ("PPN + PB1 (dua pajak per barang)"): tersedia hanya bila entitas hukum berstatus PKP (dengan peringatan bila bukan PKP); bila aktivasi ditolak karena masih ada kategori tanpa pajak efektif, toast menampilkan jumlah dan daftar kategori yang belum diatur (BR-TAX-016).
+- **Entitas PKP dengan profil `NONE`** (dialog outlet baru dan tab Pajak & Biaya): tampil teks peringatan bahwa profil ini hanya untuk outlet yang tidak menjual barang kena PPN. Peringatan saja; penyimpanan tidak ditolak (keputusan user 2026-12-13).
 - Aturan pajak yang belum dikonfirmasi akuntan (RSK-06) diberi tautan bantuan; semua bersifat konfigurasi.
 - HP: tab pill bergulir; form satu kolom; pratinjau di bawah form.
 
