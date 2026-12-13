@@ -240,6 +240,30 @@ function csvFilename(prefix: string, range: EffectiveReportRange): string {
   return bounds ? `${prefix}-${bounds.from}-${bounds.to}.csv` : `${prefix}.csv`
 }
 
+/** One entry per column, so a header cannot drift away from its value. Key order is column order. */
+function columnsCsv<T>(items: readonly T[], columns: Record<string, (item: T) => string | number | null>): string {
+  const getters = Object.values(columns)
+  return toCsv(
+    items.map((item) => getters.map((get) => get(item))),
+    Object.keys(columns),
+    { withBom: true },
+  )
+}
+
+/** Every section of the operations export shares these ten columns. */
+type OpsCsvRow = [
+  section: string | number | null,
+  outletCode: string | number | null,
+  businessDate: string | number | null,
+  invoiceNo: string | number | null,
+  skuCode: string | number | null,
+  itemName: string | number | null,
+  qty: string | number | null,
+  amount: string | number | null,
+  detail: string | number | null,
+  customerPhone: string | number | null,
+]
+
 export async function exportReportCsv(
   actor: ReportActorContext,
   kind: ReportExportKind,
@@ -250,85 +274,53 @@ export async function exportReportCsv(
 
   if (kind === 'sales') {
     const res = await getSalesReport(actor, filter, deps)
-    const headers = [
-      'period',
-      'outlet_code',
-      'outlet_name',
-      'transaction_count',
-      'gross',
-      'discount',
-      'net_subtotal',
-      'service_charge',
-      'tax',
-      'rounding',
-      'total_received',
-      'returns',
-      'net_sales',
-      'void_count',
-    ]
-    const rows = res.rows.map((r) => [
-      r.periodKey,
-      r.outletCode,
-      r.outletName,
-      r.transactionCount,
-      r.gross,
-      r.discount,
-      r.netSubtotal,
-      r.serviceCharge,
-      r.tax,
-      r.rounding,
-      r.totalReceived,
-      r.returns,
-      r.netSales,
-      r.voidCount,
-    ])
     return {
       filename: csvFilename(`solva-${kind}`, res.range),
-      csv: toCsv(rows, headers, { withBom: true }),
-      rowCount: rows.length,
+      csv: columnsCsv(res.rows, {
+        period: (r) => r.periodKey,
+        outlet_code: (r) => r.outletCode,
+        outlet_name: (r) => r.outletName,
+        transaction_count: (r) => r.transactionCount,
+        gross: (r) => r.gross,
+        discount: (r) => r.discount,
+        net_subtotal: (r) => r.netSubtotal,
+        service_charge: (r) => r.serviceCharge,
+        tax: (r) => r.tax,
+        net_tax: (r) => r.netTax,
+        net_tax_pb1: (r) => r.netTaxPb1,
+        net_tax_ppn: (r) => r.netTaxPpn,
+        rounding: (r) => r.rounding,
+        total_received: (r) => r.totalReceived,
+        returns: (r) => r.returns,
+        net_sales: (r) => r.netSales,
+        void_count: (r) => r.voidCount,
+      }),
+      rowCount: res.rows.length,
     }
   }
 
   if (kind === 'shifts') {
     const res = await getShiftReport(actor, filter, deps)
-    const headers = [
-      'business_date',
-      'register',
-      'cashier',
-      'opened_at',
-      'closed_at',
-      'opening_cash',
-      'cash_sales',
-      'cash_in',
-      'cash_out',
-      'cash_refunds',
-      'expected_cash',
-      'counted_cash',
-      'variance',
-      'non_cash_total',
-      'status',
-    ]
-    const rows = res.rows.map((r) => [
-      r.businessDate,
-      r.registerLabel,
-      r.cashierName,
-      r.openedAt,
-      r.closedAt ?? '',
-      r.openingCash,
-      r.cashSales,
-      r.cashIn,
-      r.cashOut,
-      r.cashRefunds,
-      r.expectedCash,
-      r.countedCash ?? '',
-      r.variance ?? '',
-      r.nonCashTotal,
-      r.status,
-    ])
     return {
       filename: csvFilename(`solva-${kind}`, res.range),
-      csv: toCsv(rows, headers, { withBom: true }),
-      rowCount: rows.length,
+      csv: columnsCsv(res.rows, {
+        business_date: (r) => r.businessDate,
+        register: (r) => r.registerLabel,
+        cashier: (r) => r.cashierName,
+        opened_at: (r) => r.openedAt,
+        closed_at: (r) => r.closedAt ?? '',
+        opening_cash: (r) => r.openingCash,
+        cash_sales: (r) => r.cashSales,
+        cash_in: (r) => r.cashIn,
+        cash_out: (r) => r.cashOut,
+        cash_refunds: (r) => r.cashRefunds,
+        expected_cash: (r) => r.expectedCash,
+        counted_cash: (r) => r.countedCash ?? '',
+        variance: (r) => r.variance ?? '',
+        non_cash_total: (r) => r.nonCashTotal,
+        status: (r) => r.status,
+      }),
+      rowCount: res.rows.length,
     }
   }
 
@@ -345,7 +337,7 @@ export async function exportReportCsv(
     'detail',
     'customer_phone',
   ]
-  const rows: Array<Array<string | number | null>> = []
+  const rows: OpsCsvRow[] = []
   for (const r of res.sections.staleHarga) {
     rows.push([
       'HARGA_STALE',
@@ -566,20 +558,22 @@ export async function exportPurchaseSummaryCsv(
   const summary = await getPurchaseSummary(actor, request, deps)
   const { by } = request
   const filename = csvFilename(`solva-purchases-${by.toLowerCase()}`, summary.range)
-  const headers =
+  type Row = (typeof summary.rows)[number]
+  const amounts: Record<string, (r: Row) => number> = {
+    gross: (r) => r.gross,
+    discount: (r) => r.discount,
+    charges: (r) => r.charges,
+    adjustments: (r) => r.adjustments,
+    ppn: (r) => r.ppn,
+    returns: (r) => r.returns,
+    net: (r) => r.net,
+  }
+  const csv = columnsCsv<Row>(
+    summary.rows,
     by === 'SUPPLIER'
-      ? ['supplier', 'gross', 'discount', 'charges', 'adjustments', 'ppn', 'returns', 'net']
-      : ['product', 'sku_code', 'gross', 'discount', 'charges', 'adjustments', 'ppn', 'returns', 'net']
-
-  const rows = summary.rows.map((r) =>
-    by === 'SUPPLIER'
-      ? [r.name, r.gross, r.discount, r.charges, r.adjustments, r.ppn, r.returns, r.net]
-      : [r.name, r.code ?? '', r.gross, r.discount, r.charges, r.adjustments, r.ppn, r.returns, r.net],
+      ? { supplier: (r) => r.name, ...amounts }
+      : { product: (r) => r.name, sku_code: (r) => r.code ?? '', ...amounts },
   )
 
-  return {
-    filename,
-    csv: toCsv(rows, headers, { withBom: true }),
-    rowCount: rows.length,
-  }
+  return { filename, csv, rowCount: summary.rows.length }
 }

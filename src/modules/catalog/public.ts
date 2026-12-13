@@ -45,14 +45,18 @@ export {
   listIngredientOptions,
   registerRecipeCostReaderPort,
   saveRecipe,
+  clearRecipes,
   type RecipeCostReaderPort,
 } from './server/recipe.service'
 export {
   createCategory,
   deleteCategory,
+  getDualTaxState,
   listCategories,
+  listCategoriesWithoutTax,
   updateCategory,
 } from './server/category.service'
+export { listUntaxedCategoryNames } from './server/category.repo'
 export {
   __clearHasTransactionsPortForTests,
   __clearOpenBillsBySkuReaderPortForTests,

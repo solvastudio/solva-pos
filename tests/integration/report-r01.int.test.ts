@@ -6,6 +6,7 @@ import {
 } from '~/modules/identity/public'
 import {
   __resetReportSlotsForTests,
+  exportReportCsv,
   getDashboard,
   getSalesReport,
 } from '~/modules/reporting/public'
@@ -200,5 +201,145 @@ describe('R-01 Sales Report & Dashboard KPIs (V-25, BR-RPT-001)', () => {
         groupBy: 'DAY',
       }),
     ).rejects.toThrow(/366/)
+  })
+
+  it('splits netTaxPb1 and netTaxPpn across PPN_PB1 sales, single-tax sales, and credit notes', async () => {
+    const fix = await seedV25SalesReportFixture()
+
+    await withTenant(fix.tenantId, async (tx) => {
+      const cmdSaleDual = await insertStubCommand(tx, {
+        tenantId: fix.tenantId,
+        deviceId: fix.dev1.deviceId,
+        registerId: fix.reg1.id,
+        outletId: fix.out1.id,
+        commandType: 'FinalizeSale',
+      })
+      const saleDualId = newTestUuid()
+      const linePb1Id = newTestUuid()
+      const linePpnId = newTestUuid()
+      const lineFreeId = newTestUuid()
+      await tx.execute(sql`
+        INSERT INTO sale (
+          id, tenant_id, outlet_id, register_id, device_id, shift_id, created_by,
+          created_at_device, clock_offset_ms, occurred_at, business_date,
+          invoice_no, invoice_prefix, invoice_period, invoice_seq,
+          legal_entity_id, legal_entity_is_pkp, price_tax_mode, tax_profile, tax_rate, ppn_rate, pb1_rate,
+          service_charge_rate, service_charge_taxable, cash_rounding_unit, receipt_locale,
+          gross_total, net_subtotal, service_charge, tax_base, tax_amount, dpp, grand_total, rounding,
+          command_id, schema_version, status
+        ) VALUES (
+          ${saleDualId}, ${fix.tenantId}, ${fix.out1.id}, ${fix.reg1.id}, ${fix.dev1.deviceId}, ${fix.shiftId}, ${fix.ownerId},
+          '2026-11-19T10:00:00Z', 0, '2026-11-19T10:00:00Z', '2026-11-19',
+          'OUT01-POS01-1126-000101', 'OUT01-POS01', '1126', 101,
+          ${fix.le.id}, true, 'EXCLUSIVE', 'PPN_PB1', 0, 11.0000, 10.0000,
+          5.0000, true, 0, 'id-ID',
+          35000, 35000, 1000, 31000, 3200, 31000, 39200, 0,
+          ${cmdSaleDual}, 2, 'PAID'
+        )
+      `)
+      await tx.execute(sql`
+        INSERT INTO sale_line (
+          id, tenant_id, outlet_id, business_date, sale_id, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code,
+          qty, conversion_factor, qty_base, unit_price, price_source, is_open_price, taxable, tax_code,
+          product_type, track_stock,
+          line_gross, line_discount, line_net, bill_discount_alloc, service_alloc, tax_alloc
+        ) VALUES
+          (${linePb1Id}, ${fix.tenantId}, ${fix.out1.id}, '2026-11-19', ${saleDualId}, 1, 'ITEM', ${fix.catalogRefs.prodId}, ${fix.catalogRefs.skuId}, ${fix.catalogRefs.uomId}, 'PB1-1', 'Nasi', 'pcs', 1, 1, 1, 20000, 'OUTLET', false, true, 'PB1', 'MENU_FNB', false, 20000, 0, 20000, 0, 1000, 2100),
+          (${linePpnId}, ${fix.tenantId}, ${fix.out1.id}, '2026-11-19', ${saleDualId}, 2, 'ITEM', ${fix.catalogRefs.prodId}, ${fix.catalogRefs.skuId}, ${fix.catalogRefs.uomId}, 'PPN-1', 'Tumbler', 'pcs', 1, 1, 1, 10000, 'OUTLET', false, true, 'PPN', 'RETAIL', false, 10000, 0, 10000, 0, 0, 1100),
+          (${lineFreeId}, ${fix.tenantId}, ${fix.out1.id}, '2026-11-19', ${saleDualId}, 3, 'ITEM', ${fix.catalogRefs.prodId}, ${fix.catalogRefs.skuId}, ${fix.catalogRefs.uomId}, 'FREE-1', 'Air', 'pcs', 1, 1, 1, 5000, 'OUTLET', false, false, NULL, 'RETAIL', false, 5000, 0, 5000, 0, 0, 0)
+      `)
+
+      const cmdSalePpn = await insertStubCommand(tx, {
+        tenantId: fix.tenantId,
+        deviceId: fix.dev1.deviceId,
+        registerId: fix.reg1.id,
+        outletId: fix.out1.id,
+        commandType: 'FinalizeSale',
+      })
+      const salePpnId = newTestUuid()
+      await tx.execute(sql`
+        INSERT INTO sale (
+          id, tenant_id, outlet_id, register_id, device_id, shift_id, created_by,
+          created_at_device, clock_offset_ms, occurred_at, business_date,
+          invoice_no, invoice_prefix, invoice_period, invoice_seq,
+          legal_entity_id, legal_entity_is_pkp, price_tax_mode, tax_profile, tax_rate,
+          service_charge_rate, service_charge_taxable, cash_rounding_unit, receipt_locale,
+          gross_total, net_subtotal, service_charge, tax_base, tax_amount, dpp, grand_total, rounding,
+          command_id, schema_version, status
+        ) VALUES (
+          ${salePpnId}, ${fix.tenantId}, ${fix.out1.id}, ${fix.reg1.id}, ${fix.dev1.deviceId}, ${fix.shiftId}, ${fix.ownerId},
+          '2026-11-19T11:00:00Z', 0, '2026-11-19T11:00:00Z', '2026-11-19',
+          'OUT01-POS01-1126-000102', 'OUT01-POS01', '1126', 102,
+          ${fix.le.id}, true, 'EXCLUSIVE', 'PPN', 11.0000,
+          0, true, 0, 'id-ID',
+          10000, 10000, 0, 10000, 1100, 10000, 11100, 0,
+          ${cmdSalePpn}, 1, 'PAID'
+        )
+      `)
+      await tx.execute(sql`
+        INSERT INTO sale_line (
+          id, tenant_id, outlet_id, business_date, sale_id, line_no, line_kind, product_id, sku_id, uom_id, sku_code, item_name, uom_code,
+          qty, conversion_factor, qty_base, unit_price, price_source, is_open_price, taxable,
+          product_type, track_stock,
+          line_gross, line_discount, line_net, bill_discount_alloc, service_alloc, tax_alloc
+        ) VALUES
+          (${newTestUuid()}, ${fix.tenantId}, ${fix.out1.id}, '2026-11-19', ${salePpnId}, 1, 'ITEM', ${fix.catalogRefs.prodId}, ${fix.catalogRefs.skuId}, ${fix.catalogRefs.uomId}, 'PPN-S', 'Kaos', 'pcs', 1, 1, 1, 10000, 'OUTLET', false, true, 'RETAIL', false, 10000, 0, 10000, 0, 0, 1100)
+      `)
+
+      const cmdCn = await insertStubCommand(tx, {
+        tenantId: fix.tenantId,
+        deviceId: fix.dev1.deviceId,
+        registerId: fix.reg1.id,
+        outletId: fix.out1.id,
+        commandType: 'FinalizeCreditNote',
+      })
+      const cnId = newTestUuid()
+      await tx.execute(sql`
+        INSERT INTO credit_note (
+          id, tenant_id, outlet_id, register_id, device_id, shift_id, created_by, approved_by,
+          created_at_device, clock_offset_ms, occurred_at, business_date,
+          cn_no, cn_prefix, cn_period, cn_seq, original_sale_id, original_invoice_no,
+          reason_code, price_tax_mode, cash_rounding_unit, receipt_locale,
+          net_total, service_total, tax_total, refund_gross, rounding,
+          command_id, schema_version, status
+        ) VALUES (
+          ${cnId}, ${fix.tenantId}, ${fix.out1.id}, ${fix.reg1.id}, ${fix.dev1.deviceId}, ${fix.shiftId}, ${fix.cashierId}, ${fix.ownerId},
+          '2026-11-19T12:00:00Z', 0, '2026-11-19T12:00:00Z', '2026-11-19',
+          'OUT01-POS01-NK-1126-000101', 'OUT01-POS01', '1126', 101, ${saleDualId}, 'OUT01-POS01-1126-000101',
+          'CUSTOMER_REQUEST', 'EXCLUSIVE', 0, 'id-ID',
+          10000, 500, 1050, 11550, 0,
+          ${cmdCn}, 1, 'POSTED'
+        )
+      `)
+      await tx.execute(sql`
+        INSERT INTO credit_note_line (
+          id, tenant_id, outlet_id, business_date, credit_note_id, line_no, sale_line_id,
+          qty_returned, qty_returned_base, refund_net, refund_service, refund_tax, is_final_return
+        ) VALUES
+          (${newTestUuid()}, ${fix.tenantId}, ${fix.out1.id}, '2026-11-19', ${cnId}, 1, ${linePb1Id}, 0.5, 0.5, 10000, 500, 1050, false)
+      `)
+    })
+
+    const rpt = await getSalesReport(fix.ownerActor, {
+      outletIds: [fix.out1.id],
+      from: '2026-11-19',
+      to: '2026-11-19',
+      groupBy: 'DAY',
+    })
+    expect(rpt.rows).toHaveLength(1)
+    expect(rpt.rows[0]!.netTaxPb1).toBe(1050)
+    expect(rpt.rows[0]!.netTaxPpn).toBe(2200)
+    expect(rpt.rows[0]!.netTax).toBe(3250)
+    expect(rpt.totals.netTaxPb1).toBe(1050)
+    expect(rpt.totals.netTaxPpn).toBe(2200)
+
+    const { csv } = await exportReportCsv(fix.ownerActor, 'sales', {
+      outletIds: [fix.out1.id],
+      from: '2026-11-19',
+      to: '2026-11-19',
+      groupBy: 'DAY',
+    })
+    expect(csv).toContain('service_charge,tax,net_tax,net_tax_pb1,net_tax_ppn,rounding')
+    expect(csv).toContain(',4300,3250,1050,2200,')
   })
 })

@@ -186,3 +186,138 @@ describe('sales-calc/calcSale (V-04..V-09, V-30 & edge cases)', () => {
     ).toThrowError(SalesCalcError)
   })
 })
+
+describe('PPN_PB1 (BR-TAX-011..015)', () => {
+  it('produces per-group taxGroups for V-80 (PB1, PPN, and exempt)', () => {
+    const v80 = SALES_CALC_VECTORS.find((v) => v.id === 'V-80')!
+    const res = calcSale(v80.input)
+    expect(res.taxGroups).toEqual([
+      {
+        taxCode: 'PB1',
+        netSubtotal: toMoney(20000),
+        serviceCharge: toMoney(1000),
+        taxBase: toMoney(21000),
+        taxAmount: toMoney(2100),
+        dpp: toMoney(21000),
+      },
+      {
+        taxCode: 'PPN',
+        netSubtotal: toMoney(10000),
+        serviceCharge: toMoney(0),
+        taxBase: toMoney(10000),
+        taxAmount: toMoney(1100),
+        dpp: toMoney(10000),
+      },
+      {
+        taxCode: null,
+        netSubtotal: toMoney(5000),
+        serviceCharge: toMoney(0),
+        taxBase: toMoney(0),
+        taxAmount: toMoney(0),
+        dpp: toMoney(0),
+      },
+    ])
+  })
+
+  it('rejects taxable line without taxCode (INVALID_LINE) and missing rate (INVALID_CONFIG)', () => {
+    expect(() =>
+      calcSale({
+        lines: [{ lineNo: 1, skuId: 'a', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true }],
+        config: {
+          priceTaxMode: 'EXCLUSIVE',
+          taxProfile: 'PPN_PB1',
+          taxRate: '0',
+          ppnRate: '11',
+          pb1Rate: '10',
+          serviceChargeEnabled: false,
+          serviceChargeRate: '0',
+          serviceChargeTaxable: true,
+        },
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_LINE' }))
+
+    expect(() =>
+      calcSale({
+        lines: [
+          { lineNo: 1, skuId: 'a', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+        ],
+        config: {
+          priceTaxMode: 'EXCLUSIVE',
+          taxProfile: 'PPN_PB1',
+          taxRate: '0',
+          pb1Rate: '10',
+          serviceChargeEnabled: false,
+          serviceChargeRate: '0',
+          serviceChargeTaxable: true,
+        },
+      }),
+    ).toThrowError(expect.objectContaining({ code: 'INVALID_CONFIG' }))
+  })
+
+  it('charges 0 service charge when PPN_PB1 has only PPN lines even if SC is enabled', () => {
+    const res = calcSale({
+      lines: [
+        { lineNo: 1, skuId: 'a', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+      ],
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11',
+        pb1Rate: '10',
+        serviceChargeEnabled: true,
+        serviceChargeRate: '5',
+        serviceChargeTaxable: true,
+      },
+    })
+    expect(res.serviceCharge).toBe(0)
+    expect(res.taxGroups).toEqual([
+      {
+        taxCode: 'PPN',
+        netSubtotal: toMoney(10000),
+        serviceCharge: toMoney(0),
+        taxBase: toMoney(10000),
+        taxAmount: toMoney(1100),
+        dpp: toMoney(10000),
+      },
+    ])
+  })
+
+  it('rounds PPN tax once per group in INCLUSIVE mode and allocates LR across lines', () => {
+    const res = calcSale({
+      lines: [
+        { lineNo: 1, skuId: 'a', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+        { lineNo: 2, skuId: 'b', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true, taxCode: 'PPN' },
+      ],
+      config: {
+        priceTaxMode: 'INCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11',
+        pb1Rate: '10',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      },
+    })
+    expect(res.taxAmount).toBe(1982)
+    expect(res.lines.map((l) => l.taxAlloc)).toEqual([991, 991])
+  })
+
+  it('ignores line.taxCode on single-tax profiles (NONE, PPN, PB1)', () => {
+    const baseLine = { lineNo: 1, skuId: 'a', uomId: 'u', qty: parseQty('1'), unitPrice: toMoney(10000), taxable: true }
+    for (const taxProfile of ['NONE', 'PPN', 'PB1'] as const) {
+      const cfg = {
+        priceTaxMode: 'EXCLUSIVE' as const,
+        taxProfile,
+        taxRate: taxProfile === 'NONE' ? '0' : '11',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      }
+      expect(calcSale({ lines: [{ ...baseLine, taxCode: 'PB1' }], config: cfg })).toEqual(
+        calcSale({ lines: [baseLine], config: cfg }),
+      )
+    }
+  })
+})

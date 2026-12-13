@@ -16,7 +16,9 @@ import {
   voidBillItem,
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
+import type { SaleConfigSnapshot } from '~/lib/sales-calc'
 import type { CartDiscount, ResolvedCartItem } from '~/pos/domain/cart'
+import { resolveItemTax } from '~/pos/domain/item-tax'
 import type { buildBillDiscountCart } from './bill-panel-items'
 import type { useBillDetailData } from './useBillDetailData'
 import type { useBillDetailDerived } from './useBillDetailDerived'
@@ -52,6 +54,8 @@ export interface BillDetailDialogsProps {
   localBill: BillData['localBill']
   catalogItems: BillData['catalogItems']
   uomOptionsBySku: BillData['uomOptionsBySku']
+  categoryTax: BillData['categoryTax']
+  taxProfile?: SaleConfigSnapshot['taxProfile']
   tables: BillData['tables']
   roleLimitPct: BillData['roleLimitPct']
   cashierRegisters: BillDerived['cashierRegisters']
@@ -77,6 +81,8 @@ export function BillDetailDialogs({
   localBill,
   catalogItems,
   uomOptionsBySku,
+  categoryTax,
+  taxProfile = 'NONE',
   tables,
   roleLimitPct,
   cashierRegisters,
@@ -127,9 +133,15 @@ export function BillDetailDialogs({
                 opt.sku,
                 opt.price,
                 uomOptionsBySku.get(opt.sku.id) ?? [],
+                categoryTax,
               )
               if (!resolved) {
                 setErrorBanner(t('pos.sell.uomMissing', { name: parentItem.product.name }))
+                return
+              }
+              const taxCheck = resolveItemTax(taxProfile, resolved)
+              if (!taxCheck.ok) {
+                setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
                 return
               }
               const groups = await listProductModifierGroupsWithOptions(db, parentItem.product.id)

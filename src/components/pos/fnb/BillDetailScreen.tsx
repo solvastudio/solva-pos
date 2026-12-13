@@ -24,6 +24,8 @@ import {
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
 import { canAddItem } from '~/pos/domain/bill-guards'
 import type { ResolvedCartItem } from '~/pos/domain/cart'
+import { resolveItemTax } from '~/pos/domain/item-tax'
+import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { buildBillDiscountCart } from './bill-panel-items'
@@ -60,6 +62,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     catalogItems,
     uomOptionsBySku,
     priceMap,
+    categoryTax,
     roleLimitPct,
     configState,
     pendingOutboxCount,
@@ -89,6 +92,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     setHandoverError,
   } = modals
 
+  const taxLookup = useBillTaxLookup(db, device?.outlet_id ?? null)
+
   const {
     activeSource,
     viewBill,
@@ -110,6 +115,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     device,
     isOnline,
     hasOpenShift: Boolean(shell.openShift),
+    taxLookup,
   })
 
   const visibleGridItems = useMemo(() => {
@@ -129,6 +135,11 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     opts?: { openPriceOverride?: number; modifiers?: BillItemModifierInput[]; qtyInput?: string; note?: string },
   ) {
     if (!db || !sessionStaff) return
+    const taxCheck = resolveItemTax(effectiveConfig.config.taxProfile, resolved)
+    if (!taxCheck.ok) {
+      setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
+      return
+    }
     setErrorBanner(null)
     try {
       await addBillItem(db, {
@@ -163,9 +174,20 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       })
       return
     }
-    const resolved = buildCartItemForSku(item.product, item.defaultSku, item.price, uomOptionsBySku.get(item.defaultSku.id) ?? [])
+    const resolved = buildCartItemForSku(
+      item.product,
+      item.defaultSku,
+      item.price,
+      uomOptionsBySku.get(item.defaultSku.id) ?? [],
+      categoryTax,
+    )
     if (!resolved) {
       setErrorBanner(t('pos.sell.uomMissing', { name: item.product.name }))
+      return
+    }
+    const taxCheck = resolveItemTax(effectiveConfig.config.taxProfile, resolved)
+    if (!taxCheck.ok) {
+      setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
       return
     }
     if (item.price.kind === 'OPEN_PRICE') {
@@ -289,6 +311,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
               ) : null
             }
             updatedAt={viewBill.last_event_at}
+            timeZone={shell.outlet?.timezone}
             canCancelHandover={
               viewBill.handover_status === 'PENDING' &&
               viewBill.lease_device_id === device?.device_id
@@ -299,6 +322,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             totals={totals}
             taxProfile={effectiveConfig.config.taxProfile}
             taxRate={effectiveConfig.config.taxRate}
+            ppnRate={effectiveConfig.config.ppnRate}
+            pb1Rate={effectiveConfig.config.pb1Rate}
             pendingOutboxCount={pendingOutboxCount}
             isWaiter={device?.register_type === 'WAITER'}
             canPayBill={canPayBill}
@@ -361,6 +386,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         localBill={localBill}
         catalogItems={catalogItems}
         uomOptionsBySku={uomOptionsBySku}
+        categoryTax={categoryTax}
+        taxProfile={effectiveConfig.config.taxProfile}
         tables={tables}
         roleLimitPct={roleLimitPct}
         cashierRegisters={cashierRegisters}

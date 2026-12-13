@@ -6,6 +6,7 @@ import { STORES_V1 } from './schema-v1'
 import { STORES_V2 } from './schema-v2'
 import { STORES_V3 } from './schema-v3'
 import { STORES_V4 } from './schema-v4'
+import { STORES_V5 } from './schema-v5'
 import type {
   AssetCacheRecord,
   AppUserRecord,
@@ -170,6 +171,12 @@ export class SolvaDb extends Dexie {
         await fillTypeSnapshots(tx)
         await resetMasterPullCursor(tx)
       })
+    this.version(5)
+      .stores(STORES_V5)
+      .upgrade(async (tx) => {
+        await this.runUpgrade(tx, 4, 5)
+        await resetMasterPullCursor(tx)
+      })
   }
 
   protected async runUpgrade(tx: Transaction, fromVersion: number, toVersion: number): Promise<void> {
@@ -184,6 +191,7 @@ export class SolvaDb extends Dexie {
  * v3 moves barcodes into their own store: forget the pull position so every master
  * row (including sku_uom_barcode) is pulled again. Outbox and local sales are untouched.
  * v4 reuses it so `product.is_sellable` (BR-CAT-046) is pulled for every product.
+ * v5 reuses it so category/product tax codes (BR-TAX-013) are pulled for every row.
  */
 async function resetMasterPullCursor(tx: Transaction): Promise<void> {
   const meta = tx.table('meta')

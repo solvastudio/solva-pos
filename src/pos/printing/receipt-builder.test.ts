@@ -481,4 +481,252 @@ describe('pos/printing/receipt-builder', () => {
     const txt = renderReceiptDocText(doc, 32)
     expect(txt).toContain('1.500,5 x ')
   })
+
+  it('formats receipt, credit note, and shift recap times using the document outlet_timezone snapshot with outlet fallback', () => {
+    const sample = createContoh1Sample()
+    const occurredAt = '2026-12-10T16:30:00.000Z'
+
+    const witSale = buildReceipt({
+      kind: 'RECEIPT',
+      sale: { ...sample.sale, occurred_at: occurredAt, outlet_timezone: 'Asia/Jayapura' },
+      lines: sample.lines,
+      payments: sample.payments,
+      outlet: { ...sample.outlet, timezone: 'Asia/Jakarta' },
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+      locale: 'id-ID',
+      columns: 32,
+    })
+    expect(renderReceiptDocText(witSale, 32)).toMatch(/11\/12.*01:30/)
+
+    const legacySale = buildReceipt({
+      kind: 'RECEIPT',
+      sale: { ...sample.sale, occurred_at: occurredAt, outlet_timezone: undefined },
+      lines: sample.lines,
+      payments: sample.payments,
+      outlet: { ...sample.outlet, timezone: 'Asia/Jakarta' },
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+      locale: 'id-ID',
+      columns: 32,
+    })
+    expect(renderReceiptDocText(legacySale, 32)).toMatch(/10\/12.*23:30/)
+
+    const witCn = buildCreditNoteReceipt({
+      creditNote: {
+        cn_no: 'NK-1',
+        original_invoice_no: sample.sale.invoice_no,
+        occurred_at: occurredAt,
+        outlet_timezone: 'Asia/Jayapura',
+        receipt_locale: 'id-ID',
+        price_tax_mode: 'EXCLUSIVE',
+        net_total: 10_000,
+        tax_total: 1_000,
+        rounding: 0,
+        refund_gross: 11_000,
+      } as Parameters<typeof buildCreditNoteReceipt>[0]['creditNote'],
+      lines: [],
+      refunds: [],
+      outlet: { ...sample.outlet, timezone: 'Asia/Jakarta' },
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+    })
+    expect(renderReceiptDocText(witCn, 32)).toMatch(/11\/12.*01:30/)
+
+    const witShift = buildShiftRecap({
+      shift: {
+        id: 'sh-wit',
+        tenant_id: sample.sale.tenant_id,
+        outlet_id: sample.sale.outlet_id,
+        register_id: sample.sale.register_id,
+        device_id: sample.sale.device_id,
+        status: 'OPEN',
+        opening_cash: 500_000,
+        opened_by: 'u1',
+        created_at_device: occurredAt,
+        occurred_at: occurredAt,
+        business_date: '2026-12-11',
+        outlet_timezone: 'Asia/Jayapura',
+        closed_at: null,
+        counted_cash: null,
+        sync_status: 'PENDING',
+      },
+      recap: {
+        openingCash: toMoney(500_000),
+        cashSalesTotal: toMoney(0),
+        cashInTotal: toMoney(0),
+        cashOutTotal: toMoney(0),
+        cashRefundsTotal: toMoney(0),
+        expectedCash: toMoney(500_000),
+        paidSaleCount: 0,
+        voidSaleCount: 0,
+        nonCashTotal: toMoney(0),
+        methods: [],
+      },
+      outlet: { ...sample.outlet, timezone: 'Asia/Jakarta' },
+      registerCode: 'POS02',
+      cashierName: 'Dewi',
+      locale: 'id-ID',
+    })
+    expect(renderReceiptDocText(witShift, 32)).toMatch(/11\/12.*01:30/)
+  })
+
+  it('prints PB1 and PPN tax rows separately on a PPN_PB1 credit note receipt', () => {
+    const sample = createContoh1Sample()
+    const doc = buildCreditNoteReceipt({
+      creditNote: {
+        cn_no: 'NK-DUAL-1',
+        original_invoice_no: sample.sale.invoice_no,
+        occurred_at: sample.sale.occurred_at,
+        receipt_locale: 'id-ID',
+        price_tax_mode: 'EXCLUSIVE',
+        net_total: 20_000,
+        tax_total: 2_150,
+        rounding: 0,
+        refund_gross: 22_650,
+      } as Parameters<typeof buildCreditNoteReceipt>[0]['creditNote'],
+      originalSale: {
+        tax_profile: 'PPN_PB1',
+        tax_rate: '0',
+        ppn_rate: '11.0000',
+        pb1_rate: '10.0000',
+      },
+      lines: [
+        {
+          id: 'cnl-1',
+          credit_note_id: 'cn-1',
+          line_no: 1,
+          sale_line_id: 'sl-1',
+          qty_returned: '1',
+          qty_returned_base: '1',
+          refund_net: 10_000,
+          refund_service: 0,
+          refund_tax: 1_100,
+          disposition: 'KEMBALI_STOK',
+          is_final_return: false,
+          item_name: 'Tumbler',
+          uom_code: 'pcs',
+          tax_code: 'PPN',
+        },
+        {
+          id: 'cnl-2',
+          credit_note_id: 'cn-1',
+          line_no: 2,
+          sale_line_id: 'sl-2',
+          qty_returned: '1',
+          qty_returned_base: '1',
+          refund_net: 10_000,
+          refund_service: 500,
+          refund_tax: 1_050,
+          disposition: 'BUANG',
+          is_final_return: false,
+          item_name: 'Nasi Goreng',
+          uom_code: 'porsi',
+          tax_code: 'PB1',
+        },
+      ],
+      refunds: [],
+      outlet: sample.outlet,
+      receiptSetting: sample.receiptSetting,
+      cashierName: 'Dewi',
+    })
+    const rendered = renderReceiptDocText(doc, 32)
+    expect(rendered).toMatch(/PB1 10% +1\.050\nPPN 11% +1\.100/)
+    expect(rendered).not.toContain('PPN_PB1')
+  })
+
+  it('prints dual-tax receipt (PB1 then PPN, * on PPN ITEMs, legend, fallback, and SHARE without *)', () => {
+    const sample = createContoh1Sample()
+    const baseDualSale = {
+      ...sample.sale,
+      tax_profile: 'PPN_PB1' as const,
+      tax_rate: '0',
+      ppn_rate: '11.0000',
+      pb1_rate: '10.0000',
+      price_tax_mode: 'EXCLUSIVE' as const,
+      service_charge: 1_000,
+      tax_amount: 3_200,
+      net_subtotal: 35_000,
+      grand_total: 39_200,
+      rounding: 0,
+    }
+    const dualLines = [
+      { ...sample.lines[0]!, line_no: 1, line_kind: 'ITEM' as const, item_name: 'Nasi Goreng', tax_code: 'PB1' as const, tax_alloc: 2_100 },
+      { ...sample.lines[1]!, line_no: 2, line_kind: 'ITEM' as const, item_name: 'Air Mineral', tax_code: 'PPN' as const, tax_alloc: 1_100 },
+      { ...sample.lines[2]!, line_no: 3, line_kind: 'ITEM' as const, item_name: 'Teh Tawar', taxable: false, tax_code: undefined, tax_alloc: 0 },
+    ]
+
+    // 1. EXCLUSIVE mode
+    const excText = renderReceiptDocText(
+      buildReceipt({
+        kind: 'RECEIPT',
+        sale: baseDualSale,
+        lines: dualLines,
+        payments: sample.payments,
+        outlet: sample.outlet,
+        receiptSetting: sample.receiptSetting,
+        cashierName: 'Dewi',
+      }),
+      32,
+    )
+    expect(excText).toMatch(/PB1 10% +2\.100\nPPN 11% +1\.100/)
+    expect(excText).not.toContain('PPN_PB1')
+    expect(excText).toContain('Air Mineral *')
+    expect(excText).not.toContain('Nasi Goreng *')
+    expect(excText).not.toContain('Teh Tawar *')
+    expect(excText.match(/\* Barang kena PPN/g)).toHaveLength(1)
+
+    // 2. INCLUSIVE mode: no tax rows, * and legend still present
+    const incText = renderReceiptDocText(
+      buildReceipt({
+        kind: 'RECEIPT',
+        sale: { ...baseDualSale, price_tax_mode: 'INCLUSIVE' },
+        lines: dualLines,
+        payments: sample.payments,
+        outlet: sample.outlet,
+        receiptSetting: sample.receiptSetting,
+        cashierName: 'Dewi',
+      }),
+      32,
+    )
+    expect(incText).not.toContain('PB1 10%')
+    expect(incText).not.toContain('PPN 11%')
+    expect(incText).toContain('Air Mineral *')
+    expect(incText).toContain('* Barang kena PPN')
+
+    // 3. Fallback when ppn_rate is missing
+    const fallbackText = renderReceiptDocText(
+      buildReceipt({
+        kind: 'RECEIPT',
+        sale: { ...baseDualSale, ppn_rate: undefined },
+        lines: dualLines,
+        payments: sample.payments,
+        outlet: sample.outlet,
+        receiptSetting: sample.receiptSetting,
+        cashierName: 'Dewi',
+      }),
+      32,
+    )
+    expect(fallbackText).toMatch(/Pajak +3\.200/)
+
+    // 4. SHARE lines (V-83 share 1): PB1 & PPN rows without * on SHARE lines
+    const shareText = renderReceiptDocText(
+      buildReceipt({
+        kind: 'RECEIPT',
+        sale: { ...baseDualSale, tax_amount: 1_066, grand_total: 13_067 },
+        lines: [
+          { ...sample.lines[0]!, line_no: 1, line_kind: 'SHARE' as const, item_name: 'Bagian 1/3 · PB1', tax_code: 'PB1' as const, tax_alloc: 700 },
+          { ...sample.lines[1]!, line_no: 2, line_kind: 'SHARE' as const, item_name: 'Bagian 1/3 · PPN', tax_code: 'PPN' as const, tax_alloc: 366 },
+          { ...sample.lines[2]!, line_no: 3, line_kind: 'SHARE' as const, item_name: 'Bagian 1/3 · FREE', taxable: false, tax_code: undefined, tax_alloc: 0 },
+        ],
+        payments: sample.payments,
+        outlet: sample.outlet,
+        receiptSetting: sample.receiptSetting,
+        cashierName: 'Dewi',
+      }),
+      32,
+    )
+    expect(shareText).toMatch(/PB1 10% +700\nPPN 11% +366/)
+    expect(shareText).not.toContain('* Barang kena PPN')
+  })
 })

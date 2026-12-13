@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { BILL_EVENT_TYPE, BILL_SPLIT_MODE, DISCOUNT_TYPE, PRICE_SOURCE, PRODUCT_TYPE } from '../enums'
+import {
+  BILL_EVENT_TYPE,
+  BILL_SPLIT_MODE,
+  DISCOUNT_TYPE,
+  OUTLET_TIMEZONE,
+  PRICE_SOURCE,
+  PRODUCT_TYPE,
+} from '../enums'
 import {
   zBusinessDate,
   zIso,
@@ -62,6 +69,7 @@ export const BillOpenedPayloadSchema = z
   .object({
     table_id: zUuid,
     bill_ref: z.string().min(1).max(30),
+    outlet_timezone: z.enum(OUTLET_TIMEZONE).optional(),
     customer_name: z.string().max(80).nullable().optional(),
     customer_phone: z.string().max(20).nullable().optional(),
   })

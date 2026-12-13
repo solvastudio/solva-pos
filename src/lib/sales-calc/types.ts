@@ -21,6 +21,9 @@ export type DiscountInput =
   | { kind: 'PERCENT'; percent: string }
   | { kind: 'NOMINAL'; amount: Money }
 
+/** The tax a single line is charged with. `null` = tax free. */
+export type LineTaxCode = 'PPN' | 'PB1'
+
 export interface CartLineInput {
   lineNo: number
   skuId: string
@@ -28,14 +31,22 @@ export interface CartLineInput {
   qty: Qty
   unitPrice: Money
   taxable: boolean
+  /**
+   * Tax of the line when the outlet profile is `PPN_PB1` (BR-TAX-012). Required for taxable lines in
+   * that profile; ignored for every other profile.
+   */
+  taxCode?: LineTaxCode | null
   isOpenPrice?: boolean
   discount?: DiscountInput
 }
 
 export interface SaleConfigSnapshot {
   priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
-  taxProfile: 'NONE' | 'PPN' | 'PB1'
+  taxProfile: 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1'
   taxRate: string
+  /** Rates (percent strings) required when `taxProfile` is `PPN_PB1`; `taxRate` is then unused ('0'). */
+  ppnRate?: string
+  pb1Rate?: string
   serviceChargeEnabled: boolean
   serviceChargeRate: string
   serviceChargeTaxable: boolean
@@ -70,6 +81,18 @@ export interface SaleCalc {
   taxAmount: Money
   dpp: Money
   grandTotal: Money
+  taxGroups?: TaxGroupCalc[]
+}
+
+/** Per tax-group figures; present only when `config.taxProfile === 'PPN_PB1'`. */
+export interface TaxGroupCalc {
+  /** `null` = the tax free group (no service charge, no tax). */
+  taxCode: LineTaxCode | null
+  netSubtotal: Money
+  serviceCharge: Money
+  taxBase: Money
+  taxAmount: Money
+  dpp: Money
 }
 
 export interface TaxRateRow {

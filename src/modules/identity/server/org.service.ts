@@ -36,6 +36,7 @@ import {
   type IdentityAuthActor,
   type IdentityServiceDeps,
 } from './code-crypto'
+import { assertOutletNotInOperation } from './operation-activity.port'
 import {
   findLegalEntityById,
   findLegalEntityByNpwp,
@@ -313,6 +314,9 @@ export async function createOutlet(
     if (parsed.taxProfile === 'PPN' && !entity.isPkp) {
       throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.ppnRequiresPkp')
     }
+    if (parsed.taxProfile === 'PPN_PB1') {
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.outlet.dualOnCreate')
+    }
 
     const dupCode = await findOutletByCode(tx, actor.tenantId, parsed.code)
     if (dupCode) {
@@ -434,6 +438,13 @@ export async function updateOutlet(
     const nextTimezone = parsed.timezone ?? before.timezone
     const nextCutoff = parsed.dayCutoffTime ?? before.dayCutoffTime
     const nextActive = parsed.isActive ?? before.isActive
+
+    if (
+      nextTimezone !== before.timezone ||
+      nextCutoff.slice(0, 5) !== before.dayCutoffTime.slice(0, 5)
+    ) {
+      await assertOutletNotInOperation(tx, actor.tenantId, parsed.id)
+    }
 
     const { version } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
       await updateOutletRow(tx, w, {

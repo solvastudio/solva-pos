@@ -20,6 +20,7 @@ export const PRODUCT_AUDIT_SPEC: AuditEntitySpec<ProductAuditRow> = {
     'hasVariants',
     'trackStock',
     'taxable',
+    'taxCode',
     'isActive',
     'isSellable',
     'isOpenPrice',
@@ -36,6 +37,7 @@ export const PRODUCT_AUDIT_SPEC: AuditEntitySpec<ProductAuditRow> = {
     hasVariants: r.hasVariants,
     trackStock: r.trackStock,
     taxable: r.taxable,
+    taxCode: r.taxCode,
     isActive: r.isActive,
     isSellable: r.isSellable,
     isOpenPrice: r.isOpenPrice,
@@ -93,10 +95,10 @@ export const UOM_AUDIT_SPEC: AuditEntitySpec<UomRow> = {
 
 export const CATEGORY_AUDIT_SPEC: AuditEntitySpec<CategoryAuditRow> = {
   entityType: 'category',
-  fields: ['name', 'parent'],
+  fields: ['name', 'parent', 'taxCode'],
   id: (r) => r.id,
   label: (r) => r.name,
-  snapshot: (r) => ({ name: r.name, parent: r.parentName }),
+  snapshot: (r) => ({ name: r.name, parent: r.parentName, taxCode: r.taxCode }),
 }
 
 /** Every catalog spec; the coverage guard test and the i18n key test iterate this list. */

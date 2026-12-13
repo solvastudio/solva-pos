@@ -91,7 +91,7 @@ export {
   type OutletCreatedHook,
   type OutletOptionView,
 } from './server/org.service'
-export { listOutletsRows } from './server/outlet.repo'
+export { getOutletTimezone, listOutletsRows, tenantHasDualTaxOutlet } from './server/outlet.repo'
 export {
   changeInvoicePrefix,
   createRegister,
@@ -166,6 +166,18 @@ export {
   type EnrollmentCounterProvider,
   type EnrollmentInvoiceCounter,
 } from './server/enrollment-counters.port'
+export {
+  __clearOperationActivityPortForTests,
+  assertOutletNotInOperation,
+  assertTenantNotInOperation,
+  registerOperationActivityPort,
+  type OperationActivityPort,
+} from './server/operation-activity.port'
+export {
+  __clearCategoryTaxPortForTests,
+  registerCategoryTaxPort,
+  type CategoryTaxPort,
+} from './server/category-tax.port'
 export { requireActorAnyPermission, requireActorPermission } from './server/code-crypto'
 export { resetPin, setPin } from './server/pin.service'
 export { reportPinStateCommandHandler } from './server/report-pin-state.command'

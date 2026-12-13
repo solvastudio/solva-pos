@@ -221,4 +221,55 @@ describe('pos/domain/cart (V-04, V-24, V-30)', () => {
     if (!tapped.ok) throw new Error('expected ok')
     expect(tapped.cart.lines[1]!.scannedBarcode).toBeUndefined()
   })
+
+  it('resolves item taxCode under PPN_PB1, rejects TAX_UNRESOLVED, and preserves single-tax behavior', () => {
+    const dualCart = createEmptyCart({
+      finalizeId: 'sale-dual',
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      },
+      cashRoundingUnit: 100,
+      taxRateId: null,
+      createdAt: '2026-12-03T00:00:00.000Z',
+      shiftId: 'shift-1',
+    })
+
+    const rPb1 = addItem(dualCart, { ...KOPI, effectiveTax: 'PB1' }, { newId: 'l1' })
+    expect(rPb1.ok).toBe(true)
+    if (!rPb1.ok) return
+    expect(rPb1.cart.lines[0]!.taxable).toBe(true)
+    expect(rPb1.cart.lines[0]!.taxCode).toBe('PB1')
+
+    const rExempt = addItem(rPb1.cart, { ...GULA, effectiveTax: 'EXEMPT' }, { newId: 'l2' })
+    expect(rExempt.ok).toBe(true)
+    if (!rExempt.ok) return
+    expect(rExempt.cart.lines[1]!.taxable).toBe(false)
+    expect(rExempt.cart.lines[1]!.taxCode).toBeNull()
+
+    const rUnresolved = addItem(rExempt.cart, { ...KOPI, effectiveTax: 'UNRESOLVED' }, { newId: 'l3' })
+    expect(rUnresolved).toEqual({ ok: false, error: 'TAX_UNRESOLVED' })
+
+    const calcIn = toCalcInput(rExempt.cart)
+    expect(calcIn.lines[0]!.taxCode).toBe('PB1')
+    expect(calcIn.lines[1]!.taxCode).toBeUndefined()
+
+    const singleCart = createEmptyCart({
+      finalizeId: 'sale-single',
+      config: CFG_PPN_EXCL,
+      cashRoundingUnit: 100,
+      taxRateId: 'tr-1',
+      createdAt: '2026-12-03T00:00:00.000Z',
+      shiftId: 'shift-1',
+    })
+    const rSingle = addItem(singleCart, { ...KOPI, effectiveTax: 'UNRESOLVED' }, { newId: 'l4' })
+    expect(rSingle.ok).toBe(true)
+    if (rSingle.ok) expect(rSingle.cart.lines[0]!.taxCode).toBeNull()
+  })
 })

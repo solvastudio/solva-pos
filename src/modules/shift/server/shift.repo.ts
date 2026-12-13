@@ -100,6 +100,7 @@ export async function insertOpenShiftRow(
     clockOffsetMs: number
     occurredAt: string
     businessDate: string
+    outletTimezone: 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'
     receivedAt: string
     commandId: string
     schemaVersion: number
@@ -118,6 +119,7 @@ export async function insertOpenShiftRow(
     clockOffsetMs: params.clockOffsetMs,
     occurredAt: params.occurredAt,
     businessDate: params.businessDate,
+    outletTimezone: params.outletTimezone,
     receivedAt: params.receivedAt,
     commandId: params.commandId,
     schemaVersion: params.schemaVersion,
@@ -274,4 +276,31 @@ export async function updateShiftRecapColumns(
       recapComputedAt: params.recapComputedAt,
     })
     .where(eq(cashCashier.id, params.shiftId))
+}
+
+/** OPEN shifts in one outlet (guards outlet settings changes). */
+export async function countOpenShiftsInOutlet(
+  tx: TenantTx,
+  tenantId: string,
+  outletId: string,
+): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM cash_cashier
+    WHERE tenant_id = ${tenantId}::uuid
+      AND outlet_id = ${outletId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
+}
+
+/** OPEN shifts across all outlets of the tenant (guards category/product tax changes). */
+export async function countOpenShiftsInTenant(tx: TenantTx, tenantId: string): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM cash_cashier
+    WHERE tenant_id = ${tenantId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
 }

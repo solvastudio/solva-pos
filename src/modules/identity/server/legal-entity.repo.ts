@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, isNull, ne } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { legalEntity, outlet } from './schema'
@@ -82,6 +82,7 @@ export async function findLegalEntityByNpwp(
   return rows[0] ?? null
 }
 
+/** True when an outlet of the entity charges PPN, alone or together with PB1 (BR-TAX-017). */
 export async function hasPpnOutletForLegalEntity(
   tx: TenantTx,
   tenantId: string,
@@ -94,7 +95,7 @@ export async function hasPpnOutletForLegalEntity(
       and(
         eq(outlet.tenantId, tenantId),
         eq(outlet.legalEntityId, legalEntityId),
-        eq(outlet.taxProfile, 'PPN'),
+        inArray(outlet.taxProfile, ['PPN', 'PPN_PB1']),
         isNull(outlet.deletedAt),
       ),
     )

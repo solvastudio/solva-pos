@@ -14,10 +14,12 @@ export {
   type EqualSplitResult,
   type EqualSplitShare,
   type GroupSplitResult,
+  type ShareGroupCalc,
 } from './split'
 export { calcCreditNote, calcReturnLine, isWithinReturnWindow } from './return'
 export { cashVariance, expectedCash } from './shift-cash'
 export { selectTaxRate } from './tax-rate'
+export { lineTaxCode, taxRateFor } from './tax-group'
 export {
   PaymentError,
   ReturnError,
@@ -30,6 +32,7 @@ export {
   type ExpectedCashInput,
   type FigureDiff,
   type LineCalc,
+  type LineTaxCode,
   type PaymentErrorCode,
   type PaymentInput,
   type PaymentSettlement,
@@ -42,6 +45,7 @@ export {
   type SalesCalcErrorCode,
   type StoredCreditNoteFigures,
   type StoredSaleFigures,
+  type TaxGroupCalc,
   type TaxRateRow,
   type VerifyResult,
 } from './types'

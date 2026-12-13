@@ -156,4 +156,64 @@ describe('sales-calc/calcSale property-based invariants', () => {
       { numRuns: 400 },
     )
   })
+
+  it('holds dual-tax PPN_PB1 invariants (>= 300 runs)', () => {
+    fc.assert(
+      fc.property(
+        fc.array(
+          fc.record({
+            unitPrice: fc.integer({ min: 100, max: 200_000 }),
+            qtyInt: fc.integer({ min: 1, max: 5 }),
+            taxable: fc.boolean(),
+            taxCode: fc.constantFrom('PB1' as const, 'PPN' as const),
+          }),
+          { minLength: 1, maxLength: 6 },
+        ),
+        fc.constantFrom('INCLUSIVE' as const, 'EXCLUSIVE' as const),
+        fc.boolean(),
+        fc.integer({ min: 0, max: 15 }),
+        fc.boolean(),
+        (rawLines, priceTaxMode, serviceChargeEnabled, scRateInt, serviceChargeTaxable) => {
+          const lines: CartLineInput[] = rawLines.map((rl, idx) => ({
+            lineNo: idx + 1,
+            skuId: `sku-${idx}`,
+            uomId: 'uom-pcs',
+            qty: parseQty(String(rl.qtyInt)),
+            unitPrice: toMoney(rl.unitPrice),
+            taxable: rl.taxable,
+            taxCode: rl.taxCode,
+          }))
+          const res = calcSale({
+            lines,
+            config: {
+              priceTaxMode,
+              taxProfile: 'PPN_PB1',
+              taxRate: '0',
+              ppnRate: '11.0000',
+              pb1Rate: '10.0000',
+              serviceChargeEnabled,
+              serviceChargeRate: `${scRateInt}.0000`,
+              serviceChargeTaxable,
+            },
+          })
+
+          const groups = res.taxGroups ?? []
+          expect(groups.reduce((acc, g) => acc + g.taxAmount, 0)).toBe(res.taxAmount)
+          expect(groups.reduce((acc, g) => acc + g.taxBase, 0)).toBe(res.taxBase)
+
+          for (let i = 0; i < lines.length; i += 1) {
+            const line = lines[i]!
+            const lc = res.lines[i]!
+            if (!line.taxable || line.taxCode === 'PPN') {
+              expect(lc.serviceAlloc).toBe(0)
+            }
+            if (!line.taxable) {
+              expect(lc.taxAlloc).toBe(0)
+            }
+          }
+        },
+      ),
+      { numRuns: 300 },
+    )
+  })
 })

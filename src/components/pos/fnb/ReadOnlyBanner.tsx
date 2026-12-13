@@ -7,6 +7,7 @@ import { formatTimeHhMm } from './TableCard'
 export interface ReadOnlyBannerProps {
   reason: EditBillDeniedReason
   updatedAt?: string | null
+  timeZone?: string
   canCancelHandover?: boolean
   cancelingHandover?: boolean
   onCancelHandover?: () => void
@@ -15,12 +16,13 @@ export interface ReadOnlyBannerProps {
 export function ReadOnlyBanner({
   reason,
   updatedAt,
+  timeZone,
   canCancelHandover = false,
   cancelingHandover = false,
   onCancelHandover,
 }: ReadOnlyBannerProps) {
   const { t } = useTranslation()
-  const timeStr = formatTimeHhMm(updatedAt ?? null)
+  const timeStr = formatTimeHhMm(updatedAt ?? null, timeZone)
 
   let text = t('pos.bill.readOnlyClosed')
   if (reason === 'READ_ONLY_OTHER') {

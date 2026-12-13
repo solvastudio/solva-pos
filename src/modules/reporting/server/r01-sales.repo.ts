@@ -79,6 +79,8 @@ export async function querySalesReport(
         netSales: 0,
         netBeforeTax: 0,
         netTax: 0,
+        netTaxPb1: 0,
+        netTaxPpn: 0,
         netRounding: 0,
         averageTransaction: 0,
       },
@@ -215,6 +217,70 @@ export async function querySalesReport(
     ORDER BY total_received DESC, cashier_name ASC
   `)
 
+  const saleTaxRes = await tx.execute(sql`
+    SELECT
+      ${salePeriodSql} AS period_key,
+      s.outlet_id,
+      COALESCE(sl.tax_code, CASE WHEN s.tax_profile IN ('PPN','PB1') THEN s.tax_profile END) AS tax_code,
+      COALESCE(SUM(sl.tax_alloc), 0)::bigint AS tax
+    FROM sale_line sl
+    JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
+    WHERE s.tenant_id = ${input.tenantId}::uuid
+      AND s.status = 'PAID'
+      AND ${reportDateRangeSql('s', input.ranges)}
+      AND s.outlet_id IN (${outletIdSqlList})
+      ${saleExtraSql}
+    GROUP BY 1, 2, 3
+  `)
+
+  const cnTaxRes = await tx.execute(sql`
+    SELECT
+      ${cnPeriodSql} AS period_key,
+      cn.outlet_id,
+      COALESCE(sl.tax_code, CASE WHEN s.tax_profile IN ('PPN','PB1') THEN s.tax_profile END) AS tax_code,
+      COALESCE(SUM(cnl.refund_tax), 0)::bigint AS tax
+    FROM credit_note_line cnl
+    JOIN credit_note cn ON cn.tenant_id = cnl.tenant_id AND cn.id = cnl.credit_note_id
+    JOIN sale_line sl ON sl.tenant_id = cnl.tenant_id AND sl.id = cnl.sale_line_id
+    JOIN sale s ON s.tenant_id = sl.tenant_id AND s.id = sl.sale_id
+    WHERE cn.tenant_id = ${input.tenantId}::uuid
+      AND cn.status = 'POSTED'
+      AND ${reportDateRangeSql('cn', input.ranges)}
+      AND cn.outlet_id IN (${outletIdSqlList})
+      ${cnExtraSql}
+    GROUP BY 1, 2, 3
+  `)
+
+  const taxByGroup = new Map<string, { pb1: number; ppn: number }>()
+  for (const raw of saleTaxRes.rows as Array<{
+    period_key: string
+    outlet_id: string
+    tax_code: string | null
+    tax: string | number
+  }>) {
+    if (raw.tax_code !== 'PB1' && raw.tax_code !== 'PPN') continue
+    const key = `${raw.period_key}::${raw.outlet_id.toLowerCase()}`
+    const cur = taxByGroup.get(key) ?? { pb1: 0, ppn: 0 }
+    const val = toSafeReportMoney(raw.tax)
+    if (raw.tax_code === 'PB1') cur.pb1 += val
+    else cur.ppn += val
+    taxByGroup.set(key, cur)
+  }
+  for (const raw of cnTaxRes.rows as Array<{
+    period_key: string
+    outlet_id: string
+    tax_code: string | null
+    tax: string | number
+  }>) {
+    if (raw.tax_code !== 'PB1' && raw.tax_code !== 'PPN') continue
+    const key = `${raw.period_key}::${raw.outlet_id.toLowerCase()}`
+    const cur = taxByGroup.get(key) ?? { pb1: 0, ppn: 0 }
+    const val = toSafeReportMoney(raw.tax)
+    if (raw.tax_code === 'PB1') cur.pb1 -= val
+    else cur.ppn -= val
+    taxByGroup.set(key, cur)
+  }
+
   const paymentsByGroupKey = new Map<string, PaymentMethodBreakdownItem[]>()
   const overallPaymentMap = new Map<
     string,
@@ -297,6 +363,8 @@ export async function querySalesReport(
   let totalNetSales = ZERO
   let totalNetBeforeTax = ZERO
   let totalNetTax = ZERO
+  let totalNetTaxPb1 = ZERO
+  let totalNetTaxPpn = ZERO
   let totalNetRounding = ZERO
 
   const rows: SalesReportGroupRow[] = boundedRows.map((r) => {
@@ -321,6 +389,11 @@ export async function querySalesReport(
     const netTax = subMoney(tax, cnTax)
     const netRounding = subMoney(rounding, cnRounding)
 
+    const groupKey = `${r.period_key}::${r.outlet_id.toLowerCase()}`
+    const tGroup = taxByGroup.get(groupKey) ?? { pb1: 0, ppn: 0 }
+    const netTaxPb1 = toMoney(tGroup.pb1)
+    const netTaxPpn = toMoney(tGroup.ppn)
+
     totalTxCount += transactionCount
     totalVoidCount += voidCount
     totalGross = addMoney(totalGross, gross)
@@ -334,9 +407,10 @@ export async function querySalesReport(
     totalNetSales = addMoney(totalNetSales, netSales)
     totalNetBeforeTax = addMoney(totalNetBeforeTax, netBeforeTax)
     totalNetTax = addMoney(totalNetTax, netTax)
+    totalNetTaxPb1 = addMoney(totalNetTaxPb1, netTaxPb1)
+    totalNetTaxPpn = addMoney(totalNetTaxPpn, netTaxPpn)
     totalNetRounding = addMoney(totalNetRounding, netRounding)
 
-    const groupKey = `${r.period_key}::${r.outlet_id.toLowerCase()}`
     return {
       periodKey: r.period_key,
       outletId: r.outlet_id,
@@ -355,6 +429,8 @@ export async function querySalesReport(
       netSales,
       netBeforeTax,
       netTax,
+      netTaxPb1,
+      netTaxPpn,
       netRounding,
       byPaymentMethod: paymentsByGroupKey.get(groupKey) ?? [],
     }
@@ -377,6 +453,8 @@ export async function querySalesReport(
     netSales: totalNetSales,
     netBeforeTax: totalNetBeforeTax,
     netTax: totalNetTax,
+    netTaxPb1: totalNetTaxPb1,
+    netTaxPpn: totalNetTaxPpn,
     netRounding: totalNetRounding,
     averageTransaction,
   }

@@ -220,6 +220,8 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                         {new Date(m.occurred_at).toLocaleTimeString(locale, {
                           hour: '2-digit',
                           minute: '2-digit',
+                          // A cash movement has no local snapshot; it shares the zone of its shift.
+                          timeZone: shell.openShift?.outlet_timezone || shell.outlet?.timezone,
                         })}
                       </p>
                     </div>

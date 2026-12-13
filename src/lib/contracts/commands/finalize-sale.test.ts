@@ -105,4 +105,30 @@ describe('contracts/commands/finalize-sale (v1)', () => {
     shareWithSnap.lines[0]!.track_stock = null
     expect(FinalizeSalePayloadV2.parse(shareWithSnap).lines[0]!.product_type).toBeNull()
   })
+
+  it('requires ppn_rate, pb1_rate, and line tax_code when tax_profile is PPN_PB1', () => {
+    const dual = structuredClone(v04V2Fixture) as {
+      sale: Record<string, unknown>
+      lines: Array<Record<string, unknown>>
+    }
+    dual.sale.tax_profile = 'PPN_PB1'
+    // Missing ppn_rate, pb1_rate, and tax_code should fail
+    expect(() => FinalizeSalePayloadV2.parse(dual)).toThrow(ZodError)
+
+    dual.sale.ppn_rate = '11'
+    dual.sale.pb1_rate = '10'
+    for (const line of dual.lines) {
+      line.tax_code = 'PB1'
+    }
+    expect(() => FinalizeSalePayloadV2.parse(dual)).not.toThrow()
+
+    // Taxable line missing tax_code fails
+    dual.lines[0]!.taxable = true
+    delete dual.lines[0]!.tax_code
+    expect(() => FinalizeSalePayloadV2.parse(dual)).toThrow(ZodError)
+
+    // Non-taxable line without tax_code is allowed
+    dual.lines[0]!.taxable = false
+    expect(() => FinalizeSalePayloadV2.parse(dual)).not.toThrow()
+  })
 })

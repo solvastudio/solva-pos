@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PriceResolution } from '~/modules/catalog/shared'
+import { toCategoryTaxMap, type PriceResolution, type TaxCategoryNode } from '~/modules/catalog/shared'
 import {
   getStockSnapshotsMap,
   listAllActiveBarcodes,
@@ -21,6 +21,7 @@ export interface SellCatalog {
   readonly uomOptionsBySku: Map<string, SellSkuUomOption[]>
   readonly barcodesBySkuId: ReadonlyMap<string, readonly string[]>
   readonly priceMap: Map<string, PriceResolution>
+  readonly categoryTax: ReadonlyMap<string, TaxCategoryNode>
 }
 
 const EMPTY_CATALOG: SellCatalog = {
@@ -29,6 +30,7 @@ const EMPTY_CATALOG: SellCatalog = {
   uomOptionsBySku: new Map(),
   barcodesBySkuId: new Map(),
   priceMap: new Map(),
+  categoryTax: new Map(),
 }
 
 /**
@@ -119,5 +121,10 @@ async function loadSellCatalog(db: SolvaDb, outletId: string): Promise<SellCatal
     else barcodesBySkuId.set(skuId, [r.barcode])
   }
 
-  return { categories: cats, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap: prices }
+  const activeCats = cats.filter((c) => !c.deleted_at)
+  const categoryTax = toCategoryTaxMap(
+    activeCats.map((c) => ({ id: c.id, parentId: c.parent_id, taxCode: c.tax_code ?? null })),
+  )
+
+  return { categories: cats, catalogItems, uomOptionsBySku, barcodesBySkuId, priceMap: prices, categoryTax }
 }

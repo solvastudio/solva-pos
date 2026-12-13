@@ -2,6 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
+import { resolveCategoryTax, toCategoryTaxMap } from '../domain/effective-tax'
 import { chunkArray } from './chunk'
 import { category, product } from './schema'
 
@@ -10,6 +11,7 @@ export interface CategoryRow {
   parentId: string | null
   name: string
   sortOrder: number
+  taxCode: 'PPN' | 'PB1' | 'EXEMPT' | null
   version: number
   deletedAt: string | null
   createdAt: string
@@ -21,10 +23,36 @@ const categorySelect = {
   parentId: category.parentId,
   name: category.name,
   sortOrder: category.sortOrder,
+  taxCode: category.taxCode,
   version: category.version,
   deletedAt: category.deletedAt,
   createdAt: category.createdAt,
   updatedAt: category.updatedAt,
+}
+
+function toCategoryRow(
+  row: Omit<CategoryRow, 'taxCode'> & { taxCode: string | null },
+): CategoryRow {
+  return {
+    ...row,
+    taxCode: row.taxCode as CategoryRow['taxCode'],
+  }
+}
+
+/** Active categories whose own and inherited tax are both unset; blocks activating PPN_PB1 (BR-TAX-016). */
+export function findCategoriesWithoutEffectiveTax(rows: readonly CategoryRow[]): CategoryRow[] {
+  const byId = toCategoryTaxMap(rows)
+  return rows.filter((r) => resolveCategoryTax(r.id, byId) === 'UNRESOLVED')
+}
+
+/** Names (with the parent path) of active categories whose effective tax is unset (BR-TAX-016). */
+export async function listUntaxedCategoryNames(tx: TenantTx, tenantId: string): Promise<string[]> {
+  const rows = await listCategories(tx, tenantId)
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  return findCategoriesWithoutEffectiveTax(rows).map((r) => {
+    const parent = r.parentId ? byId.get(r.parentId) : null
+    return parent ? `${parent.name} > ${r.name}` : r.name
+  })
 }
 
 export async function findCategoryById(
@@ -37,15 +65,16 @@ export async function findCategoryById(
     .from(category)
     .where(and(eq(category.tenantId, tenantId), eq(category.id, id), isNull(category.deletedAt)))
     .limit(1)
-  return rows[0] ?? null
+  return rows[0] ? toCategoryRow(rows[0]) : null
 }
 
 export async function listCategories(tx: TenantTx, tenantId: string): Promise<CategoryRow[]> {
-  return tx
+  const rows = await tx
     .select(categorySelect)
     .from(category)
     .where(and(eq(category.tenantId, tenantId), isNull(category.deletedAt)))
     .orderBy(asc(category.sortOrder), asc(category.name), asc(category.id))
+  return rows.map(toCategoryRow)
 }
 
 export async function hasActiveChildCategories(
@@ -94,6 +123,7 @@ export async function insertCategoryRow(
     parentId: string | null
     name: string
     sortOrder: number
+    taxCode: CategoryRow['taxCode']
     nowIso: string
   },
 ): Promise<CategoryRow> {
@@ -111,9 +141,10 @@ export async function insertCategoryRow(
       parentId: params.parentId,
       name: params.name,
       sortOrder: params.sortOrder,
+      taxCode: params.taxCode,
     })
     .returning(categorySelect)
-  return rows[0]!
+  return toCategoryRow(rows[0]!)
 }
 
 export async function updateCategoryRow(
@@ -124,6 +155,7 @@ export async function updateCategoryRow(
     parentId?: string | null
     name?: string
     sortOrder?: number
+    taxCode?: CategoryRow['taxCode']
     nowIso: string
   },
 ): Promise<CategoryRow | null> {
@@ -133,13 +165,14 @@ export async function updateCategoryRow(
       ...(params.parentId !== undefined ? { parentId: params.parentId } : {}),
       ...(params.name !== undefined ? { name: params.name } : {}),
       ...(params.sortOrder !== undefined ? { sortOrder: params.sortOrder } : {}),
+      ...(params.taxCode !== undefined ? { taxCode: params.taxCode } : {}),
       version: w.version,
       updatedAt: params.nowIso,
       updatedBy: w.actorUserId,
     })
     .where(and(eq(category.tenantId, w.tenantId), eq(category.id, params.id), isNull(category.deletedAt)))
     .returning(categorySelect)
-  return rows[0] ?? null
+  return rows[0] ? toCategoryRow(rows[0]) : null
 }
 
 export async function tombstoneCategoryRow(

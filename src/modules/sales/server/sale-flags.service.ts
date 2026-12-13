@@ -120,7 +120,7 @@ export async function evaluateSaleBusinessFlags(
     }
   }
 
-  if (s.tax_profile !== 'NONE') {
+  if (s.tax_profile === 'PPN' || s.tax_profile === 'PB1') {
     const history = await getTaxRateHistory(tx, outletId)
     const expected = selectTaxRate(history, s.tax_profile, outletId, s.business_date)
     const expectedRateStr = expected ? expected.rate : '0.0000'
@@ -136,6 +136,30 @@ export async function evaluateSaleBusinessFlags(
         detail: {
           expected_rate: expectedRateStr,
           actual_rate: s.tax_rate,
+        },
+      })
+      raisedFlags.add('TARIF_BERBEDA')
+    }
+  } else if (s.tax_profile === 'PPN_PB1') {
+    const history = await getTaxRateHistory(tx, outletId)
+    const expectedPpn = selectTaxRate(history, 'PPN', outletId, s.business_date)
+    const expectedPb1 = selectTaxRate(history, 'PB1', outletId, s.business_date)
+    const expPpn = expectedPpn ? expectedPpn.rate : '0.0000'
+    const expPb1 = expectedPb1 ? expectedPb1.rate : '0.0000'
+    if (Number(expPpn) !== Number(s.ppn_rate ?? 0) || Number(expPb1) !== Number(s.pb1_rate ?? 0)) {
+      pendingFlags.push({
+        tenantId,
+        outletId,
+        businessDate: s.business_date,
+        flagCode: 'TARIF_BERBEDA',
+        entityType: 'SALE',
+        entityId: s.id,
+        commandId: ctx.commandId,
+        detail: {
+          expected_ppn_rate: expPpn,
+          actual_ppn_rate: s.ppn_rate ?? '0.0000',
+          expected_pb1_rate: expPb1,
+          actual_pb1_rate: s.pb1_rate ?? '0.0000',
         },
       })
       raisedFlags.add('TARIF_BERBEDA')

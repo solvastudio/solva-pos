@@ -229,6 +229,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
                         {cashierName} · {new Date(sale.occurred_at).toLocaleTimeString(locale, {
                           hour: '2-digit',
                           minute: '2-digit',
+                          timeZone: sale.outlet_timezone || shell.outlet?.timezone,
                         })}
                       </span>
                     </div>

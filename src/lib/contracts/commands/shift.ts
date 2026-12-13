@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CASH_MOVEMENT_DIRECTION } from '../enums'
+import { CASH_MOVEMENT_DIRECTION, OUTLET_TIMEZONE } from '../enums'
 import { zBusinessDate, zIso, zMoney, zMoneyNonNeg, zMoneyPositive, zUuid } from '../primitives'
 
 export const OpenShiftBodyV1Schema = z
@@ -10,6 +10,7 @@ export const OpenShiftBodyV1Schema = z
     clock_offset_ms: zMoney,
     occurred_at: zIso,
     business_date: zBusinessDate,
+    outlet_timezone: z.enum(OUTLET_TIMEZONE).optional(),
     opening_cash: zMoneyNonNeg,
   })
   .strict()

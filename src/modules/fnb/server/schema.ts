@@ -72,6 +72,8 @@ export const bill = pgTable(
   'bill',
   {
     ...stdFnbTColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     tableId: uuidId('table_id').notNull(),
     billRef: text('bill_ref').notNull(),
     status: text('status').notNull().default('OPEN'),
@@ -174,6 +176,10 @@ export const bill = pgTable(
       sql.raw(
         `app_version IS NULL OR (char_length(app_version) <= 30 AND app_version ~ '${FNB_APP_VERSION_SEMVER_LITERAL}')`,
       ),
+    ),
+    check(
+      'ck_bill__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
     ),
   ],
 )

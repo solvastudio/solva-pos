@@ -48,6 +48,8 @@ export const sale = pgTable(
   'sale',
   {
     ...stdTColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     invoiceNo: text('invoice_no').notNull(),
     invoicePrefix: text('invoice_prefix').notNull(),
     invoicePeriod: char('invoice_period', { length: 4 }).notNull(),
@@ -68,6 +70,9 @@ export const sale = pgTable(
     priceTaxMode: text('price_tax_mode').notNull(),
     taxProfile: text('tax_profile').notNull(),
     taxRate: percentNumeric('tax_rate').notNull(),
+    /** Snapshot rates of a PPN_PB1 sale; both null for every other profile (BR-TAX-011). */
+    ppnRate: percentNumeric('ppn_rate'),
+    pb1Rate: percentNumeric('pb1_rate'),
     serviceChargeRate: percentNumeric('service_charge_rate').notNull().default('0'),
     serviceChargeTaxable: boolean('service_charge_taxable').notNull(),
     cashRoundingUnit: integer('cash_rounding_unit').notNull(),
@@ -130,6 +135,18 @@ export const sale = pgTable(
     check('ck_sale__tax_profile', sql.raw(`tax_profile IN (${sqlInList(TAX_PROFILE)})`)),
     check('ck_sale__tax_rate', sql`${t.taxRate} >= 0 AND ${t.taxRate} <= 100`),
     check(
+      'ck_sale__dual_tax_rates',
+      sql`${t.taxProfile} <> 'PPN_PB1' OR (${t.ppnRate} IS NOT NULL AND ${t.pb1Rate} IS NOT NULL)`,
+    ),
+    check(
+      'ck_sale__single_tax_rates',
+      sql`${t.taxProfile} = 'PPN_PB1' OR (${t.ppnRate} IS NULL AND ${t.pb1Rate} IS NULL)`,
+    ),
+    check(
+      'ck_sale__dual_tax_rate_range',
+      sql`(${t.ppnRate} IS NULL OR (${t.ppnRate} >= 0 AND ${t.ppnRate} <= 100)) AND (${t.pb1Rate} IS NULL OR (${t.pb1Rate} >= 0 AND ${t.pb1Rate} <= 100))`,
+    ),
+    check(
       'ck_sale__service_charge_rate',
       sql`${t.serviceChargeRate} >= 0 AND ${t.serviceChargeRate} <= 100`,
     ),
@@ -161,6 +178,10 @@ export const sale = pgTable(
       'ck_sale__app_version',
       sql.raw(`char_length(app_version) <= 30 AND app_version ~ '${APP_VERSION_SEMVER_LITERAL}'`),
     ),
+    check(
+      'ck_sale__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
   ],
 )
 
@@ -186,6 +207,8 @@ export const saleLine = pgTable(
     priceSource: text('price_source').notNull(),
     isOpenPrice: boolean('is_open_price').notNull().default(false),
     taxable: boolean('taxable').notNull().default(true),
+    /** Tax charged on this line when the sale profile is PPN_PB1; null otherwise (BR-TAX-012). */
+    taxCode: text('tax_code'),
     // Snapshot of product.product_type / track_stock when the item entered the cart or bill (BR-CAT-044).
     // NULL only for SHARE lines.
     productType: text('product_type'),
@@ -266,6 +289,8 @@ export const saleLine = pgTable(
     check('ck_sale_line__bill_discount_alloc', sql`${t.billDiscountAlloc} >= 0`),
     check('ck_sale_line__service_alloc', sql`${t.serviceAlloc} >= 0`),
     check('ck_sale_line__tax_alloc', sql`${t.taxAlloc} >= 0`),
+    check('ck_sale_line__tax_code', sql`${t.taxCode} IS NULL OR ${t.taxCode} IN ('PPN', 'PB1')`),
+    check('ck_sale_line__tax_code_taxable', sql`${t.taxCode} IS NULL OR ${t.taxable}`),
     check('ck_sale_line__note_len', sql`char_length(${t.note}) <= 200`),
     check(
       'ck_sale_line__stock_basis_zero',
@@ -363,6 +388,8 @@ export const creditNote = pgTable(
   'credit_note',
   {
     ...stdTColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
     cnNo: text('cn_no').notNull(),
     cnPrefix: text('cn_prefix').notNull(),
     cnPeriod: char('cn_period', { length: 4 }).notNull(),
@@ -423,6 +450,10 @@ export const creditNote = pgTable(
     check(
       'ck_credit_note__app_version',
       sql.raw(`char_length(app_version) <= 30 AND app_version ~ '${APP_VERSION_SEMVER_LITERAL}'`),
+    ),
+    check(
+      'ck_credit_note__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
     ),
   ],
 )

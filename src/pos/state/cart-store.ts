@@ -77,10 +77,16 @@ export interface CartStoreState {
   clearError: () => void
 }
 
-function isPersistedCartState(raw: unknown): raw is CartState {
+/** True when `raw` is a cart draft that can be restored under `taxProfile`. */
+function isRestorableCart(raw: unknown, taxProfile: CartState['config']['taxProfile']): raw is CartState {
   if (!raw || typeof raw !== 'object') return false
   const obj = raw as Partial<CartState>
-  return typeof obj.finalizeId === 'string' && Array.isArray(obj.lines) && typeof obj.config === 'object'
+  if (typeof obj.finalizeId !== 'string' || !Array.isArray(obj.lines) || typeof obj.config !== 'object' || !obj.config) {
+    return false
+  }
+  // Lines keep the tax code of the profile they were added under, so a draft cannot enter or leave PPN_PB1.
+  const from = obj.config.taxProfile
+  return from === taxProfile || (from !== 'PPN_PB1' && taxProfile !== 'PPN_PB1')
 }
 
 function makeFreshCart(ctx: CartContext): CartState {
@@ -158,7 +164,7 @@ export function createCartStore() {
       cancelDebounce()
       const existing = await getActiveDraft(db, ctx.registerId, ctx.staffId)
       let cart: CartState
-      if (existing && isPersistedCartState(existing.payload)) {
+      if (existing && isRestorableCart(existing.payload, ctx.config.taxProfile)) {
         cart = {
           ...existing.payload,
           shiftId: ctx.shiftId,

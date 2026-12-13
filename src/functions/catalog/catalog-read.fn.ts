@@ -5,6 +5,7 @@ import {
   findProductsByName,
   getAdminProductDetail,
   getAvailabilityMatrix,
+  getDualTaxState,
   getPriceMatrix,
   listAdminProducts,
   listCategories,
@@ -112,6 +113,12 @@ export const listCategoriesFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requireAnyPermission('catalog.view', 'catalog.manage')])
   .handler(async ({ context }): Promise<CategoryRow[]> => {
     return listCategories(context.auth)
+  })
+
+export const getDualTaxStateFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, requireAnyPermission('catalog.view', 'catalog.manage')])
+  .handler(async ({ context }): Promise<{ hasDualTaxOutlet: boolean }> => {
+    return getDualTaxState(context.auth)
   })
 
 export const listUomsFn = createServerFn({ method: 'GET' })

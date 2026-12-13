@@ -158,6 +158,9 @@
         "colNetSubtotal": "Subtotal Bersih",
         "colServiceCharge": "Service Charge",
         "colTax": "Pajak",
+        "colNetTax": "Pajak neto",
+        "colNetTaxPb1": "PB1 neto",
+        "colNetTaxPpn": "PPN neto",
         "colRounding": "Pembulatan",
         "colTotalReceived": "Total Diterima",
         "colReturns": "Retur",
@@ -456,6 +459,7 @@
           "hasVariants": "Punya varian",
           "trackStock": "Lacak stok",
           "taxable": "Kena pajak",
+          "taxCode": "Pajak khusus",
           "isActive": "Aktif",
           "isSellable": "Dijual di kasir",
           "isOpenPrice": "Harga terbuka",
@@ -477,7 +481,7 @@
           "isPrimary": "Barcode utama"
         },
         "uom": { "code": "Kode", "name": "Nama", "allowFraction": "Boleh pecahan" },
-        "category": { "name": "Nama", "parent": "Induk" },
+        "category": { "name": "Nama", "parent": "Induk", "taxCode": "Pajak" },
         "supplier": { "name": "Nama", "contact": "Kontak", "active": "Aktif", "isPkp": "Supplier PKP" },
         "legal_entity": {
           "name": "Nama",
@@ -636,6 +640,8 @@
       "outletCreatedAccessHint": "Outlet baru belum otomatis masuk ke akses anggota yang dibatasi outlet tertentu. Atur di halaman Pengguna.",
       "failed": "Tindakan gagal. Periksa isian lalu coba lagi.",
       "errConcurrentChange": "Data ini baru saja diubah pengguna lain. Muat ulang halaman lalu coba lagi.",
+      "outletInOperation": "Pengaturan ini tidak dapat diubah karena outlet masih punya shift atau bill yang terbuka ({{shifts}} shift, {{bills}} bill). Tutup semuanya lalu coba lagi.",
+      "tenantInOperation": "Pajak kategori/produk tidak dapat diubah karena masih ada shift atau bill yang terbuka di tenant ini ({{shifts}} shift, {{bills}} bill). Tutup semuanya lalu coba lagi.",
       "tax": {
         "sectionTitle": "Pajak & Biaya Outlet",
         "nextTxBanner": "Berlaku untuk transaksi berikutnya setelah perangkat sinkron; tarif pajak berlaku menurut tanggal bisnis.",
@@ -644,6 +650,11 @@
         "profileNONE": "Tanpa Pajak (NONE)",
         "profilePPN": "PPN",
         "profilePB1": "PB1 (Pajak Restoran)",
+        "profilePPN_PB1": "PPN + PB1 (dua pajak per barang)",
+        "dualProfileHint": "Setiap barang kena PB1 atau PPN sesuai kategorinya. Service charge hanya untuk barang PB1.",
+        "dualRatesMissing": "Tarif PPN dan PB1 yang sudah berlaku harus ada sebelum memilih profil PPN + PB1.",
+        "dualCategoriesMissing": "{{count}} kategori belum punya pajak: {{categories}}. Atur pajaknya di layar Kategori lebih dulu.",
+        "confirmDualNote": "Untuk profil PPN + PB1, contoh memakai barang berpajak PB1. Pajak tiap barang mengikuti kategorinya.",
         "ppnRequiresPkpWarning": "PPN hanya dapat dipilih bila entitas hukum outlet berstatus PKP.",
         "priceTaxModeLabel": "Mode harga pajak",
         "modeINCLUSIVE": "Termasuk pajak (Inclusive)",
@@ -669,7 +680,16 @@
         "colCode": "Pajak",
         "colScope": "Cakupan",
         "colEffectiveFrom": "Berlaku Mulai",
-        "colRate": "Tarif (%)"
+        "colRate": "Tarif (%)",
+        "confirmTitle": "Konfirmasi perubahan pajak dan biaya",
+        "confirmIntro": "Perubahan ini berlaku untuk transaksi berikutnya dan memengaruhi total yang dibayar pelanggan. Harga di master produk tidak ikut diubah.",
+        "confirmExampleHeading": "Contoh untuk satu barang berharga Rp10.000",
+        "confirmBefore": "Sebelum",
+        "confirmAfter": "Sesudah",
+        "confirmTotalLine": "Pelanggan membayar {{amount}}",
+        "confirmNoExample": "Contoh angka tidak tersedia karena tarif pajak belum diatur untuk profil yang dipilih.",
+        "confirmNoPriceConversion": "Harga tidak dikonversi otomatis. Periksa kembali harga jual bila mode harga pajak berubah.",
+        "confirmSubmit": "Simpan perubahan"
       },
       "receipt": {
         "sectionTitle": "Tata Letak Struk & Logo",
@@ -754,7 +774,7 @@
         "npwpInvalid": "NPWP harus 15 atau 16 digit angka.",
         "pkpRequiresNpwp": "Entitas PKP wajib memiliki NPWP 15 atau 16 digit.",
         "npwpTaken": "NPWP sudah dipakai oleh entitas hukum lain.",
-        "pkpInUseByPpnOutlet": "Tidak dapat menonaktifkan PKP selama masih ada outlet berprofil PPN pada entitas ini."
+        "pkpInUseByPpnOutlet": "Tidak dapat menonaktifkan PKP selama masih ada outlet berprofil PPN atau PPN + PB1 pada entitas ini."
       },
       "outlet": {
         "sectionTitle": "Daftar outlet",
@@ -801,7 +821,10 @@
         "taxPb1": "PB1",
         "activeLabel": "Outlet aktif",
         "ppnRequiresPkp": "Profil PPN hanya tersedia untuk entitas hukum berstatus PKP.",
-        "nextTxBanner": "Berlaku untuk transaksi berikutnya; transaksi lama tidak berubah."
+        "dualRequiresPkp": "Profil PPN + PB1 hanya tersedia untuk entitas hukum berstatus PKP.",
+        "dualOnCreate": "Outlet baru tidak bisa langsung memakai PPN + PB1. Buat outletnya, atur pajak kategori, lalu aktifkan di Pengaturan → Pajak.",
+        "nextTxBanner": "Berlaku untuk transaksi berikutnya; transaksi lama tidak berubah.",
+        "timeChangeWarning": "Ubah zona waktu atau jam potong hanya saat outlet tutup. Server menolak perubahan bila masih ada shift atau bill yang terbuka."
       }
     },
     "users": {
@@ -1326,7 +1349,20 @@
       "categoryNameLabel": "Nama kategori",
       "parentCategoryLabel": "Kategori induk (opsional)",
       "noParent": "Kategori tingkat atas",
+      "categoryTaxLabel": "Pajak kategori",
+      "categoryTaxHint": "Dipakai oleh outlet yang memungut PPN dan PB1 bersamaan. Kategori utama wajib memilih satu.",
+      "categoryTaxInherit": "Ikuti kategori induk",
+      "categoryTaxUnset": "Belum dipilih",
+      "categoryTaxRequiredShort": "Pilih pajak untuk kategori utama.",
+      "taxCodePPN": "PPN",
+      "taxCodePB1": "PB1",
+      "taxCodeEXEMPT": "Bebas pajak",
+      "productTaxLabel": "Pajak khusus produk",
+      "productTaxInherit": "Ikuti kategori ({{tax}})",
+      "productTaxInheritUnset": "Ikuti kategori (belum dipilih)",
+      "productTaxHint": "Isi hanya bila pajak produk berbeda dari kategorinya.",
       "categoryMaxDepth": "Kategori maksimal 2 tingkat.",
+      "categoryTaxRequired": "Kategori utama wajib memilih pajak (PB1, PPN, atau Bebas pajak) karena ada outlet yang memungut PPN dan PB1 bersamaan.",
       "categoryNameTaken": "Nama kategori sudah ada pada induk yang sama.",
       "categoryHasChildren": "Hapus sub-kategori terlebih dahulu.",
       "categoryHasProducts": "Pindahkan produk dari kategori ini terlebih dahulu.",
@@ -1501,6 +1537,7 @@
         "variantLabelRequired": "Label varian wajib untuk produk bervarian.",
         "variantModeMismatch": "Mode varian tidak dapat diubah lewat impor.",
         "sellableRetailOnly": "Nilai N pada kolom sellable hanya boleh untuk produk Retail.",
+        "categoryTaxRequired": "Kategori utama baru wajib diberi pajak saat ada outlet PPN + PB1. Buat kategorinya lebih dulu di layar Kategori, lalu impor ulang.",
         "fnbNotAllowed": "Tipe usaha toko ini Retail; produk Menu F&B tidak dapat dibuat.",
         "typeChange": {
           "openBills": "Tipe tidak dapat diubah: produk ada di bill yang masih terbuka. Buka layar produk untuk rinciannya.",

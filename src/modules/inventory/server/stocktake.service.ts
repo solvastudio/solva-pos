@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import { cmpQty, isUuid, parseQty, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
@@ -111,6 +111,7 @@ export async function createStocktake(actor: IdentityAuthActor, input: Stocktake
       id,
       tenantId: actor.tenantId,
       outletId: input.outletId,
+      outletTimezone: await getOutletTimezone(tx, actor.tenantId, input.outletId),
       docNo,
       status: 'DRAFT',
       scope: input.scope,

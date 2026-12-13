@@ -1,5 +1,6 @@
 export * from './shared/bill-events'
 export * from './shared/bill-projection'
+export * from './shared/split-discounts'
 
 export interface FnbTableView {
   readonly id: string

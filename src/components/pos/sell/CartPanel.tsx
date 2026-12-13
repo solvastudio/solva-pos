@@ -4,6 +4,7 @@ import { Button } from '~/components/ui/Button'
 import { Percent, ShoppingCart, User } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { CartLine, CartMutationErrorCode, CartState } from '~/pos/domain/cart'
+import { dualTaxDisplayRows, formatTaxRate } from '~/pos/domain/tax-rows'
 import type { CartTotalsView } from '~/pos/hooks/use-cart-totals'
 import { CartLineRow } from './CartLineRow'
 import type { SellSkuUomOption } from './types'
@@ -149,7 +150,17 @@ export function CartPanel({
             </div>
           ) : null}
 
+          {cart.config.taxProfile === 'PPN_PB1' && cart.config.priceTaxMode !== 'INCLUSIVE'
+            ? dualTaxDisplayRows(cart.config, calc).map((r) => (
+                <div key={r.code} className="flex justify-between text-ink-soft">
+                  <dt>{t('pos.cart.taxLabel', { profile: `${r.code} ${formatTaxRate(r.rate)}%` })}</dt>
+                  <dd className="font-mono tabular-nums">{formatMoney(toMoney(r.amount), locale)}</dd>
+                </div>
+              ))
+            : null}
+
           {cart.config.taxProfile !== 'NONE' &&
+          cart.config.taxProfile !== 'PPN_PB1' &&
           cart.config.priceTaxMode !== 'INCLUSIVE' &&
           calc.taxAmount > 0 ? (
             <div className="flex justify-between text-ink-soft">

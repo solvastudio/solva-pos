@@ -6,7 +6,11 @@ import {
   buildEntityChangeEntry,
   type AuditEntryInput,
 } from '~/modules/audit/public'
-import { assertTenantAllowsFnb } from '~/modules/identity/public'
+import {
+  assertTenantAllowsFnb,
+  assertTenantNotInOperation,
+  tenantHasDualTaxOutlet,
+} from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation, uniqueViolationConstraint } from '~/server/error-classify'
@@ -257,6 +261,7 @@ export async function createProduct(
           baseUomId: parsed.baseUomId,
           trackStock: parsed.trackStock,
           taxable: parsed.taxable,
+          taxCode: parsed.taxCode ?? null,
           isActive: parsed.isActive,
           isOpenPrice: parsed.isOpenPrice,
           isSellable: parsed.isSellable ?? true,
@@ -573,6 +578,18 @@ export async function updateProduct(
         }
       }
 
+      if (
+        (parsed.taxable !== undefined && parsed.taxable !== existing.taxable) ||
+        (parsed.taxCode !== undefined && parsed.taxCode !== existing.taxCode) ||
+        (parsed.categoryId !== undefined &&
+          parsed.categoryId !== existing.categoryId &&
+          existing.taxCode === null &&
+          existing.taxable &&
+          (await tenantHasDualTaxOutlet(tx, actor.tenantId)))
+      ) {
+        await assertTenantNotInOperation(tx, actor.tenantId)
+      }
+
       const beforeAudit = await toProductAuditRow(tx, actor.tenantId, existing)
 
       const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -585,6 +602,7 @@ export async function updateProduct(
           ...(parsed.baseUomId !== undefined ? { baseUomId: parsed.baseUomId } : {}),
           ...(parsed.trackStock !== undefined ? { trackStock: parsed.trackStock } : {}),
           ...(parsed.taxable !== undefined ? { taxable: parsed.taxable } : {}),
+          ...(parsed.taxCode !== undefined ? { taxCode: parsed.taxCode } : {}),
           ...(parsed.isActive !== undefined ? { isActive: parsed.isActive } : {}),
           ...(parsed.isOpenPrice !== undefined ? { isOpenPrice: parsed.isOpenPrice } : {}),
           ...(parsed.isSellable !== undefined && finalType === 'RETAIL'

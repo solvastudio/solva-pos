@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
   getAvailabilityMatrixFn,
+  getDualTaxStateFn,
   getPriceMatrixFn,
   getProductFn,
   listCategoriesFn,
@@ -41,6 +42,13 @@ export function categoriesQueryOptions(tenantSlug: string) {
   return queryOptions({
     queryKey: qk.categories(tenantSlug),
     queryFn: () => listCategoriesFn(),
+  })
+}
+
+export function dualTaxStateQueryOptions(tenantSlug: string) {
+  return queryOptions({
+    queryKey: qk.dualTaxState(tenantSlug),
+    queryFn: () => getDualTaxStateFn(),
   })
 }
 

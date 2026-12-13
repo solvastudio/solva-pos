@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import type { FinalizeCreditNotePayloadV1 } from '~/lib/contracts'
+import { getOutletTimezone } from '~/modules/identity/public'
 import type { CommandContext } from '~/modules/sync/public'
 import { uuidList, type TenantTx } from '~/server/db'
 import { creditNote, creditNoteLine, creditNoteRefund, sale } from './schema'
@@ -136,6 +137,7 @@ export async function insertCreditNoteFacts(
     clockOffsetMs: cn.clock_offset_ms,
     occurredAt: cn.occurred_at,
     businessDate: cn.business_date,
+    outletTimezone: cn.outlet_timezone ?? (await getOutletTimezone(tx, ctx.device.tenantId, ctx.device.outletId)),
     receivedAt: ctx.receivedAtIso,
     commandId: ctx.commandId,
     schemaVersion: ctx.schemaVersion,

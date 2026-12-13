@@ -19,7 +19,7 @@ import {
   TriangleAlert,
   useToast,
 } from '~/components/ui'
-import { saveRecipeFn } from '~/functions/catalog/recipe.fn'
+import { clearRecipesFn, saveRecipeFn } from '~/functions/catalog/recipe.fn'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { ingredientOptionsQueryOptions, recipeForSkuQueryOptions } from '~/queries/catalog.queries'
@@ -154,13 +154,7 @@ export function RecipeEditor({
 
   const deleteDormantMut = useMutation({
     retry: 0,
-    mutationFn: async () => {
-      for (const s of activeSkus) {
-        const res = await saveRecipeFn({ data: { menuSkuId: s.id, items: [] } })
-        if (!res.ok) return res
-      }
-      return { ok: true as const }
-    },
+    mutationFn: () => clearRecipesFn({ data: { menuSkuIds: activeSkus.map((s) => s.id) } }),
     onSuccess: (res) => {
       if (!res.ok) {
         setErrorMsg(translate(res.errorKey, res.errorParams))

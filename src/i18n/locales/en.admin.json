@@ -158,6 +158,9 @@
         "colNetSubtotal": "Net Subtotal",
         "colServiceCharge": "Service Charge",
         "colTax": "Tax",
+        "colNetTax": "Net tax",
+        "colNetTaxPb1": "Net PB1",
+        "colNetTaxPpn": "Net PPN",
         "colRounding": "Rounding",
         "colTotalReceived": "Total Received",
         "colReturns": "Returns",
@@ -456,6 +459,7 @@
           "hasVariants": "Has variants",
           "trackStock": "Track stock",
           "taxable": "Taxable",
+          "taxCode": "Tax override",
           "isActive": "Active",
           "isSellable": "Sold at the register",
           "isOpenPrice": "Open price",
@@ -477,7 +481,7 @@
           "isPrimary": "Primary barcode"
         },
         "uom": { "code": "Code", "name": "Name", "allowFraction": "Allow fractions" },
-        "category": { "name": "Name", "parent": "Parent" },
+        "category": { "name": "Name", "parent": "Parent", "taxCode": "Tax" },
         "supplier": { "name": "Name", "contact": "Contact", "active": "Active", "isPkp": "VAT-registered supplier" },
         "legal_entity": {
           "name": "Name",
@@ -636,6 +640,8 @@
       "outletCreatedAccessHint": "The new outlet is not added automatically to members limited to specific outlets. Update their access on the Users page.",
       "failed": "Action failed. Check your input and try again.",
       "errConcurrentChange": "This record was just changed by someone else. Reload the page and try again.",
+      "outletInOperation": "This setting cannot be changed because the outlet still has open shifts or bills ({{shifts}} shifts, {{bills}} bills). Close them and try again.",
+      "tenantInOperation": "Category/product tax cannot be changed while any shift or bill is open in this tenant ({{shifts}} shifts, {{bills}} bills). Close them and try again.",
       "tax": {
         "sectionTitle": "Outlet Tax & Charges",
         "nextTxBanner": "Applies to future transactions once terminals sync; effective-dated tax rates apply by business date.",
@@ -644,6 +650,11 @@
         "profileNONE": "None (No tax)",
         "profilePPN": "PPN (VAT)",
         "profilePB1": "PB1 (Restaurant tax)",
+        "profilePPN_PB1": "PPN + PB1 (tax per item)",
+        "dualProfileHint": "Each item is charged PB1 or PPN according to its category. Service charge applies to PB1 items only.",
+        "dualRatesMissing": "PPN and PB1 rates already in effect are required before choosing the PPN + PB1 profile.",
+        "dualCategoriesMissing": "{{count}} categories have no tax yet: {{categories}}. Set their tax on the Categories screen first.",
+        "confirmDualNote": "For the PPN + PB1 profile the example uses a PB1 item. Each item's tax follows its category.",
         "ppnRequiresPkpWarning": "PPN is only available for outlets under a PKP-registered legal entity.",
         "priceTaxModeLabel": "Price tax mode",
         "modeINCLUSIVE": "Tax Inclusive",
@@ -669,7 +680,16 @@
         "colCode": "Tax",
         "colScope": "Scope",
         "colEffectiveFrom": "Effective From",
-        "colRate": "Rate (%)"
+        "colRate": "Rate (%)",
+        "confirmTitle": "Confirm tax and charge changes",
+        "confirmIntro": "This change applies to upcoming transactions and changes what customers pay. Product master prices are not converted.",
+        "confirmExampleHeading": "Example for one item priced Rp10,000",
+        "confirmBefore": "Before",
+        "confirmAfter": "After",
+        "confirmTotalLine": "Customer pays {{amount}}",
+        "confirmNoExample": "No example is available because no tax rate is set for the selected profile.",
+        "confirmNoPriceConversion": "Prices are not converted automatically. Review selling prices if the price tax mode changes.",
+        "confirmSubmit": "Save changes"
       },
       "receipt": {
         "sectionTitle": "Receipt Layout & Logo",
@@ -754,7 +774,7 @@
         "npwpInvalid": "NPWP must be 15 or 16 digits.",
         "pkpRequiresNpwp": "PKP legal entities require a valid 15 or 16 digit NPWP.",
         "npwpTaken": "NPWP is already used by another legal entity.",
-        "pkpInUseByPpnOutlet": "Cannot disable PKP while an outlet under this entity uses PPN tax profile."
+        "pkpInUseByPpnOutlet": "Cannot disable PKP while an outlet under this entity uses PPN or PPN + PB1 tax profile."
       },
       "outlet": {
         "sectionTitle": "Outlets",
@@ -801,7 +821,10 @@
         "taxPb1": "PB1",
         "activeLabel": "Outlet active",
         "ppnRequiresPkp": "PPN tax profile requires a PKP legal entity.",
-        "nextTxBanner": "Applies to future transactions; historical transactions remain unchanged."
+        "dualRequiresPkp": "The PPN + PB1 profile is only available for PKP legal entities.",
+        "dualOnCreate": "A new outlet cannot start with PPN + PB1. Create it, set the category taxes, then activate it under Settings → Tax.",
+        "nextTxBanner": "Applies to future transactions; historical transactions remain unchanged.",
+        "timeChangeWarning": "Change the time zone or day cutoff only while the outlet is closed. The server rejects the change while any shift or bill is still open."
       }
     },
     "users": {
@@ -1326,7 +1349,20 @@
       "categoryNameLabel": "Category name",
       "parentCategoryLabel": "Parent category (optional)",
       "noParent": "Top-level category",
+      "categoryTaxLabel": "Category tax",
+      "categoryTaxHint": "Used by outlets that charge PPN and PB1 together. A top-level category must pick one.",
+      "categoryTaxInherit": "Follow the parent category",
+      "categoryTaxUnset": "Not chosen yet",
+      "categoryTaxRequiredShort": "Choose a tax for the top-level category.",
+      "taxCodePPN": "PPN",
+      "taxCodePB1": "PB1",
+      "taxCodeEXEMPT": "Tax free",
+      "productTaxLabel": "Product tax override",
+      "productTaxInherit": "Follow the category ({{tax}})",
+      "productTaxInheritUnset": "Follow the category (not chosen yet)",
+      "productTaxHint": "Fill in only when the product tax differs from its category.",
       "categoryMaxDepth": "Categories cannot exceed 2 levels.",
+      "categoryTaxRequired": "Top-level categories must choose a tax (PB1, PPN, or Tax free) because an outlet charges PPN and PB1 together.",
       "categoryNameTaken": "Category name already exists under this parent.",
       "categoryHasChildren": "Remove child categories first.",
       "categoryHasProducts": "Reassign products in this category first.",
@@ -1501,6 +1537,7 @@
         "variantLabelRequired": "Variant label is required for variant products.",
         "variantModeMismatch": "Variant mode cannot be changed by import.",
         "sellableRetailOnly": "N in the sellable column is allowed for retail products only.",
+        "categoryTaxRequired": "A new top-level category needs a tax while an outlet charges PPN + PB1. Create the category on the Categories screen first, then import again.",
         "fnbNotAllowed": "This store's business type is retail; F&B menu products can't be created.",
         "typeChange": {
           "openBills": "Type can't be changed: the product is on a bill that is still open. Open the product screen for details.",

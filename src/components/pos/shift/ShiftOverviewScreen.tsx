@@ -85,7 +85,9 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
               <div className="flex justify-between">
                 <span className="text-ink-soft">{t('pos.closeShift.openedAtLabel')}</span>
                 <span className="text-ink">
-                  {new Date(shell.openShift.occurred_at).toLocaleString(locale)}
+                  {new Date(shell.openShift.occurred_at).toLocaleString(locale, {
+                    timeZone: shell.openShift.outlet_timezone || shell.outlet?.timezone,
+                  })}
                 </span>
               </div>
               <div className="flex justify-between">

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TableGrid } from '~/components/pos/fnb/TableGrid'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
@@ -8,12 +8,11 @@ import { Dialog } from '~/components/ui/Dialog'
 import { Field } from '~/components/ui/Field'
 import { Input } from '~/components/ui/Input'
 import type { BootResult } from '~/pos/boot/boot'
-import { listLocalBills, observeLocalBills, openBill } from '~/pos/data/bill.repo'
-import { listBillSnapshots, observeBillSnapshots } from '~/pos/data/bill-snapshot.repo'
-import { listActiveTables } from '~/pos/data/table.repo'
-import type { BillRecord, BillSnapshotRecord, FnbTableRecord } from '~/pos/db/types'
+import { openBill } from '~/pos/data/bill.repo'
+import type { FnbTableRecord } from '~/pos/db/types'
 import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { groupBillsByTable, type DerivedTableStatus } from '~/pos/domain/table-status'
+import { useTablesAndBills } from '~/pos/hooks/use-tables-and-bills'
 
 export interface TablesScreenProps {
   tenant: string
@@ -23,10 +22,8 @@ export interface TablesScreenProps {
 export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
   const { t } = useTranslation()
   const shell = usePosShellActions(tenant, bootResult)
+  const { tables, localBills, snapshots } = useTablesAndBills(shell.db, shell.device?.outlet_id)
 
-  const [tables, setTables] = useState<FnbTableRecord[]>([])
-  const [localBills, setLocalBills] = useState<BillRecord[]>([])
-  const [snapshots, setSnapshots] = useState<BillSnapshotRecord[]>([])
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
   const [openOnly, setOpenOnly] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
@@ -40,41 +37,6 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
     table: FnbTableRecord
     derived: DerivedTableStatus
   } | null>(null)
-
-  useEffect(() => {
-    const db = shell.db
-    const dev = shell.device
-    if (!db || !dev) return
-    let cancelled = false
-
-    void Promise.all([
-      listActiveTables(db, dev.outlet_id),
-      listLocalBills(db),
-      listBillSnapshots(db),
-    ]).then(([tbls, locals, snaps]) => {
-      if (cancelled) return
-      setTables(tbls)
-      setLocalBills(locals)
-      setSnapshots(snaps)
-    })
-
-    const subLocal = observeLocalBills(db).subscribe({
-      next: (rows) => {
-        if (!cancelled) setLocalBills(rows)
-      },
-    })
-    const subSnap = observeBillSnapshots(db).subscribe({
-      next: (rows) => {
-        if (!cancelled) setSnapshots(rows)
-      },
-    })
-
-    return () => {
-      cancelled = true
-      subLocal.unsubscribe()
-      subSnap.unsubscribe()
-    }
-  }, [shell.db, shell.device])
 
   const statusByTable = useMemo(() => {
     const devId = shell.device?.device_id ?? ''
@@ -158,6 +120,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
         selectedArea={selectedArea}
         openOnly={openOnly}
         searchQuery={searchQuery}
+        timeZone={shell.outlet?.timezone}
         onAreaChange={setSelectedArea}
         onOpenOnlyChange={setOpenOnly}
         onSearchChange={setSearchQuery}

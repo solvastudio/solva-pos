@@ -412,6 +412,7 @@ export async function createCreditNote(
           clock_offset_ms: offsetMs,
           occurred_at: occurredAt,
           business_date: bDate,
+          outlet_timezone: outlet.timezone as OutletTimezone,
           cn_no: placeholderCnNo,
           cn_prefix: prefixRow.invoice_prefix,
           cn_period: period,

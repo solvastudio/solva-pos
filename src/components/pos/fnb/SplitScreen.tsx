@@ -33,6 +33,7 @@ import {
   validateItemPartition,
   validateQtyPartition,
 } from '~/pos/domain/split-ui'
+import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 
 export interface SplitScreenProps {
   tenant: string
@@ -69,6 +70,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   const [qtyMatrix, setQtyMatrix] = useState<Map<string, string[]>>(new Map())
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const taxLookup = useBillTaxLookup(db, device?.outlet_id ?? null)
 
   useEffect(() => {
     if (!db || !device) return
@@ -173,6 +175,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
         shareCount: groupCount,
         config: config.config,
         cashRoundingUnit: config.rounding,
+        taxLookup,
       })
     }
     if (mode === 'ITEM') {
@@ -184,6 +187,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
         groups,
         config: config.config,
         cashRoundingUnit: config.rounding,
+        taxLookup,
       })
     }
     const groups = Array.from({ length: groupCount }, (_, gIdx) =>
@@ -204,8 +208,9 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
       groups,
       config: config.config,
       cashRoundingUnit: config.rounding,
+      taxLookup,
     })
-  }, [activeItems, billData, config, groupCount, itemAssign, mode, qtyMatrix])
+  }, [activeItems, billData, config, groupCount, itemAssign, mode, qtyMatrix, taxLookup])
 
   async function handleConfirmSplit() {
     if (!db || !billData || !staff || !isValidSplit) return

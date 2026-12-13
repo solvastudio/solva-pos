@@ -134,6 +134,8 @@ export const recipeItemInputSchema = z.object({
   qty: zQtyPositive,
 })
 
+export const clearRecipesSchema = z.object({ menuSkuIds: z.array(zUuid).min(1).max(500) }).strict()
+
 export const saveRecipeSchema = z
   .object({
     menuSkuId: zUuid,

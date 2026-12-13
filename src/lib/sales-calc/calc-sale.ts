@@ -1,11 +1,14 @@
 import { percentOf, ratioRound, toMoney, ZERO, type Money } from '~/lib/kernel'
 import { allocateComponentLR } from './allocate'
 import { calcLineDiscount, calcLineGross, parsePercentScaled4 } from './line'
+import { lineTaxCode, taxRateFor } from './tax-group'
 import {
   SalesCalcError,
   type LineCalc,
+  type LineTaxCode,
   type SaleCalc,
   type SaleCalcInput,
+  type TaxGroupCalc,
 } from './types'
 
 function addHundredDecimalString(ratePct: string): string {
@@ -91,6 +94,86 @@ function assertInvariants(res: SaleCalc, priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
   }
 }
 
+interface DualTaxParams {
+  config: SaleCalcInput['config']
+  codes: readonly (LineTaxCode | null)[]
+  weightsS2: readonly number[]
+  serviceAlloc: readonly Money[]
+  serviceCharge: Money
+  tieRank: readonly number[]
+}
+
+/** PB1 + PPN in one sale (BR-TAX-011..015): every taxable line carries exactly one tax; tax is rounded once per group. */
+function calcDualTax(p: DualTaxParams): {
+  taxBase: Money
+  taxAmount: Money
+  dpp: Money
+  taxAlloc: Money[]
+  groups: TaxGroupCalc[]
+} {
+  const { config, codes, weightsS2, serviceAlloc, serviceCharge, tieRank } = p
+  const taxAlloc: Money[] = codes.map(() => ZERO)
+  const groups: TaxGroupCalc[] = []
+  let taxBaseNum = 0
+  let taxAmountNum = 0
+  let dppNum = 0
+
+  for (const code of ['PB1', 'PPN'] as const) {
+    const idx = codes.flatMap((c, i) => (c === code ? [i] : []))
+    if (idx.length === 0) continue
+    const scIncluded = code === 'PB1' && config.serviceChargeTaxable
+    const weights = idx.map((i) => weightsS2[i]! + (scIncluded ? serviceAlloc[i]! : 0))
+    const base = toMoney(weights.reduce((a, b) => a + b, 0))
+    let tax: Money = ZERO
+    let groupDpp: Money = ZERO
+    if (base > 0) {
+      const rate = taxRateFor(config, code)
+      if (config.priceTaxMode === 'EXCLUSIVE') {
+        tax = percentOf(base, rate)
+        groupDpp = base
+      } else {
+        tax = ratioRound(base, rate, addHundredDecimalString(rate))
+        groupDpp = toMoney(base - tax)
+      }
+      const alloc = allocateComponentLR(tax, weights, idx.map((i) => tieRank[i]!))
+      idx.forEach((lineIdx, k) => {
+        taxAlloc[lineIdx] = alloc[k]!
+      })
+    }
+    groups.push({
+      taxCode: code,
+      netSubtotal: toMoney(idx.reduce((a, i) => a + weightsS2[i]!, 0)),
+      serviceCharge: code === 'PB1' ? serviceCharge : ZERO,
+      taxBase: base,
+      taxAmount: tax,
+      dpp: groupDpp,
+    })
+    taxBaseNum += base
+    taxAmountNum += tax
+    dppNum += groupDpp
+  }
+
+  const exemptIdx = codes.flatMap((c, i) => (c === null ? [i] : []))
+  if (exemptIdx.length > 0) {
+    groups.push({
+      taxCode: null,
+      netSubtotal: toMoney(exemptIdx.reduce((a, i) => a + weightsS2[i]!, 0)),
+      serviceCharge: ZERO,
+      taxBase: ZERO,
+      taxAmount: ZERO,
+      dpp: ZERO,
+    })
+  }
+
+  return {
+    taxBase: toMoney(taxBaseNum),
+    taxAmount: toMoney(taxAmountNum),
+    dpp: toMoney(dppNum),
+    taxAlloc,
+    groups,
+  }
+}
+
 /**
  * Pure canonical bill calculation implementing BR-DSC-001..005 and BR-TAX-001..008:
  * line gross -> line discount -> bill discount & LR allocation -> service charge & LR allocation
@@ -108,6 +191,12 @@ export function calcSale(input: SaleCalcInput): SaleCalc {
   if (parsePercentScaled4(config.serviceChargeRate) === null) {
     throw new SalesCalcError('INVALID_CONFIG', `Invalid serviceChargeRate: "${config.serviceChargeRate}"`)
   }
+  const isDual = config.taxProfile === 'PPN_PB1'
+  if (isDual) {
+    taxRateFor(config, 'PPN') // throws INVALID_CONFIG when a rate is missing or malformed
+    taxRateFor(config, 'PB1')
+  }
+  const codes: (LineTaxCode | null)[] = input.lines.map((l) => lineTaxCode(config, l))
 
   const seenLineNos = new Set<number>()
   const lineGrosses: Money[] = []
@@ -147,48 +236,63 @@ export function calcSale(input: SaleCalcInput): SaleCalc {
   const billDiscountAlloc = allocateComponentLR(billDiscountTotal, lineNets, tieRank)
 
   const weightsS2 = lineNets.map((ln, idx) => ln - billDiscountAlloc[idx]!)
+  const scBase = isDual
+    ? weightsS2.reduce((acc, w, i) => (codes[i] === 'PB1' ? acc + w : acc), 0)
+    : netSubtotal
   const serviceCharge = config.serviceChargeEnabled
-    ? percentOf(netSubtotal, config.serviceChargeRate)
+    ? percentOf(toMoney(scBase), config.serviceChargeRate)
     : ZERO
-  const serviceAlloc = allocateComponentLR(serviceCharge, weightsS2, tieRank)
+  const scWeights = isDual ? weightsS2.map((w, i) => (codes[i] === 'PB1' ? w : 0)) : weightsS2
+  const serviceAlloc = allocateComponentLR(serviceCharge, scWeights, tieRank)
 
-  // Tax base & allocation weights (non-taxable lines ALWAYS receive weight 0)
-  let productTaxBaseNum = 0
-  const taxWeights: number[] = []
-  let sumTaxWeights = 0
+  let taxBase: Money = ZERO
+  let taxAmount: Money = ZERO
+  let dpp: Money = ZERO
+  let taxAlloc: Money[]
+  let taxGroups: TaxGroupCalc[] | undefined
 
-  for (let i = 0; i < input.lines.length; i += 1) {
-    if (input.lines[i]!.taxable) {
-      productTaxBaseNum += weightsS2[i]!
-      const w = weightsS2[i]! + (config.serviceChargeTaxable ? serviceAlloc[i]! : 0)
-      taxWeights.push(w)
-      sumTaxWeights += w
-    } else {
-      taxWeights.push(0)
+  if (isDual) {
+    const dual = calcDualTax({ config, codes, weightsS2, serviceAlloc, serviceCharge, tieRank })
+    taxBase = dual.taxBase
+    taxAmount = dual.taxAmount
+    dpp = dual.dpp
+    taxAlloc = dual.taxAlloc
+    taxGroups = dual.groups
+  } else {
+    // Tax base & allocation weights (non-taxable lines ALWAYS receive weight 0)
+    let productTaxBaseNum = 0
+    const taxWeights: number[] = []
+    let sumTaxWeights = 0
+
+    for (let i = 0; i < input.lines.length; i += 1) {
+      if (input.lines[i]!.taxable) {
+        productTaxBaseNum += weightsS2[i]!
+        const w = weightsS2[i]! + (config.serviceChargeTaxable ? serviceAlloc[i]! : 0)
+        taxWeights.push(w)
+        sumTaxWeights += w
+      } else {
+        taxWeights.push(0)
+      }
     }
-  }
 
-  let taxBase = ZERO
-  let taxAmount = ZERO
-  let dpp = ZERO
-
-  if (sumTaxWeights > 0) {
-    taxBase = toMoney(productTaxBaseNum + (config.serviceChargeTaxable ? serviceCharge : 0))
-    if (config.taxProfile === 'NONE') {
-      taxAmount = ZERO
-      dpp = taxBase
-    } else if (config.priceTaxMode === 'EXCLUSIVE') {
-      taxAmount = percentOf(taxBase, config.taxRate)
-      dpp = taxBase
-    } else {
-      const denom = addHundredDecimalString(config.taxRate)
-      taxAmount = ratioRound(taxBase, config.taxRate, denom)
-      dpp = toMoney(taxBase - taxAmount)
+    if (sumTaxWeights > 0) {
+      taxBase = toMoney(productTaxBaseNum + (config.serviceChargeTaxable ? serviceCharge : 0))
+      if (config.taxProfile === 'NONE') {
+        taxAmount = ZERO
+        dpp = taxBase
+      } else if (config.priceTaxMode === 'EXCLUSIVE') {
+        taxAmount = percentOf(taxBase, config.taxRate)
+        dpp = taxBase
+      } else {
+        const denom = addHundredDecimalString(config.taxRate)
+        taxAmount = ratioRound(taxBase, config.taxRate, denom)
+        dpp = toMoney(taxBase - taxAmount)
+      }
     }
-  }
 
-  const taxAlloc =
-    sumTaxWeights > 0 ? allocateComponentLR(taxAmount, taxWeights, tieRank) : input.lines.map(() => ZERO)
+    taxAlloc =
+      sumTaxWeights > 0 ? allocateComponentLR(taxAmount, taxWeights, tieRank) : input.lines.map(() => ZERO)
+  }
 
   const grandTotal =
     config.priceTaxMode === 'EXCLUSIVE'
@@ -219,6 +323,7 @@ export function calcSale(input: SaleCalcInput): SaleCalc {
     taxAmount,
     dpp,
     grandTotal,
+    ...(taxGroups ? { taxGroups } : {}),
   }
 
   assertInvariants(result, config.priceTaxMode)

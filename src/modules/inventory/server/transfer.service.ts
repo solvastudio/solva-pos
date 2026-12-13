@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import { isUuid, mulQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
@@ -170,6 +170,7 @@ export async function saveTransferDraft(
         id,
         tenantId: actor.tenantId,
         outletId: input.fromOutletId,
+        outletTimezone: await getOutletTimezone(tx, actor.tenantId, input.fromOutletId),
         docNo,
         status: 'DRAFT',
         businessDate: input.businessDate,

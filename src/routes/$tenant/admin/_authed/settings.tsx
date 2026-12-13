@@ -127,11 +127,12 @@ function AdminSettingsPage() {
       if (!res.ok) {
         toast.show({
           tone: 'danger',
-          message: t(res.errorKey, { defaultValue: t('admin.settings.failed') }),
+          message: t(res.errorKey, { ...res.errorParams, defaultValue: t('admin.settings.failed') }),
         })
         return
       }
       await invalidateOutletSettings()
+      await queryClient.invalidateQueries({ queryKey: qk.dualTaxState(slug) })
       toast.show({ tone: 'success', message: t('admin.settings.saved') })
     },
     onError: () => {
@@ -145,11 +146,12 @@ function AdminSettingsPage() {
       if (!res.ok) {
         toast.show({
           tone: 'danger',
-          message: t(res.errorKey, { defaultValue: t('admin.settings.failed') }),
+          message: t(res.errorKey, { ...res.errorParams, defaultValue: t('admin.settings.failed') }),
         })
         return
       }
       await invalidateOutletSettings()
+      await queryClient.invalidateQueries({ queryKey: qk.dualTaxState(slug) })
       toast.show({ tone: 'success', message: t('admin.settings.saved') })
     },
     onError: () => {
@@ -163,11 +165,12 @@ function AdminSettingsPage() {
       if (!res.ok) {
         toast.show({
           tone: 'danger',
-          message: t(res.errorKey, { defaultValue: t('admin.settings.failed') }),
+          message: t(res.errorKey, { ...res.errorParams, defaultValue: t('admin.settings.failed') }),
         })
         return
       }
       await invalidateOutletSettings()
+      await queryClient.invalidateQueries({ queryKey: qk.dualTaxState(slug) })
       toast.show({ tone: 'success', message: t('admin.settings.saved') })
     },
     onError: () => {
@@ -187,7 +190,7 @@ function AdminSettingsPage() {
       if (!res.ok) {
         toast.show({
           tone: 'danger',
-          message: t(res.errorKey, { defaultValue: t('admin.settings.failed') }),
+          message: t(res.errorKey, { ...res.errorParams, defaultValue: t('admin.settings.failed') }),
         })
         return
       }

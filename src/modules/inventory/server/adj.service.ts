@@ -7,7 +7,7 @@ import { addMoney, addQty, cmpQty, isUuid, mulQty, negQty, normalizeQty, parseQt
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getRecipeFor, getSkuProductTypes } from '~/modules/catalog/public'
 import { effectiveIngredients } from '~/modules/catalog/shared'
-import { assertTenantAllowsFnb, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { assertTenantAllowsFnb, getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { nowIsoFrom } from '~/server/service-deps'
@@ -349,6 +349,7 @@ export async function saveAdjDraft(
         id,
         tenantId: actor.tenantId,
         outletId: input.outletId,
+        outletTimezone: await getOutletTimezone(tx, actor.tenantId, input.outletId),
         docNo,
         status: 'DRAFT',
         businessDate: bd,

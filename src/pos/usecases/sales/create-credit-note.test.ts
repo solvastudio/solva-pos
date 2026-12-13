@@ -235,6 +235,7 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
         { nowMs: saleNow },
       )
       expect(nkB.lines[0]!.is_final_return).toBe(idx === 2)
+      expect(nkB.creditNote.outlet_timezone).toBe('Asia/Jakarta')
     }
 
     // Total refunded net across 3 Beras NK equals exact original line_net (150,000)
@@ -273,5 +274,189 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
         { nowMs: saleNow },
       ),
     ).rejects.toMatchObject({ code: 'SHIFT_REQUIRED' } satisfies Partial<CreateCreditNoteError>)
+  })
+
+  it('returns partial PPN and PB1 lines on a mixed PPN_PB1 receipt matching V-84', async () => {
+    const db = await setupBase()
+    const saleNow = () => Date.parse('2026-11-20T10:00:00.000Z')
+    await openShift(db, { openingCash: 300_000, staffId: STAFF }, { nowMs: saleNow })
+
+    const saleId = '0192a000-0000-7000-8000-00000000d900'
+    const linePpnId = '0192a000-0000-7000-8000-00000000d901'
+    const linePb1Id = '0192a000-0000-7000-8000-00000000d902'
+    const qrisId = '0192a000-0000-7000-8000-00000000d903'
+
+    await db.sale.put({
+      id: saleId,
+      tenant_id: T1,
+      outlet_id: OUT,
+      register_id: REG,
+      device_id: DEV,
+      shift_id: (await db.shift.toArray())[0]!.id,
+      created_by: STAFF,
+      created_at_device: '2026-11-20T10:00:00.000Z',
+      clock_offset_ms: 0,
+      occurred_at: '2026-11-20T10:00:00.000Z',
+      business_date: '2026-11-20',
+      invoice_no: 'OUT01-POS02-1126-000099',
+      invoice_prefix: 'OUT01-POS02',
+      invoice_period: '1126',
+      invoice_seq: 99,
+      legal_entity_id: LE,
+      legal_entity_npwp: null,
+      legal_entity_is_pkp: true,
+      price_tax_mode: 'EXCLUSIVE',
+      tax_profile: 'PPN_PB1',
+      tax_rate: '0',
+      ppn_rate: '11.0000',
+      pb1_rate: '10.0000',
+      tax_rate_id: null,
+      service_charge_rate: '5.0000',
+      service_charge_taxable: true,
+      cash_rounding_unit: 0,
+      receipt_locale: 'id-ID',
+      currency: 'IDR',
+      gross_total: 40_000,
+      line_discount_total: 0,
+      bill_discount_type: null,
+      bill_discount_pct: null,
+      bill_discount_input: null,
+      bill_discount_total: 0,
+      discount_approved_by: null,
+      net_subtotal: 40_000,
+      service_charge: 1_000,
+      tax_base: 41_000,
+      tax_amount: 4_300,
+      dpp: 41_000,
+      grand_total: 45_300,
+      rounding: 0,
+      total_due: 45_300,
+      customer_name: null,
+      customer_phone: null,
+      status: 'PAID',
+      void_reason_code: null,
+      void_reason_text: null,
+      voided_at: null,
+      voided_by: null,
+      void_approved_by: null,
+      bill_id: null,
+      bill_ref: null,
+      catalog_cursor: 1,
+      outlet_timezone: 'Asia/Jakarta',
+      sync_status: 'SYNCED',
+      synced_at: null,
+      server_result: null,
+      print_state: 'DONE',
+    })
+    await db.sale_line.bulkPut([
+      {
+        id: linePpnId,
+        sale_id: saleId,
+        line_no: 1,
+        line_kind: 'ITEM',
+        product_id: '0192a000-0000-7000-8000-00000000d910',
+        sku_id: '0192a000-0000-7000-8000-00000000d911',
+        uom_id: UOM_PCS,
+        sku_code: 'TUM-1',
+        item_name: 'Tumbler',
+        uom_code: 'pcs',
+        qty: '2',
+        conversion_factor: '1',
+        qty_base: '2',
+        unit_price: 10_000,
+        price_source: 'OUTLET',
+        is_open_price: false,
+        taxable: true,
+        tax_code: 'PPN',
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        discount_approved_by: null,
+        line_gross: 20_000,
+        line_discount: 0,
+        line_net: 20_000,
+        bill_discount_alloc: 0,
+        service_alloc: 0,
+        tax_alloc: 2_200,
+        note: null,
+        source_bill_item_id: null,
+        modifiers: [],
+      },
+      {
+        id: linePb1Id,
+        sale_id: saleId,
+        line_no: 2,
+        line_kind: 'ITEM',
+        product_id: '0192a000-0000-7000-8000-00000000d920',
+        sku_id: '0192a000-0000-7000-8000-00000000d921',
+        uom_id: UOM_PCS,
+        sku_code: 'NAS-1',
+        item_name: 'Nasi Goreng',
+        uom_code: 'pcs',
+        qty: '2',
+        conversion_factor: '1',
+        qty_base: '2',
+        unit_price: 10_000,
+        price_source: 'OUTLET',
+        is_open_price: false,
+        taxable: true,
+        tax_code: 'PB1',
+        discount_type: null,
+        discount_pct: null,
+        discount_input: null,
+        discount_approved_by: null,
+        line_gross: 20_000,
+        line_discount: 0,
+        line_net: 20_000,
+        bill_discount_alloc: 0,
+        service_alloc: 1_000,
+        tax_alloc: 2_100,
+        note: null,
+        source_bill_item_id: null,
+        modifiers: [],
+      },
+    ])
+
+    const nk1 = await createCreditNote(
+      db,
+      {
+        source: { kind: 'LOCAL', saleId },
+        lines: [
+          { saleLineId: linePpnId, qtyReturn: '1', disposition: 'KEMBALI_STOK' },
+          { saleLineId: linePb1Id, qtyReturn: '1', disposition: 'BUANG' },
+        ],
+        reasonCode: 'CUSTOMER_REQUEST',
+        staffId: STAFF,
+        approverId: SUP,
+        refundMethod: { id: qrisId, code: 'QRIS', name: 'QRIS', kind: 'NON_CASH' },
+      },
+      { nowMs: saleNow },
+    )
+
+    expect(nk1.lines[0]!.refund_net).toBe(10_000)
+    expect(nk1.lines[0]!.refund_service).toBe(0)
+    expect(nk1.lines[0]!.refund_tax).toBe(1_100)
+    expect(nk1.lines[1]!.refund_net).toBe(10_000)
+    expect(nk1.lines[1]!.refund_service).toBe(500)
+    expect(nk1.lines[1]!.refund_tax).toBe(1_050)
+    expect(nk1.creditNote.net_total).toBe(20_000)
+    expect(nk1.creditNote.service_total).toBe(500)
+    expect(nk1.creditNote.tax_total).toBe(2_150)
+    expect(nk1.creditNote.refund_gross).toBe(22_650)
+
+    const nk2 = await createCreditNote(
+      db,
+      {
+        source: { kind: 'LOCAL', saleId },
+        lines: [{ saleLineId: linePpnId, qtyReturn: '1', disposition: 'KEMBALI_STOK' }],
+        reasonCode: 'CUSTOMER_REQUEST',
+        staffId: STAFF,
+        approverId: SUP,
+        refundMethod: { id: qrisId, code: 'QRIS', name: 'QRIS', kind: 'NON_CASH' },
+      },
+      { nowMs: saleNow },
+    )
+    expect(nk2.lines[0]!.is_final_return).toBe(true)
+    expect(nk2.lines[0]!.refund_tax).toBe(1_100)
   })
 })

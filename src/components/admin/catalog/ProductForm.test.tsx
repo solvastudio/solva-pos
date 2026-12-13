@@ -16,6 +16,7 @@ import { ProductPricesTab } from './ProductPricesTab'
 
 const updateProductMock = vi.fn()
 const saveRecipeMock = vi.fn()
+const clearRecipesMock = vi.fn()
 const unlinkModifierMock = vi.fn()
 
 vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
@@ -63,6 +64,7 @@ vi.mock('~/functions/catalog/recipe.fn', async (importOriginal) => {
       },
     ],
     saveRecipeFn: (...args: Parameters<typeof actual.saveRecipeFn>) => saveRecipeMock(...args),
+    clearRecipesFn: (...args: Parameters<typeof actual.clearRecipesFn>) => clearRecipesMock(...args),
   }
 })
 
@@ -114,7 +116,7 @@ async function wrap(ui: ReactNode) {
 }
 
 const CATEGORIES: CategoryView[] = [
-  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0 },
+  { id: 'c1', name: 'Minuman', parentId: null, sortOrder: 0, taxCode: null },
 ]
 const UOMS: UomView[] = [
   { id: 'u1', code: 'PCS', name: 'Pieces', allowFraction: false },
@@ -132,6 +134,7 @@ function makeDetail(overrides: Partial<AdminProductDetail['product']> = {}, coun
       baseUomId: 'u1',
       trackStock: false,
       taxable: true,
+      taxCode: null,
       isActive: true,
       isOpenPrice: false,
       isSellable: true,
@@ -167,6 +170,8 @@ describe('ProductForm type change & businessType UI', () => {
     updateProductMock.mockReset()
     updateProductMock.mockResolvedValue({ ok: true, data: {} })
     saveRecipeMock.mockReset()
+    clearRecipesMock.mockReset()
+    clearRecipesMock.mockResolvedValue({ ok: true, data: null })
     saveRecipeMock.mockResolvedValue({
       ok: true,
       data: { menuSkuId: 's1', items: [], estimatedTotalCost: null, warnings: [] },
@@ -359,8 +364,8 @@ describe('ProductForm type change & businessType UI', () => {
     const confirmDialog = screen.getByRole('dialog')
     expect(confirmDialog).toBeTruthy()
     await user.click(within(confirmDialog).getByRole('button', { name: 'Delete recipe' }))
-    expect(saveRecipeMock).toHaveBeenCalledWith({
-      data: { menuSkuId: 's1', items: [] },
+    expect(clearRecipesMock).toHaveBeenCalledWith({
+      data: { menuSkuIds: ['s1'] },
     })
     recDormant.unmount()
   })

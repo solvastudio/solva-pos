@@ -19,7 +19,7 @@ const VALID_CLASSES: readonly ErrorClass[] = [
 ]
 
 describe('contracts/error-codes (golden snapshot & stability)', () => {
-  it('contains exactly 23 stable codes matching the golden snapshot', () => {
+  it('contains exactly 24 stable codes matching the golden snapshot', () => {
     expect(Object.keys(ERROR_CODES).sort()).toMatchInlineSnapshot(`
       [
         "ADMIN_ACCESS_DENIED",
@@ -34,6 +34,7 @@ describe('contracts/error-codes (golden snapshot & stability)', () => {
         "INTERNAL_ERROR",
         "LEASE_EXPIRED",
         "LOCAL_DB_FAILED",
+        "OUTLET_IN_OPERATION",
         "PIN_LOCKED",
         "PRINT_FAILED",
         "RATE_LIMITED",
@@ -47,7 +48,7 @@ describe('contracts/error-codes (golden snapshot & stability)', () => {
         "VALIDATION_FAILED",
       ]
     `)
-    expect(Object.keys(ERROR_CODES)).toHaveLength(23)
+    expect(Object.keys(ERROR_CODES)).toHaveLength(24)
   })
 
   it('ensures every code has a valid class and consistent deprecated rules', () => {

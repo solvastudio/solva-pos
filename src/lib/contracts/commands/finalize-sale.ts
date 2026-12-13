@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import {
   DISCOUNT_TYPE,
+  OUTLET_TIMEZONE,
   PAYMENT_METHOD_KIND,
   PRICE_SOURCE,
   PRICE_TAX_MODE,
   PRODUCT_TYPE,
   SALE_LINE_KIND,
+  TAX_CODE,
   TAX_PROFILE,
 } from '../enums'
 import {
@@ -34,6 +36,7 @@ export const SaleHeaderV1Schema = z
     clock_offset_ms: zMoney,
     occurred_at: zIso,
     business_date: zBusinessDate,
+    outlet_timezone: z.enum(OUTLET_TIMEZONE).optional(),
     invoice_no: z.string().min(1).max(40),
     invoice_prefix: z.string().min(2).max(16),
     invoice_period: zPeriod,
@@ -44,6 +47,8 @@ export const SaleHeaderV1Schema = z
     price_tax_mode: z.enum(PRICE_TAX_MODE),
     tax_profile: z.enum(TAX_PROFILE),
     tax_rate: zPercent,
+    ppn_rate: zPercent.optional(),
+    pb1_rate: zPercent.optional(),
     tax_rate_id: zUuid.nullable(),
     service_charge_rate: zPercent,
     service_charge_taxable: z.boolean(),
@@ -90,6 +95,7 @@ const SaleLineV1BaseSchema = z
     price_source: z.enum(PRICE_SOURCE),
     is_open_price: z.boolean(),
     taxable: z.boolean(),
+    tax_code: z.enum(TAX_CODE).optional(),
     discount_type: z.enum(DISCOUNT_TYPE).nullable(),
     discount_pct: zPercent.nullable(),
     discount_input: zMoneyNonNeg.nullable(),
@@ -272,9 +278,39 @@ export const SalePaymentV1Schema = z
   })
 
 function refineFinalizeSalePayload(
-  payload: { lines: Array<{ line_no: number }>; payments: Array<{ seq: number }> },
+  payload: {
+    sale: { tax_profile: string; ppn_rate?: string; pb1_rate?: string }
+    lines: Array<{ line_no: number; line_kind: string; taxable: boolean; tax_code?: string }>
+    payments: Array<{ seq: number }>
+  },
   ctx: z.RefinementCtx,
 ): void {
+  if (payload.sale.tax_profile === 'PPN_PB1') {
+    if (payload.sale.ppn_rate === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sale', 'ppn_rate'],
+        message: 'ppn_rate is required when tax_profile is PPN_PB1',
+      })
+    }
+    if (payload.sale.pb1_rate === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['sale', 'pb1_rate'],
+        message: 'pb1_rate is required when tax_profile is PPN_PB1',
+      })
+    }
+    payload.lines.forEach((line, idx) => {
+      if (line.line_kind !== 'STOCK_BASIS' && line.taxable && line.tax_code === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['lines', idx, 'tax_code'],
+          message: 'tax_code is required on taxable lines when tax_profile is PPN_PB1',
+        })
+      }
+    })
+  }
+
   const lineNos = new Set<number>()
   payload.lines.forEach((line, idx) => {
     if (lineNos.has(line.line_no)) {

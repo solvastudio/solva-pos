@@ -4,7 +4,7 @@ import { OUTLET_TIMEZONES, validateInvoicePrefix } from '~/lib/kernel'
 export const PRICE_TAX_MODES = ['INCLUSIVE', 'EXCLUSIVE'] as const
 export type PriceTaxMode = (typeof PRICE_TAX_MODES)[number]
 
-export const TAX_PROFILES = ['NONE', 'PPN', 'PB1'] as const
+export const TAX_PROFILES = ['NONE', 'PPN', 'PB1', 'PPN_PB1'] as const
 export type TaxProfile = (typeof TAX_PROFILES)[number]
 
 export const REGISTER_TYPES = ['CASHIER', 'WAITER'] as const

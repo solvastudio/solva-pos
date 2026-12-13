@@ -15,6 +15,7 @@ import { ProductInfoFields } from './ProductInfoFields'
 import { ProductPosPreviewCard } from './ProductPosPreviewCard'
 import { ProductSaveDialogs } from './ProductSaveDialogs'
 import { ProductVariantFields } from './ProductVariantFields'
+import { useDualTaxState } from './use-dual-tax-state'
 import { useProductCodeSuggestion, useProductNameMatches } from './use-product-code-suggestion'
 import {
   findIncompleteDraft,
@@ -64,6 +65,7 @@ export function ProductForm({
   const idPrefix = useId()
   const isEditing = Boolean(detail)
   const prod = detail?.product ?? null
+  const { hasDualTaxOutlet } = useDualTaxState(tenantSlug)
 
   const [localTab, setLocalTab] = useState('info')
   const activeTab = controlledTab ?? localTab
@@ -156,6 +158,7 @@ export function ProductForm({
           categories={categories}
           uoms={uoms}
           businessType={businessType}
+          hasDualTaxOutlet={hasDualTaxOutlet}
           disabled={disabled}
           fieldErrors={flow.fieldErrors}
           nameMatches={nameMatches}

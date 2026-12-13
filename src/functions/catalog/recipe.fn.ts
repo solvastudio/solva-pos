@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { saveRecipeSchema } from '~/lib/contracts'
+import { clearRecipesSchema, saveRecipeSchema } from '~/lib/contracts'
 import {
+  clearRecipes,
   getRecipeForMenuSku,
   listIngredientOptions,
   saveRecipe,
@@ -38,4 +39,14 @@ export const saveRecipeFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
   .handler(async ({ data, context }): Promise<MutationActionResult<MenuRecipeResult>> => {
     return runValidatedAction(() => saveRecipe(context.auth, data))
+  })
+
+export const clearRecipesFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => clearRecipesSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<null>> => {
+    return runValidatedAction(async () => {
+      await clearRecipes(context.auth, data)
+      return null
+    })
   })

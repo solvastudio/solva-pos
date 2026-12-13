@@ -6,27 +6,29 @@ import { formatMoney, toMoney } from '~/lib/kernel'
 import type { FnbTableRecord } from '~/pos/db/types'
 import type { DerivedTableStatus } from '~/pos/domain/table-status'
 
-export function formatTimeHhMm(iso: string | null): string {
+/** "HH.mm" in the outlet zone, so it matches the receipt even on a device set to another zone. */
+export function formatTimeHhMm(iso: string | null, timeZone: string | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
-  const hh = String(d.getHours()).padStart(2, '0')
-  const mm = String(d.getMinutes()).padStart(2, '0')
-  return `${hh}.${mm}`
+  return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone })
+    .format(d)
+    .replace(':', '.')
 }
 
 export interface TableCardProps {
   table: FnbTableRecord
   derived: DerivedTableStatus
   summaryTotal?: number | null
+  timeZone?: string
   onSelect: (table: FnbTableRecord, derived: DerivedTableStatus) => void
 }
 
-export function TableCard({ table, derived, summaryTotal, onSelect }: TableCardProps) {
+export function TableCard({ table, derived, summaryTotal, timeZone, onSelect }: TableCardProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
   const primaryBill = derived.bills[0] ?? null
-  const updatedTime = formatTimeHhMm(derived.updatedAt)
+  const updatedTime = formatTimeHhMm(derived.updatedAt, timeZone)
 
   const statusMeta = {
     EMPTY: {

@@ -34,46 +34,51 @@ import { trustedNowMs } from '../session/device-state'
 import { kickActiveSync } from '../sync'
 import { BillRepoError } from './bill-errors'
 
+export function toProjectionItem(
+  it: BillItemRecord,
+  mods: readonly BillItemModifierRecord[],
+): BillProjectionItem {
+  return {
+    id: it.id,
+    lineNo: it.line_no,
+    skuId: it.sku_id,
+    uomId: it.uom_id,
+    skuCode: it.sku_code,
+    itemName: it.item_name,
+    uomCode: it.uom_code,
+    qty: it.qty,
+    conversionFactor: it.conversion_factor,
+    unitPrice: it.unit_price,
+    priceSource: it.price_source,
+    isOpenPrice: it.is_open_price,
+    taxable: it.taxable,
+    productType: it.product_type ?? null,
+    trackStock: it.track_stock ?? null,
+    discountType: it.discount_type,
+    discountPct: it.discount_pct,
+    discountInput: it.discount_input,
+    discountApprovedBy: it.discount_approved_by,
+    note: it.note,
+    status: it.status,
+    voidReasonCode: it.void_reason_code ?? null,
+    voidReasonText: it.void_reason_text ?? null,
+    createdEventId: it.created_event_id,
+    modifiers: mods.map((m) => ({
+      modifierId: m.modifier_id,
+      name: m.name,
+      priceDelta: m.price_delta,
+      qty: m.qty,
+    })),
+  }
+}
+
 export function toProjectionStateFromLocal(
   b: BillRecord,
   items: readonly BillItemRecord[],
   modsByItem: ReadonlyMap<string, readonly BillItemModifierRecord[]>,
 ): BillProjectionState {
   const map = new Map<string, BillProjectionItem>()
-  for (const it of items) {
-    map.set(it.id, {
-      id: it.id,
-      lineNo: it.line_no,
-      skuId: it.sku_id,
-      uomId: it.uom_id,
-      skuCode: it.sku_code,
-      itemName: it.item_name,
-      uomCode: it.uom_code,
-      qty: it.qty,
-      conversionFactor: it.conversion_factor,
-      unitPrice: it.unit_price,
-      priceSource: it.price_source,
-      isOpenPrice: it.is_open_price,
-      taxable: it.taxable,
-      productType: it.product_type ?? null,
-      trackStock: it.track_stock ?? null,
-      discountType: it.discount_type,
-      discountPct: it.discount_pct,
-      discountInput: it.discount_input,
-      discountApprovedBy: it.discount_approved_by,
-      note: it.note,
-      status: it.status,
-      voidReasonCode: it.void_reason_code ?? null,
-      voidReasonText: it.void_reason_text ?? null,
-      createdEventId: it.created_event_id,
-      modifiers: (modsByItem.get(it.id) ?? []).map((m) => ({
-        modifierId: m.modifier_id,
-        name: m.name,
-        priceDelta: m.price_delta,
-        qty: m.qty,
-      })),
-    })
-  }
+  for (const it of items) map.set(it.id, toProjectionItem(it, modsByItem.get(it.id) ?? []))
   return {
     billId: b.id,
     status: b.status,
@@ -152,6 +157,7 @@ export async function applyProjectionInTx(
     created_at_device: params.baseBill.created_at_device!,
     occurred_at: params.baseBill.occurred_at!,
     business_date: params.baseBill.business_date!,
+    ...(params.baseBill.outlet_timezone ? { outlet_timezone: params.baseBill.outlet_timezone } : {}),
     closed_at: nextState.closedAt,
     sync_status: 'PENDING',
   }
@@ -362,6 +368,7 @@ export async function appendLocalEventsTx(
         created_at_device: env.createdAtDevice,
         occurred_at: env.occurredAt,
         business_date: env.businessDate,
+        outlet_timezone: env.outlet.timezone,
       }
     }
 

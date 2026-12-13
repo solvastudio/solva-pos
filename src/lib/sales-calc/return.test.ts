@@ -107,4 +107,37 @@ describe('sales-calc/return (BR-RTR-003/006, V-18, V-23)', () => {
     expect(isWithinReturnWindow('2026-08-15', '2026-11-16')).toBe(false)
     expect(isWithinReturnWindow('2026-08-15', '2026-08-14')).toBe(false)
   })
+
+  it('V-84: partial return of one PPN and one PB1 line on a mixed receipt (exclusive)', () => {
+    const cn = calcCreditNote({
+      lines: [
+        {
+          qtySold: parseQty('2'),
+          qtyAlreadyReturned: parseQty('0'),
+          qtyReturn: parseQty('1'),
+          originalNet: toMoney(20000),
+          originalScAlloc: ZERO,
+          originalTaxAlloc: toMoney(2200),
+          returnedSoFar: { net: ZERO, sc: ZERO, tax: ZERO },
+        },
+        {
+          qtySold: parseQty('2'),
+          qtyAlreadyReturned: parseQty('0'),
+          qtyReturn: parseQty('1'),
+          originalNet: toMoney(20000),
+          originalScAlloc: toMoney(1000),
+          originalTaxAlloc: toMoney(2100),
+          returnedSoFar: { net: ZERO, sc: ZERO, tax: ZERO },
+        },
+      ],
+      priceTaxMode: 'EXCLUSIVE',
+      refund: { method: 'ORIGINAL', cashRoundingUnit: 0 },
+    })
+    expect(cn.lines[0]).toEqual({ net: 10000, sc: 0, tax: 1100, isLast: false })
+    expect(cn.lines[1]).toEqual({ net: 10000, sc: 500, tax: 1050, isLast: false })
+    expect(cn.netTotal).toBe(20000)
+    expect(cn.scTotal).toBe(500)
+    expect(cn.taxTotal).toBe(2150)
+    expect(cn.refundGross).toBe(22650)
+  })
 })

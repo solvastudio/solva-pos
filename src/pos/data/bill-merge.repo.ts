@@ -10,6 +10,7 @@ import type {
   OutboxCommandRow,
 } from '../db/types'
 import { canEditBill } from '../domain/bill-guards'
+import { toProjectionItem } from './bill-local-write'
 import { BillRepoError, readEnvForBillAction, type BillMutationDeps } from './bill.repo'
 import { billSeqCounterKey, DEVICE_SEQ_KEY, nextSeq } from './counter.repo'
 import { enqueueCommand } from './outbox.repo'
@@ -62,42 +63,6 @@ export async function mergeBillsLocal(
         modsByItem.set(m.bill_item_id, arr)
       }
 
-      const toProjItem = (
-        it: BillItemRecord,
-        mods: readonly BillItemModifierRecord[],
-      ): BillProjectionItem => ({
-        id: it.id,
-        lineNo: it.line_no,
-        skuId: it.sku_id,
-        uomId: it.uom_id,
-        skuCode: it.sku_code,
-        itemName: it.item_name,
-        uomCode: it.uom_code,
-        qty: it.qty,
-        conversionFactor: it.conversion_factor,
-        unitPrice: it.unit_price,
-        priceSource: it.price_source,
-        isOpenPrice: it.is_open_price,
-        taxable: it.taxable,
-        productType: it.product_type ?? null,
-        trackStock: it.track_stock ?? null,
-        discountType: it.discount_type,
-        discountPct: it.discount_pct,
-        discountInput: it.discount_input,
-        discountApprovedBy: it.discount_approved_by,
-        note: it.note,
-        status: it.status,
-        voidReasonCode: it.void_reason_code ?? null,
-        voidReasonText: it.void_reason_text ?? null,
-        createdEventId: it.created_event_id,
-        modifiers: mods.map((m) => ({
-          modifierId: m.modifier_id,
-          name: m.name,
-          priceDelta: m.price_delta,
-          qty: m.qty,
-        })),
-      })
-
       const incoming: {
         originBillId: string
         originItemId: string
@@ -142,7 +107,7 @@ export async function mergeBillsLocal(
             originItemId: it.id,
             newItemId: newId,
             productId: it.product_id ?? null,
-            item: toProjItem(it, srcModMap.get(it.id) ?? []),
+            item: toProjectionItem(it, srcModMap.get(it.id) ?? []),
           })
         }
 
@@ -221,7 +186,7 @@ export async function mergeBillsLocal(
         app_version: mergeEvt.app_version ?? null,
       })
 
-      const targetProjItems = targetItems.map((it) => toProjItem(it, modsByItem.get(it.id) ?? []))
+      const targetProjItems = targetItems.map((it) => toProjectionItem(it, modsByItem.get(it.id) ?? []))
       const merged = mergeSimilarItems(targetProjItems, incoming)
       const incomingByNewId = new Map(incoming.map((inc) => [inc.newItemId, inc] as const))
 

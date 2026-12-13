@@ -1,6 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLang } from '~/hooks/use-lang'
 import { useReportDirty } from '~/hooks/use-report-dirty'
+import { formatMoney, toMoney, businessDate, type OutletTimezone } from '~/lib/kernel'
+import type { TaxRateRow } from '~/lib/sales-calc'
 import {
   Button,
   Card,
@@ -20,6 +23,7 @@ import type {
   UpdateOutletTaxSettingsInput,
 } from '~/modules/identity/shared'
 import { isTaxDraftDirty } from './settings-dirty'
+import { exampleCustomerTotal, type TaxSettingsLike } from './tax-change-example'
 
 export interface TaxSettingsSectionProps {
   readonly tax: OutletTaxSettingsView
@@ -39,9 +43,11 @@ export function TaxSettingsSection({
   onDirtyChange,
 }: TaxSettingsSectionProps) {
   const { t } = useTranslation()
+  const { locale } = useLang()
   const idPrefix = useId()
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const [taxProfile, setTaxProfile] = useState<'NONE' | 'PPN' | 'PB1'>(tax.taxProfile)
+  const [taxProfile, setTaxProfile] = useState<'NONE' | 'PPN' | 'PB1' | 'PPN_PB1'>(tax.taxProfile)
   const [priceTaxMode, setPriceTaxMode] = useState<'INCLUSIVE' | 'EXCLUSIVE'>(tax.priceTaxMode)
   const [cashRoundingUnit, setCashRoundingUnit] = useState<0 | 100 | 500 | 1000>(
     tax.cashRoundingUnit,
@@ -112,6 +118,69 @@ export function TaxSettingsSection({
     },
   ]
 
+  const example = useMemo(() => {
+    const rows: TaxRateRow[] = taxRates.map((r) => ({
+      id: r.id,
+      taxCode: r.taxCode,
+      outletId: r.outletId,
+      rate: r.rate,
+      effectiveFrom: r.effectiveFrom,
+    }))
+    const today = businessDate(
+      new Date().toISOString(),
+      tax.timezone as OutletTimezone,
+      tax.dayCutoffTime.slice(0, 5),
+    )
+    const before: TaxSettingsLike = {
+      taxProfile: tax.taxProfile,
+      priceTaxMode: tax.priceTaxMode,
+      cashRoundingUnit: tax.cashRoundingUnit,
+      serviceChargeEnabled: tax.serviceChargeEnabled,
+      serviceChargeRate: tax.serviceChargeRate,
+      serviceChargeTaxable: tax.serviceChargeTaxable,
+    }
+    const after: TaxSettingsLike = {
+      taxProfile,
+      priceTaxMode,
+      cashRoundingUnit,
+      serviceChargeEnabled,
+      serviceChargeRate: serviceChargeRate.trim(),
+      serviceChargeTaxable,
+    }
+    try {
+      const b = exampleCustomerTotal(before, rows, tax.outletId, today)
+      const a = exampleCustomerTotal(after, rows, tax.outletId, today)
+      return b === null || a === null ? null : { before: b, after: a }
+    } catch {
+      return null
+    }
+  }, [
+    tax,
+    taxRates,
+    taxProfile,
+    priceTaxMode,
+    cashRoundingUnit,
+    serviceChargeEnabled,
+    serviceChargeRate,
+    serviceChargeTaxable,
+  ])
+
+  const formatIdr = (n: number): string => formatMoney(toMoney(n), locale)
+
+  const buildSaveInput = (): UpdateOutletTaxSettingsInput => ({
+    outletId: tax.outletId,
+    taxProfile,
+    priceTaxMode,
+    cashRoundingUnit,
+    serviceChargeEnabled,
+    serviceChargeRate: serviceChargeRate.trim(),
+    serviceChargeTaxable,
+  })
+
+  const doSave = async () => {
+    await onSaveTaxSettings(buildSaveInput())
+  }
+
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault()
     if (serviceChargeEnabled) {
@@ -123,15 +192,20 @@ export function TaxSettingsSection({
       }
     }
     setServiceChargeRateError(null)
-    await onSaveTaxSettings({
-      outletId: tax.outletId,
-      taxProfile,
-      priceTaxMode,
-      cashRoundingUnit,
-      serviceChargeEnabled,
-      serviceChargeRate: serviceChargeRate.trim(),
-      serviceChargeTaxable,
-    })
+    if (
+      isTaxDraftDirty(tax, {
+        taxProfile,
+        priceTaxMode,
+        cashRoundingUnit,
+        serviceChargeEnabled,
+        serviceChargeRate,
+        serviceChargeTaxable,
+      })
+    ) {
+      setConfirmOpen(true)
+      return
+    }
+    await doSave()
   }
 
   const handleAddRate = async (event: React.FormEvent) => {
@@ -195,15 +269,21 @@ export function TaxSettingsSection({
               <Select
                 id={`${idPrefix}-tax-profile`}
                 value={taxProfile}
-                onValueChange={(v) => setTaxProfile(v as 'NONE' | 'PPN' | 'PB1')}
+                onValueChange={(v) => setTaxProfile(v as 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1')}
                 options={[
                   { value: 'NONE', label: t('admin.settings.tax.profileNONE') },
                   ...(tax.legalEntityIsPkp || taxProfile === 'PPN'
                     ? [{ value: 'PPN', label: t('admin.settings.tax.profilePPN') }]
                     : []),
                   { value: 'PB1', label: t('admin.settings.tax.profilePB1') },
+                  ...(tax.legalEntityIsPkp || taxProfile === 'PPN_PB1'
+                    ? [{ value: 'PPN_PB1', label: t('admin.settings.tax.profilePPN_PB1') }]
+                    : []),
                 ]}
               />
+              {taxProfile === 'PPN_PB1' ? (
+                <p className="mt-1 text-caption text-ink-muted">{t('admin.settings.tax.dualProfileHint')}</p>
+              ) : null}
             </Field>
 
             <Field
@@ -384,6 +464,58 @@ export function TaxSettingsSection({
             />
           </Field>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={t('admin.settings.tax.confirmTitle')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              loading={isPending}
+              onClick={() => {
+                setConfirmOpen(false)
+                void doSave()
+              }}
+            >
+              {t('admin.settings.tax.confirmSubmit')}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 text-body-sm text-ink">
+          <p>{t('admin.settings.tax.confirmIntro')}</p>
+          <p className="font-medium">{t('admin.settings.tax.confirmExampleHeading')}</p>
+          {example ? (
+            <ul className="flex flex-col gap-1">
+              <li className="flex justify-between gap-2">
+                <span>{t('admin.settings.tax.confirmBefore')}</span>
+                <span className="font-mono tabular-nums">
+                  {t('admin.settings.tax.confirmTotalLine', { amount: formatIdr(example.before) })}
+                </span>
+              </li>
+              <li className="flex justify-between gap-2">
+                <span>{t('admin.settings.tax.confirmAfter')}</span>
+                <span className="font-mono font-medium tabular-nums">
+                  {t('admin.settings.tax.confirmTotalLine', { amount: formatIdr(example.after) })}
+                </span>
+              </li>
+            </ul>
+          ) : (
+            <p className="text-ink-soft">{t('admin.settings.tax.confirmNoExample')}</p>
+          )}
+          <p className="text-caption text-ink-soft">
+            {t('admin.settings.tax.confirmNoPriceConversion')}
+          </p>
+          {taxProfile === 'PPN_PB1' ? (
+            <p className="text-caption text-ink-muted">{t('admin.settings.tax.confirmDualNote')}</p>
+          ) : null}
+        </div>
       </Dialog>
     </div>
   )

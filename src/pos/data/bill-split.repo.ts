@@ -4,9 +4,12 @@ import {
   type AppendBillEventsPayloadV2,
   type BillSplitChildSpec,
 } from '~/lib/contracts'
-import { allocateLR, parseQty, toMoney, ZERO } from '~/lib/kernel'
-import { calcLineDiscount, calcLineGross } from '~/lib/sales-calc'
-import type { BillEventEnvelopeV2 } from '~/modules/fnb/shared'
+import {
+  allocateSplitDiscounts,
+  type BillEventEnvelopeV2,
+  type SplitDiscounts,
+  type SplitSourceLine,
+} from '~/modules/fnb/shared'
 import type { SolvaDb } from '../db/solva-db'
 import type {
   BillEventRecord,
@@ -60,8 +63,7 @@ interface PlannedChild {
   spec: BillSplitChildSpec
 }
 
-/** Line discount per new item id; null = the item has no nominal discount. */
-type LineDiscounts = ReadonlyMap<string, number | null>
+type LineDiscounts = SplitDiscounts['lineDiscounts']
 
 /** Reads the bill to split with its active items and modifiers; throws when it cannot be split. */
 async function loadSplittableBill(
@@ -141,53 +143,18 @@ async function planChildren(
   return planned
 }
 
-/** A nominal line discount is shared among the pieces of its item, weighted by gross amount (matches server). */
-function allocateLineDiscounts(
-  activeItems: SplittableBill['activeItems'],
-  specs: readonly BillSplitChildSpec[],
-): LineDiscounts {
-  const pieces = specs.flatMap((child) => child.items)
-  const result = new Map<string, number | null>()
-  for (const [sourceId, source] of activeItems) {
-    const own = pieces.filter((p) => p.source_bill_item_id === sourceId)
-    if (source.discount_type !== 'NOMINAL' || source.discount_input === null) {
-      own.forEach((p) => result.set(p.item_id, null))
-    } else if (own.length === 1) {
-      result.set(own[0]!.item_id, source.discount_input)
-    } else {
-      const weights = own.map((p) => Math.max(1, calcLineGross(toMoney(source.unit_price), parseQty(p.qty))))
-      const shares = allocateLR(toMoney(source.discount_input), weights)
-      own.forEach((p, i) => result.set(p.item_id, shares[i]!))
-    }
-  }
-  return result
-}
-
-/** A nominal bill discount is shared among the child bills, weighted by their net amounts (matches server). */
-function allocateBillDiscounts(
-  bill: SplittableBill,
-  specs: readonly BillSplitChildSpec[],
-  lineDiscounts: LineDiscounts,
-): readonly (number | null)[] {
-  const { parent, activeItems } = bill
-  const nets = specs.map((child) => {
-    let sum = 0
-    for (const piece of child.items) {
-      const source = activeItems.get(piece.source_bill_item_id)!
-      const gross = calcLineGross(toMoney(source.unit_price), parseQty(piece.qty))
-      const discount =
-        source.discount_type === 'PERCENT' && source.discount_pct
-          ? calcLineDiscount(gross, { kind: 'PERCENT', percent: source.discount_pct })
-          : source.discount_type === 'NOMINAL'
-            ? calcLineDiscount(gross, { kind: 'NOMINAL', amount: toMoney(lineDiscounts.get(piece.item_id) ?? 0) })
-            : ZERO
-      sum += gross - discount
-    }
-    return sum
-  })
-  const totalNet = nets.reduce((a, b) => a + b, 0)
-  const capped = toMoney(Math.min(parent.bill_discount_input!, totalNet))
-  return totalNet > 0 && capped > 0 ? allocateLR(capped, nets) : specs.map(() => 0)
+function toSplitSources(items: SplittableBill['activeItems']): Map<string, SplitSourceLine> {
+  return new Map(
+    [...items].map(([id, it]) => [
+      id,
+      {
+        unitPrice: it.unit_price,
+        discountType: it.discount_type,
+        discountPct: it.discount_pct,
+        discountInput: it.discount_input,
+      },
+    ]),
+  )
 }
 
 /** Writes the BILL_SPLIT event, marks the parent SPLIT and, unless the split is EQUAL, its items MOVED. */
@@ -296,6 +263,7 @@ function buildChildBill(
     created_at_device: env.createdAtDevice,
     occurred_at: env.occurredAt,
     business_date: env.businessDate,
+    outlet_timezone: parent.outlet_timezone ?? env.outlet.timezone,
     closed_at: null,
     sync_status: 'PENDING',
   }
@@ -365,7 +333,11 @@ async function writeChildBill(
     device_seq: child.deviceSeq,
     staff_id: childBill.created_by,
     event_type: 'BILL_OPENED',
-    payload: { table_id: child.tableId, bill_ref: child.billRef },
+    payload: {
+      table_id: child.tableId,
+      bill_ref: child.billRef,
+      ...(childBill.outlet_timezone ? { outlet_timezone: childBill.outlet_timezone } : {}),
+    },
     reason_code: null,
     reason_text: null,
     created_at_device: env.createdAtDevice,
@@ -417,19 +389,21 @@ export async function splitBillLocal(
       const specs = planned.map((child) => child.spec)
 
       // An equal split shares the total, so no item or discount is divided.
-      const isEqual = input.splitMode === 'EQUAL'
-      const lineDiscounts: LineDiscounts = isEqual ? new Map() : allocateLineDiscounts(bill.activeItems, specs)
-      const dividesBillDiscount =
-        !isEqual && bill.parent.bill_discount_type === 'NOMINAL' && bill.parent.bill_discount_input !== null
-      const billDiscounts = dividesBillDiscount
-        ? allocateBillDiscounts(bill, specs, lineDiscounts)
-        : specs.map(() => bill.parent.bill_discount_input)
+      const shares =
+        input.splitMode === 'EQUAL'
+          ? null
+          : allocateSplitDiscounts(
+              toSplitSources(bill.activeItems),
+              specs,
+              bill.parent.bill_discount_type === 'NOMINAL' ? bill.parent.bill_discount_input : null,
+            )
+      const lineDiscounts: LineDiscounts = shares?.lineDiscounts ?? new Map()
 
       const { updatedParent, splitEvent } = await closeParentBill(tx, env, bill, input, specs)
 
       const children: BillRecord[] = []
       for (const [index, child] of planned.entries()) {
-        const childBill = buildChildBill(env, bill.parent, child, input, billDiscounts[index] ?? null)
+        const childBill = buildChildBill(env, bill.parent, child, input, shares?.billDiscounts?.[index] ?? bill.parent.bill_discount_input)
         await writeChildBill(tx, env, childBill, child, bill, lineDiscounts)
         children.push(childBill)
       }

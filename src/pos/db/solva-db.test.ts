@@ -41,10 +41,10 @@ describe('pos/db/solva-db & schema-v1', () => {
     const db1b = await openTenantDb(T1)
     expect(db1a).toBe(db1b)
     expect(db1a.name).toBe(`solva-pos:${T1}`)
-    expect(db1a.verno).toBe(4)
+    expect(db1a.verno).toBe(5)
 
     const ver = await db1a.meta.get('dexie_version')
-    expect(ver?.value).toBe(4)
+    expect(ver?.value).toBe(5)
 
     const db2 = await openTenantDb(T2)
     expect(db2).not.toBe(db1a)
@@ -71,8 +71,8 @@ describe('pos/db/solva-db & schema-v1', () => {
     v1.close()
 
     const db = await openTenantDb(T1)
-    expect(db.verno).toBe(4)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(4)
+    expect(db.verno).toBe(5)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
     expect((await db.sku_uom.get('su-1'))?.barcode).toBe('8991001000002')
   })
 
@@ -99,11 +99,31 @@ describe('pos/db/solva-db & schema-v1', () => {
     v2.close()
 
     const db = await openTenantDb(T1)
-    expect(db.verno).toBe(4)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(4)
+    expect(db.verno).toBe(5)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
     expect((await db.meta.get('cursor'))?.value).toBeNull()
     expect(await db.sku_uom.get('su-1')).toBeDefined()
     expect(await db.sku_uom_barcode.count()).toBe(0)
     expect(await db.unknown_barcode_local.count()).toBe(0)
+  })
+
+  it('upgrades v4 to v5 by resetting cursor and clearing pull_stage', async () => {
+    class PureV4Db extends SolvaDb {
+      protected override registerUpgradeHooks(): void {
+        this.version(4).stores(STORES_V4)
+      }
+    }
+    const v4 = new PureV4Db(T2)
+    await v4.open()
+    await v4.meta.put({ key: 'dexie_version', value: 4 })
+    await v4.meta.put({ key: 'cursor', value: { version: 99, id: '0192a000-0000-7000-8000-000000000099' } })
+    await v4.table('pull_stage').put({ id: 'ps-1', entity: 'product', row: {} })
+    v4.close()
+
+    const db = await openTenantDb(T2)
+    expect(db.verno).toBe(5)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
+    expect((await db.meta.get('cursor'))?.value).toBeNull()
+    expect(await db.pull_stage.count()).toBe(0)
   })
 })

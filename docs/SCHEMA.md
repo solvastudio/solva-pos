@@ -4,9 +4,9 @@
 |---|---|
 | Nama produk | Solva POS |
 | Jenis dokumen | Rancangan Skema Database (server PostgreSQL + client Dexie/IndexedDB) + Kamus Data |
-| Status dokumen | **Draft 0.25 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
-| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. **0.21** (2026-12-05): tipe produk dapat diubah dan snapshot tipe (PRD KEP-31, BR-CAT-042..048) — kolom `product.is_sellable` + `ck_product__sellable_retail_only`; snapshot `sale_line.product_type`/`track_stock` dan `bill_item.product_type`/`track_stock` (diisi ulang dari produk saat migrasi); kontrak perintah `schema_version` 2 untuk seluruh tipe perintah (field baru di `FinalizeSale` dan event `ITEM_ADDED`); Dexie versi 4. **0.22** (2026-12-07): HPP/COGS (PRD KEP-32) — `goods_receipt` dan `goods_receipt_line` mendapat rantai nilai (diskon baris/dokumen, alokasi, biaya tambahan, PPN, bonus, `cost_value`, snapshot `is_pkp`, faktur pemasok), `supplier_id` wajib, kolom `doc_type`/`reversal_of_id` dan movement `GR_REVERSAL` dihapus (pra-rilis, §2.5); tabel baru `goods_receipt_charge`, `cogs_adjustment` (append-only), `gr_adjustment(+line)`, `purchase_return(+line)`, `stock_adjustment(+line)`; `supplier.is_system`; movement `VALUE_ADJUSTMENT`/`GR_ADJUSTMENT`/`PURCHASE_RETURN`/`STOCK_ADJUSTMENT` dan sumber `GRA_LINE`/`GRR_LINE`/`ADJ_LINE`; `qty_delta = 0` khusus `VALUE_ADJUSTMENT`; izin `inventory.cost_adjust`/`stock_adjust`/`view_cost`; aksi audit `gr.header_corrected`, `gr_adjustment.posted`, `purchase_return.posted`, `stock_adjustment.posted`. **0.23** (2026-12-08): formulir & daftar dokumen stok (PRD KEP-33) — status `CANCELED` untuk `goods_receipt`, `gr_adjustment`, `purchase_return`, `stock_adjustment` (transfer dan opname sudah punya); kolom batal `cancel_reason`/`canceled_at`/`canceled_by` di `STD-D`; `supplier.is_pkp`; `goods_receipt.supplier_is_pkp` (snapshot) dan `prices_include_ppn`; `goods_receipt_line.line_value_input` dan `doc_discount_alloc_input`; trigger penjaga dokumen juga mengunci dokumen `CANCELED`; aksi audit `*.canceled`. **0.24** (2026-12-09): tabel server-saja `product_code_sequence` (§4.2.15) untuk nomor urut kode produk otomatis per tenant dan awalan (PRD KEP-34, BR-CAT-049, BR-CAT-051); tanpa perubahan store Dexie dan tanpa perubahan tipe perintah push. **0.25** (2026-12-10): HPP belum diketahui — kolom `stock_balance.cost_unknown`/`uncosted_out_qty`/`cost_estimated`, tabel `cost_backfill`, `cost_basis` `UNKNOWN`, `source_type` `COST_BACKFILL`, `goods_receipt.kind` (Saldo Awal). |
-| Tanggal | 2026-12-10 |
+| Status dokumen | **Draft 0.26 — selaras dengan versi terkini `docs/PRD.md`, `docs/ARCHITECTURE.md`, dan `docs/DESIGN.md` di folder `docs/`** (nomor Draft/revisi dokumen lain sengaja **tidak disematkan** karena dikerjakan paralel; rujukan memakai ID keputusan/aturan, mis. `BR-xxx`, `AD-xx`, `DOQ-xx`). Seluruh Open Questions skema **OQ-S01..S40 sudah dijawab user** (OQ-S30 dan OQ-S34 digantikan oleh model identitas global); yang masih `PERLU KONFIRMASI` hanya OQ-01(c) (outlet campuran PPN+PB1) dan konfirmasi akuntan/auditor atas perlakuan hukum (Bab 10). Riwayat Draft di baris berikut |
+| Riwayat Draft | **0.1–0.5** (2026-11-17/18): rancangan awal, jawaban OQ-S01..S23, sinkron PRD (tarif pajak berlaku-mulai `tax_rate_history`, prefiks invoice per register, serah-terima bill, kunci layar). **0.6**: versioning (`app_version`/`schema_version`, versi minimum klien, `feature_flag`, migrasi aditif). **0.7**: identifikasi tenant lewat slug, Dexie per `tenant_id`. **0.8**: error management (`device_log`, `cart_draft`, katalog kode, `channel`). **0.9**: identitas per tenant, tanpa warna tenant. **0.10**: jawaban OQ-S27..S35. **0.11**: rate limit (tanpa tabel/kolom baru). **0.12**: identitas global + keanggotaan per tenant. **0.13**: `member_code` (kode undangan/reset), cookie per slug. **0.14**: OQ-S39 terjawab. **0.15**: daftar "Undangan tertunda" (`revoke_reason`). **0.16** (2026-11-19): OQ-S40 terjawab; pengalih tenant tidak ada; traceability dirujukkan ke ID PRD (BR-VER/TEN/IDN/ERR/RLM); koreksi nama tenant ≤ 40 dan audit undangan memuat email (PRD menang). **0.17**: nomor Draft/revisi dokumen lain dihapus dari seluruh dokumen ini (rujukan memakai ID) **0.18** (2026-11-29): perombakan audit log — tujuh kolom konteks pada `audit_log` (`channel`, `batch_id`, `ip_trunc`, `ua_family`, `entity_label`, `root_entity_type`, `root_entity_id`), hash kanonik bervers, indeks baru, izin `audit.view_sensitive`, kode aksi generik dan autentikasi, Lampiran A.6 (kode kanal). **0.19** (2026-12-03): kode dan multi-barcode (PRD KEP-29, BR-CAT-023..035) — tabel `sku_uom_barcode` (banyak barcode per (SKU, UOM), `barcode_key` GTIN-14), `barcode_sequence`, `unknown_barcode`; kolom `sku_uom.barcode` dihapus; `sale_line.scanned_barcode`; keunikan `product.code`/`sku.sku_code` tanpa beda huruf; Dexie versi 2 dan 3; perintah `ReportUnknownBarcodes`; pengecualian migrasi pra-rilis (§2.5). **0.20** (2026-12-05): ekspor/impor CSV katalog (PRD KEP-30) — keunikan nama outlet tanpa beda huruf (`uq_outlet__tenant_name`, BR-TNT-005); izin `catalog.export`; aksi audit `catalog.exported`; entitas audit `catalog_export`. **0.21** (2026-12-05): tipe produk dapat diubah dan snapshot tipe (PRD KEP-31, BR-CAT-042..048) — kolom `product.is_sellable` + `ck_product__sellable_retail_only`; snapshot `sale_line.product_type`/`track_stock` dan `bill_item.product_type`/`track_stock` (diisi ulang dari produk saat migrasi); kontrak perintah `schema_version` 2 untuk seluruh tipe perintah (field baru di `FinalizeSale` dan event `ITEM_ADDED`); Dexie versi 4. **0.22** (2026-12-07): HPP/COGS (PRD KEP-32) — `goods_receipt` dan `goods_receipt_line` mendapat rantai nilai (diskon baris/dokumen, alokasi, biaya tambahan, PPN, bonus, `cost_value`, snapshot `is_pkp`, faktur pemasok), `supplier_id` wajib, kolom `doc_type`/`reversal_of_id` dan movement `GR_REVERSAL` dihapus (pra-rilis, §2.5); tabel baru `goods_receipt_charge`, `cogs_adjustment` (append-only), `gr_adjustment(+line)`, `purchase_return(+line)`, `stock_adjustment(+line)`; `supplier.is_system`; movement `VALUE_ADJUSTMENT`/`GR_ADJUSTMENT`/`PURCHASE_RETURN`/`STOCK_ADJUSTMENT` dan sumber `GRA_LINE`/`GRR_LINE`/`ADJ_LINE`; `qty_delta = 0` khusus `VALUE_ADJUSTMENT`; izin `inventory.cost_adjust`/`stock_adjust`/`view_cost`; aksi audit `gr.header_corrected`, `gr_adjustment.posted`, `purchase_return.posted`, `stock_adjustment.posted`. **0.23** (2026-12-08): formulir & daftar dokumen stok (PRD KEP-33) — status `CANCELED` untuk `goods_receipt`, `gr_adjustment`, `purchase_return`, `stock_adjustment` (transfer dan opname sudah punya); kolom batal `cancel_reason`/`canceled_at`/`canceled_by` di `STD-D`; `supplier.is_pkp`; `goods_receipt.supplier_is_pkp` (snapshot) dan `prices_include_ppn`; `goods_receipt_line.line_value_input` dan `doc_discount_alloc_input`; trigger penjaga dokumen juga mengunci dokumen `CANCELED`; aksi audit `*.canceled`. **0.24** (2026-12-09): tabel server-saja `product_code_sequence` (§4.2.15) untuk nomor urut kode produk otomatis per tenant dan awalan (PRD KEP-34, BR-CAT-049, BR-CAT-051); tanpa perubahan store Dexie dan tanpa perubahan tipe perintah push. **0.25** (2026-12-10): HPP belum diketahui — kolom `stock_balance.cost_unknown`/`uncosted_out_qty`/`cost_estimated`, tabel `cost_backfill`, `cost_basis` `UNKNOWN`, `source_type` `COST_BACKFILL`, `goods_receipt.kind` (Saldo Awal). **0.26** (2026-12-12): snapshot zona waktu `outlet_timezone` pada 10 dokumen bertanggal; profil pajak `PPN_PB1`; `category.tax_code`, `product.tax_code`, `sale_line.tax_code`, `sale.ppn_rate`, `sale.pb1_rate`; Dexie versi 5; kode error `OUTLET_IN_OPERATION`. |
+| Tanggal | 2026-12-12 |
 | Peran penyusun | Senior Database Architect + Backend Systems Engineer |
 | Sumber kebenaran aturan bisnis | `docs/PRD.md` (ID `BR-xxx`, `FR-xxx`, `KEP-xx`, `EC-xxx`, `OQ-xx`). **Bila dokumen ini berbeda dari PRD, PRD yang menang**; perbedaan terhadap brief awal dicatat di Bab 7 |
 | Cakupan | Rancangan konseptual-fisik: tabel, kolom, tipe, constraint, relasi, indeks, RLS, store Dexie, pemetaan sinkronisasi. **Bukan** kode aplikasi, **bukan** file migrasi SQL, **bukan** skema Drizzle. Cuplikan DDL di dokumen ini hanya ilustrasi |
@@ -663,11 +663,11 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ filter outlet** (han
 | `name` | `text` | `string` | NN, CHK ≤ 120 | Dipangkas spasi ujungnya saat disimpan. **Unik per tenant tanpa beda huruf, termasuk outlet nonaktif** (BR-TNT-005); dipakai sebagai header kolom CSV matriks harga/ketersediaan (BR-CAT-037). Tidak boleh sama dengan nama kolom tetap CSV (`sku_code`, `uom`, `product_name`, `variant_label`, `default_price`; divalidasi aplikasi, bukan CHECK). |
 | `address` | `text` | `string \| null` | NULL | Cetak struk (header bebas ada di `outlet_receipt_setting`). |
 | `phone` | `text` | `string \| null` | NULL | — |
-| `timezone` | `text` | `string` | NN, DEF `'Asia/Jakarta'`, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | BR-TIM-002. Perubahan hanya berlaku transaksi berikutnya (EC-026). |
+| `timezone` | `text` | `string` | NN, DEF `'Asia/Jakarta'`, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | BR-TIM-002. Perubahan hanya berlaku transaksi berikutnya (EC-026). Perubahan ditolak selama outlet punya shift/bill OPEN (BR-TEN-016); dokumen lama tidak berubah karena memakai snapshot (BR-TIM-007). |
 | `day_cutoff_time` | `time` | `string` `HH:MM` | NN, DEF `'00:00'` | Jam potong hari bisnis (BR-TIM-003). Batas awal inklusif. |
 | `cash_rounding_unit` | `integer` | `number` | NN, DEF `100`, CHK IN (`0`,`100`,`500`,`1000`) | Unit pembulatan tunai; `0` = tidak dibulatkan (BR-TAX-009). Disalin ke `sale.cash_rounding_unit`. |
 | `price_tax_mode` | `text` | `string` | NN, CHK IN (`INCLUSIVE`,`EXCLUSIVE`) | Mode harga per outlet (BR-TAX-003). **Wajib dipilih saat outlet dibuat.** Berlaku langsung (tanpa tanggal; OQ-S04 opsi B); disalin ke `sale.price_tax_mode` (EC-025). |
-| `tax_profile` | `text` | `string` | NN, DEF `'NONE'`, CHK IN (`NONE`,`PPN`,`PB1`) | Satu profil aktif sekali waktu (BR-TAX-002; AS-09 `PERLU KONFIRMASI` OQ-01c: outlet campuran). `PPN` hanya bila `legal_entity.is_pkp` (trigger). Tarifnya ada di `tax_rate_history`. |
+| `tax_profile` | `text` | `string` | NN, DEF `'NONE'`, CHK IN (`NONE`,`PPN`,`PB1`,`PPN_PB1`) | Satu profil aktif per outlet (BR-TAX-002, BR-TAX-011..018). `PPN_PB1` = PPN dan PB1 bersamaan; `PPN` dan `PPN_PB1` hanya bila `legal_entity.is_pkp` (BR-TAX-017). Tarifnya ada di `tax_rate_history`. |
 | `service_charge_enabled` | `boolean` | `boolean` | NN, DEF `false` | Service charge aktif (F&B). |
 | `service_charge_rate` | `numeric(7,4)` | `string` | NN, DEF `0`, CHK 0..100 | Persen service charge (mis. `5.0000`). **Berlaku langsung** (tidak berlaku-mulai); disalin ke `sale.service_charge_rate`. Harus `0` bila `service_charge_enabled = false`. |
 | `service_charge_taxable` | `boolean` | `boolean` | NN, DEF `true` | SC masuk dasar pajak? (BR-TAX-005; `DISEPAKATI` OQ-01a: default ya, dapat diubah per outlet). |
@@ -706,7 +706,7 @@ rate = baris(c, o) dengan effective_from terbesar ≤ d      -- 1. khusus outlet
 
 Tarif yang terpilih dan barisnya disalin ke `sale` (`tax_rate`, `tax_rate_id`) sebagai snapshot. Validasi lintas tabel: outlet berprofil `PPN`/`PB1` wajib memiliki tarif yang dapat dipilih; `PPN` hanya untuk entitas hukum PKP (trigger pada `outlet`).
 
-**Konsekuensi yang diterima:** perubahan `outlet.price_tax_mode`, `tax_profile`, `service_charge_enabled`/`service_charge_rate`/`service_charge_taxable` tidak dijadwalkan; berlaku pada transaksi berikutnya setelah device menerima perubahan (EC-025). Tablet yang sinkron lebih dulu berganti lebih dulu — disarankan mengubahnya di luar jam operasional.
+**Konsekuensi yang diterima:** perubahan `outlet.price_tax_mode`, `tax_profile`, `service_charge_enabled`/`service_charge_rate`/`service_charge_taxable` tidak dijadwalkan; berlaku pada transaksi berikutnya setelah device menerima perubahan (EC-025). Perubahan tersebut ditolak selama outlet punya shift atau bill terbuka (BR-TEN-016, kode `OUTLET_IN_OPERATION`). Tablet yang sinkron lebih dulu berganti lebih dulu — disarankan mengubahnya di luar jam operasional.
 
 #### 4.1.5 `register_invoice_prefix` — prefiks nomor invoice per register (berlaku-mulai bulan)
 
@@ -1025,6 +1025,7 @@ Dua tingkat (BR-CAT-001). Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie 
 | `parent_id` | `uuid` | `string \| null` | NULL, FK→`category` | `NULL` = kategori; terisi = sub-kategori. |
 | `name` | `text` | `string` | NN, CHK ≤ 80 | Satu bahasa (BR-I18N-005). |
 | `sort_order` | `integer` | `number` | NN, DEF `0` | — |
+| `tax_code` | `text` | `'PPN' \| 'PB1' \| 'EXEMPT' \| null` | NULL, CHK `tax_code IS NULL OR tax_code IN ('PPN','PB1','EXEMPT')` | Null = mewarisi induk; akar tanpa nilai = belum diatur (BR-TAX-013/016). Ikut feed ke Dexie. |
 
 Constraint tabel: `CHK (parent_id IS DISTINCT FROM id)` · trigger **maksimal 2 tingkat** (induk harus berkolom `parent_id IS NULL`) · `UQ NULLS NOT DISTINCT (tenant_id, parent_id, lower(name)) WHERE deleted_at IS NULL` (nama unik dalam induk yang sama).
 
@@ -1056,6 +1057,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (≤ 5.000 S
 | `base_uom_id` | `uuid` | `string` | NN, FK→`uom` | **Satuan dasar tempat stok disimpan** (BR-UOM-001); seluruh SKU produk ini berbagi base UOM (PRD §6.3 menaruhnya di produk). Tidak dapat diubah setelah ada `stock_movement`/`sale_line` (trigger). |
 | `track_stock` | `boolean` | `boolean` | NN, DEF `true` | Pelacakan stok per produk (BR-STK-004); efektif bila `outlet.inventory_enabled_at IS NOT NULL`. Untuk `MENU_FNB`: bermakna "konsumsi resep dicatat". Tidak berubah saat tipe diubah (BR-CAT-042). Disalin ke `sale_line.track_stock` dan `bill_item.track_stock` sebagai snapshot (BR-CAT-044). |
 | `taxable` | `boolean` | `boolean` | NN, DEF `true` | False → baris keluar dari dasar pajak (BR-TAX-008). Disalin ke `sale_line.taxable`. |
+| `tax_code` | `text` | `'PPN' \| 'PB1' \| null` | NULL, CHK `tax_code IS NULL OR tax_code IN ('PPN','PB1')` | Penimpaan pajak kategori; produk bebas pajak = `taxable = false` (BR-TAX-013). Ikut feed ke Dexie. |
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | Nonaktif **global** mengalahkan ketersediaan outlet (BR-CAT-004/010 butir 4a). Produk yang pernah bertransaksi **tidak dihapus**, hanya `is_active = false`. |
 | `is_open_price` | `boolean` | `boolean` | NN, DEF `false` | Penanda item open price: harga diketik kasir (BR-PRC-007, FR-CAT-014). Disalin ke `sale_line.is_open_price` sebagai snapshot. |
 | `is_sellable` | `boolean` | `boolean` (Dexie: `boolean \| undefined`, `undefined` = `true`) | NN, DEF `true` | "Dijual di kasir" (BR-CAT-046). Hanya bermakna untuk `RETAIL`; `MENU_FNB` selalu `true` (CHECK di bawah; server memaksa `true` saat tipe menjadi `MENU_FNB`). `false` → tidak tampil di grid/pencarian/daftar bill/scan kasir; tetap ada di GR, transfer, opname, dan pemilih bahan resep. |
@@ -1393,6 +1395,7 @@ Sumber HPP masuk dengan rantai nilai lengkap (BR-STK-034). Dilakukan **online** 
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`,`CANCELED`); `CANCELED` hanya dari `DRAFT` (BR-STK-045). `business_date` = hari posting (BR-STK-037); draft = tanggal saat terakhir disimpan. |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat dokumen dibuat (BR-TIM-007). Diisi di server saat pembuatan dokumen. |
 | `supplier_id` | `uuid` | `string` | NN, FK→`supplier` | Wajib (BR-STK-021). |
 | `kind` | `text` | `string` | NN, DEF `'PURCHASE'`, CHK IN (`PURCHASE`,`OPENING`) | `OPENING` = Saldo Awal (BR-STK-052): tidak masuk R-05, tidak dapat diretur. Tidak dapat diubah sesudah `POSTED`. |
 | `supplier_ref` | `text` | `string \| null` | NULL, CHK ≤ 60 | **Nomor faktur pemasok.** |
@@ -1467,6 +1470,7 @@ Dilakukan online; penerimaan **satu kali**; kelebihan fisik diselesaikan lewat o
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | `status` ∈ (`DRAFT`,`SENT`,`RECEIVED`,`CANCELED`). |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet asal (`outlet_id`) saat dokumen dibuat (BR-TIM-007). |
 | `from_outlet_id` | `uuid` | `string` | NN, FK→`outlet` | Sama dengan `outlet_id` STD-D. |
 | `to_outlet_id` | `uuid` | `string` | NN, FK→`outlet`, CHK `<> from_outlet_id` | Retur lintas outlet tidak didukung (BR-RTR-004), tetapi transfer stok ya. |
 | `status` | `text` | `string` | NN, DEF `'DRAFT'`, CHK IN (`DRAFT`,`SENT`,`RECEIVED`,`CANCELED`) | `CANCELED` **hanya dari `DRAFT`**, dengan alasan wajib di kolom batal `STD-D` (BR-STK-045); `SENT` tak dapat diubah (BR-TRF-001/002). |
@@ -1506,6 +1510,7 @@ Delta terhadap snapshot (BR-STK-030/031). Online di `/admin`. Kelas **D**. Mewar
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | — |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat dokumen dibuat (BR-TIM-007). |
 | `status` | `text` | `string` | NN, DEF `'DRAFT'`, CHK IN (`DRAFT`,`POSTED`,`CANCELED`) | Hitung fisik dilakukan di antara `DRAFT` dan `POSTED`. `CANCELED` hanya dari `DRAFT`, dengan alasan wajib di kolom batal `STD-D` (BR-STK-045). |
 | `scope` | `text` | `string` | NN, DEF `'SELECTED'`, CHK IN (`ALL`,`SELECTED`) | Seluruh/subset SKU (FLOW-13). |
 | `snapshot_at` | `timestamptz` | `string` | NN | Waktu server `snapshot_qty` diambil. |
@@ -1549,6 +1554,7 @@ Merujuk tepat satu GR `POSTED` (BR-STK-039/040). Kelas **D**. Mewarisi `STD-D` (
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`,`CANCELED`); `CANCELED` hanya dari `DRAFT` (BR-STK-045); nomor `GRA-…`. Alasan `KOREKSI_PPN` hanya bila `goods_receipt.supplier_is_pkp` (BR-STK-048). |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat dokumen dibuat (BR-TIM-007). |
 | `goods_receipt_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt` | GR harus `POSTED`. |
 | `reason` | `text` | `string` | NN, CHK IN (`BIAYA_SUSULAN`,`REBATE`,`KOREKSI_HARGA`,`KOREKSI_PPN`,`KOREKSI_QTY`) | Satu alasan per dokumen. |
 | `is_pkp` | `boolean` | `boolean` | NN | Disalin dari GR asal (BR-STK-036). |
@@ -1588,6 +1594,7 @@ Retur sebagian dari satu GR `POSTED` (BR-STK-041). Kelas **D**. Mewarisi `STD-D`
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`,`CANCELED`); `CANCELED` hanya dari `DRAFT` (BR-STK-045); nomor `GRR-…`; `note` = catatan bebas. `ppn_amount` wajib 0 bila `goods_receipt.supplier_is_pkp` = `false` (BR-STK-048). |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat dokumen dibuat (BR-TIM-007). |
 | `goods_receipt_id` | `uuid` | `string` | NN, FK komposit → `goods_receipt` | — |
 | `supplier_id` | `uuid` | `string` | NN, FK→`supplier` | Disalin dari GR. |
 | `is_pkp` | `boolean` | `boolean` | NN | Disalin dari GR. |
@@ -1623,6 +1630,7 @@ Non-opname (BR-STK-042). Kelas **D**. Mewarisi `STD-D`. Rujukan: BR-STK-042/043,
 | Kolom | Tipe PG | TS | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-D)* | | | | `status` ∈ (`DRAFT`,`POSTED`,`CANCELED`); `CANCELED` hanya dari `DRAFT` (BR-STK-045); nomor `ADJ-…`; `note` = catatan. |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat dokumen dibuat (BR-TIM-007). |
 | `reason` | `text` | `string` | NN, CHK IN (`RUSAK`,`KEDALUWARSA`,`KONSUMSI_INTERNAL`,`SAMPEL_PROMO`,`HILANG`,`DITEMUKAN`,`LAINNYA`) | Arah baris: `DITEMUKAN` = masuk; `LAINNYA` = per baris; lainnya = keluar. |
 | `total_value_delta` | `bigint` | `number \| null` | NULL | Σ `value_delta` baris (saat posting). |
 
@@ -1722,6 +1730,7 @@ Tabel fisik `cash_cashier` = entitas PRD `shift` (kasir × register × rentang w
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-T)* | | | | Lihat catatan di atas. |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat shift dibuka (BR-TIM-007). Perangkat lama tanpa nilai: server mengisi dari `outlet.timezone` (BR-TIM-010). Ikut store Dexie `shift`. |
 | `status` | `text` | `string` | NN, DEF `'OPEN'`, CHK IN (`OPEN`,`CLOSED`,`FORCE_CLOSED`) | `FORCE_CLOSED` = tutup darurat manager (BR-SHF-009). |
 | `opening_cash` | `bigint` | `number` | NN, CHK `>= 0` | Modal awal (BR-SHF-002). |
 | `closed_at` | `timestamptz` | `string \| null` | NULL | Waktu tutup terkoreksi (device); untuk `FORCE_CLOSED` waktu server. |
@@ -1772,6 +1781,7 @@ Dokumen akuntansi penjualan. Satu baris = satu invoice **PAID/VOID**. Dibuat ser
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-T)* | | | | `register_id` = register penerbit nomor; `device_id` = device pada saat itu. |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat penjualan dibuat (BR-TIM-007). Perangkat lama tanpa nilai: server mengisi dari `outlet.timezone` (BR-TIM-010). Ikut store Dexie `sale`. |
 | `invoice_no` | `text` | `string` | NN, CHK ≤ 40 | Format `{PREFIKS}-{MMYY}-{URUT6}`, mis. `OUT01-POS02-1126-000123` (prefiks `OUT01-POS02`); tambahan `-D1`,`-D2` bila konflik (BR-INV-009). **Bukan PK.** |
 | `invoice_prefix` | `text` | `string` | NN, CHK `char_length BETWEEN 2 AND 16` | **Snapshot prefiks register** dari `register_invoice_prefix` periode itu (bentuk lengkap seperti §4.1.5). |
 | `invoice_period` | `char(4)` | `string` | NN, CHK `^(0[1-9]\|1[0-2])\d{2}$` | `MMYY` dari **`business_date`** (BR-INV-003). |
@@ -1803,12 +1813,14 @@ Constraint: `CHK (status <> 'VOID' OR (voided_at IS NOT NULL AND voided_by IS NO
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | `price_tax_mode` | `text` | `string` | NN, CHK IN (`INCLUSIVE`,`EXCLUSIVE`) | Salinan mode outlet saat jual (EC-025). |
-| `tax_profile` | `text` | `string` | NN, CHK IN (`NONE`,`PPN`,`PB1`) | — |
-| `tax_rate` | `numeric(7,4)` | `string` | NN, CHK 0..100 | Tarif snapshot. |
+| `tax_profile` | `text` | `string` | NN, CHK IN (`NONE`,`PPN`,`PB1`,`PPN_PB1`) | — |
+| `tax_rate` | `numeric(7,4)` | `string` | NN, CHK 0..100 | Tarif snapshot. Diisi `'0'` bila `tax_profile = 'PPN_PB1'`; tarif sebenarnya ada di `ppn_rate`/`pb1_rate`. |
+| `ppn_rate` | `numeric(7,4)` | `string \| null` | NULL | Tarif PPN snapshot; wajib bila `tax_profile = 'PPN_PB1'`, null bila bukan (BR-TAX-011). |
+| `pb1_rate` | `numeric(7,4)` | `string \| null` | NULL | Tarif PB1 snapshot; wajib bila `tax_profile = 'PPN_PB1'`, null bila bukan (BR-TAX-011). |
 | `service_charge_rate` | `numeric(7,4)` | `string` | NN, DEF `0`, CHK 0..100 | `0` bila SC mati. |
 | `service_charge_taxable` | `boolean` | `boolean` | NN | Snapshot (OQ-01a: default ya). |
 | `cash_rounding_unit` | `integer` | `number` | NN, CHK IN (`0`,`100`,`500`,`1000`) | — |
-| `tax_rate_id` | `uuid` | `string \| null` | NULL, FK→`tax_rate_history` | Jejak baris riwayat tarif pajak yang dipakai; dasar flag `TARIF_BERBEDA` (EC-005). NULL bila profil `NONE`. |
+| `tax_rate_id` | `uuid` | `string \| null` | NULL, FK→`tax_rate_history` | Jejak baris riwayat tarif pajak yang dipakai; dasar flag `TARIF_BERBEDA` (EC-005). NULL bila profil `NONE` atau `PPN_PB1`. |
 | `receipt_locale` | `text` | `string` | NN, CHK IN (`id-ID`,`en-US`) | **Cetak ulang identik** walau pengaturan outlet berubah (BR-I18N-007). |
 | `legal_entity_npwp` | `text` | `string \| null` | NULL | Snapshot NPWP (BR-TAX-010). |
 | `legal_entity_is_pkp` | `boolean` | `boolean` | NN | Snapshot PKP. |
@@ -1847,6 +1859,8 @@ Constraint: `CHK (status <> 'VOID' OR (voided_at IS NOT NULL AND voided_by IS NO
 | `catalog_cursor` | `bigint` | `number \| null` | NULL | Versi master yang dimiliki device saat menjual; dasar flag `ITEM_TIDAK_TERSEDIA` (BR-CAT-013, FR-POS-014). |
 | `cost_total` | `bigint` | `number \| null` | NULL | Σ `sale_line.cost_snapshot` diisi server; NULL bila stok tidak dilacak. Bahan laporan laba kotor kelak (BR-HPP-008). |
 
+Constraint tambahan header `sale`: `(tax_profile = 'PPN_PB1') = (ppn_rate IS NOT NULL AND pb1_rate IS NOT NULL)` dan `tax_profile = 'PPN_PB1' OR (ppn_rate IS NULL AND pb1_rate IS NULL)`.
+
 Dexie (kolom tambahan lokal, bukan di server): `sync_status`, `synced_at`, `server_result` (flag dan HPP hasil ACK), `print_state`.
 
 #### 4.5.4 `sale_line` — item penjualan (snapshot)
@@ -1875,6 +1889,7 @@ Kelas **TC**. Lokasi: server + Dexie **↑ lokal**. Rujukan: BR-MNY-003..006, BR
 | `price_source` | `text` | `string` | NN, CHK IN (`OUTLET`,`TENANT_DEFAULT`,`OPEN_PRICE`) | Asal harga (BR-PRC-002/007); `OPEN_PRICE` dikecualikan dari flag harga stale. |
 | `is_open_price` | `boolean` | `boolean` | NN, DEF `false` | **Snapshot penanda** (tetap benar walau master berubah, EC-056; BR-PRC-007). |
 | `taxable` | `boolean` | `boolean` | NN, DEF `true` | Snapshot `product.taxable` (BR-TAX-008). |
+| `tax_code` | `text` | `'PPN' \| 'PB1' \| null` | NULL, CHK `tax_code IS NULL OR tax_code IN ('PPN','PB1')` | Snapshot pajak baris. Terisi hanya pada penjualan berprofil `PPN_PB1` untuk baris `taxable`; null bila bebas pajak atau profil tunggal (BR-TAX-012). |
 | `product_type` | `text` | `string \| null` | NULL, CHK IN (`RETAIL`,`MENU_FNB`) | **Snapshot** `product.product_type` saat item masuk keranjang/bill (BR-CAT-044). `NULL` hanya untuk `SHARE`. Dasar pemotongan stok/konsumsi resep, default retur, dan laporan per tipe. Untuk perintah kontrak v1 (tanpa snapshot) server mengisi nilai produk saat memproses. |
 | `track_stock` | `boolean` | `boolean \| null` | NULL | **Snapshot** `product.track_stock` pada momen yang sama (BR-CAT-044). `NULL` hanya untuk `SHARE`. |
 | `discount_type` | `text` | `string \| null` | NULL, CHK IN (`PERCENT`,`NOMINAL`) | Satu diskon per baris (BR-DSC-002). |
@@ -1945,6 +1960,7 @@ Dokumen retur **terpisah**, merujuk invoice asal, **seri sendiri per register**,
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-T)* | | | | `business_date` = tanggal bisnis **nota kredit** (bukan invoice asal; BR-RTR-009). |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat nota kredit dibuat (BR-TIM-007, BR-TIM-009). Perangkat lama tanpa nilai: server mengisi dari `outlet.timezone` (BR-TIM-010). Ikut store Dexie `credit_note`. |
 | `cn_no` | `text` | `string` | NN, CHK ≤ 40 | Format `{PREFIKS}-NK-{MMYY}-{URUT6}` (mis. `OUT01-POS02-NK-1126-000001`); penanda `NK` tetap (BR-INV-010). |
 | `cn_prefix` | `text` | `string` | NN | Snapshot prefiks register (sama dengan prefiks invoice periode itu). |
 | `cn_period` | `char(4)` | `string` | NN, CHK `^(0[1-9]\|1[0-2])\d{2}$` | `MMYY` dari `business_date` NK. |
@@ -2087,6 +2103,7 @@ Constraint: `UQ (outlet_id, code) WHERE deleted_at IS NULL`.
 | Kolom | Tipe PG | TS / Lokal | Constraint | Keterangan |
 |---|---|---|---|---|
 | *(STD-T)* | | | | Lihat catatan di atas. |
+| `outlet_timezone` | `text` | `string` | NN, CHK IN (`Asia/Jakarta`,`Asia/Makassar`,`Asia/Jayapura`) | Snapshot zona waktu outlet saat bill dibuka (BR-TIM-007). Perangkat lama tanpa nilai: server mengisi dari `outlet.timezone` (BR-TIM-010). Ikut store Dexie `bill`. |
 | `table_id` | `uuid` | `string` | NN, FK→`fnb_table` | Meja bill (dapat berubah lewat event `TABLE_SET`). |
 | `bill_ref` | `text` | `string` | NN, CHK ≤ 30 | Mis. `M05-0003`. **Bukan unik** (dua device offline dapat menghasilkan `bill_ref` sama; BR-FNB-007) — ditemukan lewat `(outlet_id, bill_ref)` indeks non-unik. |
 | `status` | `text` | `string` | NN, DEF `'OPEN'`, CHK IN (`OPEN`,`SPLIT`,`PAID`,`CANCELED`,`MERGED`,`CLOSED_BY_SPLIT`) | `SPLIT` = induk yang dipecah (tidak pernah mendapat invoice, BR-SPL-001); `CLOSED_BY_SPLIT` = induk ditutup otomatis bila seluruh anak `PAID`/`CANCELED` (BR-SPL-002); `MERGED` = sumber merge. |
@@ -2419,7 +2436,7 @@ Aturan: (1) **satu perangkat boleh dipakai untuk lebih dari satu tenant** dengan
 | `attempts` | `number` | Percobaan; **tanpa batas** untuk transien (BR-SYN-024). |
 | `next_retry_at` | `string \| null` | Backoff eksponensial 5 dtk → 15 dtk → 1 mnt → 5 mnt (maks). |
 | `last_error_class` | `'TRANSIENT' \| 'STRUCTURAL' \| 'AUTHORIZATION' \| 'SCHEMA' \| null` | `SCHEMA` = ditahan karena versi terlalu lama (BR-SYN-003 butir 5; bukan "perlu perhatian"). |
-| `last_error_code`, `last_error_ref` | `string \| null` | Kode dari **katalog stabil** (Lampiran A.5; 23 kode tampilan; bukan teks bahasa) dan ID referensi server untuk `KODE#id` publik (BR-LOG-008). Kode tak dikenal klien (kode baru dari server lebih baru) tetap disimpan dan ditampilkan generik beserta `KODE#id`. |
+| `last_error_code`, `last_error_ref` | `string \| null` | Kode dari **katalog stabil** (Lampiran A.5; 24 kode tampilan; bukan teks bahasa) dan ID referensi server untuk `KODE#id` publik (BR-LOG-008). Kode tak dikenal klien (kode baru dari server lebih baru) tetap disimpan dan ditampilkan generik beserta `KODE#id`. |
 | `created_at`, `sent_at`, `acked_at` | `string` | Waktu terkoreksi. |
 | `result` | `object \| null` | Respons ACK (waktu terima, flag, HPP). |
 
@@ -2440,7 +2457,7 @@ Kebijakan: `PENDING`/`SENDING`/`NEEDS_ATTENTION` **tidak pernah dibuang** (BR-SY
 | `created_at` | `string` | Waktu **terkoreksi** (ISO UTC). |
 | `clock_offset_ms` | `number \| null` | Offset yang dipakai saat menulis (bantu menelusuri anomali jam). |
 | `level` | `'info' \| 'warn' \| 'error' \| 'fatal'` | Mengikuti level log server (BR-LOG-002). |
-| `code` | `string` | **Kode dari katalog stabil** (Lampiran A.5): salah satu dari **23 kode tampilan** (ARCHITECTURE §9.7.1; mis. `APP_ERROR`, `PRINT_FAILED`, `SYNC_HELD`, `STORAGE_LOW`, `PIN_LOCKED`, `DEVICE_REVOKED`, `UPDATE_REQUIRED`) atau kode log non-tampilan (`SYNC_FAILED`, `CLOCK_ANOMALY`, `PERSIST_DENIED`, `UPDATE_ACCEPTED`, `UPDATE_REJECTED`). Format `^[A-Z][A-Z0-9_]{1,39}$`. |
+| `code` | `string` | **Kode dari katalog stabil** (Lampiran A.5): salah satu dari **24 kode tampilan** (ARCHITECTURE §9.7.1; mis. `APP_ERROR`, `PRINT_FAILED`, `SYNC_HELD`, `STORAGE_LOW`, `PIN_LOCKED`, `DEVICE_REVOKED`, `UPDATE_REQUIRED`) atau kode log non-tampilan (`SYNC_FAILED`, `CLOCK_ANOMALY`, `PERSIST_DENIED`, `UPDATE_ACCEPTED`, `UPDATE_REJECTED`). Format `^[A-Z][A-Z0-9_]{1,39}$`. |
 | `route` | `string \| null` | Pola rute tanpa **query dan fragment** (kode pairing berada di fragment, BR-LOG-007). |
 | `stack` | `string \| null` | Stack ringkas, dipotong ≤ 2.000 karakter. |
 | `ctx` | `object \| null` | Konteks kecil dari **daftar field tertutup** (BR-LOG-006; mis. `commandId`, `httpStatus`, `printJobId`, `attempt`); hasil serialisasi ≤ 1.000 karakter. **Tanpa** PIN, nama/telepon pelanggan, isi keranjang (BR-LOG-007). |
@@ -2770,7 +2787,7 @@ Prinsip arah (AP-04): **master satu arah turun** (server → device) lewat pull 
 |---|---|---|---|
 | `tenant` (baris sendiri) | — | `meta.tenant` (di database tenant) | Locale bawaan dan tipe usaha (`business_type`, BR-TEN-013/015; bawaan `BOTH` sebelum pull pertama). Peta slug→`tenant_id` hanya di registry `solva-registry` (§4.6.9). |
 | `legal_entity` | seluruh tenant | `legal_entity` | Header struk, snapshot NPWP/PKP. |
-| `outlet`, `outlet_receipt_setting` | outlet device | idem | Mode harga/pajak/SC, struk. |
+| `outlet`, `outlet_receipt_setting` | outlet device | idem | Mode harga/pajak/SC (`tax_profile`: `'NONE' \| 'PPN' \| 'PB1' \| 'PPN_PB1'`), struk. |
 | `register_invoice_prefix` | **register device ini** | `register_invoice_prefix` | Prefiks nomor invoice berlaku-mulai; dipilih menurut `business_date` (§4.1.5). |
 | `tax_rate_history` | outlet device + default tenant (`outlet_id IS NULL`) | `tax_rate_history` | Tarif pajak berlaku-mulai; dipilih menurut `business_date` (§4.1.4). |
 | `cash_master` | **seluruh register outlet device** (PRD: daftar tujuan serah-terima, label asal "bill masuk"; OQ-S23 terjawab) | `cash_master` | Konfigurasi register sendiri + `register_type` semua register outlet. |
@@ -2779,7 +2796,7 @@ Prinsip arah (AP-04): **master satu arah turun** (server → device) lewat pull 
 | `app_user`, `user_outlet` | staf yang ditugaskan ke outlet device (+ tenant-wide); hanya `membership_status = 'ACTIVE'` | `app_user`, `user_outlet` | Layar pilih nama. **`auth_user_id` dan `membership_status` tidak diturunkan ke device**; tidak ada email/username di `app_user` (email global hanya di Better Auth, tidak ikut sync); baris `PENDING` tidak diturunkan (belum boleh login PIN). |
 | `role`, `role_permission` | seluruh tenant | `role`, `role_permission` | Permission + `discount_limit_pct` untuk verifikasi lokal. |
 | `staff_pin` | **device ini** | `staff_pin` | Hash PIN per device + parameter KDF. |
-| `category`, `uom`, `product`, `sku`, `sku_uom` | **seluruh katalog tenant** (OQ-27c) | idem | `sku_uom` membawa faktor & barcode. |
+| `category`, `uom`, `product`, `sku`, `sku_uom` | **seluruh katalog tenant** (OQ-27c) | idem | `sku_uom` membawa faktor & barcode; `category` dan `product` membawa `tax_code` (opsional, untuk `PPN_PB1`). |
 | `price_entry` | outlet device + default tenant (`outlet_id IS NULL`) | `price_entry` | Fallback dihitung lokal (BR-PRC-002). |
 | `item_outlet_availability` | outlet device | idem | Layar jual diterapkan setelah **seluruh siklus pull** (BR-CAT-014). |
 | `modifier_group`, `modifier_group_product`, `modifier` | seluruh tenant | idem | Hanya perlu bila outlet F&B; tetap diunduh (kecil). |
@@ -2936,6 +2953,11 @@ db.version(4).stores({}).upgrade(/* migrates pending outbox payloads to contract
 ```
 
 Upgrade ke v4: (1) migrasi payload `outbox_command` yang belum `ACKED` ke kontrak v2 (migrator mengisi `product_type`/`track_stock` = `null`); (2) mengisi `product_type`/`track_stock` pada item `cart_draft` dan `bill_item` lokal dari baris `product` lokal (bila produknya tidak ada, biarkan `null`); (3) menghapus `meta.cursor` dan penanda tahap pull agar `product.is_sellable` ditarik ulang. Sampai pull selesai, `is_sellable` yang `undefined` dianggap `true`.
+
+```ts
+// v5 — dual-tax master pull (BR-TAX-013): no index change; resets master cursor so category.tax_code and product.tax_code are pulled
+db.version(5).stores({}).upgrade(/* resets the master pull cursor */);
+```
 
 **Penjelasan indeks lokal penting**
 
@@ -3543,7 +3565,9 @@ Per lingkungan: tiap lingkungan memiliki database sendiri sehingga tidak perlu k
 |---|---|---|
 | `tenant.status` | `ACTIVE`, `SUSPENDED`, `CLOSED` | — |
 | `outlet.price_tax_mode`, `sale.price_tax_mode` | `INCLUSIVE`, `EXCLUSIVE` | BR-TAX-003 |
-| `*.tax_profile` | `NONE`, `PPN`, `PB1` | BR-TAX-002 |
+| `*.tax_profile` | `NONE`, `PPN`, `PB1`, `PPN_PB1` | BR-TAX-002, BR-TAX-011 |
+| `category.tax_code` | `PPN`, `PB1`, `EXEMPT` | BR-TAX-013 |
+| `sale_line.tax_code`, `product.tax_code` | `PPN`, `PB1` | BR-TAX-012, BR-TAX-013 |
 | `tax_rate_history.tax_code` | `PPN`, `PB1` | BR-TAX-001/002 |
 | `payment_method.kind`, `sale_payment.method_kind` | `CASH`, `NON_CASH` | BR-PAY-001 |
 | `product.product_type` | `RETAIL`, `MENU_FNB` | PRD §6.3 |
@@ -3636,7 +3660,7 @@ Kode error dipakai di **`KODE#id`** layar (BR-LOG-008), `device_log.code`, `outb
 
 **Aturan stabilitas:** (1) **arti kode tidak pernah berubah**; (2) katalog **hanya bertambah** — kode yang dihentikan **tetap dikenali** (ditandai usang + `replacedBy`), **tidak dihapus dan tidak dipakai ulang** untuk arti lain; (3) kode **bukan teks bahasa**: kalimat tindakan datang dari kamus i18n (BR-I18N-004); kode dan ID tidak diterjemahkan; (4) klien yang menemui kode yang belum dikenal menampilkan pesan generik + `KODE#id` (kode baru **tidak** menaikkan `schema_version`); (5) penamaan `HURUF_BESAR_DENGAN_GARIS_BAWAH`, ≤ 40 karakter.
 
-**(1) Katalog kode tampilan — 23 kode** (ARCHITECTURE §9.7.1):
+**(1) Katalog kode tampilan — 24 kode** (ARCHITECTURE §9.7.1):
 
 | Kelompok | Kode |
 |---|---|
@@ -3644,7 +3668,7 @@ Kode error dipakai di **`KODE#id`** layar (BR-LOG-008), `device_log.code`, `outb
 | Perangkat/kredensial — 6 | `PRINT_FAILED`, `PIN_LOCKED`, `DEVICE_REVOKED`, `CREDENTIAL_EXPIRED`, `LEASE_EXPIRED`, `APP_ERROR` |
 | Versi/sinkron/tenant — 4 | `UPDATE_REQUIRED`, `SYNC_HELD` (alasan di `reason_code`: `SCHEMA`, `SERVER_BEHIND`, `TENANT_SUSPENDED`), `TENANT_SUSPENDED`, `FEATURE_DISABLED` |
 | Penyimpanan lokal — 3 | `STORAGE_LOW`, `STORAGE_FULL`, `LOCAL_DB_FAILED` |
-| Bisnis/laju — 3 | `HANDOVER_NOT_PENDING`, `EVENTS_PENDING`, `RATE_LIMITED` |
+| Bisnis/laju — 4 | `HANDOVER_NOT_PENDING`, `EVENTS_PENDING`, `RATE_LIMITED`, `OUTLET_IN_OPERATION` (HTTP 409, server: "Pengaturan tidak dapat diubah selama ada shift atau bill yang terbuka. Tutup semuanya lalu coba lagi.") |
 | Akses back-office — 1 | `ADMIN_ACCESS_DENIED` |
 
 **(2) Kode data `attention_item.reason_code`** (bukan kode tampilan kasir; SCHEMA §4.6.3): `VALIDATION_FAILED`, `UNKNOWN_REFERENCE`, `DEVICE_REVOKED`, `CREDENTIAL_INVALID`, `SERIES_CONFLICT`, `RETURN_EXCEEDS_QTY`, `PAYMENT_MISMATCH`, `SCHEMA_NOT_MIGRATABLE` (sebagian sama dengan katalog (1)).
@@ -3689,7 +3713,11 @@ Diproses idempoten oleh `idempotency_command`; tiap perintah **atomik dalam satu
 
 `HandOverBill`, `AcceptBill`, `CancelBillHandover` berbaris di `idempotency_command` dengan `channel='ONLINE'` (`device_seq` `NULL`, tanpa antrean/dependensi FIFO). `EnrollDevice` **bukan** perintah push (§4.6.2).
 
-**Kontrak v2 (rev. 0.21):** baris `lines[]` pada `FinalizeSale` dan payload event `ITEM_ADDED` pada `AppendBillEvents` membawa `product_type` (`RETAIL`/`MENU_FNB`/`null`) dan `track_stock` (`boolean`/`null`). Klien v2 selalu mengisi keduanya untuk baris non-`SHARE`; `null` hanya muncul dari upcast perintah v1 atau untuk baris `SHARE`. Server mengisi `null` dengan nilai produk saat memproses dan menyimpan hasilnya (BR-CAT-044).
+**Kontrak v2 (rev. 0.21) dan perluasan opsional (rev. 0.26):** baris `lines[]` pada `FinalizeSale` dan payload event `ITEM_ADDED` pada `AppendBillEvents` membawa `product_type` (`RETAIL`/`MENU_FNB`/`null`) dan `track_stock` (`boolean`/`null`). Klien v2 selalu mengisi keduanya untuk baris non-`SHARE`; `null` hanya muncul dari upcast perintah v1 atau untuk baris `SHARE`. Server mengisi `null` dengan nilai produk saat memproses dan menyimpan hasilnya (BR-CAT-044).
+
+Pada rev. 0.26, `schema_version` tetap **2** (bidang baru bersifat opsional agar kompatibel dengan perangkat lama):
+- `FinalizeSale`: `sale.outlet_timezone?`, `sale.ppn_rate?`, `sale.pb1_rate?`, `sale.tax_profile` dapat bernilai `PPN_PB1`, dan `lines[].tax_code?` (`'PPN' | 'PB1' | null`). Validasi tingkat payload: bila `tax_profile = 'PPN_PB1'`, `ppn_rate` dan `pb1_rate` wajib ada (`tax_rate` = `'0'`, `tax_rate_id` = `null`), dan setiap baris `taxable` wajib punya `tax_code`.
+- `FinalizeCreditNote`, `OpenShift`, dan event `BILL_OPENED` pada `AppendBillEvents`: menerima `outlet_timezone?` opsional (diisi server dari `outlet.timezone` bila kosong, BR-TIM-010).
 
 Saluran non-perintah (kegagalan **tidak** masuk "perlu perhatian"): pengiriman `device_log` (BR-LOG-010 butir 4), laporan status device (`device_sync_status`).
 

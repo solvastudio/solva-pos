@@ -267,4 +267,80 @@ describe('components/pos/fnb (accessibility & behavior)', () => {
     expect(screen.getByText('1/2')).toBeTruthy()
     expect(screen.getByText('OPEN')).toBeTruthy()
   })
+
+  it('BillPanel renders separate PB1 and PPN tax rows under PPN_PB1 without PPN_PB1 label', () => {
+    const totals = computeBillTotals({
+      bill: { bill_discount_type: null, bill_discount_pct: null, bill_discount_input: null },
+      items: [
+        {
+          product_id: 'p-pb1',
+          qty: '1',
+          unit_price: 20000,
+          taxable: true,
+          discount_type: null,
+          discount_pct: null,
+          discount_input: null,
+          status: 'ACTIVE',
+        },
+        {
+          product_id: 'p-ppn',
+          qty: '1',
+          unit_price: 10000,
+          taxable: true,
+          discount_type: null,
+          discount_pct: null,
+          discount_input: null,
+          status: 'ACTIVE',
+        },
+      ],
+      cashRoundingUnit: 0,
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PPN_PB1',
+        taxRate: '0',
+        ppnRate: '11.0000',
+        pb1Rate: '10.0000',
+        serviceChargeEnabled: true,
+        serviceChargeRate: '5.0000',
+        serviceChargeTaxable: true,
+      },
+      taxLookup: (id) => (id === 'p-pb1' ? 'PB1' : id === 'p-ppn' ? 'PPN' : 'UNRESOLVED'),
+    })
+
+    render(
+      <BillPanel
+        billRef="M05-0010"
+        tableLabel="M05 — Meja 5"
+        customerName={null}
+        isAwaitingPayment={false}
+        handoverStatus="NONE"
+        editable={true}
+        readOnlyReason={null}
+        items={[]}
+        totals={totals}
+        taxProfile="PPN_PB1"
+        taxRate="0"
+        ppnRate="11.0000"
+        pb1Rate="10.0000"
+        pendingOutboxCount={0}
+        isWaiter={false}
+        canPayBill={true}
+        handoverCheck={{ ok: false, reason: 'OFFLINE' }}
+        onOpenCustomer={() => {}}
+        onOpenBillDiscount={() => {}}
+        onOpenChangeTable={() => {}}
+        onChangeQty={() => {}}
+        onOpenLineDiscount={() => {}}
+        onRequestVoid={() => {}}
+        onPrintPrebill={() => {}}
+        onOpenHandover={() => {}}
+        onCancelBill={() => {}}
+        onPayBill={() => {}}
+      />,
+    )
+
+    expect(screen.getByText('PB1 10%')).toBeTruthy()
+    expect(screen.getByText('PPN 11%')).toBeTruthy()
+    expect(screen.queryByText(/PPN_PB1/)).toBeNull()
+  })
 })

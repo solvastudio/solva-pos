@@ -41,6 +41,7 @@ export const ERROR_CODES = {
   RATE_LIMITED: { class: 'authorization', http: 429, source: 'server' },
   FEATURE_DISABLED: { class: 'authorization', http: 403, source: 'server' },
   ADMIN_ACCESS_DENIED: { class: 'authorization', http: 403, source: 'server' },
+  OUTLET_IN_OPERATION: { class: 'business', http: 409, source: 'server' },
 } as const satisfies Record<string, ErrorCodeMeta>
 
 export type ErrorCode = keyof typeof ERROR_CODES

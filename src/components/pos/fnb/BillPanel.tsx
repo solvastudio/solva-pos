@@ -13,6 +13,7 @@ import {
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { EditBillDeniedReason, HandoverCheck } from '~/pos/domain/bill-guards'
 import type { BillTotalsView } from '~/pos/domain/bill-totals'
+import { dualTaxDisplayRows, formatTaxRate } from '~/pos/domain/tax-rows'
 import { BillItemRow, type BillPanelItemView } from './BillItemRow'
 import { PrebillButton } from './PrebillButton'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
@@ -30,13 +31,16 @@ export interface BillPanelProps {
   shareBadge?: string | null
   siblingListNode?: ReactNode
   updatedAt?: string | null
+  timeZone?: string
   canCancelHandover?: boolean
   canSplit?: boolean
   canMerge?: boolean
   items: readonly BillPanelItemView[]
   totals: BillTotalsView
-  taxProfile: 'NONE' | 'PPN' | 'PB1'
+  taxProfile: 'NONE' | 'PPN' | 'PB1' | 'PPN_PB1'
   taxRate: string
+  ppnRate?: string
+  pb1Rate?: string
   pendingOutboxCount: number
   isWaiter: boolean
   canPayBill: boolean
@@ -71,6 +75,7 @@ export function BillPanel({
   shareBadge = null,
   siblingListNode = null,
   updatedAt,
+  timeZone,
   canCancelHandover = false,
   canSplit = false,
   canMerge = false,
@@ -78,6 +83,8 @@ export function BillPanel({
   totals,
   taxProfile,
   taxRate,
+  ppnRate,
+  pb1Rate,
   pendingOutboxCount,
   isWaiter,
   canPayBill,
@@ -121,6 +128,7 @@ export function BillPanel({
         <ReadOnlyBanner
           reason={readOnlyReason}
           updatedAt={updatedAt}
+          timeZone={timeZone}
           canCancelHandover={canCancelHandover}
           cancelingHandover={busyAction}
           onCancelHandover={onCancelHandover}
@@ -281,12 +289,20 @@ export function BillPanel({
               </span>
             </div>
           ) : null}
-          {taxProfile !== 'NONE' && totals.calc.taxAmount > 0 ? (
+          {taxProfile === 'PPN_PB1'
+            ? dualTaxDisplayRows({ taxProfile, ppnRate, pb1Rate }, totals.calc).map((r) => (
+                <div key={r.code} className="flex justify-between text-ink-soft">
+                  <span>{t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) })}</span>
+                  <span className="font-mono tabular-nums">{formatMoney(toMoney(r.amount), locale)}</span>
+                </div>
+              ))
+            : null}
+          {taxProfile !== 'NONE' && taxProfile !== 'PPN_PB1' && totals.calc.taxAmount > 0 ? (
             <div className="flex justify-between text-ink-soft">
               <span>
                 {t('receipt.taxLine', {
                   profile: taxProfile,
-                  rate: taxRate.replace(/\.?0+$/, ''),
+                  rate: formatTaxRate(taxRate),
                 })}
               </span>
               <span className="font-mono tabular-nums">

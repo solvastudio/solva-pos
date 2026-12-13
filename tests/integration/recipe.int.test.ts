@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  clearRecipes,
   createModifierGroup,
   getRecipeForMenuSku,
   linkModifierGroupProduct,
@@ -76,6 +77,12 @@ describe('Recipe / Single-level BOM service integration', () => {
 
     const fetched = await getRecipeForMenuSku(f.catalogActor, f.menuSkuId)
     expect(fetched.items).toHaveLength(1)
+
+    // Clearing several recipes is all or nothing.
+    await expect(
+      clearRecipes(f.catalogActor, { menuSkuIds: [f.menuSkuId, '01890000-0000-7000-8000-000000000000'] }),
+    ).rejects.toThrow(/Menu SKU not found/)
+    expect((await getRecipeForMenuSku(f.catalogActor, f.menuSkuId)).items).toHaveLength(1)
 
     // Multi-level recipe rejection: menuSkuId already has its own recipe so menu2 cannot use it
     await expect(
