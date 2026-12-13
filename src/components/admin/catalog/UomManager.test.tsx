@@ -43,6 +43,19 @@ describe('UomManager (FR-CAT-003, CMP-28)', () => {
     expect(saveUom).not.toHaveBeenCalled()
   })
 
+  it('edits a unit in a dialog, leaving the add form empty', async () => {
+    const user = userEvent.setup()
+    renderManager([{ id: 'u1', code: 'pcs', name: 'Pieces', allowFraction: false }])
+
+    await user.click(screen.getByRole('button', { name: 'Ubah' }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByLabelText('Kode satuan')).toHaveValue('pcs')
+    await user.click(dialog.getByRole('button', { name: 'Batal' }))
+
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByLabelText('Kode satuan')).toHaveValue('')
+  })
+
   it('deletes a unit only after confirmation', async () => {
     const user = userEvent.setup()
     renderManager([{ id: 'u1', code: 'pcs', name: 'Pieces', allowFraction: false }])

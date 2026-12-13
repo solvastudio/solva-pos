@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
@@ -78,6 +78,37 @@ describe('CategoryManager & ProductInfoFields dual-tax UI (Phase 17)', () => {
     expect(saveCategoryMock.mock.calls[0]![0]).toEqual({
       data: { name: 'Makanan', parentId: null, sortOrder: 1, taxCode: 'PB1' },
     })
+  })
+
+  it('lists subcategories under their parent and edits in a dialog', async () => {
+    const user = userEvent.setup()
+    const tree: CategoryView[] = [
+      ...CATEGORIES,
+      { id: 'c3', parentId: null, name: 'Makanan', sortOrder: 1, taxCode: 'PB1' },
+      { id: 'c4', parentId: 'c1', name: 'Kopi', sortOrder: 2, taxCode: null },
+    ]
+    await wrap(<CategoryManager tenantSlug="demo" categories={tree} canManage={true} />)
+
+    const rows = screen.getAllByRole('listitem')
+    expect(rows.map((row) => row.textContent?.match(/^(Minuman|Kopi|Makanan)/)?.[1])).toEqual([
+      'Minuman',
+      'Kopi',
+      'Makanan',
+    ])
+    expect(within(rows[1]!).getByText('Sub kategori dari Minuman')).toHaveClass('sr-only')
+
+    await user.click(within(rows[1]!).getByRole('button', { name: 'Ubah' }))
+    const dialog = within(screen.getByRole('dialog'))
+    const name = dialog.getByLabelText(/Nama kategori/i)
+    expect(name).toHaveValue('Kopi')
+    await user.type(name, ' Susu')
+    await user.click(dialog.getByRole('button', { name: 'Simpan' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(saveCategoryMock.mock.calls[0]![0]).toEqual({
+      data: { id: 'c4', name: 'Kopi Susu', parentId: 'c1', taxCode: null },
+    })
+    expect(screen.getByLabelText(/Nama kategori/i)).toHaveValue('')
   })
 
   it('allows top-level category without tax when hasDualTaxOutlet=false', async () => {
