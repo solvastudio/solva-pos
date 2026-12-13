@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, Chip, Dialog, Field, Input, PencilLine, Plus, Select, Trash2, useToast } from '~/components/ui'
+import { Button, Chip, Dialog, EmptyState, Field, Input, PencilLine, Plus, Select, Trash2, useToast } from '~/components/ui'
 import { deleteCategoryFn, saveCategoryFn } from '~/functions/catalog/catalog-write.fn'
+import { useFormIssues, type FormIssue } from '~/hooks/use-form-issues'
 import { CATEGORY_TAX_CODE, type CategoryTaxCode } from '~/lib/contracts/enums'
 import type { CategoryView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
@@ -23,8 +24,6 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
   const [parentId, setParentId] = useState<string>('')
   const [taxCode, setTaxCode] = useState<string>('')
   const [editing, setEditing] = useState<CategoryView | null>(null)
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [taxError, setTaxError] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<CategoryView | null>(null)
 
@@ -32,6 +31,16 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
   const roots = categories.filter((c) => c.parentId === null)
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const isRoot = parentId === ''
+
+  const nameMissing = !name.trim()
+  const taxMissing = hasDualTaxOutlet && isRoot && taxCode === ''
+  const issues: FormIssue<'name' | 'tax'>[] = []
+  if (nameMissing) issues.push({ field: 'name', focusId: `${idPrefix}-name` })
+  if (taxMissing) issues.push({ field: 'tax', focusId: `${idPrefix}-tax` })
+  const form = useFormIssues(issues)
+  const nameError =
+    form.has('name') ? t('validation.fieldRequired', { field: t('admin.catalog.categoryNameLabel') }) : undefined
+  const taxError = form.has('tax') ? t('admin.catalog.categoryTaxRequiredShort') : undefined
   const taxOptions = [
     { value: '', label: isRoot ? t('admin.catalog.categoryTaxUnset') : t('admin.catalog.categoryTaxInherit') },
     ...CATEGORY_TAX_CODE.map((c) => ({ value: c, label: t(`admin.catalog.taxCode${c}` as never) })),
@@ -61,13 +70,13 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
         return
       }
       setFormError(null)
-      setTaxError(null)
+      form.reset()
       setEditing(null)
       setName('')
       setParentId('')
       setTaxCode('')
       queryClient.invalidateQueries({ queryKey: qk.categories(tenantSlug) })
-      toast.show({ tone: 'success', message: t('common.save') })
+      toast.show({ tone: 'success', message: t('admin.settings.saved') })
     },
     onError: (err) => setFormError(err.message),
   })
@@ -92,18 +101,7 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) {
-      setNameError(
-        t('validation.fieldRequired', { field: t('admin.catalog.categoryNameLabel') }),
-      )
-      return
-    }
-    setNameError(null)
-    if (hasDualTaxOutlet && parentId === '' && taxCode === '') {
-      setTaxError(t('admin.catalog.categoryTaxRequiredShort'))
-      return
-    }
-    setTaxError(null)
+    if (!form.guard()) return
     saveMut.mutate()
   }
 
@@ -114,22 +112,20 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+          className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2"
         >
           <Field
             label={t('admin.catalog.categoryNameLabel')}
             htmlFor={`${idPrefix}-name`}
-            error={nameError ?? undefined}
+            error={nameError}
             className="min-w-0"
           >
             <Input
               id={`${idPrefix}-name`}
               value={name}
               invalid={Boolean(nameError)}
-              onChange={(e) => {
-                setName(e.target.value)
-                setNameError(null)
-              }}
+              onChange={(e) => setName(e.target.value)}
+              maxLength={80}
               disabled={saveMut.isPending}
             />
           </Field>
@@ -154,22 +150,19 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
             label={t('admin.catalog.categoryTaxLabel')}
             htmlFor={`${idPrefix}-tax`}
             hint={t('admin.catalog.categoryTaxHint')}
-            error={taxError ?? undefined}
+            error={taxError}
             className="min-w-0"
           >
             <Select
               id={`${idPrefix}-tax`}
               value={taxCode}
-              onValueChange={(v) => {
-                setTaxCode(v)
-                setTaxError(null)
-              }}
+              onValueChange={setTaxCode}
               invalid={Boolean(taxError)}
               options={taxOptions}
               disabled={saveMut.isPending}
             />
           </Field>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex items-center justify-end gap-2 sm:col-span-2">
             <Button
               type="submit"
               loading={saveMut.isPending}
@@ -186,7 +179,7 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
                   setName('')
                   setParentId('')
                   setTaxCode('')
-                  setTaxError(null)
+                  form.reset()
                 }}
               >
                 {t('common.cancel')}
@@ -202,7 +195,8 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
         </p>
       ) : null}
 
-      <ul className="divide-y divide-line rounded-sm border border-line bg-surface">
+      {categories.length === 0 ? <EmptyState title={t('admin.catalog.categoryEmpty')} className="p-4" /> : null}
+      <ul className="divide-y divide-line rounded-sm border border-line bg-surface empty:hidden">
         {categories.map((cat) => {
           const parent = cat.parentId ? catMap.get(cat.parentId) : null
           return (
@@ -227,7 +221,7 @@ export function CategoryManager({ tenantSlug, categories, canManage }: CategoryM
                       setName(cat.name)
                       setParentId(cat.parentId ?? '')
                       setTaxCode(cat.taxCode ?? '')
-                      setTaxError(null)
+                      form.reset()
                     }}
                   >
                     <PencilLine className="size-4" />
