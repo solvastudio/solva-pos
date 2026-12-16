@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
+import type { CreditNoteLineRecord, CreditNoteRecord } from '../db/types'
 import { setMeta } from './meta.repo'
 import { fetchRemoteInvoice } from './remote-invoice'
 
@@ -90,5 +91,31 @@ describe('pos/data/remote-invoice', () => {
         ),
     })
     expect(ok.kind).toBe('ok')
+
+    // Only returns the server has not received yet are added to returned_so_far.
+    for (const [id, syncStatus] of [
+      ['cn-synced', 'SYNCED'],
+      ['cn-pending', 'PENDING'],
+    ] as const) {
+      await db.credit_note.put({ id, sync_status: syncStatus } as CreditNoteRecord)
+      await db.credit_note_line.put({
+        id: `${id}-line`,
+        credit_note_id: id,
+        sale_line_id: payload.lines[0]!.id,
+        qty_returned: '0.25',
+        refund_net: 6_250,
+        refund_service: 0,
+        refund_tax: 0,
+      } as CreditNoteLineRecord)
+    }
+    const merged = await fetchRemoteInvoice(db, 'OUT01-POS02-1126-000001', {
+      fetch: () => Promise.resolve(Response.json(payload)),
+    })
+    expect(merged.kind === 'ok' && merged.data.lines[0]!.returned_so_far).toEqual({
+      qty: '0.25',
+      net: 6_250,
+      sc: 0,
+      tax: 0,
+    })
   })
 })

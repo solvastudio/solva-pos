@@ -4,6 +4,7 @@ import { toMoney } from '~/lib/kernel'
 import { setMeta } from '../../data/meta.repo'
 import { getSaleWithDetails } from '../../data/sale.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../../db/solva-db'
+import type { CreditNoteLineRecord, CreditNoteRecord } from '../../db/types'
 import { addItem, createEmptyCart, setLineDiscount } from '../../domain/cart'
 import { closeShift } from '../shift/close-shift'
 import { openShift } from '../shift/open-shift'
@@ -458,5 +459,78 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
     )
     expect(nk2.lines[0]!.is_final_return).toBe(true)
     expect(nk2.lines[0]!.refund_tax).toBe(1_100)
+  })
+
+  it('does not count a synced local return twice on a remote invoice (BR-RTR-006)', async () => {
+    const db = await setupBase()
+    const saleNow = () => Date.parse('2026-11-20T10:00:00.000Z')
+    await openShift(db, { openingCash: 300_000, staffId: STAFF }, { nowMs: saleNow })
+    const lineId = '0192a000-0000-7000-8000-00000000e901'
+    const cnId = '0192a000-0000-7000-8000-00000000e902'
+
+    // First return: already on the server, so it is part of returned_so_far as well.
+    await db.credit_note.put({ id: cnId, sync_status: 'SYNCED' } as CreditNoteRecord)
+    await db.credit_note_line.put({
+      id: '0192a000-0000-7000-8000-00000000e903',
+      credit_note_id: cnId,
+      sale_line_id: lineId,
+      qty_returned: '1',
+      refund_net: 10_000,
+      refund_service: 0,
+      refund_tax: 0,
+    } as CreditNoteLineRecord)
+
+    const nk = await createCreditNote(
+      db,
+      {
+        source: {
+          kind: 'REMOTE',
+          invoice: {
+            sale: {
+              id: '0192a000-0000-7000-8000-00000000e904',
+              outlet_id: OUT,
+              register_id: REG,
+              invoice_no: 'OUT01-POS01-1126-000001',
+              business_date: '2026-11-20',
+              status: 'PAID',
+              price_tax_mode: 'EXCLUSIVE',
+              cash_rounding_unit: 100,
+              receipt_locale: 'id-ID',
+              grand_total: 20_000,
+              payments: [],
+            },
+            lines: [
+              {
+                id: lineId,
+                line_no: 1,
+                line_kind: 'ITEM',
+                sku_id: null,
+                uom_id: UOM_PCS,
+                item_name: 'Tumbler',
+                uom_code: 'pcs',
+                qty: '2',
+                conversion_factor: '1',
+                unit_price: 10_000,
+                line_net: 20_000,
+                bill_discount_alloc: 0,
+                service_alloc: 0,
+                tax_alloc: 0,
+                disposition_default: 'KEMBALI_STOK',
+                returned_so_far: { qty: '1', net: 10_000, sc: 0, tax: 0 },
+              },
+            ],
+          },
+        },
+        lines: [{ saleLineId: lineId, qtyReturn: '1' }],
+        reasonCode: 'CUSTOMER_REQUEST',
+        staffId: STAFF,
+        approverId: SUP,
+        refundMethod: { id: PM_CASH, code: 'CASH', name: 'Tunai', kind: 'CASH' },
+      },
+      { nowMs: saleNow },
+    )
+
+    expect(nk.totalRefund).toBe(10_000)
+    expect(nk.lines[0]!.is_final_return).toBe(true)
   })
 })

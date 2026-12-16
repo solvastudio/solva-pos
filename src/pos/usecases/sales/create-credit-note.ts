@@ -5,7 +5,6 @@ import {
 } from '~/lib/contracts'
 import type { InvoiceLookupResponse } from '~/lib/contracts/invoice-lookup'
 import {
-  addQty,
   businessDate,
   cmpQty,
   formatInvoiceNo,
@@ -244,10 +243,6 @@ export async function createCreditNote(
         }
       } else {
         const remote = input.source.invoice
-        const priorLocalMap = await getLocalReturnedSumsBySaleLine(
-          db,
-          remote.lines.map((l) => l.id),
-        )
         saleMeta = {
           id: remote.sale.id,
           invoiceNo: remote.sale.invoice_no,
@@ -257,8 +252,8 @@ export async function createCreditNote(
           cashRoundingUnit: remote.sale.cash_rounding_unit,
           receiptLocale: remote.sale.receipt_locale,
         }
+        // returned_so_far already covers unsynced local returns (see fetchRemoteInvoice).
         for (const l of remote.lines) {
-          const localExtra = priorLocalMap.get(l.id)
           lineById.set(l.id, {
             id: l.id,
             uomId: l.uom_id,
@@ -267,12 +262,10 @@ export async function createCreditNote(
             originalNet: l.line_net - l.bill_discount_alloc,
             originalSc: l.service_alloc,
             originalTax: l.tax_alloc,
-            returnedQty: localExtra
-              ? normalizeQty(addQty(parseQty(l.returned_so_far.qty), parseQty(localExtra.qty)))
-              : l.returned_so_far.qty,
-            returnedNet: l.returned_so_far.net + (localExtra?.net ?? 0),
-            returnedSc: l.returned_so_far.sc + (localExtra?.sc ?? 0),
-            returnedTax: l.returned_so_far.tax + (localExtra?.tax ?? 0),
+            returnedQty: l.returned_so_far.qty,
+            returnedNet: l.returned_so_far.net,
+            returnedSc: l.returned_so_far.sc,
+            returnedTax: l.returned_so_far.tax,
             defaultDisposition: l.disposition_default,
           })
         }
