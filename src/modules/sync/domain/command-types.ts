@@ -29,6 +29,8 @@ export interface CommandContext {
   receivedAtIso: string
   requestRef: string
   device: SyncDeviceIdentity
+  /** Set only when a manager manually accepts a rejected return (BR-RTR-012). */
+  overrideReturnChecks?: boolean
 }
 
 export interface CommandHandler<P = unknown, Tx = unknown> {

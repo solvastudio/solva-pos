@@ -126,6 +126,11 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
           ),
           (
             ${newTestUuid()}::uuid, ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, '2026-11-17',
+            'VOID_DENGAN_RETUR', 'WARN', 'SALE', ${fix.sale123Id}::uuid, null, null,
+            '{}'::jsonb, 'OPEN'
+          ),
+          (
+            ${newTestUuid()}::uuid, ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, '2026-11-17',
             'ITEM_TIDAK_TERSEDIA', 'WARN', 'SALE_LINE', ${lineUnavailableId}::uuid, ${fix.sale123Id}::uuid, null,
             '{}'::jsonb, 'OPEN'
           ),
@@ -203,6 +208,9 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
 
     expect(rptMasked.sections.nomorKonflik).toHaveLength(1)
     expect(rptMasked.sections.nomorKonflik[0]?.originalNo).toBe('OUT01-POS01-1126-000120')
+
+    expect(rptMasked.sections.voidDenganRetur).toHaveLength(1)
+    expect(rptMasked.sections.voidDenganRetur[0]?.invoiceNo).toBe('OUT01-POS01-1126-000123')
 
     expect(rptMasked.sections.gapInvoice).toHaveLength(1)
     expect(rptMasked.sections.gapInvoice[0]?.seqFrom).toBe(100)

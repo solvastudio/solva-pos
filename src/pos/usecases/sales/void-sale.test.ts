@@ -3,6 +3,7 @@ import { parseCommandPayload } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
 import { setMeta } from '../../data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../../db/solva-db'
+import type { CreditNoteRecord } from '../../db/types'
 import { addItem, createEmptyCart } from '../../domain/cart'
 import { closeShift } from '../shift/close-shift'
 import { openShift } from '../shift/open-shift'
@@ -185,5 +186,26 @@ describe('pos/usecases/sales/void-sale', () => {
         reasonText: 'Late void',
       }),
     ).rejects.toMatchObject({ code: 'SHIFT_CLOSED' } satisfies Partial<VoidSaleError>)
+  })
+
+  it('refuses to void an invoice that has a credit note (BR-INV-005)', async () => {
+    const { db, saleId } = await seedEnvAndSale()
+    await db.credit_note.put({
+      id: '0192a000-0000-7000-8000-00000000b901',
+      cn_no: 'OUT01-POS01-NK-1126-000001',
+      original_sale_id: saleId,
+      occurred_at: '2026-11-20T10:00:00.000Z',
+      sync_status: 'PENDING',
+    } as CreditNoteRecord)
+
+    await expect(
+      voidSale(db, {
+        saleId,
+        requesterId: STAFF,
+        approverId: SUP,
+        reasonCode: 'MISTAKE',
+        reasonText: 'Wrong item',
+      }),
+    ).rejects.toMatchObject({ code: 'HAS_CREDIT_NOTE' })
   })
 })

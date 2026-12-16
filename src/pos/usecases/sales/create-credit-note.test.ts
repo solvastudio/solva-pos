@@ -4,7 +4,7 @@ import { toMoney } from '~/lib/kernel'
 import { setMeta } from '../../data/meta.repo'
 import { getSaleWithDetails } from '../../data/sale.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../../db/solva-db'
-import type { CreditNoteLineRecord, CreditNoteRecord } from '../../db/types'
+import type { CreditNoteLineRecord, CreditNoteRecord, CreditNoteRefundRecord, SaleRecord } from '../../db/types'
 import { addItem, createEmptyCart, setLineDiscount } from '../../domain/cart'
 import { closeShift } from '../shift/close-shift'
 import { openShift } from '../shift/open-shift'
@@ -275,6 +275,22 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
         { nowMs: saleNow },
       ),
     ).rejects.toMatchObject({ code: 'SHIFT_REQUIRED' } satisfies Partial<CreateCreditNoteError>)
+
+    // Non-cash refunds need an open shift too (BR-SHF-010).
+    await expect(
+      createCreditNote(
+        db,
+        {
+          source: { kind: 'LOCAL', saleId: fin.saleId },
+          lines: [{ saleLineId: susuLineId, qtyReturn: '1' }],
+          reasonCode: 'CUSTOMER_REQUEST',
+          staffId: STAFF,
+          approverId: SUP,
+          refundMethod: { id: PM_CASH, code: 'QRIS', name: 'QRIS', kind: 'NON_CASH' },
+        },
+        { nowMs: saleNow },
+      ),
+    ).rejects.toMatchObject({ code: 'SHIFT_REQUIRED' })
   })
 
   it('returns partial PPN and PB1 lines on a mixed PPN_PB1 receipt matching V-84', async () => {
@@ -498,6 +514,7 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
               receipt_locale: 'id-ID',
               grand_total: 20_000,
               payments: [],
+              credit_note_ids: [cnId],
             },
             lines: [
               {
@@ -532,5 +549,122 @@ describe('pos/usecases/sales/create-credit-note (V-18, V-23, partial returns)', 
 
     expect(nk.totalRefund).toBe(10_000)
     expect(nk.lines[0]!.is_final_return).toBe(true)
+    // The printed note must not fall back to the sale line id for a remote invoice.
+    expect(nk.lines[0]!.item_name).toBe('Tumbler')
+    expect(nk.lines[0]!.uom_code).toBe('pcs')
+    const stored = await db.outbox_command.toArray()
+    const cmd = stored.find((c) => c.type === 'FinalizeCreditNote')
+    expect((cmd!.payload as { lines: object[] }).lines[0]).not.toHaveProperty('item_name')
+  })
+
+  it('counts a return saved after the invoice was read, e.g. from another tab (BR-RTR-009)', async () => {
+    const db = await setupBase()
+    const saleNow = () => Date.parse('2026-11-20T10:00:00.000Z')
+    await openShift(db, { openingCash: 300_000, staffId: STAFF }, { nowMs: saleNow })
+    const lineId = '0192a000-0000-7000-8000-00000000f901'
+    const qrisId = '0192a000-0000-7000-8000-00000000f902'
+
+    // What the screen holds: nothing returned yet, 2 pcs paid with QRIS.
+    const invoice = {
+      sale: {
+        id: '0192a000-0000-7000-8000-00000000f904',
+        outlet_id: OUT,
+        register_id: REG,
+        invoice_no: 'OUT01-POS01-1126-000002',
+        business_date: '2026-11-20',
+        status: 'PAID' as const,
+        price_tax_mode: 'EXCLUSIVE' as const,
+        cash_rounding_unit: 100 as const,
+        receipt_locale: 'id-ID' as const,
+        grand_total: 20_000,
+        payments: [
+          {
+            seq: 1,
+            method_id: qrisId,
+            method_code: 'QRIS',
+            method_name: 'QRIS',
+            method_kind: 'NON_CASH' as const,
+            amount_applied: 20_000,
+          },
+        ],
+        credit_note_ids: [],
+        tax_profile: 'PPN_PB1' as const,
+        tax_rate: '0',
+        ppn_rate: '11',
+        pb1_rate: '10',
+      },
+      lines: [
+        {
+          id: lineId,
+          line_no: 1,
+          line_kind: 'ITEM' as const,
+          sku_id: null,
+          uom_id: UOM_PCS,
+          item_name: 'Tumbler',
+          uom_code: 'pcs',
+          qty: '2',
+          conversion_factor: '1',
+          unit_price: 10_000,
+          line_net: 20_000,
+          bill_discount_alloc: 0,
+          service_alloc: 0,
+          tax_alloc: 0,
+          disposition_default: 'KEMBALI_STOK' as const,
+          tax_code: 'PB1' as const,
+          returned_so_far: { qty: '0', net: 0, sc: 0, tax: 0 },
+        },
+      ],
+    }
+
+    // Saved by another tab afterwards: 1 pcs back, 15,000 of it to QRIS.
+    const cnId = '0192a000-0000-7000-8000-00000000f905'
+    await db.credit_note.put({ id: cnId, sync_status: 'PENDING' } as CreditNoteRecord)
+    await db.credit_note_line.put({
+      id: '0192a000-0000-7000-8000-00000000f906',
+      credit_note_id: cnId,
+      sale_line_id: lineId,
+      qty_returned: '1',
+      refund_net: 10_000,
+      refund_service: 0,
+      refund_tax: 0,
+    } as CreditNoteLineRecord)
+    await db.credit_note_refund.put({
+      id: '0192a000-0000-7000-8000-00000000f907',
+      credit_note_id: cnId,
+      method_id: qrisId,
+      method_kind: 'NON_CASH',
+      amount_applied: 15_000,
+    } as CreditNoteRefundRecord)
+
+    const request = (qtyReturn: string) =>
+      createCreditNote(
+        db,
+        {
+          source: { kind: 'REMOTE', invoice },
+          lines: [{ saleLineId: lineId, qtyReturn }],
+          reasonCode: 'CUSTOMER_REQUEST',
+          staffId: STAFF,
+          approverId: SUP,
+          refundMethod: { id: PM_CASH, code: 'CASH', name: 'Tunai', kind: 'CASH' },
+          toOriginalMethod: true,
+        },
+        { nowMs: saleNow },
+      )
+
+    await expect(request('2')).rejects.toMatchObject({ code: 'EXCEEDS_REMAINING_QTY' })
+
+    const nk = await request('1')
+    expect(nk.lines[0]!.is_final_return).toBe(true)
+    // Kept locally so a reprint can split PB1/PPN without the original invoice.
+    expect(nk.lines[0]).toMatchObject({ line_kind: 'ITEM', tax_code: 'PB1' })
+    expect(nk.creditNote.original_tax).toMatchObject({ tax_profile: 'PPN_PB1', pb1_rate: '10' })
+    expect(nk.refunds.map((r) => [r.method_kind, r.amount_applied])).toEqual([
+      ['NON_CASH', 5_000],
+      ['CASH', 5_000],
+    ])
+
+    // Voided by another tab after the invoice was read.
+    await db.sale.put({ id: invoice.sale.id, status: 'VOID' } as SaleRecord)
+    await expect(request('1')).rejects.toMatchObject({ code: 'INVOICE_VOIDED' })
   })
 })

@@ -13,9 +13,15 @@ import {
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { AttentionItemView, PendingImportResult } from '~/modules/sync/shared'
 
+const RETURN_ACCEPT_KEY = {
+  RETURN_EXCEEDS_QTY: 'admin.attention.returnAccept.RETURN_EXCEEDS_QTY',
+  RETURN_ORIGINAL_VOID: 'admin.attention.returnAccept.RETURN_ORIGINAL_VOID',
+  RETURN_WINDOW_EXPIRED: 'admin.attention.returnAccept.RETURN_WINDOW_EXPIRED',
+} as const
+
 export interface AttentionSectionProps {
   items: readonly AttentionItemView[]
-  onAcceptManual: (itemId: string) => void | Promise<void>
+  onAcceptManual: (itemId: string, note?: string) => void | Promise<void>
   onDismiss: (itemId: string, reasonText: string) => void | Promise<void>
   onEscalate: (itemId: string) => void | Promise<void>
   onImportPending: (fileText: string) => void | Promise<void>
@@ -38,11 +44,29 @@ export function AttentionSection({
 
   const [selectedId, setSelectedId] = useState<string | null>(items[0]?.id ?? null)
   const [confirmAcceptId, setConfirmAcceptId] = useState<string | null>(null)
+  const [acceptNote, setAcceptNote] = useState('')
+  const [acceptTried, setAcceptTried] = useState(false)
   const [dismissTargetId, setDismissTargetId] = useState<string | null>(null)
   const [dismissReason, setDismissReason] = useState('')
   const [pendingFileText, setPendingFileText] = useState('')
 
   const selected = items.find((i) => i.id === selectedId) ?? items[0] ?? null
+  const confirmItem = items.find((i) => i.id === confirmAcceptId) ?? null
+  const noteRequired = confirmItem?.commandType === 'FinalizeCreditNote'
+  const reasonKey = RETURN_ACCEPT_KEY[confirmItem?.reasonCode as keyof typeof RETURN_ACCEPT_KEY]
+  const noteError = noteRequired && acceptTried && acceptNote.trim().length === 0
+
+  function submitAccept() {
+    if (!confirmAcceptId) return
+    if (noteRequired && acceptNote.trim().length === 0) {
+      setAcceptTried(true)
+      document.getElementById(`${idPrefix}-accept-note`)?.focus()
+      return
+    }
+    const target = confirmAcceptId
+    setConfirmAcceptId(null)
+    void onAcceptManual(target, noteRequired ? acceptNote.trim() : undefined)
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -178,7 +202,11 @@ export function AttentionSection({
                       variant="primary"
                       size="md"
                       loading={busy}
-                      onClick={() => setConfirmAcceptId(selected.id)}
+                      onClick={() => {
+                        setAcceptNote('')
+                        setAcceptTried(false)
+                        setConfirmAcceptId(selected.id)
+                      }}
                     >
                       {t('admin.attention.acceptManualButton')}
                     </Button>
@@ -232,12 +260,7 @@ export function AttentionSection({
               variant="primary"
               size="md"
               loading={busy}
-              onClick={() => {
-                if (!confirmAcceptId) return
-                const target = confirmAcceptId
-                setConfirmAcceptId(null)
-                void onAcceptManual(target)
-              }}
+              onClick={submitAccept}
             >
               {t('admin.attention.acceptManualButton')}
             </Button>
@@ -245,6 +268,25 @@ export function AttentionSection({
         }
       >
         <p className="text-body-sm text-ink-soft">{t('admin.attention.acceptConfirmBody')}</p>
+        {noteRequired ? (
+          <div className="mt-3 flex flex-col gap-3">
+            {reasonKey ? <p className="text-body-sm text-warning-ink">{t(reasonKey)}</p> : null}
+            <p className="text-body-sm text-ink-soft">{t('admin.attention.returnAcceptAll')}</p>
+            <Field
+              label={t('admin.attention.acceptNoteLabel')}
+              htmlFor={`${idPrefix}-accept-note`}
+              error={noteError ? t('validation.required') : undefined}
+            >
+              <Input
+                id={`${idPrefix}-accept-note`}
+                value={acceptNote}
+                maxLength={500}
+                invalid={noteError}
+                onChange={(e) => setAcceptNote(e.target.value)}
+              />
+            </Field>
+          </div>
+        ) : null}
       </Dialog>
 
       <Dialog

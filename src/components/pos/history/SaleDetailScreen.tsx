@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { CreditNoteRow } from '~/components/pos/history/CreditNoteRow'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -12,11 +13,13 @@ import { useToast } from '~/components/ui/Toast'
 import { Ban, Printer, Undo2 } from '~/components/ui/icons'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
+import { listCreditNotesBySale } from '~/pos/data/credit-note.repo'
+import { checkInvoiceOnServer, type ServerReturnCheck } from '~/pos/data/remote-invoice'
 import { getSaleWithDetails } from '~/pos/data/sale.repo'
-import type { SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
+import type { CreditNoteRecord, SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { kickActiveSync } from '~/pos/sync'
-import { reprintSale } from '~/pos/usecases/print/reprint'
+import { reprintCreditNote, reprintSale } from '~/pos/usecases/print/reprint'
 import { voidSale, VoidSaleError } from '~/pos/usecases/sales/void-sale'
 
 type VoidReasonCode = 'MISTAKE' | 'CANCELLED' | 'DUPLICATE' | 'OTHER'
@@ -49,6 +52,10 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   const [sale, setSale] = useState<SaleRecord | null>(null)
   const [lines, setLines] = useState<SaleLineRecord[]>([])
   const [payments, setPayments] = useState<SalePaymentRecord[]>([])
+  const [creditNotes, setCreditNotes] = useState<CreditNoteRecord[]>([])
+  const [serverHasReturn, setServerHasReturn] = useState(false)
+  const [voidChecking, setVoidChecking] = useState(false)
+  const [voidServerCheck, setVoidServerCheck] = useState<ServerReturnCheck>('CHECKED')
   const [voidReasonCode, setVoidReasonCode] = useState<VoidReasonCode>('MISTAKE')
   const [voidDialogOpen, setVoidDialogOpen] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -56,11 +63,15 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   useEffect(() => {
     if (!shell.db) return
     let cancelled = false
-    void getSaleWithDetails(shell.db, saleId).then((details) => {
+    void Promise.all([
+      getSaleWithDetails(shell.db, saleId),
+      listCreditNotesBySale(shell.db, saleId),
+    ]).then(([details, notes]) => {
       if (cancelled || !details) return
       setSale(details.sale)
       setLines(details.lines)
       setPayments(details.payments)
+      setCreditNotes(notes)
     })
     return () => {
       cancelled = true
@@ -68,14 +79,35 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   }, [shell.db, saleId])
 
   const sameOpenShift = Boolean(sale && shell.openShift && sale.shift_id === shell.openShift.id)
-  const canVoid = Boolean(sale && sale.status === 'PAID' && sameOpenShift)
+  const hasReturn = creditNotes.length > 0 || serverHasReturn
+  const canVoid = Boolean(sale && sale.status === 'PAID' && sameOpenShift && !hasReturn)
   const voidDisabledReason = !sale
     ? ''
     : sale.status === 'VOID'
       ? t('pos.history.voidDisabledAlreadyVoid')
-      : !sameOpenShift
-        ? t('pos.history.voidDisabledClosedShift')
-        : ''
+      : hasReturn
+        ? t('pos.history.voidDisabledHasReturn')
+        : !sameOpenShift
+          ? t('pos.history.voidDisabledClosedShift')
+          : ''
+
+  async function handleVoidClick() {
+    if (!shell.db || !sale) return
+    setVoidReasonCode('MISTAKE')
+    setVoidChecking(true)
+    try {
+      const { check, invoice } = await checkInvoiceOnServer(shell.db, sale.invoice_no)
+      // Another register may have returned this invoice (BR-INV-005).
+      if ((invoice?.sale.credit_note_ids?.length ?? 0) > 0) {
+        setServerHasReturn(true)
+        return
+      }
+      setVoidServerCheck(check)
+      setVoidDialogOpen(true)
+    } finally {
+      setVoidChecking(false)
+    }
+  }
 
   async function handleVoidApproved(res: { approverId: string; reason: string }) {
     if (!shell.db || !shell.sessionStaff || !sale) return
@@ -87,6 +119,7 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
         approverId: res.approverId,
         reasonCode: voidReasonCode,
         reasonText: res.reason,
+        serverCheck: voidServerCheck,
       })
       setSale(updated)
       setVoidDialogOpen(false)
@@ -100,6 +133,13 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   async function handleReprint() {
     if (!shell.db || !shell.device || !sale) return
     await reprintSale(shell.db, sale.id)
+    void kickActivePrintQueue()
+    showToast({ tone: 'info', message: t('pos.history.reprintQueued') })
+  }
+
+  async function handleReprintCreditNote(creditNoteId: string) {
+    if (!shell.db) return
+    await reprintCreditNote(shell.db, creditNoteId)
     void kickActivePrintQueue()
     showToast({ tone: 'info', message: t('pos.history.reprintQueued') })
   }
@@ -158,11 +198,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                 variant="danger"
                 size="md"
                 disabled={!canVoid}
+                loading={voidChecking}
                 leadingIcon={<Ban className="size-4" />}
-                onClick={() => {
-                  setVoidReasonCode('MISTAKE')
-                  setVoidDialogOpen(true)
-                }}
+                onClick={() => void handleVoidClick()}
               >
                 {t('pos.history.voidButton')}
               </Button>
@@ -261,6 +299,22 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                 <span className="font-mono text-h3">{formatMoney(toMoney(sale.total_due), locale)}</span>
               </div>
             </Card>
+
+            {creditNotes.length > 0 ? (
+              <Card className="flex flex-col gap-3 p-4">
+                <h2 className="text-h3 font-semibold text-ink">
+                  {t('pos.history.creditNotesHeading', { count: creditNotes.length })}
+                </h2>
+                {creditNotes.map((cn) => (
+                  <CreditNoteRow
+                    key={cn.id}
+                    creditNote={cn}
+                    timeZone={shell.outlet?.timezone}
+                    onReprint={() => void handleReprintCreditNote(cn.id)}
+                  />
+                ))}
+              </Card>
+            ) : null}
           </>
         )}
       </div>
@@ -280,19 +334,24 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
             maxSeenMs={shell.clockBounds.maxSeenMs}
             title={t('pos.history.voidReasonTitle')}
             extraFields={
-              <Field label={t('pos.history.voidReasonCodeLabel')} htmlFor="void-reason-select">
-                <Select
-                  id="void-reason-select"
-                  value={voidReasonCode}
-                  onValueChange={(v) => setVoidReasonCode(v as VoidReasonCode)}
-                  options={[
-                    { value: 'MISTAKE', label: t('pos.history.voidReasonOptions.MISTAKE') },
-                    { value: 'CANCELLED', label: t('pos.history.voidReasonOptions.CANCELLED') },
-                    { value: 'DUPLICATE', label: t('pos.history.voidReasonOptions.DUPLICATE') },
-                    { value: 'OTHER', label: t('pos.history.voidReasonOptions.OTHER') },
-                  ]}
-                />
-              </Field>
+              <>
+                <Field label={t('pos.history.voidReasonCodeLabel')} htmlFor="void-reason-select">
+                  <Select
+                    id="void-reason-select"
+                    value={voidReasonCode}
+                    onValueChange={(v) => setVoidReasonCode(v as VoidReasonCode)}
+                    options={[
+                      { value: 'MISTAKE', label: t('pos.history.voidReasonOptions.MISTAKE') },
+                      { value: 'CANCELLED', label: t('pos.history.voidReasonOptions.CANCELLED') },
+                      { value: 'DUPLICATE', label: t('pos.history.voidReasonOptions.DUPLICATE') },
+                      { value: 'OTHER', label: t('pos.history.voidReasonOptions.OTHER') },
+                    ]}
+                  />
+                </Field>
+                {voidServerCheck === 'SKIPPED' ? (
+                  <p className="text-body-sm text-warning-ink">{t('pos.return.serverCheckSkipped')}</p>
+                ) : null}
+              </>
             }
             onApproved={handleVoidApproved}
           />

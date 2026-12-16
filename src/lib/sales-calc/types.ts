@@ -179,6 +179,8 @@ export interface CreditNoteInput {
   refund: {
     method: 'CASH' | 'ORIGINAL'
     cashRoundingUnit: CashRoundingUnit
+    /** Part already refunded by non-cash methods; cash rounding applies to the rest (BR-RTR-007). */
+    nonCashApplied?: Money
   }
 }
 

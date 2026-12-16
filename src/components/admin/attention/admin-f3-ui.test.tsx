@@ -167,4 +167,57 @@ describe('Admin F3 UI components (SCR-A09 & SCR-A07)', () => {
     const statusSwitch = switches[1] as HTMLButtonElement
     expect(statusSwitch.disabled).toBe(true)
   })
+
+  it('requires a note before manually accepting a rejected return (BR-RTR-012)', () => {
+    const onAcceptManual = vi.fn()
+    render(
+      <AttentionSection
+        items={[
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            outletId: '33333333-3333-4333-8333-333333333333',
+            registerId: '44444444-4444-4444-8444-444444444444',
+            registerCode: 'R01',
+            deviceId: '55555555-5555-4555-8555-555555555555',
+            commandId: '66666666-6666-4666-8666-666666666666',
+            commandType: 'FinalizeCreditNote',
+            reasonClass: 'STRUCTURAL',
+            reasonCode: 'RETURN_EXCEEDS_QTY',
+            detail: null,
+            blockedByCommandId: null,
+            status: 'OPEN',
+            canAcceptManual: true,
+            resolutionNote: null,
+            resolvedBy: null,
+            resolvedAt: null,
+            requestRef: 'req-ret',
+            createdAt: '2026-03-01T10:00:00.000Z',
+            updatedAt: '2026-03-01T10:00:00.000Z',
+            summary: { invoiceNo: 'INV-001', totalDue: 10000, lineCount: 1 },
+            rawPayload: null,
+          },
+        ]}
+        onAcceptManual={onAcceptManual}
+        onDismiss={vi.fn()}
+        onEscalate={vi.fn()}
+        onImportPending={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Terima manual' }))
+    const buttons = screen.getAllByRole('button', { name: 'Terima manual' })
+    fireEvent.click(buttons[buttons.length - 1]!)
+    expect(onAcceptManual).not.toHaveBeenCalled()
+    expect(screen.getByText('Wajib diisi.')).toBeTruthy()
+    expect(screen.getByText(/melewati semua pemeriksaan retur/)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Catatan (wajib)'), {
+      target: { value: '  Uang diserahkan  ' },
+    })
+    fireEvent.click(buttons[buttons.length - 1]!)
+    expect(onAcceptManual).toHaveBeenCalledWith(
+      '11111111-1111-4111-8111-111111111111',
+      'Uang diserahkan',
+    )
+  })
 })

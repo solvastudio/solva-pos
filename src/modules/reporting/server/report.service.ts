@@ -394,6 +394,20 @@ export async function exportReportCsv(
       r.customerPhone,
     ])
   }
+  for (const r of res.sections.voidDenganRetur) {
+    rows.push([
+      'VOID_DENGAN_RETUR',
+      r.outletCode,
+      r.businessDate,
+      r.invoiceNo,
+      '',
+      '',
+      '',
+      r.totalDue,
+      '',
+      r.customerPhone,
+    ])
+  }
   for (const r of res.sections.gapInvoice) {
     rows.push([
       'GAP_INVOICE',

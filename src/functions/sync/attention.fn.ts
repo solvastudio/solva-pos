@@ -23,6 +23,7 @@ const listAttentionSchema = z
 
 const acceptManualSchema = z.object({
   itemId: z.string().uuid(),
+  note: z.string().trim().max(500).optional(),
 })
 
 const dismissSchema = z.object({
@@ -67,7 +68,7 @@ export const acceptManualAttentionFn = createServerFn({ method: 'POST' })
       data,
       context,
     }): Promise<MutationActionResult<{ id: string; status: 'ACCEPTED'; replay: boolean }>> => {
-      return runValidatedAction(() => acceptManual(context.auth, data.itemId))
+      return runValidatedAction(() => acceptManual(context.auth, data.itemId, { note: data.note }))
     },
   )
 

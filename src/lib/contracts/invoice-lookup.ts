@@ -5,11 +5,14 @@ import {
   RETURN_DISPOSITION,
   SALE_LINE_KIND,
   SALE_STATUS,
+  TAX_CODE,
+  TAX_PROFILE,
 } from './enums'
 import {
   zBusinessDate,
   zCashRoundingUnit,
   zMoneyNonNeg,
+  zPercent,
   zQty,
   zQtyPositive,
   zReceiptLocale,
@@ -42,6 +45,7 @@ export const InvoiceLookupLineSchema = z
     bill_discount_alloc: zMoneyNonNeg,
     service_alloc: zMoneyNonNeg,
     tax_alloc: zMoneyNonNeg,
+    tax_code: z.enum(TAX_CODE).nullable().optional(),
     disposition_default: z.enum(RETURN_DISPOSITION),
     returned_so_far: InvoiceLookupReturnedSoFarSchema,
   })
@@ -57,6 +61,13 @@ export const InvoiceLookupPaymentSummarySchema = z
   })
   .strict()
 
+export const InvoiceLookupRefundedSchema = z
+  .object({
+    method_id: zUuid,
+    amount: zMoneyNonNeg,
+  })
+  .strict()
+
 export const InvoiceLookupSaleSchema = z
   .object({
     id: zUuid,
@@ -66,10 +77,16 @@ export const InvoiceLookupSaleSchema = z
     business_date: zBusinessDate,
     status: z.enum(SALE_STATUS),
     price_tax_mode: z.enum(PRICE_TAX_MODE),
+    tax_profile: z.enum(TAX_PROFILE).optional(),
+    tax_rate: zPercent.optional(),
+    ppn_rate: zPercent.nullable().optional(),
+    pb1_rate: zPercent.nullable().optional(),
     cash_rounding_unit: zCashRoundingUnit,
     receipt_locale: zReceiptLocale,
     grand_total: zMoneyNonNeg,
     payments: z.array(InvoiceLookupPaymentSummarySchema),
+    credit_note_ids: z.array(zUuid).optional(),
+    refunded_non_cash: z.array(InvoiceLookupRefundedSchema).optional(),
   })
   .strict()
 

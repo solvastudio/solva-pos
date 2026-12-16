@@ -276,6 +276,7 @@ function buildCommandContext(params: {
   receivedAtIso: string
   requestRef: string
   device: SyncDeviceIdentity
+  overrideReturnChecks?: boolean
 }): CommandContext {
   const { cmd } = params
   return {
@@ -288,6 +289,7 @@ function buildCommandContext(params: {
     receivedAtIso: params.receivedAtIso,
     requestRef: params.requestRef,
     device: params.device,
+    overrideReturnChecks: params.overrideReturnChecks,
   }
 }
 
@@ -545,6 +547,7 @@ async function runHandlerAndAck(
     requestRef: string
     startedAt: number
     status?: 'ACKED' | 'ACCEPTED_MANUAL'
+    overrideReturnChecks?: boolean
   },
 ): Promise<Record<string, unknown>> {
   const { handler, cmd, parsedPayload, device } = args
@@ -559,6 +562,7 @@ async function runHandlerAndAck(
     receivedAtIso: args.receivedAtIso,
     requestRef: args.requestRef,
     device,
+    overrideReturnChecks: args.overrideReturnChecks,
   })
 
   const ackResult = await handler.handle(tx, cmdCtx, parsedPayload)
@@ -882,6 +886,7 @@ export interface ProcessCommandAsOptions {
   markStatus?: 'ACKED' | 'ACCEPTED_MANUAL'
   allowReplaceAttention?: boolean
   lockTimeoutMs?: number
+  overrideReturnChecks?: boolean
 }
 
 export interface ProcessCommandAsResult {
@@ -953,6 +958,7 @@ async function claimAndRunCommandAs(
     requestRef: opts.requestRef,
     startedAt: args.startedAt,
     status: opts.markStatus ?? 'ACKED',
+    overrideReturnChecks: opts.overrideReturnChecks,
   })
 
   return {

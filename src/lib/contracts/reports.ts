@@ -278,6 +278,18 @@ export interface OpsNomorKonflikRow {
   readonly customerPhone: string | null
 }
 
+/** An invoice voided although a credit note exists for it (flag VOID_DENGAN_RETUR, BR-INV-005). */
+export interface OpsVoidDenganReturRow {
+  readonly flagId: string
+  readonly outletId: string
+  readonly outletCode: string
+  readonly businessDate: string
+  readonly saleId: string
+  readonly invoiceNo: string
+  readonly totalDue: number
+  readonly customerPhone: string | null
+}
+
 export interface OpsGapInvoiceRow {
   readonly gapId: string
   readonly outletId: string
@@ -391,6 +403,7 @@ export interface OpsReportSections {
   readonly itemNonaktifTarifBeda: readonly OpsFlagLineRow[]
   readonly selisihHitung: readonly OpsSelisihHitungRow[]
   readonly nomorKonflik: readonly OpsNomorKonflikRow[]
+  readonly voidDenganRetur: readonly OpsVoidDenganReturRow[]
   readonly gapInvoice: readonly OpsGapInvoiceRow[]
   readonly attention: readonly OpsAttentionRow[]
   readonly itemTidakTersedia: readonly OpsItemUnavailableRow[]

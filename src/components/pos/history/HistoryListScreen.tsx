@@ -1,30 +1,30 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { CreditNoteRow } from '~/components/pos/history/CreditNoteRow'
+import { SyncChip } from '~/components/pos/history/SyncChip'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
-import { Chip, type ChipStatus } from '~/components/ui/Chip'
+import { Chip } from '~/components/ui/Chip'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
 import { Segmented } from '~/components/ui/Segmented'
+import { useToast } from '~/components/ui/Toast'
 import { ReceiptText, Search, WifiOff } from '~/components/ui/icons'
 import { businessDate, formatMoney, toMoney, type OutletTimezone } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
+import { observeReturnOverview, type ReturnOverview } from '~/pos/data/credit-note.repo'
 import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
 import { observeLocalSales } from '~/pos/data/sale.repo'
 import type { SaleRecord } from '~/pos/db/types'
+import { kickActivePrintQueue } from '~/pos/printing/runtime'
+import { reprintCreditNote } from '~/pos/usecases/print/reprint'
 
 export interface HistoryListScreenProps {
   tenant: string
   bootResult: BootResult
-}
-
-function mapSyncChip(syncStatus: SaleRecord['sync_status']): ChipStatus {
-  if (syncStatus === 'SYNCED') return 'synced'
-  if (syncStatus === 'FAILED') return 'needs_attention'
-  return 'pending'
 }
 
 export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps) {
@@ -32,6 +32,12 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
   const { locale } = useLang()
   const shell = usePosShellActions(tenant, bootResult)
 
+  const { show: showToast } = useToast()
+  const [view, setView] = useState<'SALES' | 'CREDIT_NOTES'>('SALES')
+  const [returns, setReturns] = useState<ReturnOverview>({
+    creditNotes: [],
+    statusBySaleId: new Map(),
+  })
   const [sales, setSales] = useState<SaleRecord[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [dateFilter, setDateFilter] = useState<'TODAY' | 'ALL'>('TODAY')
@@ -49,6 +55,16 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
     const sub = observeLocalSales(shell.db).subscribe({
       next(rows) {
         setSales(rows)
+      },
+    })
+    return () => sub.unsubscribe()
+  }, [shell.db])
+
+  useEffect(() => {
+    if (!shell.db) return
+    const sub = observeReturnOverview(shell.db).subscribe({
+      next(overview) {
+        setReturns(overview)
       },
     })
     return () => sub.unsubscribe()
@@ -76,8 +92,26 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
     })
   }, [sales, dateFilter, todayBusinessDate, statusFilter, searchQuery, shell.staffMap])
 
+  const filteredCreditNotes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    return returns.creditNotes.filter((cn) => {
+      if (dateFilter === 'TODAY' && cn.business_date !== todayBusinessDate) return false
+      if (q.length === 0) return true
+      return (
+        cn.cn_no.toLowerCase().includes(q) || cn.original_invoice_no.toLowerCase().includes(q)
+      )
+    })
+  }, [returns.creditNotes, dateFilter, todayBusinessDate, searchQuery])
+
+  async function handleReprintCreditNote(creditNoteId: string) {
+    if (!shell.db) return
+    await reprintCreditNote(shell.db, creditNoteId)
+    void kickActivePrintQueue()
+    showToast({ tone: 'info', message: t('pos.history.reprintQueued') })
+  }
+
   const trimmedQuery = searchQuery.trim()
-  const showRemoteCta = trimmedQuery.length >= 4 && filteredSales.length === 0
+  const showRemoteCta = view === 'SALES' && trimmedQuery.length >= 4 && filteredSales.length === 0
 
   async function handleRemoteLookup() {
     if (!shell.db || !trimmedQuery) return
@@ -125,6 +159,16 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
           </Button>
         </div>
 
+        <Segmented
+          ariaLabel={t('pos.history.viewLabel')}
+          value={view}
+          onChange={(v) => setView(v as 'SALES' | 'CREDIT_NOTES')}
+          options={[
+            { value: 'SALES', label: t('pos.history.viewSales') },
+            { value: 'CREDIT_NOTES', label: t('pos.history.viewCreditNotes') },
+          ]}
+        />
+
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative flex-1">
             <Input
@@ -149,17 +193,19 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
             ]}
           />
 
-          <Segmented
-            ariaLabel={t('pos.history.filterAllStatus')}
-            size="sm"
-            value={statusFilter}
-            onChange={(v) => setStatusFilter(v as 'ALL' | 'PAID' | 'VOID')}
-            options={[
-              { value: 'ALL', label: t('pos.history.filterAllStatus') },
-              { value: 'PAID', label: t('pos.history.filterPaid') },
-              { value: 'VOID', label: t('pos.history.filterVoid') },
-            ]}
-          />
+          {view === 'SALES' ? (
+            <Segmented
+              ariaLabel={t('pos.history.filterAllStatus')}
+              size="sm"
+              value={statusFilter}
+              onChange={(v) => setStatusFilter(v as 'ALL' | 'PAID' | 'VOID')}
+              options={[
+                { value: 'ALL', label: t('pos.history.filterAllStatus') },
+                { value: 'PAID', label: t('pos.history.filterPaid') },
+                { value: 'VOID', label: t('pos.history.filterVoid') },
+              ]}
+            />
+          ) : null}
         </div>
 
         {showRemoteCta ? (
@@ -193,7 +239,27 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
         ) : null}
 
         <h2 className="sr-only">{t('pos.history.summaryHeading')}</h2>
-        {filteredSales.length === 0 ? (
+        {view === 'CREDIT_NOTES' ? (
+          filteredCreditNotes.length === 0 ? (
+            <EmptyState
+              icon={<ReceiptText className="size-12" />}
+              title={t('pos.history.creditNotesEmptyTitle')}
+              description={t('pos.history.creditNotesEmptyDesc')}
+            />
+          ) : (
+            <div className="flex flex-col gap-2">
+              {filteredCreditNotes.map((cn) => (
+                <Card key={cn.id} className="p-4">
+                  <CreditNoteRow
+                    creditNote={cn}
+                    timeZone={shell.outlet?.timezone}
+                    onReprint={() => void handleReprintCreditNote(cn.id)}
+                  />
+                </Card>
+              ))}
+            </div>
+          )
+        ) : filteredSales.length === 0 ? (
           <EmptyState
             icon={<ReceiptText className="size-12" />}
             title={t('pos.history.emptyTitle')}
@@ -203,12 +269,6 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
           <div className="flex flex-col gap-2">
             {filteredSales.map((sale) => {
               const cashierName = shell.staffMap.get(sale.created_by) ?? sale.created_by
-              const syncLabel =
-                sale.sync_status === 'SYNCED'
-                  ? t('pos.history.syncSynced')
-                  : sale.sync_status === 'FAILED'
-                    ? t('pos.history.syncAttention')
-                    : t('pos.history.syncPending')
               return (
                 <Card
                   key={sale.id}
@@ -238,7 +298,17 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
                       {sale.status === 'VOID' ? (
                         <Chip status="void" label={t('pos.history.filterVoid')} />
                       ) : null}
-                      <Chip status={mapSyncChip(sale.sync_status)} label={syncLabel} />
+                      {returns.statusBySaleId.has(sale.id) ? (
+                        <Chip
+                          status="tag"
+                          label={
+                            returns.statusBySaleId.get(sale.id) === 'FULL'
+                              ? t('pos.history.returnFull')
+                              : t('pos.history.returnPartial')
+                          }
+                        />
+                      ) : null}
+                      <SyncChip status={sale.sync_status} />
                       <span className="font-mono text-label font-semibold text-ink">
                         {formatMoney(toMoney(sale.total_due), locale)}
                       </span>

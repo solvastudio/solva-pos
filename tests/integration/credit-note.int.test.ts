@@ -17,7 +17,7 @@ import {
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
-import { processPush, type SyncDeviceIdentity } from '~/modules/sync/public'
+import { acceptManual, processPush, type SyncAdminActor, type SyncDeviceIdentity } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
@@ -907,7 +907,7 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
     const voidReturnRes = rVoidReturn.results[0]!
     expect(voidReturnRes.outcome).toBe('ATTENTION')
     if (voidReturnRes.outcome === 'ATTENTION') {
-      expect(voidReturnRes.reason_code).toBe('VALIDATION_FAILED')
+      expect(voidReturnRes.reason_code).toBe('RETURN_ORIGINAL_VOID')
     }
 
     // V-23: 2026-08-31 -> 2026-12-01 exceeds 3 calendar months -> ATTENTION VALIDATION_FAILED
@@ -996,7 +996,7 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
     const tooLateRes = rTooLate.results[0]!
     expect(tooLateRes.outcome).toBe('ATTENTION')
     if (tooLateRes.outcome === 'ATTENTION') {
-      expect(tooLateRes.reason_code).toBe('VALIDATION_FAILED')
+      expect(tooLateRes.reason_code).toBe('RETURN_WINDOW_EXPIRED')
     }
 
     // V-23 boundary: 2026-08-31 -> 2026-11-30 is inclusive boundary -> ACK
@@ -1392,6 +1392,553 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
         `SELECT cost_returned FROM credit_note_line WHERE credit_note_id = '${cnId}'`,
       )
       expect(cnLines.rows).toEqual([{ cost_returned: null }])
+    })
+  })
+
+  it('flags VOID_DENGAN_RETUR when VoidSale arrives for an invoice that already has a credit note (BR-INV-005)', async () => {
+    const env = await setupCnEnv(uniqueSlug('cn-void'))
+    const shiftId = idGen.newId()
+    const saleId = idGen.newId()
+    const saleLineId = idGen.newId()
+    const cnId = idGen.newId()
+
+    const rSetup = await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T09:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: shiftId,
+            type: 'OpenShift',
+            schema_version: 1,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: '2026-11-20T08:00:00.000Z',
+            payload: {
+              shift: {
+                id: shiftId,
+                created_by: env.actor.appUserId,
+                created_at_device: '2026-11-20T08:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T08:00:00.000Z',
+                business_date: '2026-11-20',
+                opening_cash: 100_000,
+              },
+            },
+          },
+          makeSaleEnvelope(env, {
+            saleId,
+            saleLineId,
+            shiftId,
+            deviceSeq: 2,
+            businessDate: '2026-11-20',
+            occurredAt: '2026-11-20T09:00:00.000Z',
+            invoiceSeq: 1,
+            qty: '2',
+            unitPrice: 10_000,
+          }),
+          {
+            id: cnId,
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 3,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T09:30:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnId,
+                shift_id: shiftId,
+                created_by: env.actor.appUserId,
+                approved_by: env.supId,
+                created_at_device: '2026-11-20T09:30:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T09:30:00.000Z',
+                business_date: '2026-11-20',
+                cn_no: formatInvoiceNo({
+                  prefix: 'OUT01-POS01',
+                  kind: 'CREDIT_NOTE',
+                  period: '1126',
+                  seq: 1,
+                }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: '1126',
+                cn_seq: 1,
+                original_sale_id: saleId,
+                original_invoice_no: formatInvoiceNo({
+                  prefix: 'OUT01-POS01',
+                  kind: 'INVOICE',
+                  period: '1126',
+                  seq: 1,
+                }),
+                reason_code: 'DEFECTIVE',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: 9_009,
+                service_total: 0,
+                tax_total: 991,
+                refund_gross: 10_000,
+                rounding: 0,
+              },
+              lines: [
+                {
+                  id: idGen.newId(),
+                  line_no: 1,
+                  sale_line_id: saleLineId,
+                  qty_returned: '1.0000',
+                  qty_returned_base: '1.0000',
+                  refund_net: 9_009,
+                  refund_service: 0,
+                  refund_tax: 991,
+                  is_final_return: false,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: env.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: 10_000,
+                  reference: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-void-setup' },
+    )
+    expect(rSetup.results.map((r) => r.outcome)).toEqual(['ACK', 'ACK', 'ACK'])
+
+    const voidCmdId = idGen.newId()
+    const rVoid = await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T10:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: voidCmdId,
+            type: 'VoidSale',
+            schema_version: 1,
+            device_seq: 4,
+            depends_on: [],
+            created_at_device: '2026-11-20T10:00:00.000Z',
+            payload: {
+              sale_id: saleId,
+              voided_at: '2026-11-20T10:00:00.000Z',
+              voided_by: env.actor.appUserId,
+              void_approved_by: env.supId,
+              reason_code: 'MISTAKE',
+              reason_text: 'Offline void after a return',
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-void-push' },
+    )
+    expect(rVoid.results[0]!.outcome).toBe('ACK')
+
+    await withTenant(env.tenantId, async (tx) => {
+      const flagRows = await tx.execute<{
+        flag_code: string
+        entity_type: string
+        entity_id: string
+      }>(
+        `SELECT flag_code, entity_type, entity_id FROM data_flag WHERE entity_type = 'SALE' AND entity_id = '${saleId}' AND flag_code = 'VOID_DENGAN_RETUR'`,
+      )
+      expect(flagRows.rows).toEqual([
+        {
+          flag_code: 'VOID_DENGAN_RETUR',
+          entity_type: 'SALE',
+          entity_id: saleId,
+        },
+      ])
+    })
+  })
+
+  it('manually accepts RETURN_EXCEEDS_QTY only with a note and records credit note + resolution_note (BR-RTR-012)', async () => {
+    const env = await setupCnEnv(uniqueSlug('cn-man-qty'))
+    const shiftId = idGen.newId()
+    const saleId = idGen.newId()
+    const saleLineId = idGen.newId()
+    const cnOkId = idGen.newId()
+    const cnExceedCmdId = idGen.newId()
+    const cnExceedId = idGen.newId()
+
+    await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T09:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: shiftId,
+            type: 'OpenShift',
+            schema_version: 1,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: '2026-11-20T08:00:00.000Z',
+            payload: {
+              shift: {
+                id: shiftId,
+                created_by: env.actor.appUserId,
+                created_at_device: '2026-11-20T08:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T08:00:00.000Z',
+                business_date: '2026-11-20',
+                opening_cash: 100_000,
+              },
+            },
+          },
+          makeSaleEnvelope(env, {
+            saleId,
+            saleLineId,
+            shiftId,
+            deviceSeq: 2,
+            businessDate: '2026-11-20',
+            occurredAt: '2026-11-20T09:00:00.000Z',
+            invoiceSeq: 1,
+            qty: '1',
+            unitPrice: 10_000,
+          }),
+          {
+            id: cnOkId,
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 3,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T09:15:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnOkId,
+                shift_id: shiftId,
+                created_by: env.actor.appUserId,
+                approved_by: env.supId,
+                created_at_device: '2026-11-20T09:15:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T09:15:00.000Z',
+                business_date: '2026-11-20',
+                cn_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'CREDIT_NOTE', period: '1126', seq: 1 }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: '1126',
+                cn_seq: 1,
+                original_sale_id: saleId,
+                original_invoice_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period: '1126', seq: 1 }),
+                reason_code: 'DEFECTIVE',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: 10_000,
+                service_total: 0,
+                tax_total: 1_100,
+                refund_gross: 11_100,
+                rounding: 0,
+              },
+              lines: [
+                {
+                  id: idGen.newId(),
+                  line_no: 1,
+                  sale_line_id: saleLineId,
+                  qty_returned: '1.0000',
+                  qty_returned_base: '1.0000',
+                  refund_net: 10_000,
+                  refund_service: 0,
+                  refund_tax: 1_100,
+                  is_final_return: true,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: env.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: 11_100,
+                  reference: null,
+                },
+              ],
+            },
+          },
+          {
+            id: cnExceedCmdId,
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 4,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T09:20:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnExceedId,
+                shift_id: shiftId,
+                created_by: env.actor.appUserId,
+                approved_by: env.supId,
+                created_at_device: '2026-11-20T09:20:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T09:20:00.000Z',
+                business_date: '2026-11-20',
+                cn_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'CREDIT_NOTE', period: '1126', seq: 2 }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: '1126',
+                cn_seq: 2,
+                original_sale_id: saleId,
+                original_invoice_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period: '1126', seq: 1 }),
+                reason_code: 'DEFECTIVE',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: 10_000,
+                service_total: 0,
+                tax_total: 1_100,
+                refund_gross: 11_100,
+                rounding: 0,
+              },
+              lines: [
+                {
+                  id: idGen.newId(),
+                  line_no: 1,
+                  sale_line_id: saleLineId,
+                  qty_returned: '1.0000',
+                  qty_returned_base: '1.0000',
+                  refund_net: 10_000,
+                  refund_service: 0,
+                  refund_tax: 1_100,
+                  is_final_return: true,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: env.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: 11_100,
+                  reference: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-man-qty' },
+    )
+
+    const itemId = await withTenant(env.tenantId, async (tx) => {
+      const rows = await tx.execute<{ id: string; reason_code: string }>(
+        `SELECT id, reason_code FROM attention_item WHERE command_id = '${cnExceedCmdId}'`,
+      )
+      expect(rows.rows[0]?.reason_code).toBe('RETURN_EXCEEDS_QTY')
+      return rows.rows[0]!.id
+    })
+
+    const syncActor: SyncAdminActor = {
+      tenantId: env.tenantId,
+      appUserId: env.actor.appUserId,
+      outletIds: null,
+      permissions: new Set(['user.manage']),
+    }
+
+    await expect(acceptManual(syncActor, itemId)).rejects.toThrow()
+    const accepted = await acceptManual(syncActor, itemId, { note: 'Uang sudah diserahkan' })
+    expect(accepted).toEqual({ id: itemId, status: 'ACCEPTED', replay: false })
+
+    await withTenant(env.tenantId, async (tx) => {
+      const cns = await tx.execute<{ id: string }>(
+        `SELECT id FROM credit_note WHERE id = '${cnExceedId}'`,
+      )
+      expect(cns.rows).toHaveLength(1)
+      const att = await tx.execute<{ resolution_note: string | null }>(
+        `SELECT resolution_note FROM attention_item WHERE id = '${itemId}'`,
+      )
+      expect(att.rows[0]?.resolution_note).toBe('Uang sudah diserahkan')
+      // A manager accepted the excess knowingly: it is not a calculation discrepancy.
+      const flags = await tx.execute(
+        `SELECT 1 FROM data_flag WHERE entity_id = '${cnExceedId}' AND flag_code = 'SELISIH_HITUNG'`,
+      )
+      expect(flags.rows).toHaveLength(0)
+    })
+  })
+
+  it('manually accepts RETURN_ORIGINAL_VOID as money-only without RETURN_IN or cost_returned (BR-RTR-012)', async () => {
+    const env = await setupCnEnv(uniqueSlug('cn-man-void'))
+    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
+    const shiftId = idGen.newId()
+    const saleId = idGen.newId()
+    const saleLineId = idGen.newId()
+    const cnCmdId = idGen.newId()
+    const cnId = idGen.newId()
+    const cnLineId = idGen.newId()
+
+    await processPush(
+      env.syncDevice,
+      {
+        sent_at_device: '2026-11-20T09:00:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: shiftId,
+            type: 'OpenShift',
+            schema_version: 1,
+            device_seq: 1,
+            depends_on: [],
+            created_at_device: '2026-11-20T08:00:00.000Z',
+            payload: {
+              shift: {
+                id: shiftId,
+                created_by: env.actor.appUserId,
+                created_at_device: '2026-11-20T08:00:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T08:00:00.000Z',
+                business_date: '2026-11-20',
+                opening_cash: 100_000,
+              },
+            },
+          },
+          makeSaleEnvelope(env, {
+            saleId,
+            saleLineId,
+            shiftId,
+            deviceSeq: 2,
+            businessDate: '2026-11-20',
+            occurredAt: '2026-11-20T09:00:00.000Z',
+            invoiceSeq: 1,
+            qty: '1',
+            unitPrice: 10_000,
+          }),
+          {
+            id: idGen.newId(),
+            type: 'VoidSale',
+            schema_version: 1,
+            device_seq: 3,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T09:10:00.000Z',
+            payload: {
+              sale_id: saleId,
+              voided_at: '2026-11-20T09:10:00.000Z',
+              voided_by: env.actor.appUserId,
+              void_approved_by: env.supId,
+              reason_code: 'MISTAKE',
+              reason_text: 'Voided before offline return arrived',
+            },
+          },
+          {
+            id: cnCmdId,
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 4,
+            depends_on: [saleId],
+            created_at_device: '2026-11-20T09:20:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnId,
+                shift_id: shiftId,
+                created_by: env.actor.appUserId,
+                approved_by: env.supId,
+                created_at_device: '2026-11-20T09:20:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T09:20:00.000Z',
+                business_date: '2026-11-20',
+                cn_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'CREDIT_NOTE', period: '1126', seq: 1 }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: '1126',
+                cn_seq: 1,
+                original_sale_id: saleId,
+                original_invoice_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period: '1126', seq: 1 }),
+                reason_code: 'DEFECTIVE',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: 10_000,
+                service_total: 0,
+                tax_total: 1_100,
+                refund_gross: 11_100,
+                rounding: 0,
+              },
+              lines: [
+                {
+                  id: cnLineId,
+                  line_no: 1,
+                  sale_line_id: saleLineId,
+                  qty_returned: '1.0000',
+                  qty_returned_base: '1.0000',
+                  refund_net: 10_000,
+                  refund_service: 0,
+                  refund_tax: 1_100,
+                  is_final_return: true,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: env.cashMethodId,
+                  method_code: 'CASH',
+                  method_name: 'Tunai',
+                  method_kind: 'CASH',
+                  amount_applied: 11_100,
+                  reference: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'cn-man-void' },
+    )
+
+    const itemId = await withTenant(env.tenantId, async (tx) => {
+      const rows = await tx.execute<{ id: string; reason_code: string }>(
+        `SELECT id, reason_code FROM attention_item WHERE command_id = '${cnCmdId}'`,
+      )
+      expect(rows.rows[0]?.reason_code).toBe('RETURN_ORIGINAL_VOID')
+      return rows.rows[0]!.id
+    })
+
+    const syncActor: SyncAdminActor = {
+      tenantId: env.tenantId,
+      appUserId: env.actor.appUserId,
+      outletIds: null,
+      permissions: new Set(['user.manage']),
+    }
+    // A non-return rejection (e.g. revoked device) must also skip the return checks, with a note.
+    await withTenant(env.tenantId, async (tx) => {
+      await tx.execute(
+        `UPDATE attention_item SET reason_class = 'AUTHORIZATION', reason_code = 'DEVICE_REVOKED' WHERE id = '${itemId}'`,
+      )
+    })
+    await expect(acceptManual(syncActor, itemId)).rejects.toThrow(/note/)
+    const accepted = await acceptManual(syncActor, itemId, { note: 'Refund sudah dibayar kasir' })
+    expect(accepted).toEqual({ id: itemId, status: 'ACCEPTED', replay: false })
+
+    await withTenant(env.tenantId, async (tx) => {
+      const cns = await tx.execute<{ id: string }>(
+        `SELECT id FROM credit_note WHERE id = '${cnId}'`,
+      )
+      expect(cns.rows).toHaveLength(1)
+      const cnLines = await tx.execute<{ cost_returned: number | null }>(
+        `SELECT cost_returned FROM credit_note_line WHERE id = '${cnLineId}'`,
+      )
+      expect(cnLines.rows).toEqual([{ cost_returned: null }])
+      const moves = await tx.execute(
+        `SELECT id FROM stock_movement WHERE source_type = 'CREDIT_NOTE_LINE' AND source_id = '${cnLineId}'`,
+      )
+      expect(moves.rows).toEqual([])
     })
   })
 })

@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import type { PushCommandEnvelope } from '~/lib/contracts'
+import { RETURN_OVERRIDE_REASON_CODES, type PushCommandEnvelope } from '~/lib/contracts'
 import { isUuid } from '~/lib/kernel'
 import { runtimeIdGenerator as attentionIdGen } from '~/lib/runtime-id'
 import { withTenant, withTenantReadOnly } from '~/server/db'
@@ -41,7 +41,8 @@ function assertAttentionPermission(actor: SyncAdminActor, outletId?: string | nu
 
 export function canAcceptManualReason(reasonClass: string, reasonCode: string): boolean {
   if (reasonClass === 'AUTHORIZATION') return true
-  return reasonClass === 'STRUCTURAL' && reasonCode === 'UNKNOWN_REFERENCE'
+  if (reasonClass !== 'STRUCTURAL') return false
+  return reasonCode === 'UNKNOWN_REFERENCE' || RETURN_OVERRIDE_REASON_CODES.includes(reasonCode)
 }
 
 /**
@@ -149,7 +150,7 @@ export async function listAttention(
 export async function acceptManual(
   actor: SyncAdminActor,
   itemId: string,
-  deps?: { nowIso?: () => string; requestRef?: string },
+  deps?: { nowIso?: () => string; requestRef?: string; note?: string },
 ): Promise<{ id: string; status: 'ACCEPTED'; replay: boolean }> {
   assertAttentionPermission(actor)
   if (!isUuid(itemId)) {
@@ -177,6 +178,13 @@ export async function acceptManual(
         'VALIDATION_FAILED',
         `Reason ${item.reasonCode} cannot be accepted manually; dismiss or escalate`,
       )
+    }
+
+    // Whatever the rejection reason, the money is already out: skip the return checks (BR-RTR-012).
+    const isReturn = item.commandType === 'FinalizeCreditNote'
+    const note = deps?.note?.trim() ?? ''
+    if (isReturn && (note.length === 0 || note.length > 500)) {
+      throw new AppError('VALIDATION_FAILED', 'A note (1..500 chars) is required to accept a return')
     }
 
     const identity: SyncDeviceIdentity = {
@@ -213,6 +221,7 @@ export async function acceptManual(
         requestRef: item.requestRef ?? requestRef,
         markStatus: 'ACCEPTED_MANUAL',
         allowReplaceAttention: true,
+        overrideReturnChecks: isReturn,
       })
     } catch (err) {
       if (err instanceof CommandRejected) {
@@ -223,6 +232,7 @@ export async function acceptManual(
 
     await updateAttentionStatus(tx, actor.tenantId, item.id, {
       status: 'ACCEPTED',
+      ...(note ? { resolutionNote: note } : {}),
       resolvedBy: actor.appUserId,
       resolvedAt: nowIso,
       updatedAt: nowIso,
@@ -241,6 +251,7 @@ export async function acceptManual(
           deviceId: item.deviceId,
           commandId: item.commandId,
           reasonCode: item.reasonCode,
+          reasonText: note || null,
           actorUserId: actor.appUserId,
           occurredAt: nowIso,
           beforeData: { status: item.status, reason_code: item.reasonCode },

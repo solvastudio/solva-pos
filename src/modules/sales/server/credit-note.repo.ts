@@ -243,6 +243,26 @@ export async function loadSaleLineStockInfo(
   return out
 }
 
+/** Refund rows of every credit note already received for a sale (BR-RTR-007, BR-RTR-011). */
+export async function listCreditNoteRefundsForSale(tx: TenantTx, tenantId: string, saleId: string) {
+  return tx
+    .select({
+      creditNoteId: creditNote.id,
+      methodId: creditNoteRefund.methodId,
+      methodKind: creditNoteRefund.methodKind,
+      amountApplied: creditNoteRefund.amountApplied,
+    })
+    .from(creditNote)
+    .innerJoin(
+      creditNoteRefund,
+      and(
+        eq(creditNoteRefund.tenantId, creditNote.tenantId),
+        eq(creditNoteRefund.creditNoteId, creditNote.id),
+      ),
+    )
+    .where(and(eq(creditNote.tenantId, tenantId), eq(creditNote.originalSaleId, saleId)))
+}
+
 /** Writes `credit_note_line.cost_returned` (set-based). NULL for dispositions that return no COGS. */
 export async function persistCreditNoteCosts(
   tx: TenantTx,

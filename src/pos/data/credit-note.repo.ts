@@ -1,4 +1,5 @@
-import type { Table } from 'dexie'
+import { liveQuery, type Observable, type Table } from 'dexie'
+import { returnStatusOf, type ReturnStatus } from '../domain/return-status'
 import {
   SCHEMA_VERSION,
   type AppendAuditPayloadV1,
@@ -40,16 +41,19 @@ export async function getCreditNoteWithDetails(
   }
 }
 
-/** Credit notes the server may not know about yet. */
-export async function listUnsyncedCreditNoteIds(db: SolvaDb): Promise<Set<string>> {
-  const ids = await db.credit_note.filter((c) => c.sync_status !== 'SYNCED').primaryKeys()
-  return new Set(ids)
+/** Credit notes this device issued for one sale, oldest first. */
+export async function listCreditNotesBySale(
+  db: SolvaDb,
+  saleId: string,
+): Promise<CreditNoteRecord[]> {
+  const rows = await db.credit_note.where('original_sale_id').equals(saleId).toArray()
+  return rows.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
 }
 
 export async function getLocalReturnedSumsBySaleLine(
   db: SolvaDb,
   saleLineIds: readonly string[],
-  onlyCreditNoteIds?: ReadonlySet<string>,
+  excludeCreditNoteIds?: ReadonlySet<string>,
 ): Promise<
   Map<string, { qty: string; net: number; sc: number; tax: number }>
 > {
@@ -61,7 +65,7 @@ export async function getLocalReturnedSumsBySaleLine(
     .toArray()
 
   for (const row of rows) {
-    if (onlyCreditNoteIds && !onlyCreditNoteIds.has(row.credit_note_id)) continue
+    if (excludeCreditNoteIds?.has(row.credit_note_id)) continue
     const prev = out.get(row.sale_line_id)
     if (!prev) {
       out.set(row.sale_line_id, {
@@ -82,11 +86,64 @@ export async function getLocalReturnedSumsBySaleLine(
   return out
 }
 
+/**
+ * Local non-cash refunds per method on the given sale lines, skipping credit notes the caller
+ * already counted (BR-RTR-007).
+ */
+export async function getLocalNonCashRefunds(
+  db: SolvaDb,
+  saleLineIds: readonly string[],
+  excludeCreditNoteIds?: ReadonlySet<string>,
+): Promise<{ creditNoteIds: string[]; byMethod: Map<string, number> }> {
+  const lines = await db.credit_note_line.where('sale_line_id').anyOf([...saleLineIds]).toArray()
+  const creditNoteIds = [...new Set(lines.map((l) => l.credit_note_id))].filter(
+    (id) => !excludeCreditNoteIds?.has(id),
+  )
+  const refunds = await db.credit_note_refund.where('credit_note_id').anyOf(creditNoteIds).toArray()
+  const byMethod = new Map<string, number>()
+  for (const r of refunds) {
+    if (r.method_kind !== 'NON_CASH') continue
+    byMethod.set(r.method_id, (byMethod.get(r.method_id) ?? 0) + r.amount_applied)
+  }
+  return { creditNoteIds, byMethod }
+}
+
 export async function listCreditNoteRefundsForShift(
   db: SolvaDb,
   shiftId: string,
 ): Promise<CreditNoteRefundRecord[]> {
   return db.credit_note_refund.where('shift_id').equals(shiftId).toArray()
+}
+
+export interface ReturnOverview {
+  /** Newest first. */
+  creditNotes: CreditNoteRecord[]
+  statusBySaleId: Map<string, ReturnStatus>
+}
+
+async function readReturnOverview(db: SolvaDb): Promise<ReturnOverview> {
+  const creditNotes = (await db.credit_note.toArray()).sort((a, b) =>
+    b.occurred_at.localeCompare(a.occurred_at),
+  )
+  const saleIds = [...new Set(creditNotes.map((c) => c.original_sale_id))]
+  const saleLines = await db.sale_line.where('sale_id').anyOf(saleIds).toArray()
+  const returned = await getLocalReturnedSumsBySaleLine(
+    db,
+    saleLines.map((l) => l.id),
+  )
+  const statusBySaleId = new Map<string, ReturnStatus>()
+  for (const saleId of saleIds) {
+    const status = returnStatusOf(
+      saleLines.filter((l) => l.sale_id === saleId),
+      returned,
+    )
+    if (status) statusBySaleId.set(saleId, status)
+  }
+  return { creditNotes, statusBySaleId }
+}
+
+export function observeReturnOverview(db: SolvaDb): Observable<ReturnOverview> {
+  return liveQuery(() => readReturnOverview(db))
 }
 
 export interface AtomicCreditNoteTxInput {

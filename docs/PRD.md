@@ -6,6 +6,7 @@
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
 | Status dokumen | **Draft 1.20 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
 | Tanggal | 2026-12-16 |
+| Revisi 1.22 | **Retur dan void (keputusan user 2026-12-16, KEP-39)**: invoice bernota kredit tidak dapat di-void (BR-INV-005); semua retur wajib shift terbuka (BR-SHF-010); refund metode asal dibatasi nominal non-tunai yang dibayar, sisanya tunai (BR-RTR-007); nota kredit terlihat dan dapat dicetak ulang di POS (BR-RTR-010); cek server sebelum retur/void (BR-RTR-011); terima manual tiga penolakan retur oleh manager dengan catatan wajib (BR-RTR-012). EC-219..EC-222, V-85, FR-RTR-008..010. |
 | Revisi 1.21 | **Isi struk pada harga inklusif (keputusan user 2026-12-16)**: rincian pajak tampil di bawah total (BR-PRN-007). |
 | Revisi 1.20 | **Bobot diskon bill nominal saat split (keputusan user 2026-12-13, KEP-38)**: dibagi menurut neto tiap anak setelah diskon baris, bukan gross (BR-SPL-004) |
 | Revisi 1.19 | **Penjaga perubahan pengaturan outlet, snapshot zona waktu, dan PPN+PB1 dalam satu outlet (keputusan user 2026-12-08..12, KEP-36, KEP-37)**: perubahan zona waktu, jam potong, mode harga pajak, profil pajak, service charge, dan pembulatan kas ditolak selama outlet punya shift atau bill terbuka (`OUTLET_IN_OPERATION`, BR-TEN-016); perubahan pajak kategori/produk ditolak selama tenant punya shift/bill terbuka (BR-TEN-017); zona waktu outlet disalin ke setiap dokumen bertanggal (BR-TIM-007..010); profil pajak baru `PPN_PB1` — satu item satu pajak, pajak diatur di kategori dan dapat ditimpa produk, service charge hanya atas item PB1 (BR-TAX-011..018, BR-CAT-052..053, BR-SPL-025); OQ-01(c)/AS-09 terjawab sebagian (kebenaran hukum belum dikonfirmasi akuntan). EC-207..EC-218, V-79..V-84, FR-TNT-006..007, FR-CAT-036. |
@@ -1458,7 +1459,7 @@ S2 = 117.450 · SC = 5.873 · B = 123.323 · PB1 diekstrak = R(123.323 × 10/110
 
 **BR-INV-004 — Nomor dialokasikan saat finalisasi, atomik (`DIUSULKAN`).** Nomor **tidak** diberikan saat keranjang/open bill dibuat, melainkan saat bayar sukses. Dalam **satu transaksi IndexedDB** device menyimpan: kenaikan counter, `sale`, `sale_line`, `sale_payment`, perintah outbox, dan `print_job`. Jika proses gagal/crash di tengah, transaksi IndexedDB di-rollback → nomor **tidak terpakai** → tidak ada celah. Keranjang yang dibatalkan sebelum bayar **tidak** mengonsumsi nomor.
 
-**BR-INV-005 — Void tidak menghapus nomor (`DISEPAKATI`).** Void mengubah status invoice menjadi **`VOID`**; nomor tetap terpakai dan **tidak pernah dihapus**. Syarat void (`DISEPAKATI`, OQ-11 terjawab): (1) **seluruh** invoice (void parsial dilarang, BR-RTR-005); (2) hanya selama **shift tempat invoice dibuat masih terbuka** di register yang sama; (3) PIN supervisor; (4) alasan wajib; (5) efek dibalik: pembayaran (kas), stok (movement balik **pada biaya snapshot** penjualan itu). Setelah shift ditutup, koreksi hanya melalui **retur/nota kredit**.
+**BR-INV-005 — Void tidak menghapus nomor (`DISEPAKATI`).** Void mengubah status invoice menjadi **`VOID`**; nomor tetap terpakai dan **tidak pernah dihapus**. Syarat void (`DISEPAKATI`, OQ-11 terjawab): (1) **seluruh** invoice (void parsial dilarang, BR-RTR-005); (2) hanya selama **shift tempat invoice dibuat masih terbuka** di register yang sama; (3) PIN supervisor; (4) alasan wajib; (5) efek dibalik: pembayaran (kas), stok (movement balik **pada biaya snapshot** penjualan itu). (6) invoice yang sudah punya **nota kredit tidak dapat di-void** di POS (`DISEPAKATI`, user 2026-12-16); koreksi lanjutan memakai retur. Bila void seperti itu tetap sampai ke server (mis. device tidak tahu ada retur dari register lain saat offline), ia **diterima sebagai fakta** dan invoice diberi flag `VOID_DENGAN_RETUR` yang tampil di Laporan Operasional (R-04). Setelah shift ditutup, koreksi hanya melalui **retur/nota kredit**.
 
 **BR-INV-006 — Pencatatan nomor tertinggi (`DISEPAKATI`).** Server mencatat **nomor tertinggi yang diterima per register per periode `MMYY`** (`last_invoice_seq_received`) dan himpunan nomor yang diterima.
 
@@ -1501,7 +1502,7 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 
 **BR-SHF-009 — Tutup shift darurat (`DISEPAKATI`, OQ-15 terjawab).** Bila device hilang/rusak dan shift tidak pernah tertutup, manager (online) dapat **menutup shift darurat** (`FORCE_CLOSED`) dengan memasukkan hitungan kas manual + alasan; dicatat audit. Ini hanya untuk **shift**, tidak terkait larangan tutup paksa **open bill** (BR-FNB-004).
 
-**BR-SHF-010 — Tanpa shift tidak ada transaksi (`DIUSULKAN`).** Checkout, pembuatan open bill, pembayaran, retur dengan refund tunai, dan kas masuk/keluar mensyaratkan shift terbuka pada register itu. **Pengecualian (`DISEPAKATI`, BR-FNB-011):** register berjenis **`PELAYAN`** tidak memerlukan shift untuk membuat/mengubah open bill, void item, pra-bill, dan serah-terima; register `PELAYAN` tidak memiliki shift, pembayaran, kas, maupun retur. Pembayaran bill yang diterima dari serah-terima tetap butuh shift terbuka di register kasir penerima.
+**BR-SHF-010 — Tanpa shift tidak ada transaksi (`DIUSULKAN`).** Checkout, pembuatan open bill, pembayaran, retur (**semua** metode refund, `DISEPAKATI`, user 2026-12-16), dan kas masuk/keluar mensyaratkan shift terbuka pada register itu. **Pengecualian (`DISEPAKATI`, BR-FNB-011):** register berjenis **`PELAYAN`** tidak memerlukan shift untuk membuat/mengubah open bill, void item, pra-bill, dan serah-terima; register `PELAYAN` tidak memiliki shift, pembayaran, kas, maupun retur. Pembayaran bill yang diterima dari serah-terima tetap butuh shift terbuka di register kasir penerima.
 
 ### 7.8 Retur, Refund & Nota Kredit (KEP-04)
 
@@ -1520,12 +1521,18 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 *Contoh 1 (dari Bab 7.4 Contoh 1 & 5):* Invoice `OUT01-POS02-1126-000123` (total 112.476). Retur **1 dari 3 Susu UHT**: neto baris 48.330 → 48.330 × 1/3 = **16.110**; alokasi pajak 5.316 → 5.316 × 1/3 = **1.772**; refund = 17.882. Refund tunai dibulatkan ke kelipatan Rp100 outlet: **17.900** (rounding +18, dicatat terpisah). Nota kredit `OUT01-POS02-NK-1126-000001`.
 *Contoh 2 (sisa pada retur terakhir):* baris 3 unit bernilai neto Rp10.000. Retur 1 unit = R(3.333,33) = 3.333; retur ke-2 = 3.333; retur ke-3 (terakhir) = 10.000 − 6.666 = **3.334**. Σ = 10.000.
 
-**BR-RTR-007 — Metode & kas (`DISEPAKATI`: tunai atau sesuai metode asal; OQ-19 terjawab).** Refund dapat dibayarkan tunai (dari laci shift berjalan; mengurangi `kas_diharapkan`) atau mengikuti metode non-tunai asal yang dicatat manual. Mensyaratkan shift terbuka (BR-SHF-010).
+**BR-RTR-007 — Metode & kas (`DISEPAKATI`: tunai atau sesuai metode asal; OQ-19 terjawab; pembatasan nominal: user 2026-12-16).** Refund dibayarkan **tunai** (dari laci shift berjalan; mengurangi `kas_diharapkan`) atau mengikuti **metode non-tunai asal** yang dicatat manual. Pada pilihan metode asal, nominal tiap metode non-tunai **tidak melebihi** yang dibayar dengan metode itu dikurangi refund non-tunai sebelumnya; metode diisi menurut urutan pembayaran invoice dan **sisanya tunai**. Pembulatan tunai (BR-TAX-009) hanya berlaku atas **bagian tunai**. Mensyaratkan shift terbuka (BR-SHF-010). *Contoh (V-85):* nilai retur 17.882, sisa QRIS 10.000 → QRIS 10.000 + tunai 7.900 (pembulatan +18), total 17.900.
 
 **BR-RTR-008 — Dampak stok & HPP (`DISEPAKATI`: biaya snapshot penjualan; OQ-07 terjawab).** Per baris nota kredit dipilih **disposisi**: `KEMBALI_STOK` — barang masuk stok **pada biaya snapshot penjualan asal** (nilai = `R(HPP_baris × q/Q)`, retur terakhir mengambil sisa); atau `BUANG` — tidak ada stok masuk (barang rusak/dimusnahkan; nilai persediaan tidak berubah, kerugian tercatat). Default: **retail = `KEMBALI_STOK`**, **menu F&B ber-resep = `BUANG`** (bahan sudah terpakai). Tipe yang menentukan default dan perlakuan server adalah **snapshot tipe pada baris penjualan asal** (BR-CAT-044), bukan tipe produk saat retur: baris bersnapshot `MENU_FNB` berdefault `BUANG`, dan bila kasir tetap memilih `KEMBALI_STOK` tidak ada bahan yang dikembalikan; baris bersnapshot `RETAIL` berdefault `KEMBALI_STOK`.
 *Contoh:* 7 pcs terjual, HPP baris tercatat server **57.458** (lihat Bab 7.11, baris 4). Retur 1 pcs `KEMBALI_STOK` → nilai masuk = R(57.458 × 1/7) = R(8.208,29) = **8.208**; qty +1. Retur seluruh 7 pcs bertahap: retur terakhir mengambil sisa nilai (57.458 − nilai yang sudah masuk). Efek pada saldo: lihat BR-HPP-007.
 
-**BR-RTR-009 — Batasan (`DIUSULKAN`).** Retur kumulatif atas baris ≤ kuantitas terjual; invoice berstatus `VOID` tidak dapat diretur; nota kredit memakai `business_date` saat dibuat; laporan penjualan neto = penjualan − retur menurut `business_date` masing-masing dokumen.
+**BR-RTR-009 — Batasan (`DIUSULKAN`).** Retur kumulatif atas baris ≤ kuantitas terjual; invoice berstatus `VOID` tidak dapat diretur; nota kredit memakai `business_date` saat dibuat; laporan penjualan neto = penjualan − retur menurut `business_date` masing-masing dokumen. Pengecualian hanya lewat terima manual (BR-RTR-012).
+
+**BR-RTR-010 — Nota kredit terlihat di POS (`DISEPAKATI`, user 2026-12-16).** Detail invoice menampilkan nota kredit invoice itu; Riwayat punya tab "Nota Kredit" (termasuk nota atas invoice yang tidak tersimpan di device) dan chip "Retur sebagian"/"Retur penuh" pada invoice, dihitung dari data lokal. Cetak ulang nota kredit boleh oleh kasir siapa saja, tanpa PIN, bertanda "CETAK ULANG" (BR-PRN-002).
+
+**BR-RTR-011 — Cek server sebelum retur dan void (`DISEPAKATI`, user 2026-12-16).** Sebelum retur atau void atas invoice lokal, device yang online bertanya ke server (maksimal **8 detik**) apakah sudah ada nota kredit. Bila offline, gagal, atau lewat batas waktu, proses **tetap jalan** dengan data lokal dan menampilkan "Sisa retur belum diperiksa ke server." Hasil cek (`CHECKED`/`SKIPPED`) disimpan pada data audit `return.created`/`sale.void` (`server_check`). Lookup invoice mengembalikan id nota kredit yang sudah diterima server agar retur lokal tidak terhitung dua kali.
+
+**BR-RTR-012 — Terima manual penolakan retur (`DISEPAKATI`, user 2026-12-16).** Server tetap menolak ke "perlu perhatian" bila qty melebihi sisa (`RETURN_EXCEEDS_QTY`), invoice asal `VOID` (`RETURN_ORIGINAL_VOID`), atau lewat batas 3 bulan (`RETURN_WINDOW_EXPIRED`). Manager (izin `user.manage`, boleh orang yang sama dengan penyetuju PIN) dapat **menerima manual** dengan **catatan wajib** (1..500 karakter). Disposisi kasir diikuti; unit di atas kuantitas terjual masuk stok pada HPP satuan penjualan asal. Untuk invoice `VOID` hanya uang yang dicatat, **tanpa** gerakan stok/HPP (`DIUSULKAN`). Setiap terima manual nota kredit, apa pun alasan penolakannya (mis. perangkat dicabut), mewajibkan catatan, melewati **ketiga** pemeriksaan sekaligus, dan dialognya menyatakan itu; nota yang melebihi kuantitas terjual tidak diberi flag `SELISIH_HITUNG`.
 
 ### 7.9 Autentikasi, Otorisasi & Perangkat (KEP-05)
 
@@ -2140,6 +2147,7 @@ Kembali                 37.500
 
 1. K membuka riwayat transaksi (lokal, ≤ 3 bulan) dan memilih invoice asal. Bila tidak ada di device (register lain / di luar retensi lokal) → **butuh online**; D mengunduh invoice dari SV.
 2. D memeriksa jendela retur 3 bulan kalender dari `business_date` invoice (BR-RTR-003) dan status bukan `VOID`.
+   - Invoice lokal dan online: D lebih dulu memeriksa server (BR-RTR-011). Tanpa shift terbuka retur ditolak (BR-SHF-010).
 3. K memilih baris dan kuantitas retur (≤ sisa belum diretur), alasan, dan disposisi stok per baris (`KEMBALI_STOK`/`BUANG`).
 4. D menghitung nilai retur dari angka tersimpan (BR-RTR-006) dan menampilkan refund.
 5. **Supervisor** memasukkan PIN (verifikasi lokal; audit mencatat penyetuju).
@@ -2152,6 +2160,7 @@ Kembali                 37.500
 ### FLOW-09 — Void Invoice
 
 1. K membuka invoice terakhir/di shift berjalan; D memeriksa bahwa invoice dibuat pada **shift yang masih terbuka** di register ini (BR-INV-005). Selain itu → arahkan ke FLOW-08.
+   - D memeriksa nota kredit (lokal, lalu server; BR-RTR-011). Bila ada, void ditolak (BR-INV-005).
 2. Supervisor memasukkan PIN + alasan.
 3. D mengubah status invoice menjadi `VOID` (nomor tetap), membalik pembayaran pada shift, mengirim perintah `VoidSale`, dan mencatat audit.
 4. SV membuat `SALE_VOID` movement balik pada **biaya snapshot** penjualan itu.
@@ -2241,7 +2250,7 @@ Aturan tambahan: banner pending (BR-SYN-051) tampil selama ada perintah non-ACKE
 ### FLOW-18 — Alur Antrean "Perlu Perhatian"
 
 1. SV menandai perintah gagal struktural/otorisasi → `attention_item` terlihat M di `/admin` (alasan, device, payload ringkas).
-2. M memilih: **terima manual** (koreksi/impor), **abaikan dengan alasan** (tercatat audit), atau **eskalasi ke developer**.
+2. M memilih: **terima manual** (koreksi/impor), **abaikan dengan alasan** (tercatat audit), atau **eskalasi ke developer**. Penolakan retur yang dapat diterima manual mewajibkan catatan (BR-RTR-012).
 3. Perintah yang bergantung (mis. nota kredit untuk invoice yang gagal) dilepas setelah induknya selesai.
 
 ### FLOW-19 — Serah-terima Bill Waiter → Kasir (online)
@@ -2593,6 +2602,10 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-216 | Bagi rata bill campuran PB1+PPN | Menghasilkan baris sintetis per kelompok pajak per bagian (BR-SPL-025) | Bill 3 bagian berisi PB1 + PPN → masing-masing bagian punya baris PB1 dan PPN |
 | EC-217 | Retur sebagian item PPN pada struk campuran | Pajak retur memakai alokasi baris asal (`tax_alloc`); struk retur menampilkan total PB1 dan PPN terpisah | Struk campuran PPN+PB1 → retur item PPN mengembalikan porsi `tax_alloc` baris PPN |
 | EC-218 | Perangkat dengan bundel lama menerima outlet berprofil `PPN_PB1` | Bundel lama memetakan profil tak dikenal ke `NONE` (tidak memungut pajak); aktivasi wajib menunggu semua perangkat diperbarui | Bundel lama tarik `PPN_PB1` → jatuh ke `NONE` sampai diperbarui |
+| EC-219 | Void invoice yang sudah punya nota kredit sampai ke server | Diterima; flag `VOID_DENGAN_RETUR` (BR-INV-005) | Retur di POS02 online, POS01 offline lalu void invoice yang sama |
+| EC-220 | Cek server sebelum retur/void tidak selesai dalam 8 detik | Lanjut dengan data lokal + pesan; `server_check = SKIPPED` (BR-RTR-011) | Server lambat saat pelanggan menunggu |
+| EC-221 | Refund metode asal lebih besar dari sisa non-tunai | Sisa non-tunai dipakai dulu, selebihnya tunai (BR-RTR-007) | V-85 |
+| EC-222 | Retur ditolak server padahal uang sudah diserahkan | Manager terima manual dengan catatan (BR-RTR-012) | Dua register meretur unit terakhir yang sama saat offline |
 
 ---
 
@@ -2758,6 +2771,9 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-RTR-005 | Perhitungan nilai dari angka tersimpan, retur terakhir mengambil sisa | P0 | F3 | 3 unit @10.000 → 3.333 + 3.333 + 3.334 | BR-RTR-006 |
 | FR-RTR-006 | Disposisi stok per baris (`KEMBALI_STOK`/`BUANG`) dan dampak HPP | P1 | F4 | Retur 1 dari 7 → +1 pcs senilai 8.208 | BR-RTR-008 |
 | FR-RTR-007 | Larang void parsial & retur melebihi kuantitas | P0 | F3 | Retur ke-4 atas baris 3 unit ditolak | BR-RTR-005/009 |
+| FR-RTR-008 | Nota kredit terlihat di POS dan dapat dicetak ulang | P1 | F4 | Tab "Nota Kredit" menampilkan nota atas invoice register lain | BR-RTR-010 |
+| FR-RTR-009 | Cek server sebelum retur/void dengan batas 8 detik | P1 | F4 | Offline → tetap bisa retur invoice lokal | BR-RTR-011 |
+| FR-RTR-010 | Terima manual penolakan retur dengan catatan | P1 | F4 | Tanpa catatan → ditolak | BR-RTR-012 |
 
 ### 10.10 Pembayaran (FR-PAY)
 
@@ -3495,6 +3511,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | KEP-32 | **HPP/COGS: rantai nilai GR, Penyesuaian GR, retur pembelian, penyesuaian stok** (rev. 1.14, keputusan user 2026-12-07): rantai bruto → diskon baris → diskon dokumen → biaya tambahan → PPN (snapshot PKP); bonus; pemasok + nomor faktur wajib; `GR_REVERSAL` dihapus; `GRA`/`GRR`/`ADJ` dengan FIFO semu dan tabel penyesuaian HPP terpisah; blok opname; transfer satu badan hukum; izin `inventory.cost_adjust`/`stock_adjust`/`view_cost`; kartu stok; R-05; flag peringatan harga; barang masuk ke saldo minus dikoreksi saat anomali (tambahan keputusan user 2026-12-08) | `DISEPAKATI` | BR-STK-020..022, BR-STK-033..044, BR-HPP-009..013, BR-TRF-005, BR-AUT-009/016, FR-INV-013..023, FR-RPT-005 |
 | KEP-33 | **Perbaikan formulir & daftar dokumen stok, saran PPN, pemasok PKP** (rev. 1.15, keputusan user 2026-12-08): batal draft dengan alasan untuk semua dokumen stok (disimpan selamanya); cari/filter/paginasi daftar dengan rentang default 30 hari; salin jadi draft baru; tanggal faktur default hari ini; satuan per baris dan peringatan SKU ganda; urai qty ketat per locale (koma desimal `id-ID`) di `/admin` dan `/pos`; komponen tanggal sesuai bahasa; status PKP pemasok yang di-snapshot ke GR; saran PPN otomatis dari tarif; mode harga termasuk PPN; rilis bertahap (UI cepat → batal/filter/salin → qty → PPN) | `DISEPAKATI` | BR-STK-020/021/030/034/036/038/039/041/044..051, BR-TRF-001, BR-I18N-006, FR-INV-024..030, FR-I18N-004 |
 | KEP-34 | **Kode produk otomatis, mode impor Tambah/Ubah, dan peringatan nama kembar** (rev. 1.17, keputusan user 2026-12-09): field "Kode" produk baru diisi saran `AWALAN-NNNN` (awalan dari nama produk; counter per tenant dan awalan yang hanya naik) yang bebas diedit; peringatan lunak nama kembar termasuk produk nonaktif; mode impor "Tambah" dan "Ubah" tanpa mode bawaan menggantikan "Tambah & ubah" dan "Ubah saja" (mengubah KEP-30); kode otomatis untuk baris tanpa kode pada mode Tambah dengan nomor ditetapkan saat commit; rilis dua tahap (form dulu, lalu impor) | `DISEPAKATI` | BR-CAT-037, BR-CAT-038, BR-CAT-049..051, FR-CAT-033..035 |
+| KEP-39 | **Retur dan void** (rev. 1.22, keputusan user 2026-12-16): void diblokir bila ada nota kredit; semua retur wajib shift; refund metode asal dibatasi nominal non-tunai; nota kredit terlihat di POS; cek server 8 detik; terima manual tiga penolakan retur dengan catatan | `DISEPAKATI` | BR-INV-005, BR-SHF-010, BR-RTR-007, BR-RTR-010..012, FR-RTR-008..010 |
 | KEP-38 | **Bobot diskon bill nominal saat split** (rev. 1.20, keputusan user 2026-12-13): diskon bill nominal induk dibagi ke anak dengan LR berbobot neto anak setelah diskon baris, sehingga anak yang itemnya sudah didiskon mendapat porsi lebih kecil (BR-SPL-004) | BR-SPL-004 |
 | KEP-37 | **PPN dan PB1 bersamaan dalam satu outlet (`PPN_PB1`)** (rev. 1.19, keputusan user 2026-12-08..12): satu struk satu item tepat satu pajak (`PB1`, `PPN`, atau bebas pajak); pajak diatur di kategori (dapat diwarisi anak dan ditimpa produk); service charge hanya atas item PB1; satu `price_tax_mode` per outlet; aktivasi `PPN_PB1` mensyaratkan PKP, tarif PPN+PB1 yang sudah berlaku pada business date outlet, dan setiap kategori berpajak efektif; bagi rata menghasilkan baris sintetis per kelompok pajak; struk menandai item PPN (`*`) dan memisahkan total PB1 dan PPN; modifier mengikuti induk; profil tunggal tidak berubah. Kebenaran hukum PPN+PB1 belum dikonfirmasi akuntan | `DISEPAKATI` (BR-TAX-018 `DIUSULKAN`) | BR-TAX-011..018, BR-CAT-052..053, BR-SPL-025, FR-CAT-036 |
 | KEP-36 | **Penjaga perubahan pengaturan outlet dan snapshot zona waktu** (rev. 1.19, keputusan user 2026-12-08..12): perubahan zona waktu, jam potong, mode harga pajak, profil pajak, service charge, dan pembulatan kas ditolak (`OUTLET_IN_OPERATION`, 409) selama outlet punya shift atau bill OPEN; perubahan pajak kategori/produk ditolak bila tenant punya shift/bill OPEN; form menampilkan dialog konfirmasi bercontoh angka tanpa konversi harga otomatis dan peringatan zona waktu; `outlet_timezone` disalin ke setiap dokumen bertanggal (nota kredit memakai zona saat refund; perangkat lama diisi server) dan dipakai cetak ulang/riwayat/laporan | `DISEPAKATI` | BR-TEN-016..017, BR-TIM-007..010, FR-TNT-006..007 |
@@ -3724,6 +3741,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | V-82 | `PPN_PB1` eksklusif, SC 10% tidak kena pajak, diskon bill 10%: PB1 30.000 (10%), PPN 20.000 (11%), bebas pajak 10.000 | `billDiscountTotal` 6.000, `netSubtotal` 54.000, `serviceCharge` 2.700, `taxBase` 45.000, `taxAmount` 4.680, `dpp` 45.000, `grandTotal` 61.380, `billDiscountAllocs` [3.000, 2.000, 1.000], `taxAllocs` [2.700, 1.980, 0] |
 | V-83 | Bagi rata 3 bagian bill campuran V-80 (BR-SPL-025) | Bagian 1..3: `netSubtotal` [11.668, 11.667, 11.665], `serviceCharge` [333, 333, 334], `taxBase` [10.334, 10.333, 10.333], `taxAmount` [1.066, 1.067, 1.067], `grandTotal` [13.067, 13.067, 13.066] |
 | V-84 | Retur sebagian item PPN & PB1 pada struk campuran eksklusif: PPN jual 2 retur 1 (net 20.000, tax 2.200), PB1 jual 2 retur 1 (net 20.000, SC 1.000, tax 2.100) | Baris PPN: net 10.000, SC 0, tax 1.100; baris PB1: net 10.000, SC 500, tax 1.050; total retur 22.650 |
+| V-85 | Refund campuran (BR-RTR-007): `refund_gross` 17.882, pembulatan 100. (a) sisa QRIS 10.000; (b) sisa QRIS 20.000 | (a) QRIS 10.000, tunai 7.900, `rounding` +18, total 17.900; (b) QRIS 17.882, tunai 0, `rounding` 0 |
 
 ### Lampiran E — Indeks Prefiks ID
 

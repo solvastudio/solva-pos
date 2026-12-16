@@ -99,6 +99,7 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
       'BILL_GANDA_MEJA',
       'SELISIH_TRANSFER',
       'TIPE_USAHA_BERUBAH',
+      'VOID_DENGAN_RETUR',
     ])
     expect(ATTENTION_REASON_CLASS).toEqual(['STRUCTURAL', 'AUTHORIZATION'])
     expect(ERROR_CLASS_CLIENT).toEqual(['TRANSIENT', 'STRUCTURAL', 'AUTHORIZATION', 'SCHEMA'])

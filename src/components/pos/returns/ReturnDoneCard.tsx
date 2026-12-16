@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { RefundRows } from '~/components/pos/returns/RefundRows'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { Check } from '~/components/ui/icons'
@@ -7,6 +8,7 @@ import { formatMoney, type LocaleId, type Money } from '~/lib/kernel'
 export interface ReturnDoneCardProps {
   cnNo: string
   totalRefund: Money
+  refundRows: readonly { method_name: string; amount_applied: number }[]
   locale: LocaleId
   onNewReturn: () => void
   onViewHistory: () => void
@@ -16,6 +18,7 @@ export interface ReturnDoneCardProps {
 export function ReturnDoneCard({
   cnNo,
   totalRefund,
+  refundRows,
   locale,
   onNewReturn,
   onViewHistory,
@@ -38,6 +41,7 @@ export function ReturnDoneCard({
             {formatMoney(totalRefund, locale)}
           </span>
         </div>
+        <RefundRows rows={refundRows} locale={locale} rowClassName="mt-2" />
       </div>
       <div className="flex w-full max-w-sm flex-wrap gap-3">
         <Button type="button" variant="secondary" size="lg" className="flex-1" onClick={onNewReturn}>

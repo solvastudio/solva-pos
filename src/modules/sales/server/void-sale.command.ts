@@ -3,13 +3,10 @@ import { parseCommandPayload, type VoidSalePayloadV1 } from '~/lib/contracts'
 import { parseQty, toMoney } from '~/lib/kernel'
 import { findMissingAppUserId } from '~/modules/identity/public'
 import { recomputeRecapIfClosed } from '~/modules/shift/public'
-import { CommandRejected, type CommandContext, type CommandHandler } from '~/modules/sync/public'
+import { CommandRejected, createDataFlag, type CommandContext, type CommandHandler } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
-import { createLogger } from '~/server/log'
 import { findSaleForVoid, hasCreditNoteForSale, loadSaleStockContext, markSaleVoided } from './sale.repo'
 import { getSaleStockPort } from './stock-port'
-
-const log = createLogger('sales.void_sale')
 
 /**
  * Handles `VoidSale`: retains the original invoice number and facts (BR-INV-005),
@@ -64,15 +61,17 @@ export const voidSaleCommandHandler: CommandHandler<VoidSalePayloadV1, TenantTx>
       }
     }
 
-    const hasCn = await hasCreditNoteForSale(tx, tenantId, existing.id)
-    if (hasCn) {
-      log.warn(
-        {
-          commandId: ctx.commandId,
-          reason: 'void_sale_with_existing_credit_note',
-        },
-        'accepted VoidSale for invoice that already has credit note(s)',
-      )
+    // The POS blocks this; an offline device can still send it, so keep the fact and flag it (BR-INV-005).
+    if (await hasCreditNoteForSale(tx, tenantId, existing.id)) {
+      await createDataFlag(tx, {
+        tenantId,
+        outletId: ctx.device.outletId,
+        businessDate: existing.businessDate,
+        flagCode: 'VOID_DENGAN_RETUR',
+        entityType: 'SALE',
+        entityId: existing.id,
+        commandId: ctx.commandId,
+      })
     }
 
     await markSaleVoided(tx, {

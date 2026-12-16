@@ -5,6 +5,7 @@ import {
 } from '~/lib/contracts'
 import type { InvoiceLookupResponse } from '~/lib/contracts/invoice-lookup'
 import {
+  addQty,
   businessDate,
   cmpQty,
   formatInvoiceNo,
@@ -17,10 +18,12 @@ import {
   type OutletTimezone,
 } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
-import { calcCreditNote, type ReturnLineInput } from '~/lib/sales-calc'
-import { defaultDispositionFor } from '../../domain/return-source'
+import { type ReturnLineInput } from '~/lib/sales-calc'
+import { planRefund, type NonCashTender } from '../../domain/return-refund'
+import { defaultDispositionFor, nonCashTendersOf } from '../../domain/return-source'
 import {
   commitCreditNoteTransaction,
+  getLocalNonCashRefunds,
   getLocalReturnedSumsBySaleLine,
 } from '../../data/credit-note.repo'
 import {
@@ -31,11 +34,11 @@ import {
 } from '../../data/master.repo'
 import { getMeta } from '../../data/meta.repo'
 import {
+  getSaleById,
   getSaleWithDetails,
   getUnackedFinalizeSaleCommandId,
 } from '../../data/sale.repo'
 import {
-  getLatestClosedShiftForRegister,
   getOpenShiftForRegister,
 } from '../../data/shift.repo'
 import type { SolvaDb } from '../../db/solva-db'
@@ -99,6 +102,10 @@ export interface CreateCreditNoteInput {
     kind: 'CASH' | 'NON_CASH'
     reference?: string | null
   }
+  /** "Original method" refund: fill the non-cash tenders first; `refundMethod` (cash) takes the rest (BR-RTR-007). */
+  toOriginalMethod?: boolean
+  /** Outcome of the pre-return server check, kept in the audit entry (BR-RTR-011). */
+  serverCheck?: 'CHECKED' | 'SKIPPED'
 }
 
 export interface CreateCreditNoteResult {
@@ -149,20 +156,12 @@ export async function createCreditNote(
         throw new CreateCreditNoteError('DEVICE_NOT_PAIRED', 'Outlet missing')
       }
 
-      let shift = openShift
-      if (input.refundMethod.kind === 'CASH' && !shift) {
-        throw new CreateCreditNoteError(
-          'SHIFT_REQUIRED',
-          'Cash refund requires an open shift on this register',
-        )
-      }
-      if (!shift) {
-        shift = await getLatestClosedShiftForRegister(db, device.register_id)
-      }
+      // Every return needs an open shift, whatever the refund method (BR-SHF-010).
+      const shift = openShift
       if (!shift) {
         throw new CreateCreditNoteError(
           'SHIFT_REQUIRED',
-          'A shift record is required to record return',
+          'A return requires an open shift on this register',
         )
       }
 
@@ -189,10 +188,13 @@ export async function createCreditNote(
         priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
         cashRoundingUnit: 0 | 100 | 500 | 1000
         receiptLocale: 'id-ID' | 'en-US'
+        originalTax: CreditNoteRecord['original_tax']
       }
       interface NormalizedSaleLine {
         id: string
         uomId: string | null
+        itemName: string
+        uomCode: string
         qty: string
         conversionFactor: string
         originalNet: number
@@ -203,18 +205,24 @@ export async function createCreditNote(
         returnedSc: number
         returnedTax: number
         defaultDisposition: ReturnDisposition
+        lineKind: CreditNoteLineRecord['line_kind']
+        taxCode: CreditNoteLineRecord['tax_code']
       }
       const lineById = new Map<string, NormalizedSaleLine>()
+      // Read here, inside the lock: the screen's own figures may be older than another tab's return.
+      let tenders: NonCashTender[]
 
       if (input.source.kind === 'LOCAL') {
         const details = await getSaleWithDetails(db, input.source.saleId)
         if (!details) {
           throw new CreateCreditNoteError('INVOICE_NOT_FOUND', 'Original invoice not found')
         }
-        const priorMap = await getLocalReturnedSumsBySaleLine(
-          db,
-          details.lines.map((l) => l.id),
-        )
+        const lineIds = details.lines.map((l) => l.id)
+        const [priorMap, priorRefunds] = await Promise.all([
+          getLocalReturnedSumsBySaleLine(db, lineIds),
+          getLocalNonCashRefunds(db, lineIds),
+        ])
+        tenders = nonCashTendersOf(details.payments, priorRefunds.byMethod)
         saleMeta = {
           id: details.sale.id,
           invoiceNo: details.sale.invoice_no,
@@ -223,12 +231,20 @@ export async function createCreditNote(
           priceTaxMode: details.sale.price_tax_mode,
           cashRoundingUnit: details.sale.cash_rounding_unit as 0 | 100 | 500 | 1000,
           receiptLocale: details.sale.receipt_locale,
+          originalTax: {
+            tax_profile: details.sale.tax_profile,
+            tax_rate: details.sale.tax_rate,
+            ppn_rate: details.sale.ppn_rate,
+            pb1_rate: details.sale.pb1_rate,
+          },
         }
         for (const l of details.lines) {
           const prev = priorMap.get(l.id)
           lineById.set(l.id, {
             id: l.id,
             uomId: l.uom_id,
+            itemName: l.item_name,
+            uomCode: l.uom_code,
             qty: l.qty,
             conversionFactor: l.conversion_factor,
             originalNet: l.line_net - l.bill_discount_alloc,
@@ -239,6 +255,8 @@ export async function createCreditNote(
             returnedSc: prev?.sc ?? 0,
             returnedTax: prev?.tax ?? 0,
             defaultDisposition: defaultDispositionFor(l.product_type),
+            lineKind: l.line_kind,
+            taxCode: l.tax_code === 'PPN' || l.tax_code === 'PB1' ? l.tax_code : null,
           })
         }
       } else {
@@ -247,26 +265,53 @@ export async function createCreditNote(
           id: remote.sale.id,
           invoiceNo: remote.sale.invoice_no,
           businessDate: remote.sale.business_date,
-          status: remote.sale.status,
+          // This device may have voided it since the invoice was read (e.g. in another tab).
+          status: (await getSaleById(db, remote.sale.id))?.status === 'VOID' ? 'VOID' : remote.sale.status,
           priceTaxMode: remote.sale.price_tax_mode,
           cashRoundingUnit: remote.sale.cash_rounding_unit,
           receiptLocale: remote.sale.receipt_locale,
+          // Absent when an older server answers: the receipt then prints one tax row.
+          originalTax:
+            remote.sale.tax_profile && remote.sale.tax_rate != null
+              ? {
+                  tax_profile: remote.sale.tax_profile,
+                  tax_rate: remote.sale.tax_rate,
+                  ppn_rate: remote.sale.ppn_rate ?? undefined,
+                  pb1_rate: remote.sale.pb1_rate ?? undefined,
+                }
+              : undefined,
         }
-        // returned_so_far already covers unsynced local returns (see fetchRemoteInvoice).
+        // The invoice counts `credit_note_ids` (see fetchRemoteInvoice); add returns saved since then.
+        const counted = new Set(remote.sale.credit_note_ids ?? [])
+        const lineIds = remote.lines.map((l) => l.id)
+        const [newer, newerRefunds] = await Promise.all([
+          getLocalReturnedSumsBySaleLine(db, lineIds, counted),
+          getLocalNonCashRefunds(db, lineIds, counted),
+        ])
+        const refunded = new Map(newerRefunds.byMethod)
+        for (const r of remote.sale.refunded_non_cash ?? []) {
+          refunded.set(r.method_id, (refunded.get(r.method_id) ?? 0) + r.amount)
+        }
+        tenders = nonCashTendersOf(remote.sale.payments, refunded)
         for (const l of remote.lines) {
+          const extra = newer.get(l.id)
           lineById.set(l.id, {
             id: l.id,
             uomId: l.uom_id,
+            itemName: l.item_name,
+            uomCode: l.uom_code,
             qty: l.qty,
             conversionFactor: l.conversion_factor,
             originalNet: l.line_net - l.bill_discount_alloc,
             originalSc: l.service_alloc,
             originalTax: l.tax_alloc,
-            returnedQty: l.returned_so_far.qty,
-            returnedNet: l.returned_so_far.net,
-            returnedSc: l.returned_so_far.sc,
-            returnedTax: l.returned_so_far.tax,
+            returnedQty: addQty(parseQty(l.returned_so_far.qty), parseQty(extra?.qty ?? '0')),
+            returnedNet: l.returned_so_far.net + (extra?.net ?? 0),
+            returnedSc: l.returned_so_far.sc + (extra?.sc ?? 0),
+            returnedTax: l.returned_so_far.tax + (extra?.tax ?? 0),
             defaultDisposition: l.disposition_default,
+            lineKind: l.line_kind,
+            taxCode: l.tax_code,
           })
         }
       }
@@ -295,7 +340,16 @@ export async function createCreditNote(
 
       const uomMap = new Map(uoms.map((u) => [u.id, u]))
       const calcInputs: ReturnLineInput[] = []
-      const qtyMeta: { saleLineId: string; qtyReturn: string; qtyBase: string; disposition: ReturnDisposition }[] = []
+      const qtyMeta: {
+        saleLineId: string
+        qtyReturn: string
+        qtyBase: string
+        disposition: ReturnDisposition
+        itemName: string
+        uomCode: string
+        lineKind: CreditNoteLineRecord['line_kind']
+        taxCode: CreditNoteLineRecord['tax_code']
+      }[] = []
 
       for (const reqLine of input.lines) {
         const src = lineById.get(reqLine.saleLineId)
@@ -343,19 +397,22 @@ export async function createCreditNote(
           qtyReturn: normalizeQty(qtyRet),
           qtyBase: normalizeQty(parseQty(qtyBase)),
           disposition: reqLine.disposition ?? src.defaultDisposition,
+          itemName: src.itemName,
+          uomCode: src.uomCode,
+          lineKind: src.lineKind,
+          taxCode: src.taxCode,
         })
       }
 
-      const calc = calcCreditNote({
+      const plan = planRefund({
         lines: calcInputs,
         priceTaxMode: saleMeta.priceTaxMode,
-        refund: {
-          method: input.refundMethod.kind === 'CASH' ? 'CASH' : 'ORIGINAL',
-          cashRoundingUnit: saleMeta.cashRoundingUnit,
-        },
+        cashRoundingUnit: saleMeta.cashRoundingUnit,
+        method: input.refundMethod,
+        nonCashTenders: input.toOriginalMethod ? tenders : undefined,
       })
-
-      const totalRefund = toMoney(calc.refundCashApplied ?? calc.refundGross)
+      const calc = plan.calc
+      const totalRefund = plan.total
       const receiptLocale: 'id-ID' | 'en-US' =
         receiptSetting?.receipt_locale === 'en-US' ? 'en-US' : saleMeta.receiptLocale
 
@@ -382,18 +439,15 @@ export async function createCreditNote(
         disposition: qtyMeta[i]!.disposition,
       }))
 
-      const payloadRefunds = [
-        {
-          id: newId(),
-          seq: 1,
-          method_id: input.refundMethod.id,
-          method_code: input.refundMethod.code,
-          method_name: input.refundMethod.name,
-          method_kind: input.refundMethod.kind,
-          amount_applied: totalRefund,
-          reference: input.refundMethod.reference?.trim() || null,
-        },
-      ]
+      const payloadRefunds = plan.rows.map((r, i) => ({
+        ...r,
+        id: newId(),
+        seq: i + 1,
+        reference:
+          r.method_kind === input.refundMethod.kind
+            ? input.refundMethod.reference?.trim() || null
+            : null,
+      }))
 
       const payload = FinalizeCreditNotePayloadV1.parse({
         credit_note: {
@@ -435,7 +489,11 @@ export async function createCreditNote(
           entity_id: cnId,
           entity_label: saleMeta.invoiceNo ?? null,
           before_data: { original_sale_id: saleMeta.id },
-          after_data: { total_refund: totalRefund, lines_count: payloadLines.length },
+          after_data: {
+            total_refund: totalRefund,
+            lines_count: payloadLines.length,
+            ...(input.serverCheck ? { server_check: input.serverCheck } : {}),
+          },
           reason_code: input.reasonCode.trim(),
           reason_text: input.reasonText?.trim() || null,
           actor_user_id: input.staffId,
@@ -457,10 +515,16 @@ export async function createCreditNote(
         device_id: device.device_id,
         sync_status: 'PENDING',
         print_state: 'QUEUED',
+        original_tax: saleMeta.originalTax,
       }
-      const cnLineRecords: CreditNoteLineRecord[] = payload.lines.map((l) => ({
+      // payload.lines keeps the order of qtyMeta.
+      const cnLineRecords: CreditNoteLineRecord[] = payload.lines.map((l, i) => ({
         ...l,
         credit_note_id: cnId,
+        item_name: qtyMeta[i]!.itemName,
+        uom_code: qtyMeta[i]!.uomCode,
+        line_kind: qtyMeta[i]!.lineKind,
+        tax_code: qtyMeta[i]!.taxCode,
       }))
       const cnRefundRecords: CreditNoteRefundRecord[] = payload.refunds.map((r) => ({
         ...r,

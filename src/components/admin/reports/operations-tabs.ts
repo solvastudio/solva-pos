@@ -5,6 +5,7 @@ export const OPERATIONS_TAB_IDS = [
   'itemNonaktifTarifBeda',
   'selisihHitung',
   'nomorKonflik',
+  'voidDenganRetur',
   'gapInvoice',
   'attention',
   'itemTidakTersedia',

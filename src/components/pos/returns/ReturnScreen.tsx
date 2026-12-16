@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormIssues } from '~/hooks/use-form-issues'
 import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { ReturnDoneCard } from '~/components/pos/returns/ReturnDoneCard'
@@ -19,21 +20,27 @@ import type { ReturnDisposition } from '~/lib/contracts'
 import {
   businessDate,
   cmpQty,
+  formatQtyText,
   parseQty,
   type IsoInstant,
   type OutletTimezone,
 } from '~/lib/kernel'
-import { calcCreditNote, type ReturnLineInput } from '~/lib/sales-calc'
+import { type ReturnLineInput } from '~/lib/sales-calc'
 import type { BootResult } from '~/pos/boot/boot'
-import { getLocalReturnedSumsBySaleLine } from '~/pos/data/credit-note.repo'
+import { getLocalNonCashRefunds, getLocalReturnedSumsBySaleLine } from '~/pos/data/credit-note.repo'
 import { loadProductTypesBySku } from '~/pos/data/catalog.repo'
 import { getOutlet, listActivePaymentMethods } from '~/pos/data/master.repo'
-import { fetchRemoteInvoice } from '~/pos/data/remote-invoice'
+import {
+  checkInvoiceOnServer,
+  fetchRemoteInvoice,
+  type ServerReturnCheck,
+} from '~/pos/data/remote-invoice'
 import { findLocalSaleByInvoiceNo, getSaleWithDetails } from '~/pos/data/sale.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import { checkReturnEligibility } from '~/pos/domain/return-eligibility'
 import { buildReturnLineInputs } from '~/pos/domain/return-line-inputs'
 import { stepReturnQty } from '~/pos/domain/return-qty-step'
+import { planRefund } from '~/pos/domain/return-refund'
 import {
   createCreditNote,
   CreateCreditNoteError,
@@ -84,6 +91,7 @@ export function ReturnScreen({
     'idle' | 'loading' | 'offline' | 'not_found' | 'error'
   >('idle')
   const [source, setSource] = useState<NormalizedSource | null>(null)
+  const [serverCheck, setServerCheck] = useState<ServerReturnCheck>('CHECKED')
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [outletTimezone, setOutletTimezone] = useState<OutletTimezone>('Asia/Jakarta')
   const [outletCutoff, setOutletCutoff] = useState<string>('00:00')
@@ -122,17 +130,30 @@ export function ReturnScreen({
 
   const lookupSeqRef = useRef(0)
 
-  function applySource(next: NormalizedSource) {
+  function applySource(next: NormalizedSource, check: ServerReturnCheck) {
     setSource(next)
+    setServerCheck(check)
     setQtyDrafts({})
     setDispositions({})
     setDoneResult(null)
+    issues.reset()
   }
 
-  async function readLocalSaleSource(id: string): Promise<NormalizedSource | null> {
+  async function readLocalSaleSource(
+    id: string,
+  ): Promise<{ source: NormalizedSource; check: ServerReturnCheck } | null> {
     if (!shell.db) return null
     const details = await getSaleWithDetails(shell.db, id)
     if (!details) return null
+    // A voided invoice cannot be returned, so there is nothing to ask the server.
+    let check: ServerReturnCheck = 'CHECKED'
+    if (details.sale.status !== 'VOID') {
+      const server = await checkInvoiceOnServer(shell.db, details.sale.invoice_no)
+      if (server.invoice) {
+        return { source: normalizeRemoteInvoice(server.invoice), check: server.check }
+      }
+      check = server.check
+    }
     const priorMap = await getLocalReturnedSumsBySaleLine(
       shell.db,
       details.lines.map((l) => l.id),
@@ -141,14 +162,21 @@ export function ReturnScreen({
       .filter((l) => !l.product_type && l.sku_id)
       .map((l) => l.sku_id!)
     const fallbackTypeBySku = await loadProductTypesBySku(shell.db, missingSkuIds)
-    return normalizeLocalSale(details, priorMap, fallbackTypeBySku)
+    const refunds = await getLocalNonCashRefunds(
+      shell.db,
+      details.lines.map((l) => l.id),
+    )
+    return {
+      source: normalizeLocalSale(details, priorMap, fallbackTypeBySku, refunds.byMethod),
+      check,
+    }
   }
 
   async function loadLocalSaleSource(id: string) {
+    setLookupStatus('loading')
     const next = await readLocalSaleSource(id)
-    if (!next) return false
-    applySource(next)
-    return true
+    setLookupStatus(next ? 'idle' : 'not_found')
+    if (next) applySource(next.source, next.check)
   }
 
   async function runInvoiceLookup(invoiceNoRaw: string) {
@@ -166,7 +194,7 @@ export function ReturnScreen({
         const next = await readLocalSaleSource(local.id)
         if (seq !== lookupSeqRef.current) return
         if (next) {
-          applySource(next)
+          applySource(next.source, next.check)
           setLookupStatus('idle')
         } else {
           setLookupStatus('not_found')
@@ -177,7 +205,7 @@ export function ReturnScreen({
       const remote = await fetchRemoteInvoice(shell.db, invoiceNo)
       if (seq !== lookupSeqRef.current) return
       if (remote.kind === 'ok') {
-        applySource(normalizeRemoteInvoice(remote.data))
+        applySource(normalizeRemoteInvoice(remote.data), 'CHECKED')
         setLookupStatus('idle')
         return
       }
@@ -223,40 +251,36 @@ export function ReturnScreen({
     [paymentMethods],
   )
 
-  const activeRefundMethod = useMemo(() => {
-    if (refundChoice === 'ORIGINAL' && source?.originalNonCashMethod) {
-      return {
-        ...source.originalNonCashMethod,
-        kind: 'NON_CASH' as const,
-      }
-    }
-    if (cashMethod) {
-      return {
-        id: cashMethod.id,
-        code: cashMethod.code,
-        name: cashMethod.name,
-        kind: 'CASH' as const,
-      }
-    }
-    return null
-  }, [refundChoice, source, cashMethod])
+  // Cash is always the fallback method; "original" adds the non-cash tenders in front of it.
+  const activeRefundMethod = useMemo(
+    () =>
+      cashMethod
+        ? { id: cashMethod.id, code: cashMethod.code, name: cashMethod.name, kind: 'CASH' as const }
+        : null,
+    [cashMethod],
+  )
+
+  const availableTenders = useMemo(
+    () => source?.nonCashTenders.filter((x) => x.available > 0) ?? [],
+    [source],
+  )
+  const tenders = refundChoice === 'ORIGINAL' ? availableTenders : undefined
 
   const selectedLineInputs = useMemo(
     (): ReturnLineInput[] => (source ? buildReturnLineInputs(source.lines, qtyDrafts) : []),
     [source, qtyDrafts],
   )
 
-  const preview = useMemo(() => {
-    if (!source || selectedLineInputs.length === 0) return null
-    return calcCreditNote({
+  const plan = useMemo(() => {
+    if (!source || !activeRefundMethod || selectedLineInputs.length === 0) return null
+    return planRefund({
       lines: selectedLineInputs,
       priceTaxMode: source.priceTaxMode,
-      refund: {
-        method: activeRefundMethod?.kind === 'NON_CASH' ? 'ORIGINAL' : 'CASH',
-        cashRoundingUnit: source.cashRoundingUnit,
-      },
+      cashRoundingUnit: source.cashRoundingUnit,
+      method: activeRefundMethod,
+      nonCashTenders: tenders,
     })
-  }, [source, selectedLineInputs, activeRefundMethod])
+  }, [source, activeRefundMethod, selectedLineInputs, tenders])
 
   function stepLineQty(line: NormalizedLine, delta: number) {
     const next = stepReturnQty(
@@ -296,6 +320,8 @@ export function ReturnScreen({
         staffId: shell.sessionStaff.staffId,
         approverId: res.approverId,
         refundMethod: activeRefundMethod,
+        toOriginalMethod: refundChoice === 'ORIGINAL',
+        serverCheck,
       })
       setApprovalOpen(false)
       setDoneResult(result)
@@ -304,12 +330,65 @@ export function ReturnScreen({
       if (err instanceof CreateCreditNoteError && err.code === 'SHIFT_REQUIRED') {
         setErrorMsg(t('pos.return.errorShiftRequired'))
       } else {
+        // Another return or a void was saved meanwhile: reload so the invoice shows its real state.
+        if (
+          err instanceof CreateCreditNoteError &&
+          (err.code === 'EXCEEDS_REMAINING_QTY' || err.code === 'INVOICE_VOIDED')
+        ) {
+          void runInvoiceLookup(source.invoiceNo)
+        }
         setErrorMsg(t('pos.return.errorGeneric'))
       }
     }
   }
 
-  const previewTotal = preview ? (preview.refundCashApplied ?? preview.refundGross) : null
+  const preview = plan?.calc ?? null
+  const previewTotal = plan?.total ?? null
+
+  // Per-line problems: unparsable text, or more than what is left to return.
+  const lineErrors = new Map<string, string>()
+  for (const line of source?.lines ?? []) {
+    const raw = qtyDrafts[line.saleLineId] ?? ''
+    if (raw === QTY_INPUT_INVALID) {
+      lineErrors.set(line.saleLineId, '')
+      continue
+    }
+    try {
+      if (raw && cmpQty(parseQty(raw), parseQty(line.remainingQty)) > 0) {
+        lineErrors.set(
+          line.saleLineId,
+          t('pos.return.qtyExceeds', { remaining: formatQtyText(line.remainingQty, locale) }),
+        )
+      }
+    } catch {
+      lineErrors.set(line.saleLineId, '')
+    }
+  }
+
+  const formErrors: { field: string; focusId: string; message: string }[] = []
+  if (!shell.openShift) {
+    formErrors.push({ field: 'shift', focusId: 'return-submit', message: t('pos.return.errorShiftRequired') })
+  }
+  if (eligibility && !eligibility.ok) {
+    formErrors.push({
+      field: 'eligibility',
+      focusId: 'return-submit',
+      message:
+        eligibility.reason === 'INVOICE_VOIDED'
+          ? t('pos.return.voidedBanner')
+          : t('pos.return.outsideWindowBanner'),
+    })
+  }
+  if (!activeRefundMethod || !eligibility) {
+    formErrors.push({ field: 'method', focusId: 'return-submit', message: t('pos.return.errorGeneric') })
+  }
+  for (const [saleLineId, message] of lineErrors) {
+    formErrors.push({ field: saleLineId, focusId: `return-qty-${saleLineId}`, message })
+  }
+  if (selectedLineInputs.length === 0 && lineErrors.size === 0) {
+    formErrors.push({ field: 'lines', focusId: 'return-submit', message: t('pos.return.noLinesSelectedHint') })
+  }
+  const issues = useFormIssues(formErrors)
 
   return (
     <PosWorkspaceShell
@@ -341,6 +420,7 @@ export function ReturnScreen({
           <ReturnDoneCard
             cnNo={doneResult.creditNote.cn_no}
             totalRefund={doneResult.totalRefund}
+            refundRows={doneResult.refunds}
             locale={locale}
             onNewReturn={() => {
               setDoneResult(null)
@@ -401,6 +481,12 @@ export function ReturnScreen({
               />
             ) : null}
 
+            {lookupStatus === 'loading' && !source ? (
+              <p className="text-body text-ink-soft" role="status">
+                {t('pos.return.checkingServer')}
+              </p>
+            ) : null}
+
             {source ? (
               <>
                 <Card className="flex flex-wrap items-center justify-between gap-2 p-4">
@@ -426,6 +512,12 @@ export function ReturnScreen({
                   </Card>
                 ) : null}
 
+                {serverCheck === 'SKIPPED' ? (
+                  <Card className="border-warning-line bg-warning-soft p-4 text-body text-warning-ink">
+                    {t('pos.return.serverCheckSkipped')}
+                  </Card>
+                ) : null}
+
                 {errorMsg ? <p className="text-body text-danger-ink">{errorMsg}</p> : null}
 
                 <div className="flex flex-col gap-3">
@@ -433,6 +525,10 @@ export function ReturnScreen({
                     <ReturnLineCard
                       key={line.saleLineId}
                       line={line}
+                      inputId={`return-qty-${line.saleLineId}`}
+                      error={
+                        issues.has(line.saleLineId) ? lineErrors.get(line.saleLineId) : undefined
+                      }
                       qtyDraft={qtyDrafts[line.saleLineId] ?? '0'}
                       disposition={dispositions[line.saleLineId] ?? line.defaultDisposition}
                       eligibilityOk={Boolean(eligibility?.ok)}
@@ -475,7 +571,7 @@ export function ReturnScreen({
                     />
                   </div>
 
-                  {source.originalNonCashMethod ? (
+                  {availableTenders.length > 0 ? (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-label font-medium text-ink">
                         {t('pos.return.refundMethodLabel')}
@@ -490,7 +586,7 @@ export function ReturnScreen({
                           {
                             value: 'ORIGINAL',
                             label: t('pos.return.refundOriginal', {
-                              name: source.originalNonCashMethod.name,
+                              name: availableTenders.map((x) => x.name).join(' + '),
                             }),
                           },
                         ]}
@@ -502,14 +598,14 @@ export function ReturnScreen({
                 <ReturnPreviewCard
                   preview={preview}
                   previewTotal={previewTotal}
+                  refundRows={plan?.rows ?? []}
                   locale={locale}
-                  submitDisabled={
-                    !eligibility?.ok ||
-                    !preview ||
-                    !activeRefundMethod ||
-                    Object.values(qtyDrafts).some((v) => v === QTY_INPUT_INVALID)
-                  }
-                  onSubmit={() => setApprovalOpen(true)}
+                  errors={formErrors
+                    .filter((e) => e.message && !lineErrors.has(e.field) && issues.has(e.field))
+                    .map((e) => e.message)}
+                  onSubmit={() => {
+                    if (issues.guard()) setApprovalOpen(true)
+                  }}
                 />
               </>
             ) : null}

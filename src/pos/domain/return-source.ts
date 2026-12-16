@@ -3,6 +3,7 @@ import type { InvoiceLookupResponse } from '~/lib/contracts/invoice-lookup'
 import { normalizeQty, type CashRoundingUnit } from '~/lib/kernel'
 import type { SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
 import { computeRemainingReturnQty } from './return-eligibility'
+import type { NonCashTender } from './return-refund'
 
 /** Default return disposition from the sale line's product type snapshot (BR-RTR-008, BR-CAT-044). */
 export function defaultDispositionFor(productType: string | null | undefined): ReturnDisposition {
@@ -34,7 +35,7 @@ export interface NormalizedSource {
   businessDate: string
   cashRoundingUnit: CashRoundingUnit
   priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
-  originalNonCashMethod: { id: string; code: string; name: string } | null
+  nonCashTenders: NonCashTender[]
   lines: NormalizedLine[]
 }
 
@@ -42,6 +43,37 @@ export type ReturnedSums = ReadonlyMap<
   string,
   { qty: string; net: number; sc: number; tax: number }
 >
+
+/** Non-cash paid per method, in payment order, minus what was already refunded to it. */
+export function nonCashTendersOf(
+  payments: readonly {
+    method_id: string
+    method_code: string
+    method_name: string
+    method_kind: string
+    amount_applied: number
+  }[],
+  refunded: ReadonlyMap<string, number>,
+): NonCashTender[] {
+  const byId = new Map<string, NonCashTender>()
+  for (const p of payments) {
+    if (p.method_kind !== 'NON_CASH') continue
+    const prev = byId.get(p.method_id)
+    if (prev) prev.available += p.amount_applied
+    else {
+      byId.set(p.method_id, {
+        id: p.method_id,
+        code: p.method_code,
+        name: p.method_name,
+        available: p.amount_applied,
+      })
+    }
+  }
+  return [...byId.values()].map((t) => ({
+    ...t,
+    available: Math.max(0, t.available - (refunded.get(t.id) ?? 0)),
+  }))
+}
 
 /** Maps a locally stored sale plus its prior local returns to the form's source shape. */
 export function normalizeLocalSale(
@@ -52,8 +84,8 @@ export function normalizeLocalSale(
   },
   priorMap: ReturnedSums,
   fallbackTypeBySku?: ReadonlyMap<string, string>,
+  refundedNonCash: ReadonlyMap<string, number> = new Map(),
 ): NormalizedSource {
-  const nonCash = details.payments.find((p) => p.method_kind === 'NON_CASH') ?? null
   const lines: NormalizedLine[] = details.lines.map((l) => {
     const prior = priorMap.get(l.id) ?? { qty: '0', net: 0, sc: 0, tax: 0 }
     return {
@@ -82,16 +114,13 @@ export function normalizeLocalSale(
     businessDate: details.sale.business_date,
     cashRoundingUnit: details.sale.cash_rounding_unit as CashRoundingUnit,
     priceTaxMode: details.sale.price_tax_mode,
-    originalNonCashMethod: nonCash
-      ? { id: nonCash.method_id, code: nonCash.method_code, name: nonCash.method_name }
-      : null,
+    nonCashTenders: nonCashTendersOf(details.payments, refundedNonCash),
     lines,
   }
 }
 
 /** Maps a remotely looked-up invoice to the form's source shape. */
 export function normalizeRemoteInvoice(inv: InvoiceLookupResponse): NormalizedSource {
-  const nonCash = inv.sale.payments.find((p) => p.method_kind === 'NON_CASH') ?? null
   const lines: NormalizedLine[] = inv.lines.map((l) => ({
     saleLineId: l.id,
     itemName: l.item_name,
@@ -115,9 +144,10 @@ export function normalizeRemoteInvoice(inv: InvoiceLookupResponse): NormalizedSo
     businessDate: inv.sale.business_date,
     cashRoundingUnit: inv.sale.cash_rounding_unit as CashRoundingUnit,
     priceTaxMode: inv.sale.price_tax_mode,
-    originalNonCashMethod: nonCash
-      ? { id: nonCash.method_id, code: nonCash.method_code, name: nonCash.method_name }
-      : null,
+    nonCashTenders: nonCashTendersOf(
+      inv.sale.payments,
+      new Map((inv.sale.refunded_non_cash ?? []).map((r) => [r.method_id, r.amount])),
+    ),
     lines,
   }
 }

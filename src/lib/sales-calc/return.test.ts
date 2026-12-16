@@ -141,3 +141,38 @@ describe('sales-calc/return (BR-RTR-003/006, V-18, V-23)', () => {
     expect(cn.refundGross).toBe(22650)
   })
 })
+
+describe('calcCreditNote split refund (V-85)', () => {
+  const line = {
+    qtySold: parseQty('3'),
+    qtyAlreadyReturned: parseQty('0'),
+    qtyReturn: parseQty('1'),
+    originalNet: toMoney(48_330),
+    originalScAlloc: toMoney(0),
+    originalTaxAlloc: toMoney(5_316),
+    returnedSoFar: { net: toMoney(0), sc: toMoney(0), tax: toMoney(0) },
+  }
+  const split = (nonCash: number) =>
+    calcCreditNote({
+      lines: [line],
+      priceTaxMode: 'EXCLUSIVE',
+      refund: { method: 'CASH', cashRoundingUnit: 100, nonCashApplied: toMoney(nonCash) },
+    })
+
+  it('rounds only the cash portion', () => {
+    const calc = split(10_000)
+    expect(calc.refundGross).toBe(17_882)
+    expect(calc.refundCashApplied).toBe(7_900)
+    expect(calc.rounding).toBe(18)
+  })
+
+  it('has no cash and no rounding when non-cash covers everything', () => {
+    const calc = split(17_882)
+    expect(calc.refundCashApplied).toBe(0)
+    expect(calc.rounding).toBe(0)
+  })
+
+  it('rejects a non-cash part above the refund total', () => {
+    expect(() => split(17_883)).toThrow()
+  })
+})

@@ -9,6 +9,7 @@ import { toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import { setMeta } from '~/pos/data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '~/pos/db/solva-db'
+import type { CreditNoteLineRecord } from '~/pos/db/types'
 import { addItem, createEmptyCart, setLineDiscount } from '~/pos/domain/cart'
 import { clearSession, startSession } from '~/pos/session/session'
 import { finalizeSale } from '~/pos/usecases/sales/finalize-sale'
@@ -25,6 +26,20 @@ const ROLE = '0192a000-0000-7000-8000-00000000f106'
 const LE = '0192a000-0000-7000-8000-00000000f107'
 const TR = '0192a000-0000-7000-8000-00000000f108'
 const PM_CASH = '0192a000-0000-7000-8000-00000000f109'
+const SUPERVISOR = '0192a000-0000-7000-8000-00000000f110'
+
+// The PIN check has its own tests: approve with one click here.
+vi.mock('~/components/pos/SupervisorPinDialog', () => ({
+  SupervisorPinDialog: ({
+    onApproved,
+  }: {
+    onApproved: (res: { approverId: string; reason: string }) => void
+  }) => (
+    <button type="button" onClick={() => onApproved({ approverId: SUPERVISOR, reason: '' })}>
+      approve-stub
+    </button>
+  ),
+}))
 
 async function seedReturnDb() {
   const db = await openTenantDb(T1)
@@ -167,14 +182,16 @@ async function seedReturnDb() {
     tenant: { id: T1, name: 'Demo Toko', default_locale: 'en-US' },
     releaseLock: () => {},
   }
-  return { bootResult, saleId: sale.saleId }
+  return { db, bootResult, saleId: sale.saleId }
 }
 
 beforeEach(async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   await changeLocale('en-US')
 })
 
 afterEach(async () => {
+  vi.unstubAllGlobals()
   cleanup()
   clearSession()
   vi.restoreAllMocks()
@@ -224,7 +241,109 @@ describe('ReturnScreen (SCR-P11)', () => {
     })
   })
 
-  it('parses comma-decimal qty in id-ID and disables Proses Retur when dot-decimal is entered', async () => {
+  it('uses the server quantities for a local invoice (BR-RTR-011)', async () => {
+    const { db, bootResult, saleId } = await seedReturnDb()
+    const sale = (await db.sale.get(saleId))!
+    const line = (await db.sale_line.where('sale_id').equals(saleId).toArray())[0]!
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          Response.json({
+            sale: {
+              id: saleId,
+              outlet_id: OUT,
+              register_id: REG,
+              invoice_no: sale.invoice_no,
+              business_date: sale.business_date,
+              status: 'PAID',
+              price_tax_mode: 'EXCLUSIVE',
+              cash_rounding_unit: 100,
+              receipt_locale: 'en-US',
+              grand_total: sale.grand_total,
+              payments: [],
+              credit_note_ids: ['0192a000-0000-7000-8000-00000000f401'],
+            },
+            lines: [
+              {
+                id: line.id,
+                line_no: 1,
+                line_kind: 'ITEM',
+                sku_id: line.sku_id,
+                uom_id: line.uom_id,
+                item_name: line.item_name,
+                uom_code: line.uom_code,
+                qty: '3',
+                conversion_factor: '1',
+                unit_price: line.unit_price,
+                line_net: line.line_net,
+                bill_discount_alloc: 0,
+                service_alloc: 0,
+                tax_alloc: line.tax_alloc,
+                disposition_default: 'KEMBALI_STOK',
+                returned_so_far: { qty: '2', net: 32_220, sc: 0, tax: 3_544 },
+              },
+            ],
+          }),
+        ),
+      ),
+    )
+
+    await renderWithRouter(
+      <ToastProvider>
+        <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+      { url: `/demo/pos/return/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    const qtyInput = await screen.findByRole('textbox', { name: /Return qty Susu/i })
+    fireEvent.change(qtyInput, { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Process Return' }))
+
+    expect(await screen.findByText('Exceeds the remaining 1.')).toBeTruthy()
+    expect(screen.queryByText('Remaining quantity was not checked with the server.')).toBeNull()
+  })
+
+  it('reloads the invoice when another tab returned it first (BR-RTR-009)', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult, saleId } = await seedReturnDb()
+    const line = (await db.sale_line.where('sale_id').equals(saleId).toArray())[0]!
+
+    await renderWithRouter(
+      <ToastProvider>
+        <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+      { url: `/demo/pos/return/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Return qty +' }))
+    expect(screen.getByText('Remaining quantity was not checked with the server.')).toBeTruthy()
+
+    // The other tab returns everything while this screen is still open.
+    await db.credit_note_line.put({
+      id: '0192a000-0000-7000-8000-00000000f402',
+      credit_note_id: '0192a000-0000-7000-8000-00000000f403',
+      sale_line_id: line.id,
+      qty_returned: '3',
+      refund_net: line.line_net,
+      refund_service: 0,
+      refund_tax: line.tax_alloc,
+    } as CreditNoteLineRecord)
+
+    await user.click(screen.getByRole('button', { name: 'Process Return' }))
+    await user.click(await screen.findByRole('button', { name: 'approve-stub' }))
+
+    expect(
+      await screen.findByText('Unable to complete return. Check quantities and try again.'),
+    ).toBeTruthy()
+    await waitFor(() => {
+      expect(
+        (screen.getByRole('button', { name: 'Return qty +' }) as HTMLButtonElement).disabled,
+      ).toBe(true)
+    })
+  })
+
+  it('parses comma-decimal qty in id-ID and keeps Proses Retur enabled with an error message', async () => {
     await changeLocale('id-ID')
     const { bootResult, saleId } = await seedReturnDb()
 
@@ -243,12 +362,17 @@ describe('ReturnScreen (SCR-P11)', () => {
     fireEvent.change(qtyInput, { target: { value: '0,5' } })
 
     const submitBtn = screen.getByRole('button', { name: 'Proses Retur' }) as HTMLButtonElement
-    await waitFor(() => {
-      expect(submitBtn.disabled).toBe(false)
-    })
+    expect(submitBtn.disabled).toBe(false)
 
     fireEvent.change(qtyInput, { target: { value: '0.5' } })
     expect(await screen.findByText('Gunakan koma untuk desimal (mis. 1,5).')).toBeTruthy()
-    expect(submitBtn.disabled).toBe(true)
+    expect(submitBtn.disabled).toBe(false)
+
+    // Submitting with an invalid quantity must not open the supervisor dialog.
+    fireEvent.click(submitBtn)
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    fireEvent.change(qtyInput, { target: { value: '99' } })
+    expect(await screen.findByText('Melebihi sisa 3.')).toBeTruthy()
   })
 })
