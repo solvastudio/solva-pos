@@ -40,9 +40,16 @@ export async function getCreditNoteWithDetails(
   }
 }
 
+/** Credit notes the server may not know about yet. */
+export async function listUnsyncedCreditNoteIds(db: SolvaDb): Promise<Set<string>> {
+  const ids = await db.credit_note.filter((c) => c.sync_status !== 'SYNCED').primaryKeys()
+  return new Set(ids)
+}
+
 export async function getLocalReturnedSumsBySaleLine(
   db: SolvaDb,
   saleLineIds: readonly string[],
+  onlyCreditNoteIds?: ReadonlySet<string>,
 ): Promise<
   Map<string, { qty: string; net: number; sc: number; tax: number }>
 > {
@@ -54,6 +61,7 @@ export async function getLocalReturnedSumsBySaleLine(
     .toArray()
 
   for (const row of rows) {
+    if (onlyCreditNoteIds && !onlyCreditNoteIds.has(row.credit_note_id)) continue
     const prev = out.get(row.sale_line_id)
     if (!prev) {
       out.set(row.sale_line_id, {
