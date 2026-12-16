@@ -13,6 +13,7 @@ import type { BillTaxLookup } from '../domain/bill-tax'
 import { dualTaxDisplayRows, formatTaxRate } from '../domain/tax-rows'
 import type { BillDiscountFields, BillItemTotalFields, BillTotalsView } from '../domain/bill-totals'
 import type { ReceiptDoc, ReceiptNode } from './receipt-doc'
+import { serviceChargeLabel, taxFootnoteNodes } from './receipt-tax'
 
 export interface PrebillItemInput extends BillItemTotalFields {
   readonly item_name: string
@@ -31,6 +32,7 @@ export interface BuildPrebillDocInput {
   readonly priceTaxMode: 'INCLUSIVE' | 'EXCLUSIVE'
   readonly taxProfile: SaleConfigSnapshot['taxProfile']
   readonly taxRate: string
+  readonly serviceChargeRate?: string
   readonly ppnRate?: string
   readonly pb1Rate?: string
   readonly taxLookup?: BillTaxLookup
@@ -129,32 +131,30 @@ export function buildPrebillDoc(input: BuildPrebillDocInput): ReceiptDoc {
     nodes.push({ t: 'row', left: t('receipt.billDiscount'), right: formatNumberPlain(-input.totals.calc.billDiscountTotal, locale) })
   }
   if (input.totals.calc.serviceCharge > 0) {
-    nodes.push({ t: 'row', left: t('receipt.serviceCharge'), right: formatNumberPlain(input.totals.calc.serviceCharge, locale) })
+    nodes.push({ t: 'row', left: serviceChargeLabel(t, input.serviceChargeRate), right: formatNumberPlain(input.totals.calc.serviceCharge, locale) })
   }
+  const inclusive = input.priceTaxMode === 'INCLUSIVE'
+  const taxRows: { label: string; amount: number }[] = []
   if (input.taxProfile === 'PPN_PB1') {
-    if (input.priceTaxMode !== 'INCLUSIVE') {
-      for (const r of dualTaxDisplayRows(input, input.totals.calc)) {
-        nodes.push({
-          t: 'row',
-          left: t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) }),
-          right: formatNumberPlain(r.amount, locale),
-        })
-      }
+    for (const r of dualTaxDisplayRows(input, input.totals.calc)) {
+      const label = t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) })
+      taxRows.push({ label, amount: r.amount })
     }
-    if (hasPpnItem) nodes.push({ t: 'text', text: t('receipt.ppnLegend'), align: 'left' })
   } else if (
     input.taxProfile !== 'NONE' &&
-    input.priceTaxMode !== 'INCLUSIVE' &&
-    (input.totals.calc.taxAmount > 0 || Number(input.taxRate) > 0)
+    (input.totals.calc.taxAmount > 0 || (!inclusive && Number(input.taxRate) > 0))
   ) {
-    nodes.push({
-      t: 'row',
-      left: t('receipt.taxLine', { profile: input.taxProfile, rate: formatTaxRate(input.taxRate) }),
-      right: formatNumberPlain(input.totals.calc.taxAmount, locale),
-    })
+    const label = t('receipt.taxLine', { profile: input.taxProfile, rate: formatTaxRate(input.taxRate) })
+    taxRows.push({ label, amount: input.totals.calc.taxAmount })
+  }
+  if (!inclusive) {
+    for (const r of taxRows) {
+      nodes.push({ t: 'row', left: r.label, right: formatNumberPlain(r.amount, locale) })
+    }
   }
   // No rounding row: it applies to cash only (BR-TAX-009) and the payment method is not known yet.
   nodes.push({ t: 'row', left: t('receipt.total'), right: formatNumberPlain(input.totals.calc.grandTotal, locale), bold: true })
+  nodes.push(...taxFootnoteNodes(t, locale, inclusive ? taxRows : [], hasPpnItem))
   nodes.push({ t: 'sep' })
   nodes.push({ t: 'text', text: t('pos.prebill.notOfficialReceipt'), align: 'center' })
   nodes.push({ t: 'feed', lines: 3 })

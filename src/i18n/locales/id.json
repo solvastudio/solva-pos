@@ -1085,6 +1085,8 @@
     "subtotal": "Subtotal",
     "billDiscount": "Diskon bill",
     "serviceCharge": "Service charge",
+    "serviceChargeRate": "Service charge {{rate}}%",
+    "taxIncluded": "Harga sudah termasuk pajak:",
     "tax": "Pajak",
     "taxLine": "{{profile}} {{rate}}%",
     "ppnLegend": "* Barang kena PPN",

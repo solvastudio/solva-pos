@@ -1,3 +1,8 @@
+import type { TFunction } from 'i18next'
+import { formatNumberPlain, type LocaleId } from '~/lib/kernel'
+import { formatTaxRate } from '../domain/tax-rows'
+import type { ReceiptNode } from './receipt-doc'
+
 export interface ReceiptTaxRow {
   readonly code: 'PB1' | 'PPN'
   readonly rate: string
@@ -19,4 +24,32 @@ export function dualTaxRows(
     { code: 'PPN', rate: sale.ppn_rate, amount: totals.PPN },
   ]
   return rows.filter((r) => r.amount > 0)
+}
+
+export function serviceChargeLabel(t: TFunction, rate: string | undefined): string {
+  return rate && Number(rate) > 0
+    ? t('receipt.serviceChargeRate', { rate: formatTaxRate(rate) })
+    : t('receipt.serviceCharge')
+}
+
+/**
+ * Block below the total (CMP-27): the tax already contained in inclusive prices, then the legend of the
+ * PPN mark. Exclusive prices list their tax above the total, so they pass no rows.
+ */
+export function taxFootnoteNodes(
+  t: TFunction,
+  locale: LocaleId,
+  includedRows: ReadonlyArray<{ readonly label: string; readonly amount: number }>,
+  ppnLegend: boolean,
+): ReceiptNode[] {
+  if (includedRows.length === 0 && !ppnLegend) return []
+  const nodes: ReceiptNode[] = [{ t: 'sep' }]
+  if (includedRows.length > 0) {
+    nodes.push({ t: 'text', text: t('receipt.taxIncluded'), align: 'left' })
+    for (const r of includedRows) {
+      nodes.push({ t: 'row', left: ` ${r.label}`, right: formatNumberPlain(r.amount, locale) })
+    }
+  }
+  if (ppnLegend) nodes.push({ t: 'text', text: t('receipt.ppnLegend'), align: 'left' })
+  return nodes
 }

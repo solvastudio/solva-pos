@@ -188,6 +188,7 @@ async function resolveReceiptDocForJob(
       priceTaxMode: config.priceTaxMode,
       taxProfile: config.taxProfile,
       taxRate: config.taxRate,
+      serviceChargeRate: config.serviceChargeRate,
       ...(config.ppnRate !== undefined ? { ppnRate: config.ppnRate } : {}),
       ...(config.pb1Rate !== undefined ? { pb1Rate: config.pb1Rate } : {}),
       taxLookup,

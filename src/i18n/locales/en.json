@@ -1085,6 +1085,8 @@
     "subtotal": "Subtotal",
     "billDiscount": "Bill discount",
     "serviceCharge": "Service charge",
+    "serviceChargeRate": "Service charge {{rate}}%",
+    "taxIncluded": "Prices include tax:",
     "tax": "Tax",
     "taxLine": "{{profile}} {{rate}}%",
     "ppnLegend": "* Item subject to PPN",

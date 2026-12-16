@@ -5,7 +5,8 @@
 | Nama produk | Solva POS |
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
 | Status dokumen | **Draft 1.20 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
-| Tanggal | 2026-12-13 |
+| Tanggal | 2026-12-16 |
+| Revisi 1.21 | **Isi struk pada harga inklusif (keputusan user 2026-12-16)**: rincian pajak tampil di bawah total (BR-PRN-007). |
 | Revisi 1.20 | **Bobot diskon bill nominal saat split (keputusan user 2026-12-13, KEP-38)**: dibagi menurut neto tiap anak setelah diskon baris, bukan gross (BR-SPL-004) |
 | Revisi 1.19 | **Penjaga perubahan pengaturan outlet, snapshot zona waktu, dan PPN+PB1 dalam satu outlet (keputusan user 2026-12-08..12, KEP-36, KEP-37)**: perubahan zona waktu, jam potong, mode harga pajak, profil pajak, service charge, dan pembulatan kas ditolak selama outlet punya shift atau bill terbuka (`OUTLET_IN_OPERATION`, BR-TEN-016); perubahan pajak kategori/produk ditolak selama tenant punya shift/bill terbuka (BR-TEN-017); zona waktu outlet disalin ke setiap dokumen bertanggal (BR-TIM-007..010); profil pajak baru `PPN_PB1` — satu item satu pajak, pajak diatur di kategori dan dapat ditimpa produk, service charge hanya atas item PB1 (BR-TAX-011..018, BR-CAT-052..053, BR-SPL-025); OQ-01(c)/AS-09 terjawab sebagian (kebenaran hukum belum dikonfirmasi akuntan). EC-207..EC-218, V-79..V-84, FR-TNT-006..007, FR-CAT-036. |
 | Revisi 1.18 | **HPP saat data harga modal belum ada (keputusan user 2026-12-10, KEP-35)**: penjualan tetap jalan dengan HPP "belum diketahui"; harga pertama yang masuk mengisi stok lama dan membebankan unit yang sudah terpakai sebagai penyesuaian HPP; barang masuk berharga selalu mengoreksi stok minus (OQ-39 terjawab opsi B; V-14 dan V-67 berubah); dokumen Saldo Awal (form + CSV); daftar "Harga modal" di Perlu Perhatian; daftar jual rugi. BR-HPP-014..021, BR-STK-052, FR-INV-031..034, EC-201..206, V-73..V-78. |
@@ -1977,7 +1978,7 @@ Selisih **−Rp1** terhadap induk hipotetis diterima; tiap anak tetap mendapat i
 
 **BR-PRN-006 — Cash drawer (`DIUSULKAN`).** Dibuka lewat perintah pulsa printer saat pembayaran tunai; pembukaan manual tanpa transaksi butuh permission dan dicatat audit.
 
-**BR-PRN-007 — Isi struk (`DIUSULKAN`).** Nomor invoice, waktu **zona outlet**, kasir, register, baris (nama & harga snapshot, qty+UOM, diskon), subtotal, diskon bill, service charge, pajak (label inklusif/eksklusif), pembulatan, total, pembayaran, kembalian, pelanggan (opsional), header/footer. *Ilustrasi isi (bukan desain visual), 32 kolom, dari Contoh 1 Bab 7.4:*
+**BR-PRN-007 — Isi struk (`DIUSULKAN`).** Nomor invoice, waktu **zona outlet**, kasir, register, baris (nama & harga snapshot, qty+UOM, diskon), subtotal, diskon bill, service charge, pajak (label inklusif/eksklusif), pembulatan, total, pembayaran, kembalian, pelanggan (opsional), header/footer. *Ilustrasi isi (bukan desain visual), 32 kolom, dari Contoh 1 Bab 7.4:* Pada harga inklusif, pajak tidak ditambahkan ke total: tiap pajak (tarif dan nominal) ditampilkan di blok terpisah di bawah total (keputusan user 2026-12-16; DESIGN CMP-27).
 
 ```
         TOKO SOLVA JAYA
