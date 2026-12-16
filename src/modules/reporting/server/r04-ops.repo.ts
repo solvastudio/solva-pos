@@ -12,6 +12,7 @@ import {
   type OpsGapInvoiceRow,
   type OpsItemUnavailableRow,
   type OpsNomorKonflikRow,
+  type OpsVoidDenganReturRow,
   type OpsOpenPriceRow,
   type OpsOrphanBillRow,
   type OpsReportResult,
@@ -109,6 +110,7 @@ export async function queryOpsReport(
         itemNonaktifTarifBeda: [],
         selisihHitung: [],
         nomorKonflik: [],
+        voidDenganRetur: [],
         gapInvoice: [],
         attention: [],
         itemTidakTersedia: [],
@@ -127,6 +129,7 @@ export async function queryOpsReport(
   const itemNonaktifTarifBeda = await queryItemNonaktifTarifBeda(tx, input, outletIdSqlList)
   const selisihHitung = await querySelisihHitung(tx, input, outletIdSqlList)
   const nomorKonflik = await queryNomorKonflik(tx, input, outletIdSqlList)
+  const voidDenganRetur = await queryVoidDenganRetur(tx, input, outletIdSqlList)
   const gapInvoice = await queryGapInvoice(tx, input, outletIdSqlList)
   const attention = await queryAttention(tx, input, outletIdSqlList)
   const itemTidakTersedia = await querySaleLineFlag(
@@ -148,6 +151,7 @@ export async function queryOpsReport(
       itemNonaktifTarifBeda,
       selisihHitung,
       nomorKonflik,
+      voidDenganRetur,
       gapInvoice,
       attention,
       itemTidakTersedia,
@@ -530,6 +534,54 @@ async function queryNomorKonflik(
     customerPhone: maskCustomerPhone(r.customer_phone, input.canViewCustomerPhone),
   }))
   return nomorKonflik
+}
+
+type VoidDenganReturDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  sale_id: string
+  invoice_no: string
+  total_due: string | number
+  customer_phone: string | null
+}
+
+async function queryVoidDenganRetur(
+  tx: TenantTx,
+  input: OpsReportQueryInput,
+  outletIdSqlList: SQL,
+): Promise<OpsVoidDenganReturRow[]> {
+  const res = await tx.execute<VoidDenganReturDbRow>(sql`
+    SELECT
+      df.id AS flag_id,
+      df.outlet_id,
+      o.code AS outlet_code,
+      to_char(df.business_date, 'YYYY-MM-DD') AS business_date,
+      s.id AS sale_id,
+      s.invoice_no,
+      s.total_due,
+      s.customer_phone
+    FROM data_flag df
+    JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
+    JOIN sale s ON s.tenant_id = df.tenant_id AND s.id = df.entity_id
+    WHERE df.tenant_id = ${input.tenantId}::uuid
+      AND df.flag_code = 'VOID_DENGAN_RETUR'
+      AND ${reportDateRangeSql('df', input.ranges)}
+      AND df.outlet_id IN (${outletIdSqlList})
+    ORDER BY df.business_date DESC, df.created_at DESC
+    LIMIT 1000
+  `)
+  return res.rows.map((r) => ({
+    flagId: r.flag_id,
+    outletId: r.outlet_id,
+    outletCode: r.outlet_code,
+    businessDate: r.business_date,
+    saleId: r.sale_id,
+    invoiceNo: r.invoice_no,
+    totalDue: toSafeReportMoney(r.total_due),
+    customerPhone: maskCustomerPhone(r.customer_phone, input.canViewCustomerPhone),
+  }))
 }
 
 type GapInvoiceDbRow = {

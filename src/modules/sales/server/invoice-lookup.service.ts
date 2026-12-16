@@ -6,7 +6,7 @@ import {
 } from '~/lib/contracts/invoice-lookup'
 import { normalizeQty, parseQty } from '~/lib/kernel'
 import { withTenant } from '~/server/db'
-import { sumPriorCreditNoteReturns } from './credit-note.repo'
+import { listCreditNoteRefundsForSale, sumPriorCreditNoteReturns } from './credit-note.repo'
 import { sale, saleLine, salePayment } from './schema'
 
 function normalizeNumeric(raw: string | number): string {
@@ -60,6 +60,12 @@ export async function lookupInvoiceForReturn(params: {
       params.tenantId,
       lines.map((l) => l.id),
     )
+    const priorRefunds = await listCreditNoteRefundsForSale(tx, params.tenantId, saleRow.id)
+    const nonCashRefunded = new Map<string, number>()
+    for (const r of priorRefunds) {
+      if (r.methodKind !== 'NON_CASH') continue
+      nonCashRefunded.set(r.methodId, (nonCashRefunded.get(r.methodId) ?? 0) + r.amountApplied)
+    }
 
     return InvoiceLookupResponseSchema.parse({
       sale: {
@@ -70,6 +76,10 @@ export async function lookupInvoiceForReturn(params: {
         business_date: saleRow.businessDate,
         status: saleRow.status,
         price_tax_mode: saleRow.priceTaxMode,
+        tax_profile: saleRow.taxProfile,
+        tax_rate: saleRow.taxRate,
+        ppn_rate: saleRow.ppnRate,
+        pb1_rate: saleRow.pb1Rate,
         cash_rounding_unit: saleRow.cashRoundingUnit,
         receipt_locale: saleRow.receiptLocale,
         grand_total: saleRow.grandTotal,
@@ -80,6 +90,8 @@ export async function lookupInvoiceForReturn(params: {
           method_kind: p.methodKind,
           amount_applied: p.amountApplied,
         })),
+        credit_note_ids: [...new Set(priorRefunds.map((r) => r.creditNoteId))],
+        refunded_non_cash: [...nonCashRefunded].map(([method_id, amount]) => ({ method_id, amount })),
       },
       lines: lines.map((l) => {
         const prev = priorReturns.get(l.id)
@@ -98,6 +110,7 @@ export async function lookupInvoiceForReturn(params: {
           bill_discount_alloc: l.billDiscountAlloc,
           service_alloc: l.serviceAlloc,
           tax_alloc: l.taxAlloc,
+          tax_code: l.taxCode,
           // Follows the line snapshot, not the current product type (BR-RTR-008, BR-CAT-044).
           disposition_default: l.productType === 'MENU_FNB' ? 'BUANG' : 'KEMBALI_STOK',
           returned_so_far: {

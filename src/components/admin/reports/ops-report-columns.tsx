@@ -9,6 +9,7 @@ import type {
   OpsGapInvoiceRow,
   OpsItemUnavailableRow,
   OpsNomorKonflikRow,
+  OpsVoidDenganReturRow,
   OpsOpenPriceRow,
   OpsSelisihHitungRow,
   OpsStaleHargaRow,
@@ -134,6 +135,26 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID') {
       id: 'detail',
       header: t('admin.report.ops.colDetail'),
       cell: (r) => <span className="font-mono">{r.originalNo ?? t('common.dash')}</span>,
+    },
+    {
+      id: 'phone',
+      header: t('admin.report.ops.colPhone'),
+      cell: (r) => <span className="font-mono">{r.customerPhone ?? t('common.dash')}</span>,
+    },
+  ]
+
+  const voidReturColumns: readonly DataTableColumn<OpsVoidDenganReturRow>[] = [
+    { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
+    { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
+    {
+      id: 'invoice',
+      header: t('admin.report.ops.colInvoice'),
+      cell: (r) => <span className="font-mono">{r.invoiceNo}</span>,
+    },
+    {
+      id: 'total',
+      header: t('admin.report.ops.colTotal'),
+      cell: (r) => <span className="font-mono">{formatMoney(toMoney(r.totalDue), locale)}</span>,
     },
     {
       id: 'phone',
@@ -297,6 +318,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID') {
     flagLineColumns,
     selisihColumns,
     konflikColumns,
+    voidReturColumns,
     gapColumns,
     attentionColumns,
     unavailableColumns,

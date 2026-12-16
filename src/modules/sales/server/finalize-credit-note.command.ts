@@ -139,12 +139,13 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
         `Unknown original_sale_id ${cn.original_sale_id}`,
       )
     }
-    if (originalSale.status === 'VOID') {
-      throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', 'ORIGINAL_VOID')
+    const override = ctx.overrideReturnChecks === true
+    if (originalSale.status === 'VOID' && !override) {
+      throw new CommandRejected('STRUCTURAL', 'RETURN_ORIGINAL_VOID', 'ORIGINAL_VOID')
     }
 
-    if (!isWithinReturnWindow(originalSale.businessDate, cn.business_date)) {
-      throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', 'RETURN_WINDOW')
+    if (!override && !isWithinReturnWindow(originalSale.businessDate, cn.business_date)) {
+      throw new CommandRejected('STRUCTURAL', 'RETURN_WINDOW_EXPIRED', 'RETURN_WINDOW')
     }
 
     // 2. Lock original sale lines FOR UPDATE (ascending ID order) & enforce cumulative qty
@@ -185,11 +186,15 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
       incomingQtyPerLine.set(line.sale_line_id, addQty(prevIncoming, parseQty(line.qty_returned)))
     }
 
+    // Only true for a manually accepted return: there are then no reference figures to verify against.
+    let exceedsSold = false
     for (const [saleLineId, addQtyTotal] of incomingQtyPerLine.entries()) {
       const orig = lockedLines.get(saleLineId)!
       const priorQty = parseQty(priorReturns.get(saleLineId)?.qtyReturnedSum ?? '0')
       const newCumulative = addQty(priorQty, addQtyTotal)
       if (cmpQty(newCumulative, parseQty(orig.qty)) > 0) {
+        exceedsSold = true
+        if (override) continue
         throw new CommandRejected(
           'STRUCTURAL',
           'RETURN_EXCEEDS_QTY',
@@ -220,40 +225,43 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
     })
 
     // 4b. Return stock: KEMBALI_STOK creates RETURN_IN and cost_returned (BR-HPP-007).
-    const stockReturn = await getSaleStockPort().applyReturn(tx, {
-      tenantId,
-      outletId: ctx.device.outletId,
-      occurredAt: cn.occurred_at,
-      businessDate: cn.business_date,
-      processedAt: ctx.receivedAtIso,
-      commandId: ctx.commandId,
-      actorId: cn.created_by,
-      lines: payload.lines.map((l) => {
-        const info = saleStockInfo.get(l.sale_line_id)
-        const prior = priorStockReturns.get(l.sale_line_id)
-        return {
-          creditNoteLineId: l.id,
-          lineNo: l.line_no,
-          saleLineId: l.sale_line_id,
-          skuId: info?.skuId ?? null,
-          productType: info?.productType ?? null,
-          disposition: l.disposition,
-          qtyReturnedBase: parseQty(l.qty_returned_base),
-          saleQtyBase: parseQty(info?.qtyBase ?? '0'),
-          costSnapshot: info?.costSnapshot == null ? null : toMoney(info.costSnapshot),
-          returnedQtyBefore: parseQty(prior?.qty ?? '0'),
-          costReturnedBefore: toMoney(prior?.cost ?? 0),
-        }
-      }),
-    })
-    await persistCreditNoteCosts(
-      tx,
-      tenantId,
-      stockReturn.lines.map((l) => ({
-        creditNoteLineId: l.creditNoteLineId,
-        costReturned: l.costReturned,
-      })),
-    )
+    // A voided original already had its stock moved back by the void: record the money only.
+    if (originalSale.status !== 'VOID') {
+      const stockReturn = await getSaleStockPort().applyReturn(tx, {
+        tenantId,
+        outletId: ctx.device.outletId,
+        occurredAt: cn.occurred_at,
+        businessDate: cn.business_date,
+        processedAt: ctx.receivedAtIso,
+        commandId: ctx.commandId,
+        actorId: cn.created_by,
+        lines: payload.lines.map((l) => {
+          const info = saleStockInfo.get(l.sale_line_id)
+          const prior = priorStockReturns.get(l.sale_line_id)
+          return {
+            creditNoteLineId: l.id,
+            lineNo: l.line_no,
+            saleLineId: l.sale_line_id,
+            skuId: info?.skuId ?? null,
+            productType: info?.productType ?? null,
+            disposition: l.disposition,
+            qtyReturnedBase: parseQty(l.qty_returned_base),
+            saleQtyBase: parseQty(info?.qtyBase ?? '0'),
+            costSnapshot: info?.costSnapshot == null ? null : toMoney(info.costSnapshot),
+            returnedQtyBefore: parseQty(prior?.qty ?? '0'),
+            costReturnedBefore: toMoney(prior?.cost ?? 0),
+          }
+        }),
+      })
+      await persistCreditNoteCosts(
+        tx,
+        tenantId,
+        stockReturn.lines.map((l) => ({
+          creditNoteLineId: l.creditNoteLineId,
+          costReturned: l.costReturned,
+        })),
+      )
+    }
 
     const flags = new Set<FlagCode>()
 
@@ -340,6 +348,11 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
         refund: {
           method: hasCashRefund ? 'CASH' : 'ORIGINAL',
           cashRoundingUnit: cn.cash_rounding_unit as CashRoundingUnit,
+          nonCashApplied: toMoney(
+            payload.refunds
+              .filter((r) => r.method_kind !== 'CASH')
+              .reduce((acc, r) => acc + r.amount_applied, 0),
+          ),
         },
         stored: {
           lines: sortedLines.map((l) => ({
@@ -371,7 +384,7 @@ export const finalizeCreditNoteCommandHandler: CommandHandler<
       verifyPaths = [err instanceof Error ? err.message.slice(0, 120) : 'verify_error']
     }
 
-    if (!verifyOk) {
+    if (!verifyOk && !exceedsSold) {
       await createDataFlag(tx, {
         tenantId,
         outletId: ctx.device.outletId,

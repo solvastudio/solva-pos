@@ -79,6 +79,8 @@ describe('contracts/error-codes (golden snapshot & stability)', () => {
       'CREDENTIAL_INVALID',
       'SERIES_CONFLICT',
       'RETURN_EXCEEDS_QTY',
+      'RETURN_ORIGINAL_VOID',
+      'RETURN_WINDOW_EXPIRED',
       'PAYMENT_MISMATCH',
       'SCHEMA_NOT_MIGRATABLE',
     ])

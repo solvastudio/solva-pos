@@ -133,8 +133,14 @@ export function calcCreditNote(input: CreditNoteInput): CreditNoteCalc {
       : toMoney(netTotal + scTotal)
 
   if (input.refund.method === 'CASH') {
-    const refundCashApplied = roundCashDue(refundGross, input.refund.cashRoundingUnit)
-    const rounding = toMoney(refundCashApplied - refundGross)
+    const nonCash = input.refund.nonCashApplied ?? ZERO
+    assertNonNegMoneyInt(nonCash, 'nonCashApplied')
+    if (nonCash > refundGross) {
+      throw new ReturnError('INVALID_AMOUNT', 'nonCashApplied exceeds the refund total')
+    }
+    const cashDue = toMoney(refundGross - nonCash)
+    const refundCashApplied = roundCashDue(cashDue, input.refund.cashRoundingUnit)
+    const rounding = toMoney(refundCashApplied - cashDue)
     return {
       lines,
       netTotal,

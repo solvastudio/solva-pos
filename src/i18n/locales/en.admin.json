@@ -220,6 +220,7 @@
         "tabNonaktifTarif": "Inactive Items / Tax Diff ({{count}})",
         "tabSelisihHitung": "Calculation Diff ({{count}})",
         "tabNomorKonflik": "Number Conflicts ({{count}})",
+        "tabVoidDenganRetur": "Voided After Return ({{count}})",
         "tabGapInvoice": "Invoice Gaps ({{count}})",
         "tabAttention": "Needs Attention ({{count}})",
         "tabItemUnavailable": "Unavailable Items ({{count}})",
@@ -250,6 +251,7 @@
         "colPhone": "Customer Phone",
         "colFlag": "Flag",
         "colDetail": "Details",
+        "colTotal": "Total",
         "emptyTitle": "No operational items in this section",
         "noRecipeEmpty": "No menu sales without a recipe."
       }
@@ -301,6 +303,13 @@
       "acceptManualButton": "Accept Manually",
       "acceptConfirmTitle": "Accept transaction manually?",
       "acceptConfirmBody": "This executes the transaction on the server using the original register identity.",
+      "acceptNoteLabel": "Note (required)",
+      "returnAcceptAll": "Accepting manually skips every return check (remaining quantity, voided invoice, 3-month window), whatever the rejection reason. Unless the invoice is void, restock lines add stock.",
+      "returnAccept": {
+        "RETURN_EXCEEDS_QTY": "The return exceeds the remaining quantity. Accept only if the money was really refunded. Restock lines will add stock.",
+        "RETURN_ORIGINAL_VOID": "The original invoice is void. Only the money is recorded; stock does not change. Accept only if the money was really refunded.",
+        "RETURN_WINDOW_EXPIRED": "This return is past the 3-month window. Accept only if the money was really refunded."
+      },
       "dismissButton": "Dismiss with Reason",
       "dismissDialogTitle": "Dismiss attention item",
       "dismissReasonLabel": "Reason for dismissal (required)",

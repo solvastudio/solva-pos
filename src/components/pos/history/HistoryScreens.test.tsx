@@ -9,6 +9,7 @@ import { toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import { setMeta } from '~/pos/data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb, type SolvaDb } from '~/pos/db/solva-db'
+import type { CreditNoteLineRecord, CreditNoteRecord } from '~/pos/db/types'
 import { addItem, createEmptyCart } from '~/pos/domain/cart'
 import { clearSession, startSession } from '~/pos/session/session'
 import { finalizeSale } from '~/pos/usecases/sales/finalize-sale'
@@ -162,12 +163,14 @@ async function seedHistoryDb(): Promise<{ db: SolvaDb; bootResult: BootResult; s
 }
 
 beforeEach(async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(Date.parse('2026-11-20T09:00:00.000Z'))
   await changeLocale('en-US')
 })
 
 afterEach(async () => {
+  vi.unstubAllGlobals()
   vi.useRealTimers()
   cleanup()
   clearSession()
@@ -336,5 +339,122 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     await user.click(screen.getByRole('radio', { name: 'All' }))
     expect(screen.getByText('OUT01-POS01-1126-000002')).toBeTruthy()
     expect(screen.getByText('OUT01-POS01-1126-000001')).toBeTruthy()
+  })
+
+  it('lists the credit notes of an invoice, blocks void, and queues a reprint (BR-RTR-010)', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult, saleId } = await seedHistoryDb()
+    const cnId = '0192a000-0000-7000-8000-00000000e401'
+    await db.credit_note.put({
+      id: cnId,
+      cn_no: 'OUT01-POS01-NK-1126-000001',
+      original_sale_id: saleId,
+      original_invoice_no: 'OUT01-POS01-1126-000001',
+      occurred_at: '2026-11-20T09:30:00.000Z',
+      outlet_timezone: 'Asia/Jakarta',
+      refund_gross: 15_000,
+      rounding: 0,
+      receipt_locale: 'en-US',
+      sync_status: 'PENDING',
+    } as CreditNoteRecord)
+
+    await renderWithRouter(
+      <ToastProvider>
+        <SaleDetailScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+      { url: `/demo/pos/history/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    expect(await screen.findByText('OUT01-POS01-NK-1126-000001')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement).disabled).toBe(true)
+
+    await user.click(
+      screen.getByRole('button', { name: 'Reprint Note OUT01-POS01-NK-1126-000001' }),
+    )
+    await waitFor(async () => {
+      const jobs = await db.print_job.where('entity_id').equals(cnId).toArray()
+      expect(jobs.map((j) => j.kind)).toContain('REPRINT')
+    })
+  })
+
+  it('blocks void when the server already has a return from another register (BR-RTR-011)', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult, saleId } = await seedHistoryDb()
+    const sale = (await db.sale.get(saleId))!
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() =>
+        Promise.resolve(
+          Response.json({
+            sale: {
+              id: saleId,
+              outlet_id: OUT,
+              register_id: REG,
+              invoice_no: sale.invoice_no,
+              business_date: sale.business_date,
+              status: 'PAID',
+              price_tax_mode: 'EXCLUSIVE',
+              cash_rounding_unit: 100,
+              receipt_locale: 'en-US',
+              grand_total: 15_000,
+              payments: [],
+              credit_note_ids: ['0192a000-0000-7000-8000-00000000e404'],
+            },
+            lines: [],
+          }),
+        ),
+      ),
+    )
+
+    await renderWithRouter(
+      <ToastProvider>
+        <SaleDetailScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+      { url: `/demo/pos/history/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Void Invoice' }))
+
+    expect(await screen.findByText('This invoice has a return — it cannot be voided.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('shows a returned chip and a credit note tab (BR-RTR-010)', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult, saleId } = await seedHistoryDb()
+    const saleLine = (await db.sale_line.where('sale_id').equals(saleId).toArray())[0]!
+    const cnId = '0192a000-0000-7000-8000-00000000e402'
+    await db.credit_note.put({
+      id: cnId,
+      cn_no: 'OUT01-POS01-NK-1126-000002',
+      original_sale_id: saleId,
+      original_invoice_no: 'OUT01-POS01-1126-000001',
+      business_date: '2026-11-20',
+      occurred_at: '2026-11-20T09:30:00.000Z',
+      refund_gross: 15_000,
+      rounding: 0,
+      sync_status: 'PENDING',
+    } as CreditNoteRecord)
+    await db.credit_note_line.put({
+      id: '0192a000-0000-7000-8000-00000000e403',
+      credit_note_id: cnId,
+      sale_line_id: saleLine.id,
+      qty_returned: saleLine.qty,
+      refund_net: 15_000,
+      refund_service: 0,
+      refund_tax: 0,
+    } as CreditNoteLineRecord)
+
+    await renderWithRouter(
+      <ToastProvider>
+        <HistoryListScreen tenant="demo" bootResult={bootResult} />
+      </ToastProvider>,
+      { url: '/demo/pos/history', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    expect(await screen.findByText('Fully returned')).toBeTruthy()
+    await user.click(screen.getByText('Credit Notes'))
+    expect(await screen.findByText('OUT01-POS01-NK-1126-000002')).toBeTruthy()
   })
 })

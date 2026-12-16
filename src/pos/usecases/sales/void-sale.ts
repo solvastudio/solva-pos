@@ -11,6 +11,7 @@ import {
   getSaleById,
   getUnackedFinalizeSaleCommandId,
 } from '../../data/sale.repo'
+import { listCreditNotesBySale } from '../../data/credit-note.repo'
 import { getOpenShiftForRegister } from '../../data/shift.repo'
 import type { SolvaDb } from '../../db/solva-db'
 import type { SaleRecord } from '../../db/types'
@@ -23,6 +24,7 @@ export type VoidSaleErrorCode =
   | 'SALE_NOT_FOUND'
   | 'OTHER_REGISTER_FORBIDDEN'
   | 'ALREADY_VOIDED'
+  | 'HAS_CREDIT_NOTE'
   | 'SHIFT_CLOSED'
   | 'SELF_APPROVAL_FORBIDDEN'
   | 'REASON_REQUIRED'
@@ -43,6 +45,8 @@ export interface VoidSaleInput {
   approverId: string
   reasonCode: string
   reasonText: string
+  /** Outcome of the pre-void server check, kept in the audit entry (BR-RTR-011). */
+  serverCheck?: 'CHECKED' | 'SKIPPED'
 }
 
 export interface VoidSaleDeps {
@@ -88,6 +92,11 @@ export async function voidSale(
       }
       if (sale.status === 'VOID') {
         throw new VoidSaleError('ALREADY_VOIDED', 'Sale has already been voided')
+      }
+
+      // A returned invoice cannot be voided (BR-INV-005).
+      if ((await listCreditNotesBySale(db, sale.id)).length > 0) {
+        throw new VoidSaleError('HAS_CREDIT_NOTE', 'Returned invoice cannot be voided')
       }
 
       const openShift = await getOpenShiftForRegister(db, device.register_id)
@@ -140,7 +149,10 @@ export async function voidSale(
           entity_id: sale.id,
           entity_label: sale.invoice_no,
           before_data: { status: 'PAID', grand_total: sale.grand_total },
-          after_data: { status: 'VOID' },
+          after_data: {
+            status: 'VOID',
+            ...(input.serverCheck ? { server_check: input.serverCheck } : {}),
+          },
           reason_code: input.reasonCode.trim(),
           reason_text: cleanReason,
           actor_user_id: input.requesterId,

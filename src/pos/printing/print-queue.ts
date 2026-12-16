@@ -127,9 +127,11 @@ async function resolveReceiptDocForJob(
         const orig = saleLineMap.get(l.sale_line_id)
         return {
           ...l,
-          item_name: orig?.item_name ?? l.sale_line_id,
-          uom_code: orig?.uom_code ?? '',
-          tax_code: orig?.tax_code === 'PPN' || orig?.tax_code === 'PB1' ? orig.tax_code : null,
+          item_name: l.item_name ?? orig?.item_name ?? l.sale_line_id,
+          uom_code: l.uom_code ?? orig?.uom_code ?? '',
+          line_kind: l.line_kind ?? orig?.line_kind,
+          tax_code:
+            l.tax_code ?? (orig?.tax_code === 'PPN' || orig?.tax_code === 'PB1' ? orig.tax_code : null),
         }
       }),
       refunds: cnDetails.refunds,
@@ -137,7 +139,7 @@ async function resolveReceiptDocForJob(
       receiptSetting,
       cashierName: staffMap.get(cnDetails.creditNote.created_by) ?? cnDetails.creditNote.created_by,
       isReprint: job.kind === 'REPRINT',
-      originalSale: origSale?.sale,
+      originalSale: origSale?.sale ?? cnDetails.creditNote.original_tax,
     })
   }
 

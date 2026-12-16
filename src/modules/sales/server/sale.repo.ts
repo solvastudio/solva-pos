@@ -192,13 +192,14 @@ export async function findSaleForVoid(
   tx: TenantTx,
   tenantId: string,
   saleId: string,
-): Promise<{ id: string; registerId: string; shiftId: string; status: string } | null> {
+): Promise<{ id: string; registerId: string; shiftId: string; status: string; businessDate: string } | null> {
   const rows = await tx
     .select({
       id: sale.id,
       registerId: sale.registerId,
       shiftId: sale.shiftId,
       status: sale.status,
+      businessDate: sale.businessDate,
     })
     .from(sale)
     .where(and(eq(sale.tenantId, tenantId), eq(sale.id, saleId)))

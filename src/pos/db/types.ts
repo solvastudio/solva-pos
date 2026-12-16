@@ -523,6 +523,8 @@ export interface CreditNoteRecord extends IdRecord {
   rounding: number
   sync_status: 'PENDING' | 'SYNCED' | 'FAILED'
   print_state: 'QUEUED' | 'PRINTING' | 'DONE' | 'FAILED'
+  /** Tax settings of the original sale, kept for printing; never sent to the server. */
+  original_tax?: Pick<SaleRecord, 'tax_profile' | 'tax_rate' | 'ppn_rate' | 'pb1_rate'>
 }
 
 export interface CreditNoteLineRecord extends IdRecord {
@@ -536,6 +538,11 @@ export interface CreditNoteLineRecord extends IdRecord {
   refund_tax: number
   is_final_return: boolean
   disposition: 'KEMBALI_STOK' | 'BUANG' | null
+  /** Local print snapshot, never sent to the server; absent on older records. */
+  item_name?: string
+  uom_code?: string
+  line_kind?: SaleLineRecord['line_kind']
+  tax_code?: 'PPN' | 'PB1' | null
 }
 
 export interface CreditNoteRefundRecord extends IdRecord {

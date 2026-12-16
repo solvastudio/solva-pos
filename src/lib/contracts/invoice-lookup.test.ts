@@ -24,6 +24,8 @@ describe('contracts/invoice-lookup', () => {
             amount_applied: 112_500,
           },
         ],
+        credit_note_ids: ['0192a000-0000-7000-8000-000000000008'],
+        refunded_non_cash: [{ method_id: '0192a000-0000-7000-8000-000000000004', amount: 5_000 }],
       },
       lines: [
         {

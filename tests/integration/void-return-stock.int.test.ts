@@ -313,4 +313,80 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
     expect(costs).toEqual([3333, 3333, 3334])
     expect(beforeCost).toBe(10000)
   })
+
+  it('gives remaining COGS plus original unit cost when a manually accepted return exceeds sold qty (BR-RTR-012)', async () => {
+    const t = await setupInventoryTenant('vr-excess')
+    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
+    await receive(t, t.skuA, '3', 10000)
+    const line = idGen.newId()
+    await withTenant(t.tenantId, (tx) =>
+      applySaleStock(tx, {
+        tenantId: t.tenantId,
+        outletId: t.outletA,
+        saleId: idGen.newId(),
+        occurredAt: '2026-11-20T10:00:00.000Z',
+        businessDate: '2026-11-20',
+        processedAt: '2026-11-20T10:00:00.000Z',
+        commandId: null,
+        actorId: t.actorUserId,
+        lines: [{ lineId: line, lineNo: 1, lineKind: 'ITEM', skuId: t.skuA, productType: 'RETAIL', trackStock: true, qtyBase: parseQty('3') }],
+      }),
+    )
+
+    const r1 = await withTenant(t.tenantId, (tx) =>
+      applyReturnStock(tx, {
+        tenantId: t.tenantId,
+        outletId: t.outletA,
+        occurredAt: '2026-11-20T11:00:00.000Z',
+        businessDate: '2026-11-20',
+        processedAt: '2026-11-20T11:00:00.000Z',
+        commandId: null,
+        actorId: t.actorUserId,
+        lines: [
+          {
+            creditNoteLineId: idGen.newId(),
+            lineNo: 1,
+            saleLineId: line,
+            skuId: t.skuA,
+            productType: 'RETAIL',
+            disposition: 'KEMBALI_STOK',
+            qtyReturnedBase: parseQty('2'),
+            saleQtyBase: parseQty('3'),
+            costSnapshot: toMoney(10000),
+            returnedQtyBefore: parseQty('0'),
+            costReturnedBefore: toMoney(0),
+          },
+        ],
+      }),
+    )
+    expect(r1.lines[0]!.costReturned).toBe(6667)
+
+    const r2 = await withTenant(t.tenantId, (tx) =>
+      applyReturnStock(tx, {
+        tenantId: t.tenantId,
+        outletId: t.outletA,
+        occurredAt: '2026-11-20T11:05:00.000Z',
+        businessDate: '2026-11-20',
+        processedAt: '2026-11-20T11:05:00.000Z',
+        commandId: null,
+        actorId: t.actorUserId,
+        lines: [
+          {
+            creditNoteLineId: idGen.newId(),
+            lineNo: 1,
+            saleLineId: line,
+            skuId: t.skuA,
+            productType: 'RETAIL',
+            disposition: 'KEMBALI_STOK',
+            qtyReturnedBase: parseQty('2'),
+            saleQtyBase: parseQty('3'),
+            costSnapshot: toMoney(10000),
+            returnedQtyBefore: parseQty('2'),
+            costReturnedBefore: toMoney(6667),
+          },
+        ],
+      }),
+    )
+    expect(r2.lines[0]!.costReturned).toBe(6666)
+  })
 })

@@ -87,19 +87,6 @@ export class ShiftCountLockedError extends Error {
   }
 }
 
-export async function getLatestClosedShiftForRegister(
-  db: SolvaDb,
-  registerId: string,
-): Promise<ShiftRecord | null> {
-  const rows = await db.shift
-    .where('register_id')
-    .equals(registerId)
-    .filter((s) => s.status === 'CLOSED' || s.status === 'FORCE_CLOSED')
-    .toArray()
-  rows.sort((a, b) => (b.closed_at ?? b.occurred_at).localeCompare(a.closed_at ?? a.occurred_at))
-  return rows[0] ?? null
-}
-
 export async function listUnackedOutboxCommandIdsForShift(
   db: SolvaDb,
   shiftId: string,

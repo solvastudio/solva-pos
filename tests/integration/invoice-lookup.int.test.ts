@@ -164,7 +164,19 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
             [tenantId, v],
           )
         ).rows[0]!.id
-      return { supId, pcsId, prodId, skuId, cashMethodId }
+      const qrisRow = await c.query<{ id: string }>(
+        `SELECT id FROM payment_method WHERE tenant_id = $1 AND code = 'QRIS' AND deleted_at IS NULL LIMIT 1`,
+        [tenantId],
+      )
+      const qrisMethodId =
+        qrisRow.rows[0]?.id ??
+        (
+          await c.query<{ id: string }>(
+            `INSERT INTO payment_method (tenant_id, version, code, name, kind) VALUES ($1, $2, 'QRIS', 'QRIS', 'NON_CASH') RETURNING id`,
+            [tenantId, v],
+          )
+        ).rows[0]!.id
+      return { supId, pcsId, prodId, skuId, cashMethodId, qrisMethodId }
     })
 
     const syncDeviceA: SyncDeviceIdentity = {
@@ -179,6 +191,8 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
     const period = invoicePeriod(bDate)
     const shiftA = idGen.newId()
     const saleAId = idGen.newId()
+    const cnA1Id = idGen.newId()
+    const cnA2Id = idGen.newId()
     const voidSaleAId = idGen.newId()
     const lineA1Id = idGen.newId()
     const invA = formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'INVOICE', period, seq: 1 })
@@ -341,7 +355,7 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
             created_at_device: '2026-11-20T03:00:00.000Z',
             payload: {
               credit_note: {
-                id: idGen.newId(),
+                id: cnA1Id,
                 shift_id: shiftA,
                 created_by: actor.appUserId,
                 approved_by: seeded.supId,
@@ -403,7 +417,7 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
             created_at_device: '2026-11-20T04:00:00.000Z',
             payload: {
               credit_note: {
-                id: idGen.newId(),
+                id: cnA2Id,
                 shift_id: shiftA,
                 created_by: actor.appUserId,
                 approved_by: seeded.supId,
@@ -593,12 +607,113 @@ describe('GET /api/pos/v1/invoice (invoice lookup for remote returns)', () => {
     )
     expect(okRes.status).toBe(200)
     const okJson = (await okRes.json()) as {
-      sale: { status: string }
+      sale: {
+        status: string
+        credit_note_ids: string[]
+        refunded_non_cash: Array<{ method_id: string; amount: number }>
+      }
       lines: Array<{ returned_so_far: { qty: string; net: number } }>
     }
     expect(okJson.sale.status).toBe('PAID')
+    // The receipt of a note for another register's invoice needs these.
+    expect(okJson.sale).toHaveProperty('tax_profile', 'NONE')
+    expect(okJson.sale).toHaveProperty('tax_rate')
+    expect(okJson.sale.credit_note_ids.sort()).toEqual([cnA1Id, cnA2Id].sort())
+    expect(okJson.sale.refunded_non_cash).toEqual([])
     expect(okJson.lines[0]!.returned_so_far.qty).toBe('3')
     expect(okJson.lines[0]!.returned_so_far.net).toBe(30_000)
+
+    const cnA3Id = idGen.newId()
+    const nonCashPush = await processPush(
+      syncDeviceA,
+      {
+        sent_at_device: '2026-11-20T05:15:00.000Z',
+        clock_offset_ms: 0,
+        commands: [
+          {
+            id: idGen.newId(),
+            type: 'FinalizeCreditNote',
+            schema_version: 1,
+            device_seq: 7,
+            depends_on: [saleAId],
+            created_at_device: '2026-11-20T05:15:00.000Z',
+            payload: {
+              credit_note: {
+                id: cnA3Id,
+                shift_id: shiftA,
+                created_by: actor.appUserId,
+                approved_by: seeded.supId,
+                created_at_device: '2026-11-20T05:15:00.000Z',
+                clock_offset_ms: 0,
+                occurred_at: '2026-11-20T05:15:00.000Z',
+                business_date: bDate,
+                cn_no: formatInvoiceNo({ prefix: 'OUT01-POS01', kind: 'CREDIT_NOTE', period, seq: 3 }),
+                cn_prefix: 'OUT01-POS01',
+                cn_period: period,
+                cn_seq: 3,
+                original_sale_id: saleAId,
+                original_invoice_no: invA,
+                reason_code: 'CUSTOMER_REQUEST',
+                reason_text: null,
+                price_tax_mode: 'EXCLUSIVE',
+                cash_rounding_unit: 100,
+                receipt_locale: 'id-ID',
+                net_total: 10_000,
+                service_total: 0,
+                tax_total: 0,
+                refund_gross: 10_000,
+                rounding: 0,
+              },
+              lines: [
+                {
+                  id: idGen.newId(),
+                  line_no: 1,
+                  sale_line_id: lineA1Id,
+                  qty_returned: '1',
+                  qty_returned_base: '1',
+                  refund_net: 10_000,
+                  refund_service: 0,
+                  refund_tax: 0,
+                  is_final_return: false,
+                  disposition: 'KEMBALI_STOK',
+                },
+              ],
+              refunds: [
+                {
+                  id: idGen.newId(),
+                  seq: 1,
+                  method_id: seeded.qrisMethodId,
+                  method_code: 'QRIS',
+                  method_name: 'QRIS',
+                  method_kind: 'NON_CASH',
+                  amount_applied: 10_000,
+                  reference: null,
+                },
+              ],
+            },
+          },
+        ],
+      },
+      { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'inv-lk-noncash' },
+    )
+    expect(nonCashPush.results[0]!.outcome).toBe('ACK')
+
+    const nonCashRes = await handleGetInvoice(
+      new Request(`http://localhost/api/pos/v1/invoice?no=${invA}`, {
+        headers: { authorization: `Bearer ${devA.credential}` },
+      }),
+    )
+    expect(nonCashRes.status).toBe(200)
+    const nonCashJson = (await nonCashRes.json()) as {
+      sale: {
+        credit_note_ids: string[]
+        refunded_non_cash: Array<{ method_id: string; amount: number }>
+      }
+    }
+    expect(nonCashJson.sale.credit_note_ids.sort()).toEqual([cnA1Id, cnA2Id, cnA3Id].sort())
+    expect(nonCashJson.sale.refunded_non_cash).toEqual([
+      { method_id: seeded.qrisMethodId, amount: 10_000 },
+    ])
 
     const voidRes = await handleGetInvoice(
       new Request(`http://localhost/api/pos/v1/invoice?no=${invVoidA}`, {

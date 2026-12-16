@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import type { ProductType } from '~/lib/contracts'
-import { absQty, addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
+import { absQty, addMoney, addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { getModifierIngredients, getRecipeFor } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
@@ -320,6 +320,26 @@ export interface ReturnStockInput {
 }
 
 /**
+ * COGS coming back with a returned line. Exceeding the sold quantity only happens for a manually
+ * accepted return (BR-RTR-012): units within the sale take the remaining COGS, excess units the
+ * original unit cost.
+ */
+function costOfReturn(costSnapshot: Money, l: ReturnStockLine): Money {
+  const cumulative = addQty(l.returnedQtyBefore, l.qtyReturnedBase)
+  const position = cmpQty(cumulative, l.saleQtyBase)
+  if (position < 0) return proRate(costSnapshot, l.qtyReturnedBase, l.saleQtyBase)
+  if (position === 0) return subMoney(costSnapshot, l.costReturnedBefore)
+  if (cmpQty(l.returnedQtyBefore, l.saleQtyBase) >= 0) {
+    return proRate(costSnapshot, l.qtyReturnedBase, l.saleQtyBase)
+  }
+  const excess = subQty(cumulative, l.saleQtyBase)
+  return addMoney(
+    subMoney(costSnapshot, l.costReturnedBefore),
+    proRate(costSnapshot, excess, l.saleQtyBase),
+  )
+}
+
+/**
  * Computes `cost_returned` per return line and creates a `RETURN_IN` movement for KEMBALI_STOK.
  * A return that completes the original quantity takes the remaining COGS (the cumulative value never exceeds the snapshot).
  */
@@ -348,11 +368,7 @@ export async function applyReturnStock(
       out.push({ creditNoteLineId: l.creditNoteLineId, costReturned: null })
       continue
     }
-    const cumulative = addQty(l.returnedQtyBefore, l.qtyReturnedBase)
-    const isFinal = cmpQty(cumulative, l.saleQtyBase) >= 0
-    const costReturned = isFinal
-      ? subMoney(l.costSnapshot, l.costReturnedBefore)
-      : proRate(l.costSnapshot, l.qtyReturnedBase, l.saleQtyBase)
+    const costReturned = costOfReturn(l.costSnapshot, l)
     out.push({ creditNoteLineId: l.creditNoteLineId, costReturned })
 
     const origin = saleMovements.get(l.saleLineId)

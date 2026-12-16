@@ -220,6 +220,7 @@
         "tabNonaktifTarif": "Item Nonaktif / Tarif ({{count}})",
         "tabSelisihHitung": "Selisih Hitung ({{count}})",
         "tabNomorKonflik": "Nomor Konflik ({{count}})",
+        "tabVoidDenganRetur": "Void Setelah Retur ({{count}})",
         "tabGapInvoice": "Gap Invoice ({{count}})",
         "tabAttention": "Perlu Perhatian ({{count}})",
         "tabItemUnavailable": "Item Tidak Tersedia ({{count}})",
@@ -250,6 +251,7 @@
         "colPhone": "Telepon Pelanggan",
         "colFlag": "Flag",
         "colDetail": "Rincian",
+        "colTotal": "Total",
         "emptyTitle": "Tidak ada temuan operasional pada bagian ini",
         "noRecipeEmpty": "Tidak ada penjualan menu tanpa resep."
       }
@@ -301,6 +303,13 @@
       "acceptManualButton": "Terima manual",
       "acceptConfirmTitle": "Terima transaksi secara manual?",
       "acceptConfirmBody": "Transaksi akan dijalankan di server menggunakan identitas register asal.",
+      "acceptNoteLabel": "Catatan (wajib)",
+      "returnAcceptAll": "Menerima manual melewati semua pemeriksaan retur (melebihi sisa, invoice void, lewat 3 bulan), apa pun alasan penolakannya. Tanpa void, barang Kembali Stok menambah stok.",
+      "returnAccept": {
+        "RETURN_EXCEEDS_QTY": "Jumlah retur melebihi sisa. Terima hanya bila uang retur sudah benar-benar diserahkan. Barang berkondisi Kembali Stok akan menambah stok.",
+        "RETURN_ORIGINAL_VOID": "Invoice asal sudah di-void. Hanya uang yang dicatat; stok tidak berubah. Terima hanya bila uang retur sudah benar-benar diserahkan.",
+        "RETURN_WINDOW_EXPIRED": "Retur ini lewat batas 3 bulan. Terima hanya bila uang retur sudah benar-benar diserahkan."
+      },
       "dismissButton": "Abaikan + alasan",
       "dismissDialogTitle": "Abaikan item perhatian",
       "dismissReasonLabel": "Alasan pengabaian (wajib)",

@@ -206,6 +206,7 @@ export const FLAG_CODE = [
   'BILL_GANDA_MEJA',
   'SELISIH_TRANSFER',
   'TIPE_USAHA_BERUBAH',
+  'VOID_DENGAN_RETUR',
 ] as const
 export type FlagCode = (typeof FLAG_CODE)[number]
 

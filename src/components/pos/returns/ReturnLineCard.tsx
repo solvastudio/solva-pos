@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
+import { FieldError } from '~/components/ui/Field'
 import { QtyInput } from '~/components/ui/QtyInput'
 import { Segmented } from '~/components/ui/Segmented'
 import { Minus, Plus } from '~/components/ui/icons'
@@ -11,6 +12,9 @@ import type { NormalizedLine } from '~/pos/domain/return-source'
 
 export interface ReturnLineCardProps {
   line: NormalizedLine
+  inputId: string
+  /** Shown after a submit attempt; an empty string marks the field without text. */
+  error?: string
   qtyDraft: string
   disposition: ReturnDisposition
   eligibilityOk: boolean
@@ -22,6 +26,8 @@ export interface ReturnLineCardProps {
 /** One returnable sale line: quantity stepper plus restock/discard choice. */
 export function ReturnLineCard({
   line,
+  inputId,
+  error,
   qtyDraft,
   disposition,
   eligibilityOk,
@@ -57,8 +63,10 @@ export function ReturnLineCard({
             <Minus className="size-4" />
           </Button>
           <QtyInput
+            id={inputId}
             className="w-24"
             disabled={exhausted || !eligibilityOk}
+            invalid={error !== undefined}
             value={qtyDraft}
             ariaLabel={`${t('pos.return.qtyReturnLabel')} ${line.itemName}`}
             onChange={(next) => onQtyChange(next)}
@@ -91,6 +99,8 @@ export function ReturnLineCard({
           ]}
         />
       </div>
+
+      {error ? <FieldError>{error}</FieldError> : null}
     </Card>
   )
 }

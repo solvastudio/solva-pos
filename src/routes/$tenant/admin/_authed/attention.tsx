@@ -86,7 +86,7 @@ function AdminAttentionPage() {
     queryClient.invalidateQueries({ queryKey: ['admin', slug, 'attention'] })
 
   const acceptMut = useMutation({
-    mutationFn: (itemId: string) => acceptManualAttentionFn({ data: { itemId } }),
+    mutationFn: (vars: { itemId: string; note?: string }) => acceptManualAttentionFn({ data: vars }),
     onSuccess: (res) => {
       if (!res.ok) {
         toast.show({ tone: 'danger', message: t('admin.settings.failed') })
@@ -156,7 +156,7 @@ function AdminAttentionPage() {
         <div className="mt-6">
           <AttentionSection
             items={attentionItems}
-            onAcceptManual={(id) => acceptMut.mutate(id)}
+            onAcceptManual={(itemId, note) => acceptMut.mutate({ itemId, note })}
             onDismiss={(itemId, reasonText) => dismissMut.mutate({ itemId, reasonText })}
             onEscalate={(id) => escalateMut.mutate(id)}
             onImportPending={(txt) => importMut.mutate(txt)}

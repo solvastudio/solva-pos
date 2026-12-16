@@ -1,14 +1,17 @@
 import { useTranslation } from 'react-i18next'
+import { RefundRows } from '~/components/pos/returns/RefundRows'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
+import { FieldError } from '~/components/ui/Field'
 import { formatMoney, type LocaleId, type Money } from '~/lib/kernel'
 import type { CreditNoteCalc } from '~/lib/sales-calc'
 
 export interface ReturnPreviewCardProps {
   preview: CreditNoteCalc | null
   previewTotal: Money | null
+  refundRows: readonly { method_name: string; amount_applied: number }[]
   locale: LocaleId
-  submitDisabled: boolean
+  errors: readonly string[]
   onSubmit: () => void
 }
 
@@ -16,8 +19,9 @@ export interface ReturnPreviewCardProps {
 export function ReturnPreviewCard({
   preview,
   previewTotal,
+  refundRows,
   locale,
-  submitDisabled,
+  errors,
   onSubmit,
 }: ReturnPreviewCardProps) {
   const { t } = useTranslation()
@@ -42,17 +46,22 @@ export function ReturnPreviewCard({
             <span>{t('pos.return.previewTotal')}</span>
             <span className="font-mono text-h3">{formatMoney(previewTotal, locale)}</span>
           </div>
+          <RefundRows rows={refundRows} locale={locale} />
         </>
       ) : (
         <p className="text-ink-soft">{t('pos.return.noLinesSelectedHint')}</p>
       )}
 
+      {errors.map((message) => (
+        <FieldError key={message}>{message}</FieldError>
+      ))}
+
       <Button
+        id="return-submit"
         type="button"
         variant="primary"
         size="xl"
         fullWidth
-        disabled={submitDisabled}
         onClick={onSubmit}
       >
         {t('pos.return.submitButton')}

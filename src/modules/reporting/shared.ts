@@ -17,6 +17,7 @@ export {
   type OpsGapInvoiceRow,
   type OpsItemUnavailableRow,
   type OpsNomorKonflikRow,
+  type OpsVoidDenganReturRow,
   type OpsOpenPriceRow,
   type OpsOrphanBillRow,
   type OpsReportResult,

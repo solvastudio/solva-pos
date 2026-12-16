@@ -107,6 +107,7 @@ function AdminOperationsReportPage() {
     flagLineColumns,
     selisihColumns,
     konflikColumns,
+    voidReturColumns,
     gapColumns,
     attentionColumns,
     unavailableColumns,
@@ -200,6 +201,23 @@ function AdminOperationsReportPage() {
                 })}
                 columns={konflikColumns}
                 rows={sec.nomorKonflik}
+                getRowKey={(r) => r.flagId}
+                emptyTitle={t('admin.report.ops.emptyTitle')}
+              />
+            </div>
+          ),
+        },
+        {
+          value: 'voidDenganRetur',
+          label: t('admin.report.ops.tabVoidDenganRetur', { count: sec.voidDenganRetur.length }),
+          content: (
+            <div className="mt-4">
+              <DataTableCmp10
+                caption={t('admin.report.ops.tabVoidDenganRetur', {
+                  count: sec.voidDenganRetur.length,
+                })}
+                columns={voidReturColumns}
+                rows={sec.voidDenganRetur}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />

@@ -75,11 +75,20 @@ export const DATA_REASON_CODES = [
   'CREDENTIAL_INVALID',
   'SERIES_CONFLICT',
   'RETURN_EXCEEDS_QTY',
+  'RETURN_ORIGINAL_VOID',
+  'RETURN_WINDOW_EXPIRED',
   'PAYMENT_MISMATCH',
   'SCHEMA_NOT_MIGRATABLE',
 ] as const
 
 export type DataReasonCode = (typeof DATA_REASON_CODES)[number]
+
+/** Return rejections a manager may accept manually, with a mandatory note (BR-RTR-012). */
+export const RETURN_OVERRIDE_REASON_CODES: readonly string[] = [
+  'RETURN_EXCEEDS_QTY',
+  'RETURN_ORIGINAL_VOID',
+  'RETURN_WINDOW_EXPIRED',
+]
 
 /** Extra codes specific to device diagnostic logs (SCHEMA Appendix A.5 item 3). */
 export const DEVICE_LOG_EXTRA_CODES = [
