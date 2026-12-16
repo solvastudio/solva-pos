@@ -79,6 +79,26 @@ export function separatorLine(columns: number): string {
   return '-'.repeat(columns)
 }
 
+/** Printed lines of one node; images, codes and printer commands have no text. */
+export function renderNodeLines(node: ReceiptDoc[number], columns: 32 | 48): string[] {
+  switch (node.t) {
+    case 'text': {
+      const effCols = node.size === 'double' ? Math.max(1, Math.floor(columns / 2)) : columns
+      return wrapText(node.text, effCols).map((line) => alignLine(line, effCols, node.align ?? 'left'))
+    }
+    case 'row':
+      return [...rowLeftRight(node.left, node.right, columns)]
+    case 'sep':
+      return [separatorLine(columns)]
+    case 'feed':
+    case 'cut':
+    case 'drawer':
+    case 'image':
+    case 'qr':
+      return []
+  }
+}
+
 /**
  * Pure monochrome text renderer for `ReceiptDoc` used for golden assertions and diagnostics.
  */
@@ -86,33 +106,5 @@ export function renderReceiptDocText(
   doc: ReceiptDoc,
   columns: 32 | 48 = 32,
 ): string {
-  const out: string[] = []
-  for (const node of doc) {
-    switch (node.t) {
-      case 'text': {
-        const effCols = node.size === 'double' ? Math.max(1, Math.floor(columns / 2)) : columns
-        for (const line of wrapText(node.text, effCols)) {
-          out.push(alignLine(line, effCols, node.align ?? 'left'))
-        }
-        break
-      }
-      case 'row': {
-        for (const r of rowLeftRight(node.left, node.right, columns)) {
-          out.push(r)
-        }
-        break
-      }
-      case 'sep': {
-        out.push(separatorLine(columns))
-        break
-      }
-      case 'feed':
-      case 'cut':
-      case 'drawer':
-      case 'image':
-      case 'qr':
-        break
-    }
-  }
-  return out.join('\n')
+  return doc.flatMap((node) => renderNodeLines(node, columns)).join('\n')
 }

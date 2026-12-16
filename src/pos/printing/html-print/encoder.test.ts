@@ -31,5 +31,10 @@ describe('pos/printing/html-print/encoder', () => {
 
     const htmlStr = renderReceiptHtmlString(doc, 80)
     expect(htmlStr).toContain('@page{size:80mm auto;margin:0}')
+
+    // Bold rows stay bold on the browser print path, as on ESC/POS.
+    const bold = [...el.querySelectorAll('b')].map((b) => b.textContent)
+    expect(bold.some((line) => line?.startsWith('TOTAL'))).toBe(true)
+    expect(htmlStr).toMatch(/<b>TOTAL +112\.500<\/b>/)
   })
 })

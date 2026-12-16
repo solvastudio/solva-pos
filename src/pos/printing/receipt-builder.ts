@@ -19,7 +19,7 @@ import type {
 } from '~/pos/db/types'
 import type { LocalShiftRecap } from '~/pos/domain/local-shift-recap'
 import { formatTaxRate } from '../domain/tax-rows'
-import { dualTaxRows } from './receipt-tax'
+import { dualTaxRows, serviceChargeLabel, taxFootnoteNodes } from './receipt-tax'
 import type { ReceiptDoc, ReceiptNode } from './receipt-doc'
 
 function formatReceiptTimestamp(iso: string, tz: OutletTimezone): string {
@@ -205,46 +205,37 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
   if (input.sale.service_charge > 0) {
     nodes.push({
       t: 'row',
-      left: t('receipt.serviceCharge'),
+      left: serviceChargeLabel(t, input.sale.service_charge_rate),
       right: formatNumberPlain(input.sale.service_charge, locale),
     })
   }
 
+  // Exclusive prices add their tax above the total; inclusive prices report it below (see taxFootnoteNodes).
+  const inclusive = input.sale.price_tax_mode === 'INCLUSIVE'
+  const taxRows: { label: string; amount: number }[] = []
   if (input.sale.tax_profile === 'PPN_PB1') {
-    if (input.sale.price_tax_mode !== 'INCLUSIVE') {
-      const rows = dualTaxRows(input.sale, input.lines)
-      if (rows.length > 0) {
-        for (const r of rows) {
-          nodes.push({
-            t: 'row',
-            left: t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) }),
-            right: formatNumberPlain(r.amount, locale),
-          })
-        }
-      } else if (input.sale.tax_amount > 0) {
-        // Fallback: a total without a per-tax split (never fails printing, AP-10).
-        nodes.push({
-          t: 'row',
-          left: t('receipt.tax'),
-          right: formatNumberPlain(input.sale.tax_amount, locale),
-        })
-      }
+    for (const r of dualTaxRows(input.sale, input.lines)) {
+      const label = t('receipt.taxLine', { profile: r.code, rate: formatTaxRate(r.rate) })
+      taxRows.push({ label, amount: r.amount })
     }
-    if (hasPpnItem) nodes.push({ t: 'text', text: t('receipt.ppnLegend'), align: 'left' })
+    // Fallback: a total without a per-tax split (never fails printing, AP-10).
+    if (taxRows.length === 0 && input.sale.tax_amount > 0) {
+      taxRows.push({ label: t('receipt.tax'), amount: input.sale.tax_amount })
+    }
   } else if (
     input.sale.tax_profile !== 'NONE' &&
-    input.sale.price_tax_mode !== 'INCLUSIVE' &&
-    (input.sale.tax_amount > 0 || Number(input.sale.tax_rate) > 0)
+    (input.sale.tax_amount > 0 || (!inclusive && Number(input.sale.tax_rate) > 0))
   ) {
     const label = t('receipt.taxLine', {
       profile: input.sale.tax_profile,
       rate: formatTaxRate(input.sale.tax_rate),
     })
-    nodes.push({
-      t: 'row',
-      left: label,
-      right: formatNumberPlain(input.sale.tax_amount, locale),
-    })
+    taxRows.push({ label, amount: input.sale.tax_amount })
+  }
+  if (!inclusive) {
+    for (const r of taxRows) {
+      nodes.push({ t: 'row', left: r.label, right: formatNumberPlain(r.amount, locale) })
+    }
   }
 
   if (input.sale.rounding !== 0) {
@@ -290,6 +281,8 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
       right: formatNumberPlain(totalChange, locale),
     })
   }
+
+  nodes.push(...taxFootnoteNodes(t, locale, inclusive ? taxRows : [], hasPpnItem && input.sale.tax_profile === 'PPN_PB1'))
 
   if (input.sale.customer_name) {
     nodes.push({ t: 'sep' })

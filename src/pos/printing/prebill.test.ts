@@ -181,6 +181,7 @@ describe('pos/printing/prebill', () => {
       taxRate: config.taxRate,
       ppnRate: config.ppnRate,
       pb1Rate: config.pb1Rate,
+      serviceChargeRate: config.serviceChargeRate,
       taxLookup: lookup,
       outlet: { name: 'Warung Solva', address: null, phone: null, timezone: 'Asia/Jakarta' },
       receiptSetting: null,
@@ -193,5 +194,6 @@ describe('pos/printing/prebill', () => {
     expect(text).toMatch(/PB1 10% +2\.100\nPPN 11% +1\.100/)
     expect(text).toContain('* Barang kena PPN')
     expect(text).toMatch(/TOTAL +39\.200/)
+    expect(text).toMatch(/Service charge 5% +/)
   })
 })

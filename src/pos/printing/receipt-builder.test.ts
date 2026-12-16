@@ -305,7 +305,7 @@ describe('pos/printing/receipt-builder', () => {
     expect(enTxt).not.toBe(idTxt)
   })
 
-  it('builds REPRINT with CETAK ULANG badge, hides inclusive tax line, bill discount + SC, NK, and 48-col layout', () => {
+  it('builds REPRINT with CETAK ULANG badge, reports inclusive tax below the total, bill discount + SC, NK, and 48-col layout', () => {
     const sample = createContoh1Sample()
     const reprintDoc = buildReceipt({
       kind: 'REPRINT',
@@ -341,7 +341,7 @@ describe('pos/printing/receipt-builder', () => {
     })
     const reprintTxt = renderReceiptDocText(reprintDoc, 48)
     expect(reprintTxt).toContain('CETAK ULANG')
-    expect(reprintTxt).not.toContain('PPN')
+    expect(reprintTxt).toMatch(/TOTAL[\s\S]*Harga sudah termasuk pajak:\n PPN 11% +11\.146/)
     expect(reprintTxt).toContain('Diskon bill')
     expect(reprintTxt).toContain('Service charge')
     expect(reprintTxt).toContain('QRIS (QR-991)')
@@ -676,7 +676,7 @@ describe('pos/printing/receipt-builder', () => {
     expect(excText).not.toContain('Teh Tawar *')
     expect(excText.match(/\* Barang kena PPN/g)).toHaveLength(1)
 
-    // 2. INCLUSIVE mode: no tax rows, * and legend still present
+    // 2. INCLUSIVE mode: tax rows and legend move below the total and the payment
     const incText = renderReceiptDocText(
       buildReceipt({
         kind: 'RECEIPT',
@@ -689,8 +689,8 @@ describe('pos/printing/receipt-builder', () => {
       }),
       32,
     )
-    expect(incText).not.toContain('PB1 10%')
-    expect(incText).not.toContain('PPN 11%')
+    expect(incText).toMatch(/TOTAL[\s\S]*termasuk pajak:\n PB1 10% +2\.100\n PPN 11% +1\.100\n\* Barang kena PPN/)
+    expect(incText.match(/PB1 10%/g)).toHaveLength(1)
     expect(incText).toContain('Air Mineral *')
     expect(incText).toContain('* Barang kena PPN')
 
