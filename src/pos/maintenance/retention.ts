@@ -1,5 +1,6 @@
 import { executeRetentionChunk, type RetentionChunkSummary } from '../data/maintenance.repo'
 import type { SolvaDb } from '../db/solva-db'
+import { logDevice } from './device-log'
 
 export const DEFAULT_RETENTION_CHUNK_SIZE = 200
 export const NORMAL_OUTBOX_ACKED_DAYS = 7
@@ -72,7 +73,15 @@ export function scheduleRetentionOnIdle(
       .then((res) => {
         if (!cancelled) opts?.onCompleted?.(res)
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        // Without a trace the device just fills up. Logging can fail too on a broken database.
+        void logDevice(db, {
+          level: 'warn',
+          code: 'LOCAL_DB_FAILED',
+          stack: err instanceof Error ? err.stack : null,
+          ctx: { reason: 'retention' },
+        }).catch(() => {})
+      })
   }
 
   const g = globalThis as typeof globalThis & {

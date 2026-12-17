@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deleteTenantDbForTests, openTenantDb, type SolvaDb } from '../db/solva-db'
 import { getMeta, setMeta } from '../data/meta.repo'
 import { FULL_RESYNC_RESUME_WINDOW_MS } from '../data/pull-stage.repo'
-import { computeRetentionCutoffDate, runRetentionPass } from './retention'
+import { computeRetentionCutoffDate, runRetentionPass, scheduleRetentionOnIdle } from './retention'
 import { checkAndPruneStorage } from './storage'
 
 const TENANT_ID = '01950000-0000-7000-8000-000000000051'
@@ -315,6 +315,20 @@ describe('retention & storage pressure', () => {
     expect((await db.outbox_command.get('cmd-pending-keep'))?.payload).toEqual({
       entry: { id: 'keep-me' },
     })
+  })
+
+  it('records a device log entry when the scheduled pass fails', async () => {
+    const db = await openTenantDb(TENANT_ID)
+    openedDb = db
+    // An unusable clock makes the pass reject.
+    const cancel = scheduleRetentionOnIdle(db, { trustedNowMs: () => Number.NaN })
+
+    await vi.waitFor(async () => {
+      expect(await db.device_log.toArray()).toEqual([
+        expect.objectContaining({ code: 'LOCAL_DB_FAILED', ctx: { reason: 'retention' } }),
+      ])
+    })
+    cancel()
   })
 
   it('keeps staged rows of a resumable full resync and drops those of an expired one', async () => {

@@ -8,6 +8,7 @@ import { setAppUserPreferredLocale } from '~/modules/identity/public'
 import type { BusinessType, PermissionCode } from '~/modules/identity/shared'
 import { extractRequestTenantSlug, getAuthContext } from '~/server/auth/auth-context'
 import { authMiddleware } from '~/server/auth/auth-middleware'
+import { invalidSessionRef } from '~/server/auth/invalid-session'
 import { publicErrorMiddleware } from '../middleware'
 
 export interface AdminSessionView {
@@ -70,6 +71,16 @@ export const getSessionFn = createServerFn({ method: 'GET' })
       sessionExpiresAt: ctx.sessionExpiresAt,
       navCollapsed: parseNavCollapsed(request.headers.get('cookie')),
     }
+  })
+
+const invalidSessionInputSchema = z.object({ slug: z.string().max(64) })
+
+export const getInvalidSessionRefFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => invalidSessionInputSchema.parse(raw))
+  .middleware([publicErrorMiddleware])
+  .handler(async ({ data }): Promise<string | null> => {
+    const request = getRequest()
+    return invalidSessionRef(request, extractRequestTenantSlug(request) ?? normalizeSlug(data.slug))
   })
 
 const setLocaleInputSchema = z.object({

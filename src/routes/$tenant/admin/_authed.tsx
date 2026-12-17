@@ -6,7 +6,11 @@ import {
   AdminShellPendingView,
 } from '~/components/layout/AdminRouteStates'
 import { ToastProvider } from '~/components/ui'
-import { getSessionFn, type AdminSessionView } from '~/functions/auth/session.fn'
+import {
+  getInvalidSessionRefFn,
+  getSessionFn,
+  type AdminSessionView,
+} from '~/functions/auth/session.fn'
 import { changeLocale, i18next } from '~/i18n'
 import { buildAdminCrumbs, buildAdminTitle, readEntityLabel } from '~/lib/admin-nav/breadcrumb'
 import { parseNavCollapsed } from '~/lib/admin-nav/collapse-cookie'
@@ -58,11 +62,13 @@ export const Route = createFileRoute('/$tenant/admin/_authed')({
         `${location.pathname}${location.searchStr ?? ''}`,
         params.tenant,
       )
-      const loginBase = tenantHref(params.tenant, '/admin/login')
       const returnParam = encodeURIComponent(target)
       sessionMemory.clear()
+      // A leftover cookie gets an explanation first (SCR-S03); no cookie goes straight to login.
+      const ref = await getInvalidSessionRefFn({ data: { slug: params.tenant } }).catch(() => null)
+      const page = tenantHref(params.tenant, ref ? '/admin/session-invalid' : '/admin/login')
       throw redirect({
-        href: `${loginBase}?returnTo=${returnParam}`,
+        href: `${page}?returnTo=${returnParam}${ref ? `&ref=${encodeURIComponent(ref)}` : ''}`,
       })
     }
 

@@ -22,6 +22,7 @@ import { Route as PlatformIndexRouteImport } from './routes/platform/index'
 import { Route as PlatformLoginRouteImport } from './routes/platform/login'
 import { Route as TenantAdminAuthedRouteImport } from './routes/$tenant/admin/_authed'
 import { Route as TenantAdminLoginRouteImport } from './routes/$tenant/admin/login'
+import { Route as TenantAdminSessionInvalidRouteImport } from './routes/$tenant/admin/session-invalid'
 import { Route as TenantApiJoinRouteImport } from './routes/$tenant/api/join'
 import { Route as TenantApiResetRouteImport } from './routes/$tenant/api/reset'
 import { Route as TenantPosIndexRouteImport } from './routes/$tenant/pos/index'
@@ -190,6 +191,12 @@ const TenantAdminLoginRoute = TenantAdminLoginRouteImport.update({
   path: '/admin/login',
   getParentRoute: () => TenantRoute,
 } as any)
+const TenantAdminSessionInvalidRoute =
+  TenantAdminSessionInvalidRouteImport.update({
+    id: '/admin/session-invalid',
+    path: '/admin/session-invalid',
+    getParentRoute: () => TenantRoute,
+  } as any)
 const TenantApiJoinRoute = TenantApiJoinRouteImport.update({
   id: '/api/join',
   path: '/api/join',
@@ -771,6 +778,7 @@ export interface FileRoutesByFullPath {
   '/platform/': typeof PlatformIndexRoute
   '/$tenant/admin': typeof TenantAdminAuthedRouteWithChildren
   '/$tenant/admin/login': typeof TenantAdminLoginRoute
+  '/$tenant/admin/session-invalid': typeof TenantAdminSessionInvalidRoute
   '/$tenant/api/join': typeof TenantApiJoinRoute
   '/$tenant/api/reset': typeof TenantApiResetRoute
   '/$tenant/pos/$': typeof TenantPosSplatRoute
@@ -885,6 +893,7 @@ export interface FileRoutesByTo {
   '/$tenant': typeof TenantIndexRoute
   '/platform': typeof PlatformIndexRoute
   '/$tenant/admin/login': typeof TenantAdminLoginRoute
+  '/$tenant/admin/session-invalid': typeof TenantAdminSessionInvalidRoute
   '/$tenant/api/join': typeof TenantApiJoinRoute
   '/$tenant/api/reset': typeof TenantApiResetRoute
   '/$tenant/pos/$': typeof TenantPosSplatRoute
@@ -1002,6 +1011,7 @@ export interface FileRoutesById {
   '/platform/': typeof PlatformIndexRoute
   '/$tenant/admin/_authed': typeof TenantAdminAuthedRouteWithChildren
   '/$tenant/admin/login': typeof TenantAdminLoginRoute
+  '/$tenant/admin/session-invalid': typeof TenantAdminSessionInvalidRoute
   '/$tenant/api/join': typeof TenantApiJoinRoute
   '/$tenant/api/reset': typeof TenantApiResetRoute
   '/$tenant/pos/$': typeof TenantPosSplatRoute
@@ -1121,6 +1131,7 @@ export interface FileRouteTypes {
     | '/platform/'
     | '/$tenant/admin'
     | '/$tenant/admin/login'
+    | '/$tenant/admin/session-invalid'
     | '/$tenant/api/join'
     | '/$tenant/api/reset'
     | '/$tenant/pos/$'
@@ -1235,6 +1246,7 @@ export interface FileRouteTypes {
     | '/$tenant'
     | '/platform'
     | '/$tenant/admin/login'
+    | '/$tenant/admin/session-invalid'
     | '/$tenant/api/join'
     | '/$tenant/api/reset'
     | '/$tenant/pos/$'
@@ -1351,6 +1363,7 @@ export interface FileRouteTypes {
     | '/platform/'
     | '/$tenant/admin/_authed'
     | '/$tenant/admin/login'
+    | '/$tenant/admin/session-invalid'
     | '/$tenant/api/join'
     | '/$tenant/api/reset'
     | '/$tenant/pos/$'
@@ -1571,6 +1584,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/login'
       fullPath: '/$tenant/admin/login'
       preLoaderRoute: typeof TenantAdminLoginRouteImport
+      parentRoute: typeof TenantRoute
+    }
+    '/$tenant/admin/session-invalid': {
+      id: '/$tenant/admin/session-invalid'
+      path: '/admin/session-invalid'
+      fullPath: '/$tenant/admin/session-invalid'
+      preLoaderRoute: typeof TenantAdminSessionInvalidRouteImport
       parentRoute: typeof TenantRoute
     }
     '/$tenant/api/join': {
@@ -2518,6 +2538,7 @@ interface TenantRouteChildren {
   TenantIndexRoute: typeof TenantIndexRoute
   TenantAdminAuthedRoute: typeof TenantAdminAuthedRouteWithChildren
   TenantAdminLoginRoute: typeof TenantAdminLoginRoute
+  TenantAdminSessionInvalidRoute: typeof TenantAdminSessionInvalidRoute
   TenantApiJoinRoute: typeof TenantApiJoinRoute
   TenantApiResetRoute: typeof TenantApiResetRoute
   TenantAdminApiAuditExportRoute: typeof TenantAdminApiAuditExportRoute
@@ -2532,6 +2553,7 @@ const TenantRouteChildren: TenantRouteChildren = {
   TenantIndexRoute: TenantIndexRoute,
   TenantAdminAuthedRoute: TenantAdminAuthedRouteWithChildren,
   TenantAdminLoginRoute: TenantAdminLoginRoute,
+  TenantAdminSessionInvalidRoute: TenantAdminSessionInvalidRoute,
   TenantApiJoinRoute: TenantApiJoinRoute,
   TenantApiResetRoute: TenantApiResetRoute,
   TenantAdminApiAuditExportRoute: TenantAdminApiAuditExportRoute,

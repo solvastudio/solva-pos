@@ -184,9 +184,9 @@ test.describe('F1-K07 K11 K12: Request ID logging, rate limits, global identity 
       await adminPage.getByRole('button', { name: /Remove member|Keluarkan anggota/i }).last().click()
       await expect(dewiRow).toBeHidden()
 
-      // Dewi's next request is rejected -> redirected to login
+      // Dewi's next request is rejected -> "session not valid here" (SCR-S03)
       await dewiPage.reload()
-      await dewiPage.waitForURL(/\/acme\/admin\/login/, { timeout: 10_000 })
+      await dewiPage.waitForURL(/\/acme\/admin\/session-invalid/, { timeout: 10_000 })
     } finally {
       await adminCtx.close()
       await dewiCtx.close()
@@ -235,7 +235,7 @@ test.describe('F1-K07 K11 K12: Request ID logging, rate limits, global identity 
 
       // Previous ani@ session in /acme/admin is revoked across all tenants!
       await aniSessionPage.reload()
-      await aniSessionPage.waitForURL(/\/acme\/admin\/login/, { timeout: 10_000 })
+      await aniSessionPage.waitForURL(/\/acme\/admin\/session-invalid/, { timeout: 10_000 })
     } finally {
       await resetCtx.close()
     }
