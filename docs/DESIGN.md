@@ -1849,9 +1849,9 @@ Form produk (desktop; tab pill di atas)
 | Tipe          (Retail | Menu F&B)          | +--------+                  |
 | [ ] Lacak stok     [ ] Harga bebas (open price)                          |
 | Satuan dasar  [pcs v]                                                    |
-| [Ubah menjadi produk bervarian] / [Ubah menjadi produk tanpa varian]     |
 +--------------------------------------------+-----------------------------+
 | Varian & SKU: atribut Ukuran {S,M,L} x Warna {Merah,Hitam} -> 6 SKU      |
+| [Ubah menjadi produk bervarian] / [Ubah menjadi produk tanpa varian]     |
 |   chip nilai: [S ✎ x] [M ✎ x] ... (✎ = ganti nama nilai)                 |
 | Satuan & Barcode (per SKU):                                              |
 |   pcs (dasar)  8991001000002 [Utama]  8991001000019 [Jadikan utama] [x]  |
@@ -1866,8 +1866,9 @@ Form produk (desktop; tab pill di atas)
 - **Status SKU produk tanpa varian** (BR-CAT-004): tab Varian & SKU menampilkan status sebagai teks, bukan sakelar; catatan "Untuk menonaktifkan produk tanpa varian, ubah status produk di tab Info." Server menolak penonaktifan SKU tunggal itu; mengaktifkan kembali tetap boleh (`DIUSULKAN`).
 - **Ganti kode produk bervarian** (BR-CAT-024): saat Simpan dengan kode berubah, dialog pratinjau tabel `Kode lama → Kode baru` dengan bagian "Dilewati (diedit manual)"; tombol "Ganti kode SKU juga" dan "Simpan tanpa mengganti kode SKU".
 - **Barcode per satuan** (BR-CAT-025..027, FR-CAT-015/016): daftar barcode per baris satuan; barcode utama berlencana "Utama"; aksi "Jadikan utama" dan hapus (ikon + label tersembunyi untuk pembaca layar); "+ Tambah barcode" membuka input satu baris dengan pemeriksaan langsung: barcode sudah dipakai → pesan `danger` yang menyebut nama produk pemegang; check digit salah → peringatan `warning` "Check digit tidak valid, tetap simpan?"; awalan 21–29 → peringatan "Awalan ini dicadangkan untuk barcode timbangan"; batas 50 tercapai → tombol tambah nonaktif + teks alasan.
-- **Konversi varian** (BR-CAT-028/029, FR-CAT-018/019): tombol di tab Info. Ke bervarian: wizard 2 langkah (isi atribut dan nilai → pilih kombinasi untuk SKU yang sudah ada) + ringkasan "SKU baru: N, harga & satuan disalin, barcode tidak disalin". Ke tanpa varian: nonaktif dengan alasan bila SKU aktif ≠ 1; dialog konfirmasi menampilkan peringatan stok SKU nonaktif per outlet bila ada.
+- **Konversi varian** (BR-CAT-028/029, FR-CAT-018/019): tombol di tab Varian & SKU. Ke bervarian: wizard 2 langkah (isi atribut dan nilai → pilih kombinasi untuk SKU yang sudah ada) + ringkasan "SKU baru: N, harga & satuan disalin, barcode tidak disalin". Ke tanpa varian: nonaktif dengan alasan bila SKU aktif ≠ 1; dialog konfirmasi menampilkan peringatan stok SKU nonaktif per outlet bila ada.
 - **Ganti nama nilai atribut** (BR-CAT-030, FR-CAT-020): ikon pensil pada chip nilai → input → dialog pratinjau kode SKU yang sama dengan ganti kode produk.
+- **Hapus nilai atribut**: tingkat L2 (§5.1). Ikon tempat sampah membuka dialog yang menyebut nilai dan jumlah SKU yang ikut terhapus; fokus awal pada Batal (`DIUSULKAN`).
 - Batas varian 3 atribut/100 kombinasi (FR-CAT-007; pesan saat terlampaui).
 - **Kelola satuan** (dialog "Kelola Kategori & Satuan", FR-CAT-003): "Kode satuan" wajib (format `uom.code`, tampil di struk dan kasir); "Nama satuan (opsional)" dengan teks bantu "Kosongkan untuk memakai kode satuan.", placeholder = kode yang sedang diketik. Nama kosong disimpan sama dengan kode (`DIUSULKAN`).
 - **Daftar kategori dan satuan** (dialog yang sama): sub kategori tampil menjorok tepat di bawah induknya, sehingga chip pada baris hanya menyatakan pajak. "Ubah" membuka dialog berisi formulir baris itu; posisi gulir daftar tidak berubah (keputusan user 2026-12-13).

@@ -30,12 +30,14 @@ import { VariantsTab } from './VariantsTab'
 
 const previewConvertToSingleMock = vi.fn()
 const previewImportMock = vi.fn()
+const saveVariantsMock = vi.fn(async (..._args: unknown[]) => ({ ok: true as const }))
 const saveSkuUomsMock = vi.fn(async (..._args: unknown[]) => ({ ok: true as const, data: {} }))
 
 vi.mock('~/functions/catalog/catalog-write.fn', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/functions/catalog/catalog-write.fn')>()
   return {
     ...actual,
+    saveVariantsFn: ((...args: unknown[]) => saveVariantsMock(...args)) as typeof actual.saveVariantsFn,
     saveSkuUomsFn: ((...args: unknown[]) => saveSkuUomsMock(...args)) as typeof actual.saveSkuUomsFn,
   }
 })
@@ -223,7 +225,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       <VariantsTab tenantSlug="acme" detail={detail} canEditMaster={true} />,
     )
     expect(screen.getByText('Size')).toBeTruthy()
-    expect(screen.getByDisplayValue('KAOS-S')).toBeTruthy()
+    // DataTable renders the desktop table and the mobile cards; CSS shows one of them.
+    expect(screen.getAllByDisplayValue('KAOS-S')).toHaveLength(2)
 
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
@@ -561,7 +564,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     )
 
     expect(screen.queryByRole('textbox', { name: /SKU Code/i })).toBeNull()
-    expect(screen.getByText('KOPI')).toBeTruthy()
+    expect(screen.getAllByText('KOPI')).toHaveLength(2)
     expect(
       screen.getByText(/SKU code of a product without variants follows the product code/i),
     ).toBeTruthy()
@@ -729,6 +732,46 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(
       await axe.run(container, { rules: { 'color-contrast': { enabled: false } } }),
     ).toMatchObject({ violations: [] })
+  })
+
+  it('VariantsTab confirms before removing a value and flags an empty new value', async () => {
+    const user = userEvent.setup()
+    const detail = {
+      product: { id: 'p1', code: 'KAOS', name: 'Kaos', hasVariants: true },
+      attributes: [
+        {
+          attribute: { id: 'a1', productId: 'p1', name: 'Size', sortOrder: 0 },
+          values: [
+            { id: 'v1', attributeId: 'a1', value: 'S', sortOrder: 0 },
+            { id: 'v2', attributeId: 'a1', value: 'M', sortOrder: 1 },
+          ],
+        },
+      ],
+      skus: [
+        { id: 's1', skuCode: 'KAOS-S', variantLabel: 'S', isActive: true },
+        { id: 's2', skuCode: 'KAOS-M', variantLabel: 'M', isActive: true },
+      ],
+      skuAttributeLinks: [
+        { skuId: 's1', attributeValueId: 'v1' },
+        { skuId: 's2', attributeValueId: 'v2' },
+      ],
+    } as unknown as AdminProductDetail
+
+    await wrap(<VariantsTab tenantSlug="acme" detail={detail} canEditMaster={true} />)
+
+    expect(screen.getByRole('button', { name: 'Remove variants' })).toHaveProperty('disabled', true)
+
+    await user.click(screen.getByRole('button', { name: 'Add value' }))
+    expect(screen.getByLabelText('Add value to Size').getAttribute('aria-invalid')).toBe('true')
+
+    await user.click(screen.getByRole('button', { name: 'Delete M' }))
+    expect(saveVariantsMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog').textContent).toContain('SKUs removed with it: 1')
+
+    await user.click(screen.getByRole('button', { name: 'Delete value' }))
+    expect(saveVariantsMock.mock.calls[0]?.[0]).toEqual({
+      data: { action: 'removeValue', productId: 'p1', attributeValueId: 'v2' },
+    })
   })
 
   it('CatalogExportDialog renders 4 kinds, fetches filtered export URL, and displays translated errors', async () => {
