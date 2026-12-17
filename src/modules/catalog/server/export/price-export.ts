@@ -38,7 +38,7 @@ export const priceRowWriter: ExportRowWriter = {
     }
 
     const priceByKey = new Map<string, number>()
-    if (!ctx.template && skuIds.length > 0) {
+    if (skuIds.length > 0) {
       const prices = await listActivePriceEntriesBySkuIds(tx, ctx.tenantId, skuIds)
       for (const p of prices) {
         priceByKey.set(`${p.skuId}:${p.uomId}:${p.outletId ?? 'NULL'}`, p.price)
@@ -73,16 +73,10 @@ export const priceRowWriter: ExportRowWriter = {
             skuRow.variantLabel ?? '',
           ]
           if (includeDefault) {
-            row.push(
-              ctx.template ? null : (priceByKey.get(`${skuRow.id}:${su.uomId}:NULL`) ?? null),
-            )
+            row.push(priceByKey.get(`${skuRow.id}:${su.uomId}:NULL`) ?? null)
           }
           for (const outlet of ctx.outlets) {
-            row.push(
-              ctx.template
-                ? null
-                : (priceByKey.get(`${skuRow.id}:${su.uomId}:${outlet.id}`) ?? null),
-            )
+            row.push(priceByKey.get(`${skuRow.id}:${su.uomId}:${outlet.id}`) ?? null)
           }
           out.push(row)
         }

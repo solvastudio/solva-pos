@@ -155,4 +155,41 @@ describe('Catalog CSV 50,000-row load benchmark (NFR-PERF-008)', () => {
     },
     1_800_000,
   )
+
+  it(
+    'imports 5,000 new products with new categories and exports them within the NFR-PERF-008 targets',
+    async () => {
+      const fx = await setupCatalogCsvFixture('load5k', ['Kuta'])
+      const lines = [CATALOG_CSV_COLUMNS.join(',')]
+      for (let i = 1; i <= 5_000; i += 1) {
+        const code = `R${String(i).padStart(5, '0')}`
+        const barcode = `899${String(i).padStart(10, '0')}`
+        lines.push(
+          `Grup ${i % 10} > Sub ${i % 20},${code},Produk ${i},RETAIL,pcs,${code},,${barcode},${10_000 + i},Y,Y,N,Y,Y,`,
+        )
+      }
+
+      const tPrev = performance.now()
+      const preview = await previewCatalogImport(fx.owner, lines.join('\n'), 'catalog-5k.csv', 'add')
+      const prevMs = logTiming('catalog5k.preview', tPrev, 5_000)
+      expect(preview.valid).toBe(true)
+      expect(preview.summary.sku).toEqual({ create: 5_000, update: 0, unchanged: 0 })
+
+      const tComm = performance.now()
+      await commitCatalogImport(fx.owner, preview.token!)
+      const commMs = logTiming('catalog5k.commit', tComm, 5_000)
+
+      const tExp = performance.now()
+      const exported = await collectCsv(
+        await openCatalogExport(fx.owner, { kind: 'catalog', filter: {}, template: false }),
+      )
+      const expMs = logTiming('catalog5k.export', tExp, 5_000)
+      expect(exported.trim().split('\n')).toHaveLength(5_001)
+
+      expect(prevMs).toBeLessThanOrEqual(60_000)
+      expect(commMs).toBeLessThanOrEqual(120_000)
+      expect(expMs).toBeLessThanOrEqual(60_000)
+    },
+    600_000,
+  )
 })

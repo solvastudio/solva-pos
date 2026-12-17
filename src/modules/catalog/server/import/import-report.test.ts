@@ -5,6 +5,7 @@ import { createErrorCollector } from './catalog-csv'
 import {
   countModeMismatchRows,
   createDuplicateRowChecker,
+  groupImportErrors,
   invalidImportReport,
   rethrowCsvImportError,
 } from './import-report'
@@ -23,6 +24,16 @@ describe('import-report helpers', () => {
 
     const other = new Error('boom')
     expect(() => rethrowCsvImportError(other)).toThrow(other)
+  })
+
+  it('sends an i18n key for a file that is not UTF-8', () => {
+    let caught: unknown
+    try {
+      rethrowCsvImportError(new CsvImportError('INVALID_ENCODING', 'not UTF-8', { line: '7' }))
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toMatchObject({ message: 'admin.import.notUtf8', meta: { params: { line: '7' } } })
   })
 
   it('flags the first row once and every repeat as DUPLICATE_ROW', () => {
@@ -65,7 +76,7 @@ describe('mode mismatch count (BR-CAT-037 item 2)', () => {
   it('counts distinct rows whose errors say the data exists (add) or is missing (update)', () => {
     const col = createErrorCollector()
     col.push(2, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
-    col.push(2, 'base_uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
+    col.push(2, 'base_uom', 'UNKNOWN_UOM', 'import.error.unitMissing')
     col.push(3, 'product_code', 'PRODUCT_EXISTS', 'import.error.productExists')
     col.push(4, 'category', 'REQUIRED', 'import.error.required')
     col.push(5, 'product_code', 'UNKNOWN_PRODUCT', 'import.error.unknownProduct')
@@ -107,5 +118,49 @@ describe('mode mismatch count (BR-CAT-037 item 2)', () => {
       mode: 'add',
     })
     expect(noMismatch.modeMismatch).toBeUndefined()
+  })
+})
+
+describe('groupImportErrors (BR-CAT-055)', () => {
+  it('counts every row per cause, beyond the 200 listed errors, largest first', () => {
+    const col = createErrorCollector()
+    for (let row = 2; row <= 251; row += 1) {
+      col.push(row, 'barcode', 'DUPLICATE_BARCODE', 'import.error.duplicateBarcode')
+    }
+    for (let row = 2; row <= 301; row += 1) {
+      col.push(row, 'base_uom', 'UNKNOWN_UOM', 'import.error.unitMissing', { unit: 'pcs' })
+    }
+    col.push(2, 'base_uom', 'UNKNOWN_UOM', 'import.error.unitMissing', { unit: 'dus' })
+
+    expect(groupImportErrors(col)).toEqual([
+      {
+        column: 'base_uom',
+        messageKey: 'import.error.unitMissing',
+        params: { unit: 'pcs' },
+        rowCount: 300,
+        exampleRows: [2, 3, 4, 5, 6],
+      },
+      {
+        column: 'barcode',
+        messageKey: 'import.error.duplicateBarcode',
+        rowCount: 250,
+        exampleRows: [2, 3, 4, 5, 6],
+      },
+      {
+        column: 'base_uom',
+        messageKey: 'import.error.unitMissing',
+        params: { unit: 'dus' },
+        rowCount: 1,
+        exampleRows: [2],
+      },
+    ])
+  })
+
+  it('counts a row once even when one cell fails twice for the same reason', () => {
+    const col = createErrorCollector()
+    col.push(2, 'barcode', 'INVALID_FORMAT', 'import.error.scientificNotation')
+    col.push(2, 'barcode', 'INVALID_FORMAT', 'import.error.scientificNotation')
+
+    expect(groupImportErrors(col)[0]!.rowCount).toBe(1)
   })
 })

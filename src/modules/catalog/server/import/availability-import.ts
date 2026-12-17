@@ -34,7 +34,7 @@ import {
 import { listProductsByIds } from '../product.repo'
 import { listSkusByCodes } from '../variant.repo'
 import { planAvailabilityCell, type CellContext } from './availability-matrix'
-import { createErrorCollector } from './catalog-csv'
+import { createErrorCollector, isScientificNotation, pushScientificNotation } from './catalog-csv'
 import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
@@ -163,6 +163,9 @@ export async function previewAvailabilityImport(
     const skuCode = c.sku_code?.trim() ?? ''
     if (!skuCode) {
       col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
+      ok = false
+    } else if (isScientificNotation(skuCode)) {
+      pushScientificNotation(rn, 'sku_code', col)
       ok = false
     } else if (isDuplicateRow(skuCode.toLowerCase(), rn)) {
       ok = false

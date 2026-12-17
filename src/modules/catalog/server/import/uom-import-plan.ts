@@ -10,7 +10,12 @@ import type { SkuUomRow } from '../sku-uom.repo'
 import type { UomRow } from '../uom.repo'
 import type { SkuRow } from '../variant.repo'
 import { planBarcodeReplace } from './barcode-replace-plan'
-import { validateBarcodeCell, type ErrorCollector } from './catalog-csv'
+import {
+  isScientificNotation,
+  pushScientificNotation,
+  validateBarcodeCell,
+  type ErrorCollector,
+} from './catalog-csv'
 import { createDuplicateRowChecker } from './import-report'
 import type { EntityDiffCounts } from './types'
 
@@ -79,6 +84,9 @@ export function parseUomRows(
     if (!skuCode) {
       col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
       rowOk = false
+    } else if (isScientificNotation(skuCode)) {
+      pushScientificNotation(rn, 'sku_code', col)
+      rowOk = false
     }
 
     const uomCode = (c.uom?.trim() ?? '').toLowerCase()
@@ -98,7 +106,7 @@ export function parseUomRows(
       rowOk = false
     }
 
-    if (skuCode && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
+    if (skuCode && !isScientificNotation(skuCode) && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
       rowOk = false
     }
 
@@ -332,7 +340,7 @@ export function planUomRows(
     }
     const uomRow = uomByCode.get(row.uomCode)
     if (!uomRow) {
-      col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
+      col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.unitMissing', { unit: row.uomCode })
       continue
     }
 

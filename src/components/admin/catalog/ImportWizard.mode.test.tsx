@@ -148,4 +148,86 @@ describe('ImportWizard mode choice and auto-code UI (BR-CAT-037, BR-CAT-051)', (
     expect(await screen.findByText(/12 row\(s\) do not fit "Add" mode/)).toBeTruthy()
     expect(screen.getByText('This product code already exists. Use "Update" mode to change it.')).toBeTruthy()
   })
+
+  it('shows the causes and hides the change counts on an invalid preview', async () => {
+    const user = userEvent.setup()
+    previewMock.mockResolvedValue({
+      ok: true,
+      data: {
+        valid: false,
+        warnings: [],
+        errors: [],
+        totalErrors: 5000,
+        summary: { product: { create: 0, update: 0, unchanged: 0 } },
+        errorGroups: [
+          {
+            column: 'base_uom',
+            messageKey: 'import.error.unitMissing',
+            params: { unit: 'pcs' },
+            rowCount: 5000,
+            exampleRows: [2, 3, 4],
+          },
+        ],
+      },
+    })
+    renderWizard()
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
+    await pasteCsv(user, 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+
+    expect(await screen.findByText(/Unit "pcs" does not exist yet/)).toBeTruthy()
+    expect(screen.getByText('Rows: 5,000 · Column: base_uom · Example rows: 2, 3, 4')).toBeTruthy()
+    expect(screen.queryByText('Create: 0')).toBeNull()
+  })
+
+  it('formats large counts and drops the busy-hour advice when no device is active', async () => {
+    const user = userEvent.setup()
+    previewMock.mockResolvedValue({
+      ok: true,
+      data: {
+        valid: true,
+        token: 't',
+        warnings: [],
+        errors: [],
+        totalErrors: 0,
+        summary: { sku: { create: 23012, update: 0, unchanged: 0 } },
+        syncWarning: { changeCount: 23012, activeDeviceCount: 0 },
+      },
+    })
+    renderWizard()
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
+    await pasteCsv(user, 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+
+    expect(await screen.findByText('This import changes 23,012 records.')).toBeTruthy()
+    expect(screen.getByText('Create: 23,012')).toBeTruthy()
+  })
+
+  it('shows only the biggest causes and says how many there are', async () => {
+    const user = userEvent.setup()
+    previewMock.mockResolvedValue({
+      ok: true,
+      data: {
+        valid: false,
+        warnings: [],
+        errors: [],
+        totalErrors: 51,
+        summary: {},
+        errorGroups: Array.from({ length: 51 }, (_, i) => ({
+          column: 'base_uom',
+          messageKey: 'import.error.unitMissing',
+          params: { unit: `u${i}` },
+          rowCount: 1,
+          exampleRows: [i + 2],
+        })),
+      },
+    })
+    renderWizard()
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
+    await pasteCsv(user, 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+
+    expect(await screen.findByText('Showing 50 of 51 causes. The error file has every row.')).toBeTruthy()
+    expect(screen.getAllByText(/does not exist yet/)).toHaveLength(50)
+  })
 })

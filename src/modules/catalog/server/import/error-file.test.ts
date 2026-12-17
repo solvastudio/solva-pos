@@ -9,7 +9,13 @@ describe('buildImportErrorFile', () => {
     expect(buildImportErrorFile(['sku_code'], [{ rowNumber: 2, raw: ['A'] }], col)).toBeUndefined()
   })
 
-  it('keeps only rejected data rows with all errors in order and skips header row errors', () => {
+  it('returns undefined when only the header row has errors', () => {
+    const col = createErrorCollector()
+    col.push(1, 'Kutaa', 'UNKNOWN_OUTLET', 'import.error.unknownOutletColumn')
+    expect(buildImportErrorFile(['sku_code'], [{ rowNumber: 2, raw: ['A'] }], col)).toBeUndefined()
+  })
+
+  it('keeps every data row, with errors only on rejected rows, and skips header row errors', () => {
     const col = createErrorCollector()
     col.push(1, 'Kutaa', 'UNKNOWN_OUTLET', 'import.error.unknownOutletColumn')
     col.push(3, 'sku_code', 'REQUIRED', 'import.error.required')
@@ -27,6 +33,7 @@ describe('buildImportErrorFile', () => {
     expect(file).toEqual({
       headers: ['sku_code', 'default_price'],
       rows: [
+        { row: 2, cells: ['A', '1000'], errors: [] },
         {
           row: 3,
           cells: ['', 'abc'],

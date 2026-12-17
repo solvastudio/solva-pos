@@ -288,6 +288,17 @@ describe('Availability Matrix CSV export/import (BR-CAT-040)', () => {
     ])
   })
 
+  it('rejects a SKU code that a spreadsheet turned into scientific notation', async () => {
+    const fx = await setupAvailMatrixFixture('am-sci')
+    const csv = ['sku_code,Kuta', '4E+11,AVAILABLE', '4E+11,AVAILABLE'].join('\n')
+
+    const preview = await previewAvailabilityImport(fx.owner, csv, 'am-sci.csv')
+    expect(preview.errors).toEqual([
+      { row: 2, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+      { row: 3, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+    ])
+  })
+
   it('7. rejects inactive outlet header on row 1 with UNKNOWN_OUTLET', async () => {
     const fx = await setupAvailMatrixFixture('am-inactive-out')
     const badPrev = await previewAvailabilityImport(

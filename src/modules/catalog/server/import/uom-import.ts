@@ -195,7 +195,7 @@ export async function commitUomImport(
         if (concurrentBarcodes.length > 0) {
           throw new AppError(
             'VALIDATION_FAILED',
-            'Data changed since preview (barcode conflict); please run preview again',
+            'admin.import.dataChanged',
           )
         }
       }
@@ -231,7 +231,7 @@ export async function commitUomImport(
           if (plan.barcodesToRemove.length > 0) {
             const removed = await tombstoneBarcodeRowsByIds(tx, w, plan.barcodesToRemove, nowIso)
             if (removed !== plan.barcodesToRemove.length) {
-              throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+              throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
             }
           }
           if (plan.barcodePrimaryOff.length > 0) {
@@ -376,7 +376,7 @@ export async function commitUomImport(
   ).catch((err: unknown) => {
     // A concurrent writer changed a barcode or unit between preview and commit; the whole import is rolled back.
     if (isPgUniqueViolation(err)) {
-      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+      throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
     }
     throw err
   })

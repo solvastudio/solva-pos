@@ -14,6 +14,7 @@ import {
   setTenantBusinessType,
   setTenantStatus,
 } from '~/modules/identity/public'
+import { seedDefaultUoms } from '~/modules/catalog/public'
 import { countOpenBills } from '~/modules/fnb/public'
 import { BUSINESS_TYPES } from '~/modules/identity/shared'
 import { createLogger } from '~/server/log'
@@ -260,6 +261,13 @@ export async function handlePlatformApi(
       const raw = await request.json()
       const parsed = createTenantSchema.parse(raw)
       const created = await createTenant(op, parsed)
+      // The tenant already exists and the owner code is only shown here, so a failure must not fail
+      // the request; the operator script adds the units later.
+      try {
+        await seedDefaultUoms(created.tenantId, 'PLATFORM')
+      } catch (err: unknown) {
+        log.error({ err, tenantId: created.tenantId }, 'default units were not added')
+      }
       return Response.json(created, { status: 201 })
     }
 

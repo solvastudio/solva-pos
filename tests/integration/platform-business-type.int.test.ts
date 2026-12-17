@@ -1,7 +1,10 @@
+import { sql } from 'drizzle-orm'
 import { webcrypto } from 'node:crypto'
 import { hashPassword } from 'better-auth/crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createIdGenerator } from '~/lib/kernel'
+import { seedDefaultUoms } from '~/modules/catalog/public'
+import type * as CatalogPublic from '~/modules/catalog/public'
 import { createLegalEntity, createOutlet, createRegister } from '~/modules/identity/public'
 import { __resetAuthInstancesForTests } from '~/server/auth/auth-factory'
 import { __resetPlatformAuthForTests } from '~/server/auth/platform-auth'
@@ -11,7 +14,12 @@ import { resetLoginLimiterForTests } from '~/server/auth/rate-limit/login-limite
 import { closePools } from '~/server/db'
 import { ownerClient, withClient } from './helpers/db'
 import { bootstrapIdentityTenant } from './helpers/identity-actor'
-import { uniqueSlug } from './helpers/tenants'
+import { uniqueSlug, withTestTenant } from './helpers/tenants'
+
+vi.mock('~/modules/catalog/public', async (importOriginal) => {
+  const actual = await importOriginal<typeof CatalogPublic>()
+  return { ...actual, seedDefaultUoms: vi.fn(actual.seedDefaultUoms) }
+})
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -106,6 +114,27 @@ describe('platform API: tenant business type', () => {
 
     const ok = await post('/tenants', { ...base(uniqueSlug('pbt-c')), businessType: 'RETAIL' })
     expect(ok.status).toBe(201)
+    const { tenantId } = (await ok.json()) as { tenantId: string }
+    const units = await withTestTenant(tenantId, (tx) =>
+      tx.execute(sql`SELECT code FROM uom WHERE tenant_id = ${tenantId}::uuid`),
+    )
+    expect(units.rows).toHaveLength(8)
+  })
+
+  it('still returns the owner code when the default units cannot be added (EC-226)', async () => {
+    vi.mocked(seedDefaultUoms).mockRejectedValueOnce(new Error('boom'))
+    const slug = uniqueSlug('pbt-d')
+
+    const res = await post('/tenants', {
+      name: 'Api Shop',
+      slug,
+      ownerEmail: `o-${slug}@example.test`,
+      ownerDisplayName: 'Owner',
+      businessType: 'RETAIL',
+    })
+
+    expect(res.status).toBe(201)
+    expect(await res.json()).toMatchObject({ ownerInvite: { code: expect.any(String) } })
   })
 
   it('answers 409 with the blocking counts and 400 for an unknown type', async () => {

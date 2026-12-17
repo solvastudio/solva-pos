@@ -292,6 +292,17 @@ describe('UOM & Barcode CSV export/import', () => {
     expect(preview.modeMismatch).toEqual({ mode: 'update', rowCount: 1 })
   })
 
+  it('rejects a SKU code that a spreadsheet turned into scientific notation', async () => {
+    const fx = await setupUomFixture('uom-sci')
+    const csv = ['sku_code,uom,factor', '4E+11,pak,6', '4E+11,pak,6'].join('\n')
+
+    const preview = await previewUomImport(fx.owner, csv, 'uom-sci.csv', 'add')
+    expect(preview.errors).toEqual([
+      { row: 2, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+      { row: 3, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+    ])
+  })
+
   it('8. rejects unknown master UOM code with UNKNOWN_UOM', async () => {
     const fx = await setupUomFixture('uom-unknown')
     const csv = ['sku_code,uom,factor', 'KOPI-01,bal,20'].join('\n')
@@ -302,7 +313,8 @@ describe('UOM & Barcode CSV export/import', () => {
       row: 2,
       column: 'uom',
       code: 'UNKNOWN_UOM',
-      messageKey: 'import.error.unknownUom',
+      messageKey: 'import.error.unitMissing',
+      params: { unit: 'bal' },
     })
   })
 
@@ -394,6 +406,6 @@ describe('UOM & Barcode CSV export/import', () => {
     // Someone else adds a primary barcode to the same unit before the commit.
     await addBarcode(fx.owner, { skuUomId: pakSu.id, barcode: '8991009990002' })
 
-    await expect(commitUomImport(fx.owner, preview.token!)).rejects.toThrow(/Data changed since preview/)
+    await expect(commitUomImport(fx.owner, preview.token!)).rejects.toThrow(/admin\.import\.dataChanged/)
   })
 })

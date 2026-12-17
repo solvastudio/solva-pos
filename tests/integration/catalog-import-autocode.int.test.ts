@@ -237,7 +237,7 @@ describe('catalog.csv add mode without codes: commit (BR-CAT-051)', () => {
     expect(preview.valid).toBe(true)
     await importCsv(fx.owner, 'catalog', `${HEADER}\nMinuman,KP-RACE,Pemenang,RETAIL,pcs,KP-RACE,,,500,Y,Y,N,Y`, 'add')
 
-    await expect(commitCatalogImport(fx.owner, preview.token!)).rejects.toThrow(/Data changed/)
+    await expect(commitCatalogImport(fx.owner, preview.token!)).rejects.toThrow(/admin\.import\.dataChanged/)
     expect(await readCounter(fx.tenantId, 'KOPI')).toBeNull()
   })
 
@@ -292,7 +292,7 @@ describe('catalog.csv add mode without codes: scale and concurrency (BR-CAT-051)
     const results = await Promise.allSettled(previews.map((p) => commitCatalogImport(fx.owner, p.token!)))
 
     for (const r of results) {
-      if (r.status === 'rejected') expect(String((r.reason as Error).message)).toMatch(/Data changed/)
+      if (r.status === 'rejected') expect(String((r.reason as Error).message)).toMatch(/admin\.import\.dataChanged/)
     }
     const fulfilled = results.filter((r) => r.status === 'fulfilled').length
     expect(fulfilled).toBeGreaterThan(0)

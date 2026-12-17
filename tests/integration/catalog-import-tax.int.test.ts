@@ -91,7 +91,11 @@ describe('catalog.csv tax_code export/import & guards (Phase 16)', () => {
     expect(badRootPreview.valid).toBe(false)
     expect(badRootPreview.errors).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ column: 'category', code: 'CATEGORY_TAX_REQUIRED' }),
+        expect.objectContaining({
+          column: 'category',
+          code: 'CATEGORY_TAX_REQUIRED',
+          params: { category: 'KategoriBaru' },
+        }),
       ]),
     )
 

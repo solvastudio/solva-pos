@@ -15,6 +15,9 @@ export interface ImportPreviewStepProps {
 }
 
 /** Step 2 of the import wizard: what the file would change, and the confirmation. */
+/** A shifted column can give one cause per row; rendering them all would freeze the tab. */
+const MAX_SHOWN_ERROR_GROUPS = 50
+
 export function ImportPreviewStep({
   report,
   fileName,
@@ -25,6 +28,8 @@ export function ImportPreviewStep({
   commitMut,
 }: ImportPreviewStepProps) {
   const { t } = useTranslation()
+  // The server sends keys and placeholder values, so the typed `t` signature does not fit.
+  const translate = t as (key: string, options?: Record<string, string>) => string
   const totalAffected = report
     ? Object.values(report.summary).reduce(
         (acc, c) => acc + c.create + c.update + (c.deactivate ?? 0),
@@ -66,39 +71,46 @@ export function ImportPreviewStep({
           role="status"
           className="rounded-sm border border-warning-line bg-warning-soft p-3 text-body text-ink"
         >
-          {t('admin.import.syncWarning', {
-            changes: report.syncWarning.changeCount,
-            devices: report.syncWarning.activeDeviceCount,
-          })}
+          {t(
+            report.syncWarning.activeDeviceCount > 0
+              ? 'admin.import.syncWarning'
+              : 'admin.import.syncWarningNoDevice',
+            {
+              changes: report.syncWarning.changeCount,
+              devices: report.syncWarning.activeDeviceCount,
+            },
+          )}
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {Object.entries(report.summary).map(([entity, counts]) => (
-          <div key={entity} className="rounded-sm border border-line bg-surface-sunken p-3">
-            <p className="text-caption font-semibold text-ink">
-              {t(`admin.import.entity.${entity}`, { defaultValue: entity })}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Chip status="synced" label={t('admin.import.summaryCreate', { count: counts.create })} />
-              <Chip
-                status="open_price"
-                label={t('admin.import.summaryUpdate', { count: counts.update })}
-              />
-              <Chip
-                status="inactive"
-                label={t('admin.import.summaryUnchanged', { count: counts.unchanged })}
-              />
-              {counts.deactivate ? (
+      {report.valid ? (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Object.entries(report.summary).map(([entity, counts]) => (
+            <div key={entity} className="rounded-sm border border-line bg-surface-sunken p-3">
+              <p className="text-caption font-semibold text-ink">
+                {t(`admin.import.entity.${entity}`, { defaultValue: entity })}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Chip status="synced" label={t('admin.import.summaryCreate', { count: counts.create })} />
                 <Chip
-                  status="needs_attention"
-                  label={t('admin.import.summaryRemove', { count: counts.deactivate })}
+                  status="open_price"
+                  label={t('admin.import.summaryUpdate', { count: counts.update })}
                 />
-              ) : null}
+                <Chip
+                  status="inactive"
+                  label={t('admin.import.summaryUnchanged', { count: counts.unchanged })}
+                />
+                {counts.deactivate ? (
+                  <Chip
+                    status="needs_attention"
+                    label={t('admin.import.summaryRemove', { count: counts.deactivate })}
+                  />
+                ) : null}
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : null}
 
       {report.barcodeRemovals && report.barcodeRemovals.length > 0 ? (
         <div className="flex flex-col gap-2">
@@ -135,8 +147,8 @@ export function ImportPreviewStep({
                 variant="secondary"
                 onClick={() => {
                   if (!report.errorFile) return
-                  const csv = buildErrorFileCsv(report.errorFile, (key) =>
-                    t(`admin.${key}`, { defaultValue: key }),
+                  const csv = buildErrorFileCsv(report.errorFile, (key, params) =>
+                    translate(`admin.${key}`, { ...params, defaultValue: key }),
                   )
                   triggerDownload(`errors-${fileName}`, csv)
                 }}
@@ -159,7 +171,41 @@ export function ImportPreviewStep({
               )}
             </div>
           ) : null}
-          <div className="overflow-x-auto rounded-sm border border-line">
+          {report.errorGroups && report.errorGroups.length > 0 ? (
+            <div className="flex flex-col gap-2">
+              <h4 className="text-body font-semibold text-ink">{t('admin.import.errorGroupsTitle')}</h4>
+              <ul className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
+                {report.errorGroups.slice(0, MAX_SHOWN_ERROR_GROUPS).map((g) => (
+                  <li key={`${g.column}-${g.messageKey}-${JSON.stringify(g.params)}`} className="px-3 py-2">
+                    <p className="text-body text-danger-ink">
+                      {translate(`admin.${g.messageKey}`, { ...g.params, defaultValue: g.messageKey })}
+                    </p>
+                    <p className="text-caption text-ink-soft">
+                      {t('admin.import.errorGroupMeta', {
+                        count: g.rowCount,
+                        column: g.column,
+                        rows: g.exampleRows.join(', '),
+                      })}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {report.errorGroups.length > MAX_SHOWN_ERROR_GROUPS ? (
+                <p className="text-caption text-ink-soft">
+                  {t('admin.import.errorGroupsTruncated', {
+                    shown: MAX_SHOWN_ERROR_GROUPS,
+                    total: report.errorGroups.length,
+                  })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          <div
+            role="region"
+            aria-label={t('admin.import.errorDetailLabel')}
+            tabIndex={0}
+            className="max-h-96 overflow-auto rounded-sm border border-line"
+          >
             <table className="w-full text-left text-body">
               <thead className="border-b border-line bg-surface-sunken text-caption font-semibold text-ink-soft">
                 <tr>
@@ -174,7 +220,7 @@ export function ImportPreviewStep({
                     <td className="px-3 py-2 font-mono">{err.row}</td>
                     <td className="px-3 py-2 font-mono">{err.column}</td>
                     <td className="px-3 py-2 text-danger-ink">
-                      <div>{t(`admin.${err.messageKey}`, { defaultValue: err.code })}</div>
+                      <div>{translate(`admin.${err.messageKey}`, { ...err.params, defaultValue: err.code })}</div>
                       <span className="font-mono text-caption text-ink-soft">{err.code}</span>
                       {err.code === 'VARIANT_MODE_LOCKED' ? (
                         <p className="text-caption text-ink-soft">

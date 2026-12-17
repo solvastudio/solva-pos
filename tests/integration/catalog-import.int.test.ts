@@ -341,7 +341,7 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
       'add',
     )
     await commitCatalogImport(fx.owner, pWinner.token!)
-    await expect(commitCatalogImport(fx.owner, pStale.token!)).rejects.toThrow(/Data changed/)
+    await expect(commitCatalogImport(fx.owner, pStale.token!)).rejects.toThrow(/admin\.import\.dataChanged/)
 
     // Case 12b: > 50,000 rows rejected cleanly
     const tooBig = ['category,product_code,product_name,base_uom']
@@ -927,7 +927,7 @@ describe('catalog import barcodes (BR-CAT-035)', () => {
     expect(pushRes.results[0]?.outcome).toBe('ACK')
 
     await expect(commitCatalogImport(f.catalogActor, pValidChange.token!)).rejects.toThrow(
-      /Data changed since preview/,
+      /admin\.import\.dataChanged/,
     )
 
     // 5. RETAIL tenant + new MENU_FNB row -> FNB_NOT_ALLOWED

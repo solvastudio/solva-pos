@@ -142,7 +142,7 @@ describe('catalog.csv import modes (BR-CAT-037 item 2)', () => {
       `${HEADER}\nMinuman,KP-RACE,Pemenang,RETAIL,pcs,KP-RACE,,,1000,Y,Y,N,Y`,
       'add',
     )
-    await expect(commitCatalogImport(fx.owner, preview.token!)).rejects.toThrow(/Data changed/)
+    await expect(commitCatalogImport(fx.owner, preview.token!)).rejects.toThrow(/admin\.import\.dataChanged/)
     const products = await listProducts(fx.owner)
     expect(products.filter((p) => p.code === 'KP-RACE')).toHaveLength(1)
     expect(products.find((p) => p.code === 'KP-RACE')!.name).toBe('Pemenang')

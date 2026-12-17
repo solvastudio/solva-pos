@@ -849,7 +849,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     // UOM shows mode radios and template permission hint when !canExport
     expect(screen.getAllByRole('radio')).toHaveLength(2)
     expect(
-      screen.getByText('The template for this file is generated from your data and requires the export permission.'),
+      screen.getByText('The template for this file requires the export permission.'),
     ).toBeTruthy()
 
     await user.click(kindTrigger)
@@ -866,7 +866,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
     expect(
       await screen.findByText(
-        'This import changes 1001 rows and will be synced to 3 active devices. Run it outside busy hours if possible.',
+        'This import changes 1,001 records and will be synced to 3 active devices. Run it outside busy hours if possible.',
       ),
     ).toBeTruthy()
 

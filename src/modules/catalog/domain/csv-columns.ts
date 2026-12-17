@@ -65,6 +65,7 @@ export type ImportMode = (typeof IMPORT_MODES)[number]
 export const KINDS_WITH_IMPORT_MODE: readonly CsvKind[] = ['catalog', 'uom']
 
 export const CSV_IMPORT_MAX_DATA_ROWS = 50_000
+export const CSV_IMPORT_MAX_CELL_LENGTH = 500
 export const CSV_IMPORT_MAX_BYTES = 10 * 1024 * 1024
 
 /** Preview shows a sync-load warning above this many changed rows (BR-CAT-037 item 10). */

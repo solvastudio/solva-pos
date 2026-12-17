@@ -246,7 +246,9 @@ export async function loadImportSnapshot(
       const targetUom = uomByCode.get(pRows[0]!.baseUomCode)
       if (!targetUom) {
         for (const r of pRows) {
-          col.push(r.rowNumber, 'base_uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
+          col.push(r.rowNumber, 'base_uom', 'UNKNOWN_UOM', 'import.error.unitMissing', {
+            unit: r.baseUomCode,
+          })
         }
         continue
       }

@@ -2,23 +2,23 @@ import type { ErrorCollector } from './catalog-csv'
 import type { ImportErrorFile } from './types'
 
 /**
- * Builds the downloadable error file: every rejected data row with its original cells.
- * Header-row problems (row 1) stay in the on-screen error table only.
+ * Builds the downloadable error file: every data row with its original cells, errors filled in
+ * only where the row was rejected (BR-CAT-037 item 9). Header-row problems (row 1) stay on screen.
  */
 export function buildImportErrorFile(
   headers: readonly string[],
   rows: ReadonlyArray<{ rowNumber: number; raw: readonly string[] }>,
   col: ErrorCollector,
 ): ImportErrorFile | undefined {
-  if (col.byRow.size === 0) {
+  if (!rows.some((r) => col.byRow.has(r.rowNumber))) {
     return undefined
   }
-  const out: ImportErrorFile = { headers: [...headers], rows: [] }
-  for (const r of rows) {
-    const errs = col.byRow.get(r.rowNumber)
-    if (errs) {
-      out.rows.push({ row: r.rowNumber, cells: [...r.raw], errors: errs })
-    }
+  return {
+    headers: [...headers],
+    rows: rows.map((r) => ({
+      row: r.rowNumber,
+      cells: [...r.raw],
+      errors: col.byRow.get(r.rowNumber) ?? [],
+    })),
   }
-  return out
 }

@@ -1,14 +1,40 @@
 import { AppError } from '~/server/error-classify'
 import type { ImportMode } from '../../domain/csv-columns'
-import { CsvImportError } from '../csv/parse-csv'
+import { CsvImportError, csvImportErrorMessage } from '../csv/parse-csv'
 import type { ErrorCollector } from './catalog-csv'
 import { buildImportErrorFile } from './error-file'
-import type { EntityDiffCounts, ImportReport } from './types'
+import type { EntityDiffCounts, ImportErrorGroup, ImportReport, ImportRowProblem } from './types'
+
+/** Rows shown as examples for each cause. */
+const GROUP_EXAMPLE_ROWS = 5
+
+/** One entry per (column, message, params), the cause with the most rows first. */
+export function groupImportErrors(col: ErrorCollector): ImportErrorGroup[] {
+  const groups = new Map<string, { problem: ImportRowProblem; rows: Set<number> }>()
+  for (const [row, problems] of col.byRow) {
+    for (const problem of problems) {
+      const key = JSON.stringify([problem.column, problem.messageKey, problem.params ?? null])
+      let group = groups.get(key)
+      if (!group) {
+        group = { problem, rows: new Set() }
+        groups.set(key, group)
+      }
+      group.rows.add(row)
+    }
+  }
+  return Array.from(groups.values(), ({ problem, rows }) => ({
+    ...problem,
+    rowCount: rows.size,
+    exampleRows: Array.from(rows)
+      .sort((a, b) => a - b)
+      .slice(0, GROUP_EXAMPLE_ROWS),
+  })).sort((a, b) => b.rowCount - a.rowCount || a.exampleRows[0]! - b.exampleRows[0]!)
+}
 
 /** Turns a CSV parse failure into a `VALIDATION_FAILED` error; rethrows anything else unchanged. */
 export function rethrowCsvImportError(err: unknown): never {
   if (err instanceof CsvImportError) {
-    throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
+    throw new AppError('VALIDATION_FAILED', csvImportErrorMessage(err), { params: err.params })
   }
   throw err
 }
@@ -31,6 +57,7 @@ export function invalidImportReport(params: {
     totalErrors: params.col.totalErrors,
     summary: params.summary,
     errorFile: buildImportErrorFile(params.headers, params.rows, params.col),
+    errorGroups: groupImportErrors(params.col),
     ...(params.mode && mismatchRows > 0
       ? { modeMismatch: { mode: params.mode, rowCount: mismatchRows } }
       : {}),

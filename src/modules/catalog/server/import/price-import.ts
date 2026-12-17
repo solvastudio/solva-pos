@@ -29,7 +29,7 @@ import { priceSnapshot } from '../price.service'
 import { listSkuUomsBySkuIds } from '../sku-uom.repo'
 import { listUoms } from '../uom.repo'
 import { listSkusByCodes } from '../variant.repo'
-import { createErrorCollector } from './catalog-csv'
+import { createErrorCollector, isScientificNotation, pushScientificNotation } from './catalog-csv'
 import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
@@ -172,6 +172,9 @@ export async function previewPriceImport(
     if (!skuCode) {
       col.push(rn, 'sku_code', 'REQUIRED', 'import.error.required')
       ok = false
+    } else if (isScientificNotation(skuCode)) {
+      pushScientificNotation(rn, 'sku_code', col)
+      ok = false
     }
 
     const uomCode = (c.uom?.trim() ?? '').toLowerCase()
@@ -180,7 +183,7 @@ export async function previewPriceImport(
       ok = false
     }
 
-    if (skuCode && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
+    if (skuCode && !isScientificNotation(skuCode) && uomCode && isDuplicateRow(`${skuCode.toLowerCase()}::${uomCode}`, rn)) {
       ok = false
     }
 
@@ -239,8 +242,12 @@ export async function previewPriceImport(
     }
 
     const uomRow = uomByCode.get(row.uomCode)
-    if (!uomRow || !skuUomSet.has(`${skuRow.id}:${uomRow.id}`)) {
-      col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.unknownUom')
+    if (!uomRow) {
+      col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.unitMissing', { unit: row.uomCode })
+      continue
+    }
+    if (!skuUomSet.has(`${skuRow.id}:${uomRow.id}`)) {
+      col.push(row.rowNumber, 'uom', 'UNKNOWN_UOM', 'import.error.uomNotAttached', { unit: row.uomCode })
       continue
     }
 
@@ -343,7 +350,7 @@ export async function commitPriceImport(
         if (!skuUomSet.has(`${item.skuId}:${item.uomId}`)) {
           throw new AppError(
             'VALIDATION_FAILED',
-            'Data changed since preview (missing SKU-UOM); please run preview again',
+            'admin.import.dataChanged',
           )
         }
       }

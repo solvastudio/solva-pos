@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import { seedDefaultUoms } from '~/modules/catalog/public'
 import { createTenant, setTenantStatus } from '~/modules/identity/public'
 import { closePools } from '~/server/db'
 
@@ -50,6 +51,8 @@ async function main(): Promise<number> {
   process.stdout.write(
     `Seeded dev tenant: slug=${created.slug} status=${status} id=${created.tenantId} ownerInviteCode=${created.ownerInvite.code}\n`,
   )
+  // After the code is printed, so a failure here cannot lose it.
+  await seedDefaultUoms(created.tenantId, 'SYSTEM')
   return 0
 }
 

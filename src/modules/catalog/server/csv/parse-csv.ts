@@ -1,21 +1,36 @@
-import { CSV_IMPORT_MAX_BYTES, CSV_IMPORT_MAX_DATA_ROWS } from '../../domain/csv-columns'
+import {
+  CSV_IMPORT_MAX_BYTES,
+  CSV_IMPORT_MAX_CELL_LENGTH,
+  CSV_IMPORT_MAX_DATA_ROWS,
+} from '../../domain/csv-columns'
 import { unwrapCsvFormulaEscape } from './csv-safe'
 
 export const CSV_MAX_BYTES = CSV_IMPORT_MAX_BYTES
 export const CSV_MAX_DATA_ROWS = CSV_IMPORT_MAX_DATA_ROWS
 export const CSV_MAX_COLUMNS = 30
-export const CSV_MAX_CELL_LENGTH = 500
+export const CSV_MAX_CELL_LENGTH = CSV_IMPORT_MAX_CELL_LENGTH
 
-export type CsvImportErrorCode = 'LIMIT_EXCEEDED' | 'EMPTY_FILE' | 'INVALID_CSV' | 'MISSING_HEADER'
+export type CsvImportErrorCode =
+  | 'LIMIT_EXCEEDED'
+  | 'EMPTY_FILE'
+  | 'INVALID_CSV'
+  | 'MISSING_HEADER'
+  | 'INVALID_ENCODING'
 
 export class CsvImportError extends Error {
   constructor(
     public readonly code: CsvImportErrorCode,
     message: string,
+    public readonly params?: Record<string, string>,
   ) {
     super(message)
     this.name = 'CsvImportError'
   }
+}
+
+/** Message for the admin UI: an i18n key where one exists, otherwise `CODE: detail`. */
+export function csvImportErrorMessage(err: CsvImportError): string {
+  return err.code === 'INVALID_ENCODING' ? 'admin.import.notUtf8' : `${err.code}: ${err.message}`
 }
 
 export interface ParsedCsvRow {
@@ -214,6 +229,12 @@ export function parseCsv<K extends string>(
   }
 
   const cleanText = rawText.charCodeAt(0) === 0xfeff ? rawText.slice(1) : rawText
+  // U+FFFD is what a UTF-8 decoder leaves behind for bytes it cannot read (ANSI or XLSX uploads).
+  const unreadableAt = cleanText.indexOf('\uFFFD')
+  if (unreadableAt >= 0) {
+    const line = cleanText.slice(0, unreadableAt).split('\n').length
+    throw new CsvImportError('INVALID_ENCODING', 'CSV file is not valid UTF-8', { line: String(line) })
+  }
   if (cleanText.trim().length === 0) {
     throw new CsvImportError('EMPTY_FILE', 'CSV file is empty')
   }

@@ -338,4 +338,27 @@ describe('Price Matrix CSV export/import (BR-CAT-039)', () => {
     ])
     expect(preview.errorFile?.rows).toHaveLength(2)
   })
+
+  it('rejects a SKU code that a spreadsheet turned into scientific notation', async () => {
+    const fx = await setupPriceMatrixFixture('pm-sci')
+    const csv = ['sku_code,uom,default_price', '4E+11,pcs,1000', '4E+11,pcs,1000'].join('\n')
+
+    const preview = await previewPriceImport(fx.owner, csv, 'pm-sci.csv')
+    expect(preview.errors).toEqual([
+      { row: 2, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+      { row: 3, column: 'sku_code', code: 'INVALID_FORMAT', messageKey: 'import.error.scientificNotation' },
+    ])
+  })
+
+  it('tells a missing unit apart from a unit that is not on the SKU', async () => {
+    const fx = await setupPriceMatrixFixture('pm-unit')
+    await createUom(fx.owner, { code: 'pak' })
+    const csv = ['sku_code,uom,default_price', 'KP-100,bal,1000', 'KP-100,pak,1000'].join('\n')
+
+    const preview = await previewPriceImport(fx.owner, csv, 'prices.csv')
+    expect(preview.errors).toEqual([
+      { row: 2, column: 'uom', code: 'UNKNOWN_UOM', messageKey: 'import.error.unitMissing', params: { unit: 'bal' } },
+      { row: 3, column: 'uom', code: 'UNKNOWN_UOM', messageKey: 'import.error.uomNotAttached', params: { unit: 'pak' } },
+    ])
+  })
 })

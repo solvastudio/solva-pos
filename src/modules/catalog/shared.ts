@@ -424,12 +424,23 @@ export type ImportRowErrorCode =
   | 'SKU_UOM_EXISTS'
   | 'PRODUCT_NAME_EXISTS'
 
+/** Values for the placeholders of a row error message, e.g. the unit or category name. */
+export type ImportErrorParams = Record<string, string>
+
+/** One problem of one CSV row. */
+export interface ImportRowProblem {
+  column: string
+  messageKey: string
+  params?: ImportErrorParams
+}
+
 export interface RowError {
   /** 1-based CSV line; 1 = header row (file-level problems such as an unknown outlet column). */
   row: number
   column: string
   code: ImportRowErrorCode
   messageKey: string
+  params?: ImportErrorParams
 }
 
 export interface EntityDiffCounts {
@@ -445,14 +456,14 @@ export interface ImportBarcodeRemoval {
   barcode: string
 }
 
-/** One rejected data row with its original cells, for the downloadable error file. */
+/** One data row with its original cells, for the downloadable error file; `errors` is empty when the row is fine. */
 export interface ImportErrorFileRow {
   row: number
   cells: string[]
-  errors: Array<{ column: string; messageKey: string }>
+  errors: ImportRowProblem[]
 }
 
-/** Every rejected data row (not capped), so the user can fix and re-import (BR-CAT-037 item 9). */
+/** Every data row of a rejected file (not capped), so the user can fix it and re-import it whole (BR-CAT-037 item 9). */
 export interface ImportErrorFile {
   headers: string[]
   rows: ImportErrorFileRow[]
@@ -470,6 +481,13 @@ export interface ImportModeMismatch {
   rowCount: number
 }
 
+/** One cause of rejected rows, counted over every error and not only the listed ones (BR-CAT-055). */
+export interface ImportErrorGroup extends ImportRowProblem {
+  rowCount: number
+  /** The first CSV lines with this problem, lowest first. */
+  exampleRows: number[]
+}
+
 export interface ImportReport {
   valid: boolean
   token?: string
@@ -479,6 +497,7 @@ export interface ImportReport {
   summary: Record<string, EntityDiffCounts>
   barcodeRemovals?: ImportBarcodeRemoval[]
   errorFile?: ImportErrorFile
+  errorGroups?: ImportErrorGroup[]
   syncWarning?: ImportSyncWarning
   modeMismatch?: ImportModeMismatch
   /** Number of products that will get an automatic code at commit (BR-CAT-051); absent when none. */

@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
-import { appendAudit, buildEntityChangeEntry } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch, buildEntityChangeEntry } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
@@ -26,6 +26,65 @@ import {
 } from './uom.repo'
 
 const uuidSchema = z.string().uuid()
+
+/** Units a new tenant starts with, so a first CSV import does not fail on a missing unit (BR-UOM-007). */
+export const DEFAULT_UOMS: ReadonlyArray<{ code: string; allowFraction: boolean }> = [
+  { code: 'pcs', allowFraction: false },
+  { code: 'pak', allowFraction: false },
+  { code: 'dus', allowFraction: false },
+  { code: 'kg', allowFraction: true },
+  { code: 'gram', allowFraction: true },
+  { code: 'liter', allowFraction: true },
+  { code: 'ml', allowFraction: true },
+  { code: 'porsi', allowFraction: false },
+]
+
+/**
+ * Adds the default units the tenant does not have yet and returns their codes.
+ * System action (platform API or operator script), so there is no actor permission check.
+ */
+export async function seedDefaultUoms(
+  tenantId: string,
+  channel: 'PLATFORM' | 'SYSTEM',
+  deps?: CatalogServiceDeps,
+): Promise<string[]> {
+  const nowIso = nowIsoFrom(deps)
+  return withTenant(tenantId, async (tx) => {
+    const existing = new Set((await listUomRows(tx, tenantId)).map((u) => u.code.toLowerCase()))
+    const missing = DEFAULT_UOMS.filter((u) => !existing.has(u.code))
+    // No write at all when nothing is missing, so the tenant sync version stays put.
+    if (missing.length === 0) return []
+
+    const { result } = await writeMaster(tx, { actorUserId: null }, async (w) => {
+      const rows: UomRow[] = []
+      for (const u of missing) {
+        rows.push(
+          await insertUomRow(tx, w, {
+            id: newIdFrom(deps),
+            code: u.code,
+            name: u.code,
+            allowFraction: u.allowFraction,
+            nowIso,
+          }),
+        )
+      }
+      return rows
+    })
+    const entries = result.flatMap(
+      (row) =>
+        buildEntityChangeEntry(UOM_AUDIT_SPEC, {
+          verb: 'created',
+          before: null,
+          after: row,
+          actorUserId: null,
+          occurredAt: nowIso,
+          channel,
+        }) ?? [],
+    )
+    await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+    return result.map((row) => row.code)
+  })
+}
 
 export async function listUoms(actor: CatalogActor): Promise<UomRow[]> {
   requireCatalogView(actor)

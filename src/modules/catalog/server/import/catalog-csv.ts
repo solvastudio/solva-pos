@@ -7,8 +7,14 @@ import {
   type ImportMode,
 } from '../../domain/csv-columns'
 import type { ProductType } from '../../shared'
-import { CsvImportError, parseCsv } from '../csv/parse-csv'
-import { MAX_REPORTED_ROW_ERRORS, type ImportRowErrorCode, type RowError } from './types'
+import { CsvImportError, csvImportErrorMessage, parseCsv } from '../csv/parse-csv'
+import {
+  MAX_REPORTED_ROW_ERRORS,
+  type ImportErrorParams,
+  type ImportRowErrorCode,
+  type ImportRowProblem,
+  type RowError,
+} from './types'
 
 /** Kept as an alias so existing call sites compile; English header names only (BR-CAT-036). */
 export type CatalogCsvCol = CatalogCsvColumn
@@ -21,6 +27,17 @@ export const CATALOG_CSV_ALIASES: Readonly<Record<string, CatalogCsvCol>> = Obje
 const PRODUCT_CODE_RE = /^[A-Za-z0-9\-_.]{1,30}$/
 const SKU_CODE_RE = /^[A-Za-z0-9\-_.]{1,40}$/
 const INTEGER_RE = /^-?\d+$/
+
+/** What a spreadsheet writes for a long number (`4E+11`, `4,0E+11`); the original digits are lost. */
+const SCIENTIFIC_NOTATION_RE = /^\d+([.,]\d+)?E\+\d+$/i
+
+export function isScientificNotation(value: string): boolean {
+  return SCIENTIFIC_NOTATION_RE.test(value)
+}
+
+export function pushScientificNotation(rn: number, column: string, col: ErrorCollector): void {
+  col.push(rn, column, 'INVALID_FORMAT', 'import.error.scientificNotation')
+}
 
 export interface ValidatedCatalogCsvRow {
   rowNumber: number
@@ -52,13 +69,19 @@ export interface ErrorCollector {
   errors: RowError[]
   totalErrors: number
   /** Every error per CSV row (not capped), used for the downloadable error file. */
-  byRow: Map<number, Array<{ column: string; messageKey: string }>>
-  push(row: number, column: string, code: ImportRowErrorCode, messageKey: string): void
+  byRow: Map<number, ImportRowProblem[]>
+  push(
+    row: number,
+    column: string,
+    code: ImportRowErrorCode,
+    messageKey: string,
+    params?: ImportErrorParams,
+  ): void
 }
 
 export function createErrorCollector(): ErrorCollector {
   const errors: RowError[] = []
-  const byRow = new Map<number, Array<{ column: string; messageKey: string }>>()
+  const byRow = new Map<number, ImportRowProblem[]>()
   let totalErrors = 0
   return {
     errors,
@@ -66,16 +89,18 @@ export function createErrorCollector(): ErrorCollector {
     get totalErrors() {
       return totalErrors
     },
-    push(row, column, code, messageKey) {
+    push(row, column, code, messageKey, params) {
+      const detail = params ? { params } : {}
       totalErrors += 1
       if (errors.length < MAX_REPORTED_ROW_ERRORS) {
-        errors.push({ row, column, code, messageKey })
+        errors.push({ row, column, code, messageKey, ...detail })
       }
+      const problem = { column, messageKey, ...detail }
       const list = byRow.get(row)
       if (list) {
-        list.push({ column, messageKey })
+        list.push(problem)
       } else {
-        byRow.set(row, [{ column, messageKey }])
+        byRow.set(row, [problem])
       }
     },
   }
@@ -107,6 +132,11 @@ export function validateBarcodeCell(
   let valid = true
   const seenKeys = new Set<string>()
   for (const b of barcodePieces) {
+    if (isScientificNotation(b)) {
+      pushScientificNotation(rn, 'barcode', col)
+      valid = false
+      continue
+    }
     if (b.length > BARCODE_MAX_LENGTH) {
       col.push(rn, 'barcode', 'INVALID_FORMAT', 'import.error.invalidFormat')
       valid = false
@@ -135,7 +165,7 @@ function parseCatalogCsv(csvText: string) {
     })
   } catch (err) {
     if (err instanceof CsvImportError) {
-      throw new AppError('VALIDATION_FAILED', `${err.code}: ${err.message}`)
+      throw new AppError('VALIDATION_FAILED', csvImportErrorMessage(err), { params: err.params })
     }
     throw err
   }
@@ -169,6 +199,8 @@ function readProductCode(cells: CatalogCells, mode: ImportMode, rn: number, col:
   if (code.length === 0) {
     // Only "add" mode may leave the code empty; it is resolved after the variant label is known.
     if (mode === 'update') pushRequired(rn, 'product_code', col)
+  } else if (isScientificNotation(code)) {
+    pushScientificNotation(rn, 'product_code', col)
   } else if (!PRODUCT_CODE_RE.test(code)) {
     pushInvalidFormat(rn, 'product_code', col)
   }
@@ -228,7 +260,10 @@ function readCodes(
     if (variantLabel === null && rawSkuCode.length > 0) {
       // One "Code" field (BR-CAT-023): a plain product's SKU code doubles as its product code.
       productCode = rawSkuCode
-      if (!PRODUCT_CODE_RE.test(productCode)) pushInvalidFormat(rn, 'sku_code', col)
+      // Scientific notation is reported once, below, on sku_code.
+      if (!isScientificNotation(productCode) && !PRODUCT_CODE_RE.test(productCode)) {
+        pushInvalidFormat(rn, 'sku_code', col)
+      }
     } else {
       autoProductCode = true
     }
@@ -246,10 +281,13 @@ function readCodes(
       pushRequired(rn, 'sku_code', col)
     }
   }
-  if (skuCode.length > 0 && !SKU_CODE_RE.test(skuCode)) {
+  if (isScientificNotation(rawSkuCode)) {
+    pushScientificNotation(rn, 'sku_code', col)
+  } else if (skuCode.length > 0 && !isScientificNotation(skuCode) && !SKU_CODE_RE.test(skuCode)) {
     pushInvalidFormat(rn, 'sku_code', col)
   }
-  if (variantLabel === null && skuCode.length > 0 && skuCode !== productCode) {
+  const damaged = isScientificNotation(skuCode) || isScientificNotation(productCode)
+  if (!damaged && variantLabel === null && skuCode.length > 0 && skuCode !== productCode) {
     col.push(rn, 'sku_code', 'SKU_CODE_MISMATCH', 'import.error.skuCodeMustMatchProduct')
   }
   return { productCode, skuCode, autoProductCode, skuDerived }

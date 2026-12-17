@@ -26,6 +26,7 @@
     "logs:find": "tsx scripts/logs-find.ts",
     "guard:bundle": "node scripts/ci/bundle-guard.mjs",
     "audit:verify": "node scripts/local.mjs tsx scripts/ops/verify-audit-chain.ts",
+    "uoms:seed-defaults": "node scripts/local.mjs tsx scripts/ops/seed-default-uoms.ts",
     "seed:dev-tenant": "node scripts/local.mjs tsx scripts/seed/dev-tenant.ts",
     "seed:dev-owner": "node scripts/local.mjs tsx scripts/seed/dev-owner.ts",
     "ops:create-platform-admin": "node scripts/local.mjs tsx scripts/ops/create-platform-admin.ts",

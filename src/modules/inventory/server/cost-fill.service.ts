@@ -329,6 +329,7 @@ export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: 
     parsed = parseCsv(input.csv, { aliases: CSV_ALIASES, requiredColumns: ['sku'], maxRows: 500 })
   } catch (err) {
     if (err instanceof CsvImportError) {
+      if (err.code === 'INVALID_ENCODING') throw new AppError('VALIDATION_FAILED', 'admin.import.notUtf8', { params: err.params })
       throw new AppError('VALIDATION_FAILED', 'admin.stock.csv.fileInvalid', { params: { detail: err.message } })
     }
     throw err

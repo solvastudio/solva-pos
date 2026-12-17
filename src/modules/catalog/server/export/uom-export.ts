@@ -34,7 +34,7 @@ export const uomRowWriter: ExportRowWriter = {
     }
 
     const barcodeCellBySkuUomId = new Map<string, string>()
-    if (!ctx.template && skuUoms.length > 0) {
+    if (skuUoms.length > 0) {
       const barcodes = await listBarcodesBySkuUomIds(
         tx,
         ctx.tenantId,
@@ -79,7 +79,7 @@ export const uomRowWriter: ExportRowWriter = {
             ctx.uomCodeById.get(su.uomId) ?? '',
             normalizeQty(parseQty(su.conversionFactor)),
             su.isBase ? 'Y' : 'N',
-            ctx.template ? '' : (barcodeCellBySkuUomId.get(su.id) ?? ''),
+            barcodeCellBySkuUomId.get(su.id) ?? '',
             prod.name,
             skuRow.variantLabel ?? '',
           ])

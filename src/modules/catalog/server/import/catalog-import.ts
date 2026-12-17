@@ -190,7 +190,9 @@ export async function previewCatalogImport(
       const leaf = planned.find((c) => c.id === leafId)
       const rootId = leaf && leaf.parentId !== null ? leaf.parentId : leafId
       if (newRootIds.has(rootId)) {
-        col.push(row.rowNumber, 'category', 'CATEGORY_TAX_REQUIRED', 'import.error.categoryTaxRequired')
+        col.push(row.rowNumber, 'category', 'CATEGORY_TAX_REQUIRED', 'import.error.categoryTaxRequired', {
+          category: row.categorySegments[0]!,
+        })
       }
     }
   }
@@ -321,12 +323,12 @@ export async function commitCatalogImport(
     )
 
     if (concurrentProds.length > 0 || concurrentSkus.length > 0) {
-      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+      throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
     }
     if (concurrentBarcodes.length > 0) {
       throw new AppError(
         'VALIDATION_FAILED',
-        'Data changed since preview (barcode conflict); please run preview again',
+        'admin.import.dataChanged',
       )
     }
     // Lock the changing products first so a concurrent stock document cannot land between check and write.
@@ -340,7 +342,7 @@ export async function commitCatalogImport(
     )
     const blocked = await findTypeChangeBlocks(tx, actor.tenantId, plan.typeChanges)
     if (blocked.length > 0) {
-      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+      throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
     }
 
     const { version: nextVersion } = await writeMaster(
@@ -423,7 +425,7 @@ export async function commitCatalogImport(
             nowIso,
           )
           if (removed !== plan.barcodesToRemove.length) {
-            throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+            throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
           }
         }
         if (plan.barcodePrimaryOff.length > 0) {
@@ -494,7 +496,7 @@ export async function commitCatalogImport(
   }, IMPORT_TX_OPTIONS).catch((err: unknown) => {
     // A concurrent writer took a code between preview and commit; the whole import is rolled back.
     if (isPgUniqueViolation(err)) {
-      throw new AppError('VALIDATION_FAILED', 'Data changed since preview; please run preview again')
+      throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
     }
     throw err
   })

@@ -10,7 +10,7 @@ export interface CatalogExportFilter {
 export interface CatalogExportRequest {
   kind: CsvKind
   filter: CatalogExportFilter
-  /** Template mode: same rows, fillable cells left empty (BR-CAT-041). */
+  /** Template mode: the header row only (BR-CAT-041). */
   template: boolean
 }
 
@@ -23,7 +23,6 @@ export interface ExportContext {
   outlets: ReadonlyArray<{ id: string; code: string; name: string }>
   categoryPathById: ReadonlyMap<string, string>
   uomCodeById: ReadonlyMap<string, string>
-  template: boolean
 }
 
 /** Writes the header cells and the rows for one chunk of product ids. */

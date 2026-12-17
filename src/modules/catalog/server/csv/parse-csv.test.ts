@@ -126,4 +126,14 @@ describe('parse-csv', () => {
     expect(parsed.rows[0]!.raw).toEqual(['1', '2', ''])
     expect(readRawCell(parsed.rows[0]!.raw, 2)).toBe('')
   })
+
+  it('rejects a file that was not read as UTF-8', () => {
+    let caught: unknown
+    try {
+      parseCsv('kode_produk,nama_produk\nP-1,Caf\uFFFD', { aliases: TEST_ALIASES })
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toMatchObject({ code: 'INVALID_ENCODING', params: { line: '2' } })
+  })
 })

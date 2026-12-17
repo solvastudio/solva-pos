@@ -125,4 +125,38 @@ describe('catalog-import row validation', () => {
     expect(legacy.errors).toEqual([])
     expect(legacy.rows[0]!.taxCode).toBeNull()
   })
+
+  it('sends the line of an unreadable character to the screen', () => {
+    let caught: unknown
+    try {
+      parseAndValidateCatalogCsvRows(
+        'category,product_code,product_name,base_uom\nMinuman,KP-1,Caf\uFFFD,pcs',
+        'add',
+      )
+    } catch (err) {
+      caught = err
+    }
+    expect(caught).toMatchObject({ message: 'admin.import.notUtf8', meta: { params: { line: '2' } } })
+  })
+
+  it('rejects scientific notation once per cell, without other format errors', () => {
+    const res = parseAndValidateCatalogCsvRows(
+      [
+        'category,product_code,product_name,base_uom,sku_code,barcode',
+        'Minuman,KP-1,Kopi,pcs,,4E+11',
+        'Minuman,KP-2,Teh,pcs,,"4,0E+11"',
+        'Minuman,4E+11,Susu,pcs,,',
+        'Minuman,,Roti,pcs,4.00123E+12,',
+      ].join('\n'),
+      'add',
+    )
+
+    expect(res.rows).toHaveLength(0)
+    expect(res.errors.map((e) => [e.row, e.column, e.messageKey])).toEqual([
+      [2, 'barcode', 'import.error.scientificNotation'],
+      [3, 'barcode', 'import.error.scientificNotation'],
+      [4, 'product_code', 'import.error.scientificNotation'],
+      [5, 'sku_code', 'import.error.scientificNotation'],
+    ])
+  })
 })

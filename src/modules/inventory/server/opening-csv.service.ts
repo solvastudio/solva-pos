@@ -46,6 +46,7 @@ export async function parseOpeningCsv(actor: IdentityAuthActor, input: { csv: st
     parsed = parseCsv(input.csv, { aliases: ALIASES, requiredColumns: ['sku', 'qty'], maxRows: 200 })
   } catch (err) {
     if (err instanceof CsvImportError) {
+      if (err.code === 'INVALID_ENCODING') throw new AppError('VALIDATION_FAILED', 'admin.import.notUtf8', { params: err.params })
       throw new AppError('VALIDATION_FAILED', 'admin.stock.csv.fileInvalid', { params: { detail: err.message } })
     }
     throw err

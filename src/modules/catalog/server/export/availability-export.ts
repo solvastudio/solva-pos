@@ -26,14 +26,12 @@ export const availabilityRowWriter: ExportRowWriter = {
 
     const productRowByKey = new Map<string, { id: string; status: AvailabilityStatus }>()
     const overrideByKey = new Map<string, { id: string; status: AvailabilityStatus }>()
-    if (!ctx.template) {
-      const avail = await listAvailabilityByProductIds(tx, ctx.tenantId, productIds)
-      for (const a of avail) {
-        if (a.skuId === null) {
-          productRowByKey.set(`${a.outletId}:${a.productId}`, { id: a.id, status: a.status })
-        } else {
-          overrideByKey.set(`${a.outletId}:${a.skuId}`, { id: a.id, status: a.status })
-        }
+    const avail = await listAvailabilityByProductIds(tx, ctx.tenantId, productIds)
+    for (const a of avail) {
+      if (a.skuId === null) {
+        productRowByKey.set(`${a.outletId}:${a.productId}`, { id: a.id, status: a.status })
+      } else {
+        overrideByKey.set(`${a.outletId}:${a.skuId}`, { id: a.id, status: a.status })
       }
     }
 
@@ -55,10 +53,6 @@ export const availabilityRowWriter: ExportRowWriter = {
           skuRow.variantLabel ?? '',
         ]
         for (const outlet of ctx.outlets) {
-          if (ctx.template) {
-            row.push(null)
-            continue
-          }
           row.push(
             effectiveStatus({
               productActive: prod.isActive,

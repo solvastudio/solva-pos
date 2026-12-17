@@ -172,7 +172,14 @@ export {
   type UpdateSkuUomInput,
 } from './server/sku-uom.service'
 export { type UomRow } from './server/uom.repo'
-export { createUom, deleteUom, listUoms, updateUom } from './server/uom.service'
+export {
+  DEFAULT_UOMS,
+  createUom,
+  deleteUom,
+  listUoms,
+  seedDefaultUoms,
+  updateUom,
+} from './server/uom.service'
 export {
   type AttributeValueRow,
   type ProductAttributeRow,

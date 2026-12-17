@@ -54,13 +54,16 @@ export async function prepareCatalogExport(
         : []
       const categoryIds = req.filter.categoryId ? [req.filter.categoryId, ...childIds] : null
 
-      const found = await queryExportProductIds(tx, {
-        tenantId: actor.tenantId,
-        rowUnit: writer.rowUnit,
-        search: req.filter.search,
-        categoryIds,
-        productType: req.filter.productType,
-      })
+      // An import template is the header row only (BR-CAT-041), so no product is read for it.
+      const found = req.template
+        ? { productIds: [], rowTotal: 0 }
+        : await queryExportProductIds(tx, {
+            tenantId: actor.tenantId,
+            rowUnit: writer.rowUnit,
+            search: req.filter.search,
+            categoryIds,
+            productType: req.filter.productType,
+          })
       if (found.rowTotal > CSV_IMPORT_MAX_DATA_ROWS) {
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.export.tooManyRows')
       }
@@ -73,7 +76,6 @@ export async function prepareCatalogExport(
           outlets,
           categoryPathById,
           uomCodeById: new Map(uoms.map((u) => [u.id, u.code])),
-          template: req.template,
         },
       }
     },

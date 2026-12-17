@@ -34,7 +34,7 @@ describe('import plan-cache', () => {
         kind: 'catalog',
         nowMs: baseMs + 10,
       }),
-    ).toThrow(/missing or expired/)
+    ).toThrow(/admin\.import\.previewExpired/)
 
     // Other user / tenant blocked
     expect(() =>
@@ -65,7 +65,7 @@ describe('import plan-cache', () => {
         kind: 'catalog',
         nowMs: baseMs + 10,
       }),
-    ).toThrow(/missing or expired/)
+    ).toThrow(/admin\.import\.previewExpired/)
 
     // TTL expiration
     expect(() =>
@@ -76,6 +76,6 @@ describe('import plan-cache', () => {
         kind: 'catalog',
         nowMs: baseMs + 3 + IMPORT_PLAN_TTL_MS,
       }),
-    ).toThrow(/missing or expired/)
+    ).toThrow(/admin\.import\.previewExpired/)
   })
 })

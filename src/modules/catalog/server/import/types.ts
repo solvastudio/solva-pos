@@ -4,9 +4,12 @@ export type {
   ImportBarcodeRemoval,
   ImportErrorFile,
   ImportErrorFileRow,
+  ImportErrorGroup,
+  ImportErrorParams,
   ImportKind,
   ImportReport,
   ImportRowErrorCode,
+  ImportRowProblem,
   ImportSyncWarning,
   RowError,
 } from '../../shared'

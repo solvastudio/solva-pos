@@ -8,6 +8,9 @@ import {
   createProduct,
   createUom,
   openCatalogExport,
+  previewAvailabilityImport,
+  previewPriceImport,
+  previewUomImport,
   setPrice,
 } from '~/modules/catalog/public'
 import { CATALOG_CSV_COLUMNS } from '~/modules/catalog/shared'
@@ -192,5 +195,26 @@ describe('catalog streaming export (BR-CAT-041, BR-AUD-010)', () => {
       rowCount: 2,
       template: false,
     })
+  })
+
+  it('gives a header-only template for uom, price and availability, which imports as no change', async () => {
+    const fx = await setupExportFixture('cexp-tpl')
+    const template = async (kind: 'uom' | 'price' | 'availability') =>
+      collectCsv(await openCatalogExport(fx.owner, { kind, filter: {}, template: true }))
+
+    const uom = await template('uom')
+    const price = await template('price')
+    const availability = await template('availability')
+    for (const csv of [uom, price, availability]) {
+      expect(csv.trimEnd().split('\n')).toHaveLength(1)
+    }
+
+    const importer: CatalogActor = { ...fx.owner, permissions: new Set(PERMISSION_CODES) }
+    const previews = [
+      await previewUomImport(importer, uom, 'uoms.csv', 'add'),
+      await previewPriceImport(importer, price, 'prices.csv'),
+      await previewAvailabilityImport(importer, availability, 'availability.csv'),
+    ]
+    for (const preview of previews) expect(preview.errors).toEqual([])
   })
 })

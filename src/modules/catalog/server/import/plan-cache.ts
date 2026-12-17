@@ -89,7 +89,7 @@ export function consumeImportPlan<TPlan>(params: {
 
   const entry = planStore.get(params.token)
   if (!entry) {
-    throw new AppError('VALIDATION_FAILED', 'Import preview token missing or expired')
+    throw new AppError('VALIDATION_FAILED', 'admin.import.previewExpired')
   }
   if (entry.tenantId !== params.tenantId || entry.userId !== params.userId) {
     throw new AppError('FORBIDDEN', 'Import preview token belongs to another user or tenant')
