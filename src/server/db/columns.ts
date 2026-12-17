@@ -1,4 +1,5 @@
-import { customType } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { customType, date, integer, text } from 'drizzle-orm/pg-core'
 import { isUuid, isValidIso, QTY_PATTERN } from '~/lib/kernel'
 
 const MAX_SAFE_BI = BigInt(Number.MAX_SAFE_INTEGER)
@@ -133,4 +134,27 @@ export const uuidId = customType<{ data: string; driverData: string }>({
  */
 export function sqlInList(values: readonly string[]): string {
   return values.map((v) => `'${v}'`).join(', ')
+}
+
+/**
+ * Standard Class T transaction header columns (SCHEMA §2.2 `STD-T`).
+ * Device-generated `id` UUIDv7 has no server default and must be supplied explicitly.
+ */
+export function stdTColumns() {
+  return {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    outletId: uuidId('outlet_id').notNull(),
+    registerId: uuidId('register_id').notNull(),
+    deviceId: uuidId('device_id').notNull(),
+    createdBy: uuidId('created_by').notNull(),
+    createdAtDevice: isoTimestamptz('created_at_device').notNull(),
+    clockOffsetMs: integer('clock_offset_ms').notNull(),
+    occurredAt: isoTimestamptz('occurred_at').notNull(),
+    businessDate: date('business_date', { mode: 'string' }).notNull(),
+    receivedAt: isoTimestamptz('received_at').notNull().default(sql`now()`),
+    commandId: uuidId('command_id').notNull(),
+    schemaVersion: integer('schema_version').notNull(),
+    appVersion: text('app_version'),
+  }
 }

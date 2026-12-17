@@ -209,24 +209,3 @@ export const FLAG_CODE = [
   'VOID_DENGAN_RETUR',
 ] as const
 export type FlagCode = (typeof FLAG_CODE)[number]
-
-function makeEnumGuard<const T extends readonly string[]>(values: T) {
-  const set = new Set<string>(values)
-  return (value: unknown): value is T[number] => typeof value === 'string' && set.has(value)
-}
-
-export const isTenantStatus = makeEnumGuard(TENANT_STATUS)
-export const isRegisterType = makeEnumGuard(REGISTER_TYPE)
-export const isTaxProfile = makeEnumGuard(TAX_PROFILE)
-export const isCategoryTaxCode = makeEnumGuard(CATEGORY_TAX_CODE)
-export const isPriceTaxMode = makeEnumGuard(PRICE_TAX_MODE)
-export const isCommandType = makeEnumGuard(COMMAND_TYPE)
-export const isOutboxStatus = makeEnumGuard(OUTBOX_STATUS)
-export const isIdempotencyStatus = makeEnumGuard(IDEMPOTENCY_STATUS)
-export const isAttentionStatus = makeEnumGuard(ATTENTION_STATUS)
-export const isAttentionReasonClass = makeEnumGuard(ATTENTION_REASON_CLASS)
-export const isErrorClassClient = makeEnumGuard(ERROR_CLASS_CLIENT)
-export const isMembershipStatus = makeEnumGuard(MEMBERSHIP_STATUS)
-export const isFlagCode = makeEnumGuard(FLAG_CODE)
-export const isStockMovementKind = makeEnumGuard(STOCK_MOVEMENT_KIND)
-export const isStockCostBasis = makeEnumGuard(STOCK_COST_BASIS)

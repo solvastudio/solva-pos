@@ -77,10 +77,6 @@ export function applyLoginFailure(
   }
 }
 
-export function applyLoginSuccess(): AccountFailureState {
-  return { failures: 0, blockedUntilMs: 0, lastFailureMs: 0 }
-}
-
 export function evaluateLogin(input: EvaluateLoginInput): EvaluateLoginResult {
   const accountActive =
     input.accountState !== undefined &&

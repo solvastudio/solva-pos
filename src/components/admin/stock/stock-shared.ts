@@ -126,8 +126,6 @@ export interface GrDraftLine {
   lineValue: string
 }
 
-export const EMPTY_GR_LINE: GrDraftLine = { skuId: '', uomId: '', uomCode: '', qty: '', lineValue: '' }
-
 /** True when a scan adds to the current unit; an empty unit id means the base unit picked by hand. */
 export function scanMatchesUnit(currentUomId: string, match: { uomId: string; isBase: boolean }): boolean {
   return currentUomId ? currentUomId === match.uomId : match.isBase

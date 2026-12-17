@@ -107,10 +107,6 @@ export async function findByChainSeq(
   return rows[0] ?? null
 }
 
-export async function insertEntry(tx: TenantTx, row: NewAuditLogRow): Promise<void> {
-  await tx.insert(auditLog).values(row)
-}
-
 const INSERT_CHUNK = 200
 
 /** Inserts many rows in chunks so the statement stays well below the PostgreSQL parameter limit. */

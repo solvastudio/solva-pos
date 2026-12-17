@@ -6,7 +6,11 @@ import {
   visibleSkusForOutlet,
   type AdminProductListItem,
   type AdminProductListResult,
+  type AvailabilityMatrixResult,
+  type AvailabilityMatrixRow,
   type AvailabilityStatus,
+  type PriceMatrixResult,
+  type PriceMatrixRow,
   type ProductType,
 } from '../shared'
 import { requireCatalogPermission, requireCatalogView, type CatalogActor } from './auth'
@@ -39,8 +43,14 @@ import {
   type SkuRow,
 } from './variant.repo'
 
-export type { AdminProductListItem, AdminProductListResult }
-
+export type {
+  AdminProductListItem,
+  AdminProductListResult,
+  AvailabilityMatrixResult,
+  AvailabilityMatrixRow,
+  PriceMatrixResult,
+  PriceMatrixRow,
+}
 
 export interface AdminProductDetail {
   product: ProductRow
@@ -54,58 +64,6 @@ export interface AdminProductDetail {
   outlets: OutletSummary[]
   recipeItemCount: number
   modifierGroupLinkCount: number
-}
-
-export interface PriceMatrixRow {
-  productId: string
-  productCode: string
-  productName: string
-  categoryPath: string
-  isOpenPrice: boolean
-  skuId: string
-  skuCode: string
-  variantLabel: string | null
-  uomId: string
-  uomCode: string
-  uomName: string
-  isBase: boolean
-  defaultPrice: number | null
-  outletPrices: Record<string, number | null>
-}
-
-export interface PriceMatrixResult {
-  rows: PriceMatrixRow[]
-  outlets: OutletSummary[]
-  canEditDefault: boolean
-  total: number
-  page: number
-  pageSize: number
-}
-
-export interface AvailabilityMatrixRow {
-  productId: string
-  productCode: string
-  productName: string
-  categoryPath: string
-  isActive: boolean
-  skus: Array<{
-    id: string
-    skuCode: string
-    variantLabel: string | null
-    isActive: boolean
-  }>
-  productStatuses: Record<string, AvailabilityStatus>
-  skuOverrides: Record<string, AvailabilityStatus>
-  effectiveCounts: Record<string, { available: number; total: number }>
-}
-
-export interface AvailabilityMatrixResult {
-  rows: AvailabilityMatrixRow[]
-  outlets: OutletSummary[]
-  scopedOutletIds: string[] | null
-  total: number
-  page: number
-  pageSize: number
 }
 
 function buildCategoryPathHelpers(categories: readonly CategoryRow[]) {

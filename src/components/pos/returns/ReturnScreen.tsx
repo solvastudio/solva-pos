@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFormIssues } from '~/hooks/use-form-issues'
 import { useLang } from '~/hooks/use-lang'
@@ -7,6 +7,7 @@ import { ReturnDoneCard } from '~/components/pos/returns/ReturnDoneCard'
 import { ReturnLineCard } from '~/components/pos/returns/ReturnLineCard'
 import { ReturnPreviewCard } from '~/components/pos/returns/ReturnPreviewCard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
+import { useReturnSource } from '~/components/pos/returns/use-return-source'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
@@ -27,15 +28,7 @@ import {
 } from '~/lib/kernel'
 import { type ReturnLineInput } from '~/lib/sales-calc'
 import type { BootResult } from '~/pos/boot/boot'
-import { getLocalNonCashRefunds, getLocalReturnedSumsBySaleLine } from '~/pos/data/credit-note.repo'
-import { loadProductTypesBySku } from '~/pos/data/catalog.repo'
 import { getOutlet, listActivePaymentMethods } from '~/pos/data/master.repo'
-import {
-  checkInvoiceOnServer,
-  fetchRemoteInvoice,
-  type ServerReturnCheck,
-} from '~/pos/data/remote-invoice'
-import { findLocalSaleByInvoiceNo, getSaleWithDetails } from '~/pos/data/sale.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import { checkReturnEligibility } from '~/pos/domain/return-eligibility'
 import { buildReturnLineInputs } from '~/pos/domain/return-line-inputs'
@@ -46,12 +39,7 @@ import {
   CreateCreditNoteError,
   type CreateCreditNoteResult,
 } from '~/pos/usecases/sales/create-credit-note'
-import {
-  normalizeLocalSale,
-  normalizeRemoteInvoice,
-  type NormalizedLine,
-  type NormalizedSource,
-} from '~/pos/domain/return-source'
+import type { NormalizedLine } from '~/pos/domain/return-source'
 
 const LazySupervisorPinDialog = lazy(() =>
   import('~/components/pos/SupervisorPinDialog').then((m) => ({
@@ -65,8 +53,6 @@ export interface ReturnScreenProps {
   initialInvoiceNo?: string
   bootResult: BootResult
 }
-
-// NormalizedLine and NormalizedSource live in ~/pos/domain/return-source.
 
 const RETURN_REASONS = [
   'DAMAGED',
@@ -87,11 +73,6 @@ export function ReturnScreen({
   const shell = usePosShellActions(tenant, bootResult)
 
   const [lookupInput, setLookupInput] = useState(initialInvoiceNo ?? '')
-  const [lookupStatus, setLookupStatus] = useState<
-    'idle' | 'loading' | 'offline' | 'not_found' | 'error'
-  >('idle')
-  const [source, setSource] = useState<NormalizedSource | null>(null)
-  const [serverCheck, setServerCheck] = useState<ServerReturnCheck>('CHECKED')
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [outletTimezone, setOutletTimezone] = useState<OutletTimezone>('Asia/Jakarta')
   const [outletCutoff, setOutletCutoff] = useState<string>('00:00')
@@ -128,106 +109,18 @@ export function ReturnScreen({
     }
   }, [shell.db, shell.device])
 
-  const lookupSeqRef = useRef(0)
-
-  function applySource(next: NormalizedSource, check: ServerReturnCheck) {
-    setSource(next)
-    setServerCheck(check)
-    setQtyDrafts({})
-    setDispositions({})
-    setDoneResult(null)
-    issues.reset()
-  }
-
-  async function readLocalSaleSource(
-    id: string,
-  ): Promise<{ source: NormalizedSource; check: ServerReturnCheck } | null> {
-    if (!shell.db) return null
-    const details = await getSaleWithDetails(shell.db, id)
-    if (!details) return null
-    // A voided invoice cannot be returned, so there is nothing to ask the server.
-    let check: ServerReturnCheck = 'CHECKED'
-    if (details.sale.status !== 'VOID') {
-      const server = await checkInvoiceOnServer(shell.db, details.sale.invoice_no)
-      if (server.invoice) {
-        return { source: normalizeRemoteInvoice(server.invoice), check: server.check }
-      }
-      check = server.check
-    }
-    const priorMap = await getLocalReturnedSumsBySaleLine(
-      shell.db,
-      details.lines.map((l) => l.id),
-    )
-    const missingSkuIds = details.lines
-      .filter((l) => !l.product_type && l.sku_id)
-      .map((l) => l.sku_id!)
-    const fallbackTypeBySku = await loadProductTypesBySku(shell.db, missingSkuIds)
-    const refunds = await getLocalNonCashRefunds(
-      shell.db,
-      details.lines.map((l) => l.id),
-    )
-    return {
-      source: normalizeLocalSale(details, priorMap, fallbackTypeBySku, refunds.byMethod),
-      check,
-    }
-  }
-
-  async function loadLocalSaleSource(id: string) {
-    setLookupStatus('loading')
-    const next = await readLocalSaleSource(id)
-    setLookupStatus(next ? 'idle' : 'not_found')
-    if (next) applySource(next.source, next.check)
-  }
-
-  async function runInvoiceLookup(invoiceNoRaw: string) {
-    if (!shell.db) return
-    const invoiceNo = invoiceNoRaw.trim()
-    if (!invoiceNo) return
-    lookupSeqRef.current += 1
-    const seq = lookupSeqRef.current
-    setLookupStatus('loading')
-    setErrorMsg(null)
-
-    try {
-      const local = await findLocalSaleByInvoiceNo(shell.db, invoiceNo)
-      if (local) {
-        const next = await readLocalSaleSource(local.id)
-        if (seq !== lookupSeqRef.current) return
-        if (next) {
-          applySource(next.source, next.check)
-          setLookupStatus('idle')
-        } else {
-          setLookupStatus('not_found')
-        }
-        return
-      }
-
-      const remote = await fetchRemoteInvoice(shell.db, invoiceNo)
-      if (seq !== lookupSeqRef.current) return
-      if (remote.kind === 'ok') {
-        applySource(normalizeRemoteInvoice(remote.data), 'CHECKED')
-        setLookupStatus('idle')
-        return
-      }
-
-      setSource(null)
-      if (remote.kind === 'offline') setLookupStatus('offline')
-      else if (remote.kind === 'not_found') setLookupStatus('not_found')
-      else setLookupStatus('error')
-    } catch {
-      if (seq === lookupSeqRef.current) setLookupStatus('error')
-    }
-  }
-
-  useEffect(() => {
-    if (!shell.db) return
-    if (saleId && saleId !== 'lookup') {
-      void loadLocalSaleSource(saleId).catch(() => setLookupStatus('error'))
-    } else if (initialInvoiceNo) {
-      void runInvoiceLookup(initialInvoiceNo)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shell.db, saleId, initialInvoiceNo])
+  const { source, serverCheck, lookupStatus, runInvoiceLookup, clearSource } = useReturnSource({
+    db: shell.db,
+    saleId,
+    initialInvoiceNo,
+    onLoaded: () => {
+      setQtyDrafts({})
+      setDispositions({})
+      setDoneResult(null)
+      issues.reset()
+    },
+    onLookupStart: () => setErrorMsg(null),
+  })
 
   const todayBusinessDate =
     shell.openShift?.business_date ??
@@ -424,7 +317,7 @@ export function ReturnScreen({
             locale={locale}
             onNewReturn={() => {
               setDoneResult(null)
-              setSource(null)
+              clearSource()
               setLookupInput('')
             }}
             onViewHistory={() => void shell.navigate({ to: '/$tenant/pos/history' })}

@@ -1,5 +1,4 @@
 import { sql } from 'drizzle-orm'
-import { date, integer, text } from 'drizzle-orm/pg-core'
 import { isoTimestamptz, moneyBigint, uuidId } from '~/server/db/columns'
 
 export const FNB_APP_VERSION_SEMVER_LITERAL = '^v?\\d+\\.\\d+\\.\\d+(?:[-+][0-9A-Za-z.+-]+)?$'
@@ -23,24 +22,4 @@ export function stdFnbMColumns() {
   }
 }
 
-/**
- * Standard Class T transaction header columns for `bill` (SCHEMA §4.5.12).
- */
-export function stdFnbTColumns() {
-  return {
-    id: uuidId('id').primaryKey(),
-    tenantId: uuidId('tenant_id').notNull(),
-    outletId: uuidId('outlet_id').notNull(),
-    registerId: uuidId('register_id').notNull(),
-    deviceId: uuidId('device_id').notNull(),
-    createdBy: uuidId('created_by').notNull(),
-    createdAtDevice: isoTimestamptz('created_at_device').notNull(),
-    clockOffsetMs: integer('clock_offset_ms').notNull(),
-    occurredAt: isoTimestamptz('occurred_at').notNull(),
-    businessDate: date('business_date', { mode: 'string' }).notNull(),
-    receivedAt: isoTimestamptz('received_at').notNull().default(sql`now()`),
-    commandId: uuidId('command_id').notNull(),
-    schemaVersion: integer('schema_version').notNull(),
-    appVersion: text('app_version'),
-  }
-}
+export { stdTColumns as stdFnbTColumns } from '~/server/db/columns'
