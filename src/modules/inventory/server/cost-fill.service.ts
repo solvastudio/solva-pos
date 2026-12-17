@@ -6,11 +6,11 @@ import { requireActorPermission, type IdentityAuthActor } from '~/modules/identi
 import { withTenant, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { ZERO_QTY } from '../domain/costing'
-import { auditInventoryEvent } from './audit'
+import { auditInventoryEvent, auditInventoryEvents } from './audit'
 import { applyBorrowedCorrection } from './cost-correction.service'
 import { loadSkuUnitsByCode } from './csv-sku-lookup'
 import { outletBusinessDateNow } from './gr-context.repo'
-import { applyPriceFill } from './ledger.service'
+import { applyPriceFills, type AppliedPriceFill, type PriceFill } from './ledger.service'
 import { NO, YES, type CsvRowError } from './opening-csv.service'
 import { assertOutletInScope, outletInScopeSql, scopeOf } from './outlet-scope'
 import { loadSkuLabels } from './stock-doc-common'
@@ -130,72 +130,116 @@ export async function listUnknownCosts(actor: IdentityAuthActor): Promise<Unknow
   })
 }
 
-/** Applies one price to every chosen outlet where the cost of this item is still unknown. */
-export async function fillCost(
-  actor: IdentityAuthActor,
-  input: CostFillInput,
+interface FillRow {
+  readonly input: CostFillInput
   /** Item label already read by the caller (a CSV import reads all of them at once). */
-  knownLabel?: string,
-): Promise<{ filled: number }> {
-  requireActorPermission(actor, 'inventory.cost_adjust')
-  for (const outletId of input.outletIds ?? []) assertOutletInScope(scopeOf(actor), outletId)
-  const price = priceOf(input)
+  readonly label?: string
+}
+
+type FillResult = { readonly filled: number } | { readonly errorKey: string }
+
+/** Keeps one statement below the PostgreSQL parameter limit. */
+const FILL_CHUNK = 500
+
+/**
+ * Fills the unknown costs of every row in one transaction. A row that cannot be filled is reported in its result
+ * and does not block the others.
+ */
+async function fillCostRows(actor: IdentityAuthActor, rows: readonly FillRow[]): Promise<FillResult[]> {
   const { tenantId } = actor
-
   return withTenant(tenantId, async (tx) => {
-    const factor = await loadUnitFactor(tx, tenantId, input.skuId, input.uomId)
-    const empty = await tx.execute<{ outlet_id: string }>(sql`
-      SELECT outlet_id FROM stock_balance
-      WHERE tenant_id = ${tenantId}::uuid AND sku_id = ${input.skuId}::uuid AND cost_unknown
-        AND (qty <> 0 OR uncosted_out_qty <> 0)
-        ${scopeCondition(actor, sql`outlet_id`)}
-      ORDER BY outlet_id`)
-    const outletIds = empty.rows
-      .map((r) => r.outlet_id)
-      .filter((id) => input.outletIds === null || input.outletIds.includes(id))
-    if (outletIds.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.costNothingToFill')
-
+    const results: FillResult[] = []
     const nowIso = new Date().toISOString()
-    const done: { outletId: string; backfillId: string; cogs: Money; stockValue: Money }[] = []
-    for (const outletId of outletIds) {
-      const res = await applyPriceFill(
-        tx,
-        { tenantId, actorId: actor.appUserId, processedAt: nowIso },
-        {
-          outletId,
-          skuId: input.skuId,
-          priceValue: price,
-          priceQty: factor,
-          occurredAt: nowIso,
-          businessDate: await outletBusinessDateNow(tx, tenantId, outletId, nowIso),
-        },
-      )
-      if (res) done.push({ outletId, ...res })
+    const businessDates = new Map<string, string>()
+    const claimed = new Set<string>()
+    const planned: { row: number; input: CostFillInput; label?: string; price: Money; fill: PriceFill }[] = []
+
+    for (const [row, { input, label }] of rows.entries()) {
+      try {
+        const price = priceOf(input)
+        const factor = await loadUnitFactor(tx, tenantId, input.skuId, input.uomId)
+        const empty = await tx.execute<{ outlet_id: string }>(sql`
+          SELECT outlet_id FROM stock_balance
+          WHERE tenant_id = ${tenantId}::uuid AND sku_id = ${input.skuId}::uuid AND cost_unknown
+            AND (qty <> 0 OR uncosted_out_qty <> 0)
+            ${scopeCondition(actor, sql`outlet_id`)}
+          ORDER BY outlet_id`)
+        // An earlier row of the same item already takes its outlets.
+        const outletIds = empty.rows
+          .map((r) => r.outlet_id)
+          .filter((id) => input.outletIds === null || input.outletIds.includes(id))
+          .filter((id) => !claimed.has(`${id}:${input.skuId}`))
+        if (outletIds.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.costNothingToFill')
+
+        const fills: PriceFill[] = []
+        for (const outletId of outletIds) {
+          let businessDate = businessDates.get(outletId)
+          if (businessDate === undefined) {
+            businessDate = await outletBusinessDateNow(tx, tenantId, outletId, nowIso)
+            businessDates.set(outletId, businessDate)
+          }
+          fills.push({ outletId, skuId: input.skuId, priceValue: price, priceQty: factor, occurredAt: nowIso, businessDate })
+        }
+        for (const fill of fills) {
+          claimed.add(`${fill.outletId}:${fill.skuId}`)
+          planned.push({ row, input, label, price, fill })
+        }
+        results[row] = { filled: 0 }
+      } catch (err) {
+        if (!(err instanceof AppError) || !err.message.startsWith('admin.')) throw err
+        results[row] = { errorKey: err.message }
+      }
+    }
+
+    // One sorted pass over all chunks keeps the lock order the same as every other stock write.
+    planned.sort((a, b) => a.fill.outletId.localeCompare(b.fill.outletId) || a.fill.skuId.localeCompare(b.fill.skuId))
+    const planByFill = new Map(planned.map((p) => [p.fill, p]))
+    const applied: AppliedPriceFill[] = []
+    for (let i = 0; i < planned.length; i += FILL_CHUNK) {
+      const fills = planned.slice(i, i + FILL_CHUNK).map((p) => p.fill)
+      applied.push(...(await applyPriceFills(tx, { tenantId, actorId: actor.appUserId, processedAt: nowIso }, fills)))
+    }
+    for (const a of applied) {
+      const row = planByFill.get(a.fill)!.row
+      results[row] = { filled: (results[row] as { filled: number }).filled + 1 }
     }
 
     // Audit entries go last, after every ledger lock is taken.
-    const label =
-      knownLabel ?? (await loadSkuLabels(tx, tenantId, [input.skuId])).get(input.skuId) ?? input.skuId
-    for (const d of done) {
-      await auditInventoryEvent(tx, {
-        action: 'cost_fill.posted',
-        entityType: 'cost_backfill',
-        entityId: d.backfillId,
-        entityLabel: label,
-        outletId: d.outletId,
-        actorUserId: actor.appUserId,
-        afterData: {
-          sku_id: input.skuId,
-          uom_id: input.uomId,
-          unit_price: price,
-          is_free: input.isFree,
-          stock_value: d.stockValue,
-          cogs: d.cogs,
-        },
-      })
-    }
-    return { filled: done.length }
+    const missing = applied.filter((a) => planByFill.get(a.fill)!.label === undefined).map((a) => a.fill.skuId)
+    const labels = missing.length > 0 ? await loadSkuLabels(tx, tenantId, [...new Set(missing)]) : new Map<string, string>()
+    await auditInventoryEvents(
+      tx,
+      applied.map((a) => {
+        const { input, label, price } = planByFill.get(a.fill)!
+        return {
+          action: 'cost_fill.posted' as const,
+          entityType: 'cost_backfill',
+          entityId: a.backfillId,
+          entityLabel: label ?? labels.get(input.skuId) ?? input.skuId,
+          outletId: a.fill.outletId,
+          actorUserId: actor.appUserId,
+          afterData: {
+            sku_id: input.skuId,
+            uom_id: input.uomId,
+            unit_price: price,
+            is_free: input.isFree,
+            stock_value: a.stockValue,
+            cogs: a.cogs,
+          },
+        }
+      }),
+    )
+    return results
   })
+}
+
+/** Applies one price to every chosen outlet where the cost of this item is still unknown. */
+export async function fillCost(actor: IdentityAuthActor, input: CostFillInput): Promise<{ filled: number }> {
+  requireActorPermission(actor, 'inventory.cost_adjust')
+  for (const outletId of input.outletIds ?? []) assertOutletInScope(scopeOf(actor), outletId)
+  const [result] = await fillCostRows(actor, [{ input }])
+  if ('errorKey' in result!) throw new AppError('VALIDATION_FAILED', result.errorKey)
+  return result!
 }
 
 export async function listCostFills(actor: IdentityAuthActor): Promise<CostFillRow[]> {
@@ -319,8 +363,8 @@ const CSV_ALIASES = {
 const PRICE_RE = /^\d{1,12}$/
 
 /**
- * One price per row, applied to every outlet where that item has no cost. Each row is saved on its own, so one
- * bad row does not block the others; failed rows are reported.
+ * One price per row, applied to every outlet where that item has no cost. All good rows are saved together;
+ * bad rows are reported and do not block them.
  */
 export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: string }): Promise<CostFillCsvResult> {
   requireActorPermission(actor, 'inventory.cost_adjust')
@@ -347,8 +391,8 @@ export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: 
     })
     return { find, labels: await loadSkuLabels(tx, actor.tenantId, [...new Set(skuIds)]) }
   })
-  let filled = 0
   const errors: CsvRowError[] = []
+  const fillRows: (FillRow & { readonly rowNumber: number })[] = []
   for (const { rowNumber, cells } of parsed.rows) {
     const unit = find(cells.sku ?? '', cells.unit ?? '')
     const price = cells.price ?? ''
@@ -371,17 +415,18 @@ export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: 
       errors.push({ row: rowNumber, key: 'admin.stock.csv.priceInvalid' })
       continue
     }
-    try {
-      const res = await fillCost(
-        actor,
-        { ...unit, unitPrice: price === '' ? null : Number(price), isFree, outletIds: null },
-        labels.get(unit.skuId),
-      )
-      filled += res.filled
-    } catch (err) {
-      if (!(err instanceof AppError) || !err.message.startsWith('admin.')) throw err
-      errors.push({ row: rowNumber, key: err.message })
-    }
+    fillRows.push({
+      rowNumber,
+      input: { ...unit, unitPrice: price === '' ? null : Number(price), isFree, outletIds: null },
+      label: labels.get(unit.skuId),
+    })
   }
+
+  let filled = 0
+  for (const [i, result] of (await fillCostRows(actor, fillRows)).entries()) {
+    if ('errorKey' in result) errors.push({ row: fillRows[i]!.rowNumber, key: result.errorKey })
+    else filled += result.filled
+  }
+  errors.sort((a, b) => a.row - b.row)
   return { filled, errors }
 }

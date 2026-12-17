@@ -110,7 +110,7 @@ describe('F&B Master Admin services (tables & modifiers)', () => {
         modifierGroupId: grp.id,
         productId: f.retailProductId,
       }),
-    ).rejects.toThrow(/MENU_FNB/)
+    ).rejects.toThrow(/admin\.modifier\.menuOnly/)
 
     // Link, check negativeDeltaWarning, unlink, then re-link (revives soft-deleted row via ON CONFLICT)
     await linkModifierGroupProduct(f.catalogActor, {

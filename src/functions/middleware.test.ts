@@ -17,6 +17,14 @@ describe('runValidatedAction', () => {
     })
   })
 
+  it('replaces an internal sentence with a translatable key', async () => {
+    const err = Object.assign(new Error('Table not found'), { code: 'VALIDATION_FAILED' })
+    const res = await runValidatedAction(async () => {
+      throw err
+    })
+    expect(res).toEqual({ ok: false, errorKey: 'admin.settings.actionRejected' })
+  })
+
   it('omits errorParams when VALIDATION_FAILED has no meta params', async () => {
     const err = Object.assign(new Error('admin.catalog.barcodeNotFound'), {
       code: 'VALIDATION_FAILED',

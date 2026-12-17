@@ -78,7 +78,7 @@ function validatePositiveConversionFactor(rawFactor: string): Qty {
     throw err
   }
   if (cmpQty(qty, '0' as Qty) <= 0) {
-    throw new AppError('VALIDATION_FAILED', 'Conversion factor must be greater than zero')
+    throw new AppError('VALIDATION_FAILED', 'admin.catalog.conversionFactorPositive')
   }
   return normalizeQty(qty)
 }
@@ -182,7 +182,7 @@ export async function updateSkuUom(
       throw new AppError('VALIDATION_FAILED', 'SKU-UOM not found')
     }
     if (existing.isBase && normalizedFactor !== undefined && normalizedFactor !== '1') {
-      throw new AppError('VALIDATION_FAILED', 'Base UOM conversion factor must remain 1')
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.baseUomFactorFixed')
     }
 
     const factorChanged =

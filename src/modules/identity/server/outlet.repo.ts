@@ -21,20 +21,7 @@ export interface OutletDbRow {
   version: number
 }
 
-export async function listOutletsRows(
-  tx: TenantTx,
-  tenantId: string,
-  allowedOutletIds: readonly string[] | null,
-): Promise<OutletDbRow[]> {
-  if (Array.isArray(allowedOutletIds) && allowedOutletIds.length === 0) {
-    return []
-  }
-
-  const conditions = [eq(outlet.tenantId, tenantId), isNull(outlet.deletedAt)]
-  if (Array.isArray(allowedOutletIds)) {
-    conditions.push(inArray(outlet.id, [...allowedOutletIds]))
-  }
-
+function selectOutlets(tx: TenantTx) {
   return tx
     .select({
       id: outlet.id,
@@ -59,6 +46,23 @@ export async function listOutletsRows(
         eq(legalEntity.id, outlet.legalEntityId),
       ),
     )
+}
+
+export async function listOutletsRows(
+  tx: TenantTx,
+  tenantId: string,
+  allowedOutletIds: readonly string[] | null,
+): Promise<OutletDbRow[]> {
+  if (Array.isArray(allowedOutletIds) && allowedOutletIds.length === 0) {
+    return []
+  }
+
+  const conditions = [eq(outlet.tenantId, tenantId), isNull(outlet.deletedAt)]
+  if (Array.isArray(allowedOutletIds)) {
+    conditions.push(inArray(outlet.id, [...allowedOutletIds]))
+  }
+
+  return selectOutlets(tx)
     .where(and(...conditions))
     .orderBy(asc(outlet.code), asc(outlet.name))
 }
@@ -68,30 +72,7 @@ export async function findOutletById(
   tenantId: string,
   outletId: string,
 ): Promise<OutletDbRow | null> {
-  const rows = await tx
-    .select({
-      id: outlet.id,
-      legalEntityId: outlet.legalEntityId,
-      legalEntityName: legalEntity.name,
-      code: outlet.code,
-      name: outlet.name,
-      address: outlet.address,
-      phone: outlet.phone,
-      timezone: outlet.timezone,
-      dayCutoffTime: outlet.dayCutoffTime,
-      priceTaxMode: outlet.priceTaxMode,
-      taxProfile: outlet.taxProfile,
-      isActive: outlet.isActive,
-      version: outlet.version,
-    })
-    .from(outlet)
-    .innerJoin(
-      legalEntity,
-      and(
-        eq(legalEntity.tenantId, outlet.tenantId),
-        eq(legalEntity.id, outlet.legalEntityId),
-      ),
-    )
+  const rows = await selectOutlets(tx)
     .where(
       and(
         eq(outlet.tenantId, tenantId),

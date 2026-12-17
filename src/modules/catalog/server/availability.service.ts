@@ -40,6 +40,7 @@ import {
   listProductsByIds,
 } from './product.repo'
 import { findSkuById, listSkusByProductIds, type SkuRow } from './variant.repo'
+import { groupBy } from '~/lib/group-by'
 
 const setProductAvailabilitySchema = z.object({
   outletId: z.string().uuid(),
@@ -123,16 +124,11 @@ export async function listEffectiveVisibleSkusForOutlet(
       ? (() => findProductById(tx, actor.tenantId, rawProductId).then((p) => (p ? [p] : [])))()
       : listProductRows(tx, actor.tenantId)
     const productList = await products
-    const skusByProduct = new Map<string, SkuRow[]>()
-    for (const row of await listSkusByProductIds(
+    const skusByProduct = groupBy(await listSkusByProductIds(
       tx,
       actor.tenantId,
       productList.map((p) => p.id),
-    )) {
-      const list = skusByProduct.get(row.productId) ?? []
-      list.push(row)
-      skusByProduct.set(row.productId, list)
-    }
+    ), (row) => row.productId)
     const allSkus: SkuRow[] = []
     for (const p of productList) {
       const skus = skusByProduct.get(p.id) ?? []
@@ -626,12 +622,7 @@ export async function saveAvailabilityAcrossOutlets(
     }))
     await assertAvailabilityTargets(tx, actor.tenantId, requested)
 
-    const updatesByOutlet = new Map<string, AvailabilityPlanItem[]>()
-    for (const item of requested) {
-      const list = updatesByOutlet.get(item.outletId) ?? []
-      list.push({ productId: item.productId, skuId: item.skuId, status: item.status })
-      updatesByOutlet.set(item.outletId, list)
-    }
+    const updatesByOutlet = groupBy(requested, (item) => item.outletId, (item) => ({ productId: item.productId, skuId: item.skuId, status: item.status }))
     for (const [outletId, list] of updatesByOutlet) {
       updatesByOutlet.set(outletId, dedupeAvailabilityItems(list))
     }

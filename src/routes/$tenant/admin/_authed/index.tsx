@@ -9,10 +9,10 @@ import { KpiCard } from '~/components/admin/reports/KpiCard'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
-import { ShiftVarianceCell } from '~/components/admin/reports/ShiftVarianceCell'
+import { shiftCashResultColumns, shiftStatusColumn } from '~/components/admin/reports/shift-columns'
 import { NoAdminAccess } from '~/components/layout/NoAdminAccess'
 import { TenantLink } from '~/components/layout/TenantLink'
-import { Card, Chip, type DataTableColumn } from '~/components/ui'
+import { Card, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { getDashboardFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -127,45 +127,8 @@ function AdminDashboardPage() {
         </span>
       ),
     },
-    {
-      id: 'counted',
-      header: t('admin.report.shifts.colCountedCash'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => (
-        <span className="font-mono tabular-nums">
-          {r.countedCash !== null
-            ? formatMoney(toMoney(r.countedCash), locale)
-            : t('common.dash')}
-        </span>
-      ),
-    },
-    {
-      id: 'variance',
-      header: t('admin.report.shifts.colVariance'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => <ShiftVarianceCell variance={r.variance} />,
-    },
-    {
-      id: 'status',
-      header: t('admin.report.shifts.colStatus'),
-      cell: (r) => (
-        <Chip
-          status={
-            r.status === 'COMPLETE'
-              ? 'synced'
-              : r.status === 'OPEN'
-                ? 'shift_open'
-                : r.status === 'FORCE_CLOSED'
-                  ? 'force_closed'
-                  : 'flag_warning'
-          }
-          label={t(`admin.report.shifts.status${r.status}`)}
-          size="sm"
-        />
-      ),
-    },
+    ...shiftCashResultColumns(t, locale),
+    shiftStatusColumn(t),
   ]
 
   return (

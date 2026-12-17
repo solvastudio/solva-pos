@@ -217,7 +217,7 @@ export async function recoverRegister(
 
     const oldDeviceId = reg.activeDeviceId ?? reg.latestDeviceId
     if (!oldDeviceId) {
-      throw new AppError('VALIDATION_FAILED', 'Register has no prior device to recover from')
+      throw new AppError('VALIDATION_FAILED', 'admin.devices.recover.noPriorDevice')
     }
 
     if (reg.activeDeviceId) {

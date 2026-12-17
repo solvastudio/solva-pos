@@ -18,6 +18,7 @@ import {
 } from './catalog-csv'
 import { createDuplicateRowChecker } from './import-report'
 import type { EntityDiffCounts } from './types'
+import { groupBy } from '~/lib/group-by'
 
 export interface ValidatedUomRow {
   rowNumber: number
@@ -305,12 +306,7 @@ export function planUomRows(
   const prodById = new Map(data.products.map((p) => [p.id, p]))
   const uomByCode = new Map(data.uoms.map((u) => [u.code.toLowerCase(), u]))
   const suByKey = new Map(data.existing.map((su) => [`${su.skuId}:${su.uomId}`, su]))
-  const barcodesBySuId = new Map<string, SkuUomBarcodeRow[]>()
-  for (const b of data.existingBarcodes) {
-    const list = barcodesBySuId.get(b.skuUomId) ?? []
-    list.push(b)
-    barcodesBySuId.set(b.skuUomId, list)
-  }
+  const barcodesBySuId = groupBy(data.existingBarcodes, (b) => b.skuUomId)
   const holderByKey = new Map(data.holders.map((h) => [h.barcodeKey, h.skuUomId]))
 
   const state: PlanState = {

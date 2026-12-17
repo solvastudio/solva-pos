@@ -29,6 +29,7 @@ import {
 import { findProductById } from './product.repo'
 import { findSkuUomBySkuAndUom, listSkuUomsBySkuIds } from './sku-uom.repo'
 import { findSkuById } from './variant.repo'
+import { groupBy } from '~/lib/group-by'
 
 const setPriceSchema = z.object({
   skuId: z.string().uuid(),
@@ -482,13 +483,7 @@ export async function setPricesAcrossOutlets(
 ): Promise<{ savedCount: number; version: number }> {
   const parsed = parseOrThrow(setPricesAcrossOutletsSchema, rawInput, 'Invalid price save input')
 
-  const itemsByOutlet = new Map<string | null, ValidatedPriceItem[]>()
-  for (const entry of parsed.entries) {
-    const outletId = entry.outletId ?? null
-    const list = itemsByOutlet.get(outletId) ?? []
-    list.push({ skuId: entry.skuId, uomId: entry.uomId, price: assertValidMoney(entry.price) })
-    itemsByOutlet.set(outletId, list)
-  }
+  const itemsByOutlet = groupBy(parsed.entries, (entry) => entry.outletId ?? null, (entry) => ({ skuId: entry.skuId, uomId: entry.uomId, price: assertValidMoney(entry.price) }))
   for (const outletId of itemsByOutlet.keys()) {
     if (outletId === null) {
       requireCatalogPermission(actor, { requireTenantWide: true })

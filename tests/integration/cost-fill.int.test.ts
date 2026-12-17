@@ -121,4 +121,17 @@ describe('filling in cost prices (BR-HPP-019)', () => {
     expect(res.errors).toEqual([{ row: 3, key: 'admin.stock.csv.skuUnknown' }])
     expect(await totals(t, t.outletA)).toEqual({ value: 192000, cogs: 0 })
   })
+
+  it('fills every outlet in one import and reports a repeated item', async () => {
+    const t = await setupInventoryTenant('fill-csv-repeat')
+    await stock(t, t.outletA, t.skuA, '10')
+    await stock(t, t.outletB, t.skuA, '10')
+    await stock(t, t.outletA, t.skuB, '5')
+    const res = await importCostFillCsv(t.actor, {
+      csv: 'sku,satuan,harga_modal\nINV-A,pcs,100\nINV-A,pcs,200\nINV-B,pcs,300\n',
+    })
+    expect(res).toEqual({ filled: 3, errors: [{ row: 3, key: 'admin.stock.err.costNothingToFill' }] })
+    expect(await listUnknownCosts(t.actor)).toHaveLength(0)
+    expect((await listCostFills(t.actor)).map((f) => f.unitCost).sort()).toEqual([100, 100, 300])
+  })
 })

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { BillItemRecord, BillRecord } from '../db/types'
-import { previewEqualSplit } from './split-ui'
+import {
+  previewEqualSplit,
+  buildSplitChildren,
+  resizeSplit,
+  stepQtyRow,
+} from './split-ui'
 
 function makeItem(id: string, productId: string, price: number, taxable: boolean): BillItemRecord {
   return {
@@ -70,5 +75,43 @@ describe('pos/domain/split-ui', () => {
     })
 
     expect(previews.map((p) => p.grandTotal)).toEqual([13067, 13067, 13066])
+  })
+})
+
+describe('split screen rules', () => {
+  const items = [
+    { id: 'a', qty: '2' },
+    { id: 'b', qty: '1' },
+  ]
+
+  it('steps a quantity cell without passing the line quantity', () => {
+    expect(stepQtyRow(['1', '0'], 1, 1, '2')).toEqual(['1', '1'])
+    expect(stepQtyRow(['1', '1'], 1, 1, '2')).toBeNull()
+    expect(stepQtyRow(['1', '0'], 1, -1, '2')).toBeNull()
+  })
+
+  it('keeps assignments inside the new number of parts', () => {
+    const next = resizeSplit(['a'], new Map([['a', 3]]), new Map([['a', ['1', '0', '1', '0']]]), 1)
+    expect(next.groupCount).toBe(2)
+    expect(next.itemAssign.get('a')).toBe(1)
+    expect(next.qtyMatrix.get('a')).toEqual(['1', '0'])
+  })
+
+  it('builds child bills per mode', () => {
+    const assign = new Map([['a', 0], ['b', 1]])
+    const matrix = new Map([['a', ['1', '1']], ['b', ['0', '1']]])
+    expect(buildSplitChildren('EQUAL', items, assign, matrix, 2)).toEqual([
+      { shareIndex: 1, shareCount: 2, items: [] },
+      { shareIndex: 2, shareCount: 2, items: [] },
+    ])
+    expect(buildSplitChildren('ITEM', items, assign, matrix, 2)[1]).toEqual({
+      items: [{ sourceBillItemId: 'b', lineNo: 1, qty: '1' }],
+    })
+    expect(buildSplitChildren('QTY', items, assign, matrix, 2)[1]).toEqual({
+      items: [
+        { sourceBillItemId: 'a', lineNo: 1, qty: '1' },
+        { sourceBillItemId: 'b', lineNo: 2, qty: '1' },
+      ],
+    })
   })
 })

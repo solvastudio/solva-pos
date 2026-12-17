@@ -9,8 +9,8 @@ import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
-import { ShiftVarianceCell } from '~/components/admin/reports/ShiftVarianceCell'
-import { Chip, useToast, type DataTableColumn } from '~/components/ui'
+import { shiftCashResultColumns, shiftStatusColumn } from '~/components/admin/reports/shift-columns'
+import { useToast, type DataTableColumn } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { exportReportCsvFn, getShiftReportFn } from '~/functions/reporting/reports.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -177,26 +177,7 @@ function AdminShiftReportPage() {
         </span>
       ),
     },
-    {
-      id: 'countedCash',
-      header: t('admin.report.shifts.colCountedCash'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => (
-        <span className="font-mono tabular-nums">
-          {r.countedCash !== null
-            ? formatMoney(toMoney(r.countedCash), locale)
-            : t('common.dash')}
-        </span>
-      ),
-    },
-    {
-      id: 'variance',
-      header: t('admin.report.shifts.colVariance'),
-      align: 'right',
-      numeric: true,
-      cell: (r) => <ShiftVarianceCell variance={r.variance} />,
-    },
+    ...shiftCashResultColumns(t, locale),
     {
       id: 'nonCash',
       header: t('admin.report.shifts.colNonCash'),
@@ -213,25 +194,7 @@ function AdminShiftReportPage() {
           </div>
         ),
     },
-    {
-      id: 'status',
-      header: t('admin.report.shifts.colStatus'),
-      cell: (r) => (
-        <Chip
-          status={
-            r.status === 'COMPLETE'
-              ? 'synced'
-              : r.status === 'OPEN'
-                ? 'shift_open'
-                : r.status === 'FORCE_CLOSED'
-                  ? 'force_closed'
-                  : 'flag_warning'
-          }
-          label={t(`admin.report.shifts.status${r.status}`)}
-          size="sm"
-        />
-      ),
-    },
+    shiftStatusColumn(t),
   ]
 
   return (

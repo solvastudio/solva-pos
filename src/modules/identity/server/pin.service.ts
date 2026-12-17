@@ -156,7 +156,7 @@ async function applySetOrResetPin(
   return withTenant(actor.tenantId, async (tx) => {
     const user = await findAppUserActiveForPin(tx, actor.tenantId, input.userId)
     if (!user || user.membershipStatus !== 'ACTIVE' || !user.isActive) {
-      throw new AppError('VALIDATION_FAILED', 'Member not active')
+      throw new AppError('VALIDATION_FAILED', 'admin.users.memberInactive')
     }
 
     const assignments = (await listMemberOutletAssignments(tx, actor.tenantId)).filter(

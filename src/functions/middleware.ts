@@ -65,10 +65,12 @@ export async function runValidatedAction<T>(
     return { ok: true, data: await fn() }
   } catch (err: unknown) {
     if (isValidationFailed(err)) {
+      // A message with spaces is an internal sentence, not an i18n key: show a neutral message, log the real one.
+      const internal = err.message.includes(' ')
+      if (internal) log.warn({ reason: err.message }, 'validation rejected without an i18n key')
+      const errorKey = internal ? 'admin.settings.actionRejected' : err.message
       const params = readErrorParams(err)
-      return params
-        ? { ok: false, errorKey: err.message, errorParams: params }
-        : { ok: false, errorKey: err.message }
+      return params ? { ok: false, errorKey, errorParams: params } : { ok: false, errorKey }
     }
     throw err
   }

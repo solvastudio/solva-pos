@@ -48,6 +48,7 @@ import {
   updateRoleRow,
   type RoleDbRow,
 } from './role.repo'
+import { groupBy } from '~/lib/group-by'
 
 function auditDeps(nowIso: string) {
   return { newId: () => identityIdGen.newId(), nowIso: () => nowIso }
@@ -98,12 +99,7 @@ export async function listRolesWithPermissions(
     const heldRoleIds = new Set(
       (await listActiveRolesOfUser(tx, actor.tenantId, actor.appUserId)).map((r) => r.roleId),
     )
-    const permsByRole = new Map<string, string[]>()
-    for (const p of perms) {
-      const list = permsByRole.get(p.roleId) ?? []
-      list.push(p.permissionCode)
-      permsByRole.set(p.roleId, list)
-    }
+    const permsByRole = groupBy(perms, (p) => p.roleId, (p) => p.permissionCode)
     return roles.map((r) =>
       toView(r, permsByRole.get(r.id) ?? [], counts.get(r.id) ?? 0, heldRoleIds.has(r.id)),
     )

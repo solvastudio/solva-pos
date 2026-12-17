@@ -43,7 +43,7 @@ async function findNextFreeProductCode(tx: TenantTx, tenantId: string, prefix: s
     if (free) return free
     start += PRODUCT_CODE_SUGGESTION_WINDOW
   }
-  throw new AppError('VALIDATION_FAILED', 'Product code sequence exhausted')
+  throw new AppError('VALIDATION_FAILED', 'admin.catalog.codeSequenceExhausted')
 }
 
 /** Suggested code for a new product: derived prefix plus the next free number (BR-CAT-049). */

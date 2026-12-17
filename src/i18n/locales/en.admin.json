@@ -257,6 +257,7 @@
       }
     },
     "attention": {
+      "dismissedCannotAccept": "A dismissed item cannot be accepted manually.",
       "title": "Needs Attention & Invoice Gaps",
       "tabsLabel": "Diagnostic sections",
       "tabAttention": "Needs Attention ({{count}})",
@@ -336,6 +337,7 @@
         "saveButton": "Save Annotation"
       },
       "forceClose": {
+        "notOpen": "This shift is already closed. Reload the page.",
         "button": "Emergency Close Shift",
         "dialogTitle": "Emergency Force-Close Shift",
         "countedCashLabel": "Manual counted drawer cash (Rp)",
@@ -629,6 +631,13 @@
       }
     },
     "settings": {
+      "actionRejected": "This could not be done. Check what you entered and try again. If it still fails, reload the page.",
+      "serviceChargeRateRange": "The service charge rate must be between 0 and 100.",
+      "ppnRequiresPkp": "PPN is only for a PKP-registered legal entity.",
+      "taxRateDatePast": "The effective date cannot be before today ({{date}}).",
+      "taxRateDateTaken": "A rate already exists for that effective date. Choose another date.",
+      "logoInvalid": "The logo must be PNG or JPEG, at most 200 KB and 1024×1024 pixels.",
+      "taxRateRange": "The tax rate must be between 0 and 100.",
       "title": "Outlet & Settings",
       "tabsLabel": "Settings sections",
       "tabGeneral": "General",
@@ -835,6 +844,7 @@
       }
     },
     "users": {
+      "memberInactive": "This member is not active.",
       "title": "Users, Roles & Registers",
       "tabsLabel": "User and register sections",
       "tabUsers": "Users",
@@ -1110,6 +1120,7 @@
       },
       "actionRecover": "Recover register",
       "recover": {
+        "noPriorDevice": "This register has no previous device to recover from.",
         "title": "Recover register {{register}}",
         "step1Title": "Step 1: Revoke old device",
         "step1Desc": "Device {{name}} will be revoked and can no longer sync. A replacement device will receive continuing sequence numbers upon enrollment.",
@@ -1135,6 +1146,11 @@
       }
     },
     "catalog": {
+      "variantsNotEnabled": "This product does not use variants.",
+      "codeSequenceExhausted": "This prefix has no code numbers left. Use another prefix.",
+      "baseUomFactorFixed": "The base unit conversion factor must stay 1.",
+      "conversionFactorPositive": "The conversion factor must be greater than zero.",
+      "categoryOwnParent": "A category cannot be its own parent.",
       "title": "Products & Catalog",
       "addButton": "Add product",
       "unknownBarcodesButton": "Unknown barcodes",
@@ -1662,6 +1678,10 @@
       "hasOpenBill": "Table cannot be deactivated or deleted while an open bill is active."
     },
     "modifier": {
+      "duplicateIngredient": "The same ingredient is selected more than once.",
+      "menuOnly": "Modifiers can only be linked to menu products.",
+      "maxBelowMin": "The maximum choice cannot be lower than the minimum.",
+      "singleMinTooHigh": "A single choice cannot require more than 1 item.",
       "title": "Menu Modifier Groups",
       "subtitle": "Link modifier groups to this menu item or manage options.",
       "linkLabel": "Link modifier group",
@@ -1716,6 +1736,7 @@
       "title": "Recipe / Bill of Materials (BOM)",
       "subtitle": "Configure single-level ingredient composition per menu SKU.",
       "menuSkuLabel": "Menu Variant / SKU",
+      "multiLevel": "A recipe cannot be nested: an ingredient cannot have a recipe, and a menu used as an ingredient cannot get one.",
       "selectIngredient": "Choose ingredient SKU...",
       "addIngredient": "Add Ingredient",
       "qtyLabel": "Qty per serving",

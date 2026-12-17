@@ -4,7 +4,7 @@ import { normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator } from '~/lib/runtime-id'
 import {
   applyMovements,
-  applyPriceFill,
+  applyPriceFills,
   applyVoidStock,
   getStockCard,
   reportR02,
@@ -147,10 +147,10 @@ describe('unknown cost in the ledger (BR-HPP-014..016)', () => {
       occurredAt: NOW,
       businessDate: DATE,
     }
-    const run = () => withTenant(t.tenantId, (tx) => applyPriceFill(tx, { tenantId: t.tenantId, processedAt: NOW }, fill))
-    expect(await run()).toMatchObject({ cogs: 4000, stockValue: 6000 })
+    const run = () => withTenant(t.tenantId, (tx) => applyPriceFills(tx, { tenantId: t.tenantId, processedAt: NOW }, [fill]))
+    expect(await run()).toMatchObject([{ cogs: 4000, stockValue: 6000 }])
     expect(await state(t)).toMatchObject({ qty: '6', value: 6000, unknown: false, estimated: false, cogs: 4000 })
-    expect(await run()).toBeNull()
+    expect(await run()).toEqual([])
   })
 
   it('V-76: voiding a sale made without a cost brings it back at the current cost', async () => {

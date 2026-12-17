@@ -1,27 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
 import { PosShell } from '~/components/layout/PosShell'
-import { Numpad } from '~/components/pos/Numpad'
-import { PinDots } from '~/components/pos/PinDots'
+import { PinEntry } from '~/components/pos/login/PinEntry'
+import { useLoginState } from '~/components/pos/login/use-login-state'
 import { StaffPicker } from '~/components/pos/StaffPicker'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
-import { CircleAlert, Lock, LockKeyhole } from '~/components/ui/icons'
+import { Lock, LockKeyhole } from '~/components/ui/icons'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { APP_VERSION } from '~/lib/app-version'
 import type { BootResult } from '~/pos/boot/boot'
-import { getOutlet, listRegisters } from '~/pos/data/master.repo'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
-import {
-  listStaffPinRecordsByUserIds,
-  listPosStaffWithPins,
-  listStaffPinStatesForDevice,
-  type PosStaffSummary,
-} from '~/pos/data/pin.repo'
-import type { StaffPinStateRecord } from '~/pos/db/types'
-import { useSyncState } from '~/pos/hooks/use-sync-state'
-import { applyEpoch, createInitialPinState, isLocked } from '~/pos/session/pin-state'
+import { computeEffectiveClock, evaluateStaffLock, pinFailureMessage } from '~/pos/session/login-view'
 import { clearSession, startSession } from '~/pos/session/session'
 import { kickActiveSync } from '~/pos/sync'
 
@@ -30,16 +20,6 @@ const LazySupervisorPinDialog = lazy(() =>
     default: m.SupervisorPinDialog,
   })),
 )
-
-function computeEffectiveClock(
-  clock: { offset_ms: number; max_seen_time: string } | null,
-): { trustedNowMs: number; maxSeenMs: number } {
-  const now = Date.now()
-  const trustedNowMs = now + (clock?.offset_ms ?? 0)
-  const parsedMax = clock?.max_seen_time ? Date.parse(clock.max_seen_time) : Number.NaN
-  const maxSeenMs = Number.isFinite(parsedMax) ? Math.max(parsedMax, trustedNowMs) : trustedNowMs
-  return { trustedNowMs, maxSeenMs }
-}
 
 export function LoginRouteScreen({
   tenant,
@@ -51,68 +31,31 @@ export function LoginRouteScreen({
   const { t } = useTranslation()
   const navigate = useTenantNavigate()
 
-  const [staff, setStaff] = useState<PosStaffSummary[]>([])
+  const {
+    staff,
+    lockStates,
+    epochByUser,
+    clockMeta,
+    registerLabel,
+    idleLockStaffId,
+    reload: loadLoginState,
+    clearIdleLock,
+  } = useLoginState(bootResult)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [pin, setPin] = useState('')
-  const [registerLabel, setRegisterLabel] = useState<string | undefined>(undefined)
-  const [idleLockStaffId, setIdleLockStaffId] = useState<string | null>(null)
-  const [lockStates, setLockStates] = useState<Map<string, StaffPinStateRecord>>(new Map())
-  const [epochByUser, setEpochByUser] = useState<Map<string, number>>(new Map())
-  const [clockMeta, setClockMeta] = useState<{ offset_ms: number; max_seen_time: string } | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [overrideOpen, setOverrideOpen] = useState(false)
   const [minuteTick, setMinuteTick] = useState(0)
-  const { syncState } = useSyncState()
 
   const tenantName =
     bootResult.kind === 'READY' && bootResult.tenant?.name ? bootResult.tenant.name : tenant
   const appVersion = typeof APP_VERSION === 'string' ? APP_VERSION : 'dev'
 
-  const loadLoginState = useCallback(async () => {
-    if (bootResult.kind !== 'READY') return
-    const { db, device } = bootResult
-
-    const [staffList, states, idleMeta, clock, outlet, regs] = await Promise.all([
-      listPosStaffWithPins(db, device.outlet_id),
-      listStaffPinStatesForDevice(db, device.device_id),
-      getMeta(db, 'idle_lock'),
-      getMeta(db, 'clock'),
-      getOutlet(db, device.outlet_id),
-      listRegisters(db, device.outlet_id),
-    ])
-
-    const pinRecords = await listStaffPinRecordsByUserIds(
-      db,
-      staffList.map((s) => s.userId),
-    )
-    const epochs = new Map<string, number>()
-    for (const s of staffList) {
-      const rec = pinRecords.get(s.userId)
-      if (rec) epochs.set(s.userId, rec.pin_epoch)
-    }
-
-    const reg = regs.find((r) => r.id === device.register_id)
-    if (outlet && reg) {
-      setRegisterLabel(formatPosOutletLabel(outlet, reg))
-    }
-
-    setClockMeta(clock ? { offset_ms: clock.offset_ms, max_seen_time: clock.max_seen_time } : null)
-    setEpochByUser(epochs)
-    setLockStates(states)
-    setStaff(staffList)
-
-    if (idleMeta?.locked && idleMeta.locked_staff_id) {
-      setIdleLockStaffId(idleMeta.locked_staff_id)
-      setSelectedUserId(idleMeta.locked_staff_id)
-    } else {
-      setIdleLockStaffId(null)
-    }
-  }, [bootResult])
-
+  // A screen that was locked while idle opens with that staff member selected.
   useEffect(() => {
-    void loadLoginState()
-  }, [loadLoginState, syncState.lastSuccessAt])
+    if (idleLockStaffId) setSelectedUserId(idleLockStaffId)
+  }, [idleLockStaffId])
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -124,7 +67,7 @@ export function LoginRouteScreen({
   }, [])
 
   const { trustedNowMs, maxSeenMs } = useMemo(
-    () => computeEffectiveClock(clockMeta),
+    () => computeEffectiveClock(clockMeta, Date.now()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clockMeta, minuteTick, statusError],
   )
@@ -133,29 +76,25 @@ export function LoginRouteScreen({
     if (bootResult.kind !== 'READY' || !selectedUserId) {
       return { locked: false, minutesLeft: 0, needsReset: false }
     }
-    const raw =
-      lockStates.get(selectedUserId) ??
-      createInitialPinState(
-        selectedUserId,
-        bootResult.device.device_id,
-        epochByUser.get(selectedUserId) ?? 1,
-      )
-    const ep = epochByUser.get(selectedUserId) ?? 1
-    const afterEp = applyEpoch(raw, ep).state
-    return isLocked(afterEp, trustedNowMs, maxSeenMs)
+    return evaluateStaffLock({
+      userId: selectedUserId,
+      deviceId: bootResult.device.device_id,
+      lockStates,
+      epochByUser,
+      trustedNowMs,
+      maxSeenMs,
+    })
   }, [bootResult, epochByUser, lockStates, maxSeenMs, selectedUserId, trustedNowMs])
 
   const lockedUserIds = useMemo(() => {
     const out = new Set<string>()
     if (bootResult.kind !== 'READY') return out
-    for (const member of staff) {
-      const raw = lockStates.get(member.userId)
-      if (!raw) continue
-      const ep = epochByUser.get(member.userId) ?? 1
-      const afterEp = applyEpoch(raw, ep).state
-      if (isLocked(afterEp, trustedNowMs, maxSeenMs).locked) {
-        out.add(member.userId)
-      }
+    for (const { userId } of staff) {
+      // Only a member with a stored state can be locked.
+      if (!lockStates.has(userId)) continue
+      const deviceId = bootResult.device.device_id
+      const lock = evaluateStaffLock({ userId, deviceId, lockStates, epochByUser, trustedNowMs, maxSeenMs })
+      if (lock.locked) out.add(userId)
     }
     return out
   }, [bootResult, epochByUser, lockStates, maxSeenMs, staff, trustedNowMs])
@@ -194,9 +133,7 @@ export function LoginRouteScreen({
     try {
       const { db, device } = bootResult
       const clock = await getMeta(db, 'clock')
-      const { trustedNowMs: nowMs, maxSeenMs: maxMs } = computeEffectiveClock(
-        clock ? { offset_ms: clock.offset_ms, max_seen_time: clock.max_seen_time } : null,
-      )
+      const { trustedNowMs: nowMs, maxSeenMs: maxMs } = computeEffectiveClock(clock ?? null, Date.now())
 
       const { verifyStaffPin } = await import('~/pos/session/pin-verify')
       const res = await verifyStaffPin(db, {
@@ -233,17 +170,8 @@ export function LoginRouteScreen({
       }
 
       setPin('')
-      if (res.reason === 'LOCKED' && res.locked) {
-        setStatusError(
-          'needsReset' in res.locked
-            ? t('pos.login.needsReset')
-            : t('pos.login.pinLocked', { menit: res.locked.minutes }),
-        )
-      } else if (res.reason === 'CRYPTO_FAILED') {
-        setStatusError(t('pos.login.cryptoFailed', { ref: 'APP_ERROR' }))
-      } else {
-        setStatusError(t('pos.login.pinWrong', { n: res.remaining }))
-      }
+      const failure = pinFailureMessage(res)
+      setStatusError(String(t(failure.key as never, (failure.params ?? {}) as never)))
     } finally {
       setVerifying(false)
     }
@@ -262,9 +190,7 @@ export function LoginRouteScreen({
     const { enqueueAudit } = await import('~/pos/usecases/audit/enqueue-audit')
     const discardedDrafts = await discardOpenCartDrafts(db)
     const clock = await getMeta(db, 'clock')
-    const { trustedNowMs: nowMs } = computeEffectiveClock(
-      clock ? { offset_ms: clock.offset_ms, max_seen_time: clock.max_seen_time } : null,
-    )
+    const { trustedNowMs: nowMs } = computeEffectiveClock(clock ?? null, Date.now())
     const occurredAtIso = new Date(nowMs).toISOString()
 
     await enqueueAudit(db, {
@@ -286,7 +212,7 @@ export function LoginRouteScreen({
     })
     clearSession()
     await startSession(db, res.approverId, device.outlet_id)
-    setIdleLockStaffId(null)
+    clearIdleLock()
     void navigate({ to: '/$tenant/pos/shift/close' })
   }
 
@@ -333,27 +259,14 @@ export function LoginRouteScreen({
                 </p>
               </div>
 
-              {activeError ? (
-                <div
-                  role="alert"
-                  className="flex w-full items-start gap-2 rounded-control border border-danger-solid bg-danger-soft p-3 text-left text-body-sm text-danger-ink"
-                >
-                  <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                  <span>{activeError}</span>
-                </div>
-              ) : null}
-
-              <PinDots length={pin.length} maxLength={6} invalid={Boolean(activeError)} />
-
-              <div className="w-full max-w-xs">
-                <Numpad
-                  onDigit={handleDigit}
-                  onBackspace={handleBackspace}
-                  onSubmit={() => void handleSubmitPin()}
-                  disabled={verifying || selectedLockEval.locked}
-                  submitDisabled={pin.length < 4}
-                />
-              </div>
+              <PinEntry
+                pinLength={pin.length}
+                error={activeError}
+                disabled={verifying || selectedLockEval.locked}
+                onDigit={handleDigit}
+                onBackspace={handleBackspace}
+                onSubmit={() => void handleSubmitPin()}
+              />
 
               {bootResult.kind === 'READY' ? (
                 <Button variant="ghost" size="md" onClick={() => setOverrideOpen(true)}>
@@ -399,27 +312,14 @@ export function LoginRouteScreen({
                       </Button>
                     </div>
 
-                    {activeError ? (
-                      <div
-                        role="alert"
-                        className="flex w-full items-start gap-2 rounded-control border border-danger-solid bg-danger-soft p-3 text-body-sm text-danger-ink"
-                      >
-                        <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        <span>{activeError}</span>
-                      </div>
-                    ) : null}
-
-                    <PinDots length={pin.length} maxLength={6} invalid={Boolean(activeError)} />
-
-                    <div className="w-full max-w-xs">
-                      <Numpad
-                        onDigit={handleDigit}
-                        onBackspace={handleBackspace}
-                        onSubmit={() => void handleSubmitPin()}
-                        disabled={verifying || selectedLockEval.locked}
-                        submitDisabled={pin.length < 4}
-                      />
-                    </div>
+                    <PinEntry
+                      pinLength={pin.length}
+                      error={activeError}
+                      disabled={verifying || selectedLockEval.locked}
+                      onDigit={handleDigit}
+                      onBackspace={handleBackspace}
+                      onSubmit={() => void handleSubmitPin()}
+                    />
                   </>
                 ) : (
                   <p className="text-body-sm text-ink-soft">{t('pos.login.selectStaff')}</p>

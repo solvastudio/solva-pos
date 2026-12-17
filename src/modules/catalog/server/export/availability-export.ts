@@ -4,8 +4,9 @@ import type { AvailabilityStatus } from '../../shared'
 import { listAvailabilityByProductIds } from '../availability.repo'
 import { effectiveStatus } from '../import/availability-matrix'
 import { listProductsByIds } from '../product.repo'
-import { listSkusByProductIds, type SkuRow } from '../variant.repo'
+import { listSkusByProductIds } from '../variant.repo'
 import type { ExportRowWriter } from './types'
+import { groupBy } from '~/lib/group-by'
 
 export const availabilityRowWriter: ExportRowWriter = {
   rowUnit: 'sku',
@@ -17,12 +18,7 @@ export const availabilityRowWriter: ExportRowWriter = {
 
     const skus = await listSkusByProductIds(tx, ctx.tenantId, productIds)
     if (skus.length === 0) return []
-    const skusByProductId = new Map<string, SkuRow[]>()
-    for (const s of skus) {
-      const list = skusByProductId.get(s.productId) ?? []
-      list.push(s)
-      skusByProductId.set(s.productId, list)
-    }
+    const skusByProductId = groupBy(skus, (s) => s.productId)
 
     const productRowByKey = new Map<string, { id: string; status: AvailabilityStatus }>()
     const overrideByKey = new Map<string, { id: string; status: AvailabilityStatus }>()

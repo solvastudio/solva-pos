@@ -492,26 +492,36 @@ export interface PriceFill {
   readonly businessDate: string
 }
 
-/** Manual cost entry for a balance without a cost (BR-HPP-019). Returns `null` when the cost is already known. */
-export async function applyPriceFill(
+export interface AppliedPriceFill {
+  readonly fill: PriceFill
+  readonly backfillId: string
+  readonly cogs: Money
+  readonly stockValue: Money
+}
+
+/**
+ * Manual cost entry for balances without a cost (BR-HPP-019). Balances whose cost is already known are left out
+ * of the result. Each (outlet, SKU) may appear only once.
+ */
+export async function applyPriceFills(
   tx: TenantTx,
   ctx: ApplyContext,
-  fill: PriceFill,
-): Promise<{ backfillId: string; cogs: Money; stockValue: Money } | null> {
-  const key = { outletId: fill.outletId, skuId: fill.skuId }
-  const current = (await lockStockBalances(tx, ctx.tenantId, [key])).get(balanceKeyOf(fill.outletId, fill.skuId))!
-  if (!current.costUnknown) return null
+  fills: readonly PriceFill[],
+): Promise<AppliedPriceFill[]> {
+  const balances = await lockStockBalances(tx, ctx.tenantId, fills)
+  const rows: ReturnType<typeof backfillRecords>[] = []
+  const updates: BalanceUpdate[] = []
+  const applied: AppliedPriceFill[] = []
 
-  const first = applyFirstCost(current, fill.priceValue, fill.priceQty)
-  const backfillId = ledgerIdGen.newId()
-  const balSeq = current.rev + 1
-  const records = backfillRecords(ctx, fill, { backfillId, sourceType: 'COST_FILL', sourceId: backfillId }, first, balSeq)
-  await insertMovements(tx, [records.movement])
-  await insertCostBackfills(tx, [records.backfill])
-  await insertCogsAdjustments(tx, [records.cogs])
-  await updateBalances(tx, ctx.tenantId, [
-    {
-      key,
+  for (const fill of fills) {
+    const current = balances.get(balanceKeyOf(fill.outletId, fill.skuId))!
+    if (!current.costUnknown) continue
+    const first = applyFirstCost(current, fill.priceValue, fill.priceQty)
+    const backfillId = ledgerIdGen.newId()
+    const balSeq = current.rev + 1
+    rows.push(backfillRecords(ctx, fill, { backfillId, sourceType: 'COST_FILL', sourceId: backfillId }, first, balSeq))
+    updates.push({
+      key: { outletId: fill.outletId, skuId: fill.skuId },
       next: {
         qty: first.next.qty,
         inventoryValue: first.next.inventoryValue,
@@ -524,7 +534,13 @@ export async function applyPriceFill(
         lastMovementAt: ctx.processedAt,
         updatedAt: ctx.processedAt,
       },
-    },
-  ])
-  return { backfillId, cogs: first.cogs, stockValue: first.stockValueDelta }
+    })
+    applied.push({ fill, backfillId, cogs: first.cogs, stockValue: first.stockValueDelta })
+  }
+
+  await insertMovements(tx, rows.map((r) => r.movement))
+  await insertCostBackfills(tx, rows.map((r) => r.backfill))
+  await insertCogsAdjustments(tx, rows.map((r) => r.cogs))
+  await updateBalances(tx, ctx.tenantId, updates)
+  return applied
 }

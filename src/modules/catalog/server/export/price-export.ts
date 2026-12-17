@@ -2,9 +2,10 @@ import '@tanstack/react-start/server-only'
 import { PRICE_CSV_FIXED_COLUMNS } from '../../domain/csv-columns'
 import { listActivePriceEntriesBySkuIds } from '../price.repo'
 import { listProductsByIds } from '../product.repo'
-import { listSkuUomsBySkuIds, type SkuUomRow } from '../sku-uom.repo'
-import { listSkusByProductIds, type SkuRow } from '../variant.repo'
+import { listSkuUomsBySkuIds } from '../sku-uom.repo'
+import { listSkusByProductIds } from '../variant.repo'
 import type { ExportRowWriter } from './types'
+import { groupBy } from '~/lib/group-by'
 
 const NON_DEFAULT_FIXED_COLUMNS = PRICE_CSV_FIXED_COLUMNS.filter((c) => c !== 'default_price')
 
@@ -21,21 +22,11 @@ export const priceRowWriter: ExportRowWriter = {
 
     const skus = await listSkusByProductIds(tx, ctx.tenantId, productIds)
     if (skus.length === 0) return []
-    const skusByProductId = new Map<string, SkuRow[]>()
-    for (const s of skus) {
-      const list = skusByProductId.get(s.productId) ?? []
-      list.push(s)
-      skusByProductId.set(s.productId, list)
-    }
+    const skusByProductId = groupBy(skus, (s) => s.productId)
 
     const skuIds = skus.map((s) => s.id)
     const skuUoms = await listSkuUomsBySkuIds(tx, ctx.tenantId, skuIds)
-    const skuUomsBySkuId = new Map<string, SkuUomRow[]>()
-    for (const su of skuUoms) {
-      const list = skuUomsBySkuId.get(su.skuId) ?? []
-      list.push(su)
-      skuUomsBySkuId.set(su.skuId, list)
-    }
+    const skuUomsBySkuId = groupBy(skuUoms, (su) => su.skuId)
 
     const priceByKey = new Map<string, number>()
     if (skuIds.length > 0) {
