@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { runValidatedAction } from './middleware'
+import { describe, expect, it, vi } from 'vitest'
+import { publicErrorMiddleware, runValidatedAction } from './middleware'
+
+const { warn } = vi.hoisted(() => ({ warn: vi.fn() }))
+vi.mock('~/server/log', () => ({ createLogger: () => ({ warn, error: vi.fn(), info: vi.fn() }) }))
 
 describe('runValidatedAction', () => {
   it('forwards string errorParams from AppError.meta.params on VALIDATION_FAILED', async () => {
@@ -17,12 +20,14 @@ describe('runValidatedAction', () => {
     })
   })
 
-  it('replaces an internal sentence with a translatable key', async () => {
+  it('replaces an internal sentence with a translatable key and logs the real one', async () => {
+    await publicErrorMiddleware.options.server!({ next: async () => ({}) } as never)
     const err = Object.assign(new Error('Table not found'), { code: 'VALIDATION_FAILED' })
     const res = await runValidatedAction(async () => {
       throw err
     })
     expect(res).toEqual({ ok: false, errorKey: 'admin.settings.actionRejected' })
+    expect(warn).toHaveBeenCalledWith({ reason: 'Table not found' }, 'validation rejected without an i18n key')
   })
 
   it('omits errorParams when VALIDATION_FAILED has no meta params', async () => {
