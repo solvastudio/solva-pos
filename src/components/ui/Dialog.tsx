@@ -15,6 +15,8 @@ export interface DialogProps {
   dismissible?: boolean
   /** Destructive confirmation: announced as `alertdialog` and not closed by a click outside. */
   alert?: boolean
+  /** Unsaved input: a click outside does not close the dialog (CMP-15). */
+  dirty?: boolean
   overlayClassName?: string
   contentClassName?: string
   /** Called when the dialog opens; call `event.preventDefault()` to focus a field of your choice instead of the first control. */
@@ -39,6 +41,7 @@ export function Dialog({
   variant = 'dialog',
   dismissible = true,
   alert = false,
+  dirty = false,
   overlayClassName,
   contentClassName,
   onOpenAutoFocus,
@@ -72,7 +75,7 @@ export function Dialog({
             if (!dismissible) e.preventDefault()
           }}
           onInteractOutside={(e) => {
-            if (!dismissible || alert) e.preventDefault()
+            if (!dismissible || alert || dirty) e.preventDefault()
           }}
           className={cn(
             contentLayout,

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormIssues, type FormIssue } from '~/hooks/use-form-issues'
 import { useLang } from '~/hooks/use-lang'
 import {
   Button,
@@ -9,6 +10,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  FieldError,
   Input,
   PencilLine,
   Plus,
@@ -75,6 +77,31 @@ export function ModifierGroupsEditor({
   const [maxSelectStr, setMaxSelectStr] = useState('')
   const [groupActive, setGroupActive] = useState(true)
 
+  const [groupDirty, setGroupDirty] = useState(false)
+  const [dialogError, setDialogError] = useState<string | null>(null)
+
+  const nameMissing = !groupName.trim()
+  const minText = minSelectStr.trim() || '0'
+  const maxText = maxSelectStr.trim()
+  const minNotInt = !/^\d+$/.test(minText)
+  const minTooHigh = selectionType === 'SINGLE' && Number(minText) > 1
+  const maxInvalid =
+    maxText !== '' && (!/^\d+$/.test(maxText) || (!minNotInt && Number(maxText) < Number(minText)))
+  const issues: FormIssue<'name' | 'min' | 'max'>[] = []
+  if (nameMissing) issues.push({ field: 'name', focusId: 'mod-grp-name' })
+  if (minNotInt || minTooHigh) issues.push({ field: 'min', focusId: 'mod-grp-min' })
+  if (maxInvalid) issues.push({ field: 'max', focusId: 'mod-grp-max' })
+  const form = useFormIssues(issues)
+  const nameError = form.has('name')
+    ? t('validation.fieldRequired', { field: t('admin.modifier.groupNameLabel') })
+    : undefined
+  const minError = form.has('min')
+    ? t(minNotInt ? 'admin.modifier.selectNotInteger' : 'admin.modifier.singleMinInvalid')
+    : undefined
+  const maxError = form.has('max')
+    ? t(/^\d+$/.test(maxText) ? 'admin.modifier.maxBelowMin' : 'admin.modifier.selectNotInteger')
+    : undefined
+
   const [modDialogOpen, setModDialogOpen] = useState(false)
   const [modDialogGroupId, setModDialogGroupId] = useState('')
   const [editingMod, setEditingMod] = useState<ModifierView | null>(null)
@@ -133,14 +160,8 @@ export function ModifierGroupsEditor({
   const saveGroupMut = useMutation({
     retry: 0,
     mutationFn: async () => {
-      const minSelect = Number.parseInt(minSelectStr || '0', 10)
-      const maxSelect = maxSelectStr.trim() === '' ? null : Number.parseInt(maxSelectStr, 10)
-      if (!Number.isInteger(minSelect) || minSelect < 0) {
-        throw new Error('minSelect must be >= 0')
-      }
-      if (maxSelect !== null && (!Number.isInteger(maxSelect) || maxSelect < minSelect)) {
-        throw new Error('maxSelect must be >= minSelect')
-      }
+      const minSelect = Number(minText)
+      const maxSelect = maxText === '' ? null : Number(maxText)
 
       if (editingGroup) {
         return updateModifierGroupFn({
@@ -175,7 +196,7 @@ export function ModifierGroupsEditor({
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setDialogError(translate(res.errorKey, res.errorParams))
         return
       }
       setErrorMsg(null)
@@ -183,7 +204,7 @@ export function ModifierGroupsEditor({
       invalidateAll()
       toast.show({ tone: 'success', message: t('admin.modifier.saved') })
     },
-    onError: (err) => setErrorMsg(err.message),
+    onError: (err) => setDialogError(err.message),
   })
 
   const deleteGroupMut = useMutation({
@@ -216,6 +237,12 @@ export function ModifierGroupsEditor({
     onError: (err) => setErrorMsg(err.message),
   })
 
+  const resetGroupDialog = () => {
+    form.reset()
+    setGroupDirty(false)
+    setDialogError(null)
+  }
+
   const openNewGroupDialog = () => {
     setEditingGroup(null)
     setGroupName('')
@@ -223,6 +250,7 @@ export function ModifierGroupsEditor({
     setMinSelectStr('0')
     setMaxSelectStr('')
     setGroupActive(true)
+    resetGroupDialog()
     setGroupDialogOpen(true)
   }
 
@@ -233,6 +261,7 @@ export function ModifierGroupsEditor({
     setMinSelectStr(String(g.minSelect))
     setMaxSelectStr(g.maxSelect === null ? '' : String(g.maxSelect))
     setGroupActive(g.isActive)
+    resetGroupDialog()
     setGroupDialogOpen(true)
   }
 
@@ -256,7 +285,7 @@ export function ModifierGroupsEditor({
                 disabled={unlinkedGroups.length === 0}
                 options={unlinkedGroups.map((g) => ({
                   value: g.id,
-                  label: `${g.name} (${g.selectionType})`,
+                  label: `${g.name} (${translate(`admin.modifier.selection${g.selectionType}`)})`,
                 }))}
               />
             </div>
@@ -321,7 +350,7 @@ export function ModifierGroupsEditor({
                   />
                   <span className="text-caption text-ink-soft">
                     {t('admin.modifier.ruleSummary', {
-                      type: group.selectionType,
+                      type: translate(`admin.modifier.selection${group.selectionType}`),
                       min: group.minSelect,
                       max: group.maxSelect === null ? '∞' : group.maxSelect,
                     })}
@@ -468,21 +497,37 @@ export function ModifierGroupsEditor({
           editingGroup ? t('admin.modifier.groupDialogEdit') : t('admin.modifier.groupDialogAdd')
         }
         size="md"
+        variant="sheet"
+        dirty={groupDirty}
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          document.getElementById('mod-grp-name')?.focus()
+        }}
       >
         <form
+          noValidate
           className="flex flex-col gap-4"
+          onChange={() => setGroupDirty(true)}
           onSubmit={(e) => {
             e.preventDefault()
-            saveGroupMut.mutate()
+            setDialogError(null)
+            if (form.guard()) saveGroupMut.mutate()
           }}
         >
-          <Field label={t('admin.modifier.groupNameLabel')} htmlFor="mod-grp-name">
+          {dialogError ? (
+            <div role="alert">
+              <FieldError>{dialogError}</FieldError>
+            </div>
+          ) : null}
+
+          <Field label={t('admin.modifier.groupNameLabel')} htmlFor="mod-grp-name" error={nameError}>
             <Input
               id="mod-grp-name"
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               maxLength={60}
-              required
+              aria-required
+              invalid={Boolean(nameError)}
             />
           </Field>
 
@@ -491,7 +536,10 @@ export function ModifierGroupsEditor({
               id="mod-grp-type"
               ariaLabel={t('admin.modifier.selectionTypeLabel')}
               value={selectionType}
-              onValueChange={(val) => setSelectionType(val as ModifierSelectionType)}
+              onValueChange={(val) => {
+                setSelectionType(val as ModifierSelectionType)
+                setGroupDirty(true)
+              }}
               options={[
                 { value: 'SINGLE', label: t('admin.modifier.selectionSINGLE') },
                 { value: 'MULTI', label: t('admin.modifier.selectionMULTI') },
@@ -500,32 +548,39 @@ export function ModifierGroupsEditor({
           </Field>
 
           <div className="grid grid-cols-2 gap-4">
-            <Field label={t('admin.modifier.minSelectLabel')} htmlFor="mod-grp-min">
+            <Field label={t('admin.modifier.minSelectLabel')} htmlFor="mod-grp-min" error={minError}>
               <Input
                 id="mod-grp-min"
-                type="number"
-                min={0}
+                inputMode="numeric"
                 value={minSelectStr}
                 onChange={(e) => setMinSelectStr(e.target.value)}
-                required
+                invalid={Boolean(minError)}
               />
             </Field>
-            <Field label={t('admin.modifier.maxSelectLabel')} htmlFor="mod-grp-max">
+            <Field
+              label={t('admin.modifier.maxSelectLabel')}
+              htmlFor="mod-grp-max"
+              hint={t('admin.modifier.maxSelectHint')}
+              error={maxError}
+            >
               <Input
                 id="mod-grp-max"
-                type="number"
-                min={0}
+                inputMode="numeric"
                 value={maxSelectStr}
                 onChange={(e) => setMaxSelectStr(e.target.value)}
+                invalid={Boolean(maxError)}
               />
             </Field>
           </div>
 
           <Switch
             id="mod-grp-active"
-            label={t('admin.modifier.activeLabel')}
+            label={groupActive ? t('admin.tables.statusActive') : t('admin.tables.statusInactive')}
             checked={groupActive}
-            onCheckedChange={setGroupActive}
+            onCheckedChange={(v) => {
+              setGroupActive(v)
+              setGroupDirty(true)
+            }}
           />
 
           <div className="mt-2 flex justify-end gap-2">

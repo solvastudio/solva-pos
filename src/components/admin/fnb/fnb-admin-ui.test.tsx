@@ -6,6 +6,7 @@ import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
+import { createModifierGroupFn } from '~/functions/catalog/modifier.fn'
 import { changeLocale } from '~/i18n'
 import { ModifierGroupsEditor } from './ModifierGroupsEditor'
 import { RecipeEditor } from './RecipeEditor'
@@ -180,6 +181,25 @@ describe('Admin F5 F&B UI components', () => {
 
     const results = await axe.run(container)
     expect(results.violations).toEqual([])
+  })
+
+  it('shows group dialog errors under the fields and does not save', async () => {
+    renderWithProviders(
+      <ModifierGroupsEditor
+        tenantSlug="acme"
+        productId="77777777-7777-4777-8777-777777777771"
+        canEdit={true}
+      />,
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Grup Baru' }))
+    fireEvent.change(screen.getByLabelText('Minimal pilih'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Maksimal pilih'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
+
+    expect(screen.getByText('Maksimal tidak boleh lebih kecil dari minimal.')).toBeTruthy()
+    expect(screen.getByLabelText('Nama grup').getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByLabelText('Nama grup'))
+    expect(createModifierGroupFn).not.toHaveBeenCalled()
   })
 
   it('renders RecipeEditor with ingredient rows and untracked stock warning, passing axe', async () => {
