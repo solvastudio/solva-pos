@@ -18,6 +18,7 @@ import type {
 } from '../db/types'
 import { getMeta } from './meta.repo'
 import type { BarcodeMatch, ScanLookupDeps } from '../usecases/catalog/resolve-scan'
+import { groupBy } from '~/lib/group-by'
 
 export interface CatalogProductEntry {
   product: ProductRecord
@@ -136,14 +137,8 @@ function hydrateAvailableProducts(
   skus: readonly SkuRecord[],
   availMap: ReadonlyMap<string, boolean>,
 ): CatalogProductEntry[] {
-  const skusByProduct = new Map<string, SkuRecord[]>()
-  for (const s of skus) {
-    if (s.deleted_at || !s.is_active) continue
-    if (availMap.get(s.id) !== true) continue
-    const list = skusByProduct.get(s.product_id) ?? []
-    list.push(s)
-    skusByProduct.set(s.product_id, list)
-  }
+  const sellable = skus.filter((s) => !s.deleted_at && s.is_active && availMap.get(s.id) === true)
+  const skusByProduct = groupBy(sellable, (s) => s.product_id)
 
   const out: CatalogProductEntry[] = []
   for (const p of products) {

@@ -2,6 +2,7 @@ import { ReportPinStatePayloadV1, SCHEMA_VERSION } from '~/lib/contracts'
 import type { SolvaDb } from '../db/solva-db'
 import type { StaffPinRecord, StaffPinStateRecord } from '../db/types'
 import { enqueueCommand } from './outbox.repo'
+import { groupBy } from '~/lib/group-by'
 
 export interface PosStaffSummary {
   readonly userId: string
@@ -40,22 +41,15 @@ export async function listPosStaffWithPins(
 
   const pinSet = new Set(pins.filter((p) => !p.deleted_at).map((p) => p.user_id))
   const roleMap = new Map(roles.filter((r) => !r.deleted_at).map((r) => [r.id, r]))
-  const permsByRole = new Map<string, string[]>()
-  for (const rp of rolePerms) {
-    if (rp.deleted_at) continue
-    const list = permsByRole.get(rp.role_id) ?? []
-    list.push(rp.permission_code)
-    permsByRole.set(rp.role_id, list)
-  }
+  const permsByRole = groupBy(
+    rolePerms.filter((rp) => !rp.deleted_at),
+    (rp) => rp.role_id,
+    (rp) => rp.permission_code,
+  )
 
-  const assignmentsByUser = new Map<string, typeof assignments>()
-  for (const a of assignments) {
-    if (a.deleted_at) continue
-    if (a.outlet_id !== null && a.outlet_id !== outletId) continue
-    const list = assignmentsByUser.get(a.user_id) ?? []
-    list.push(a)
-    assignmentsByUser.set(a.user_id, list)
-  }
+  // Tenant-wide assignments (no outlet) apply to every outlet.
+  const here = assignments.filter((a) => !a.deleted_at && (a.outlet_id === null || a.outlet_id === outletId))
+  const assignmentsByUser = groupBy(here, (a) => a.user_id)
 
   const out: PosStaffSummary[] = []
   for (const user of users) {

@@ -100,7 +100,7 @@ async function validateIngredientsForModifier(
   const seen = new Set<string>()
   for (const ing of ingredients) {
     if (seen.has(ing.ingredientSkuId)) {
-      throw new AppError('VALIDATION_FAILED', 'Duplicate ingredient SKU in modifier')
+      throw new AppError('VALIDATION_FAILED', 'admin.modifier.duplicateIngredient')
     }
     seen.add(ing.ingredientSkuId)
   }
@@ -227,10 +227,10 @@ export async function updateModifierGroup(
     const maxSelect = parsed.maxSelect === undefined ? existing.maxSelect : parsed.maxSelect
 
     if (maxSelect !== null && maxSelect < minSelect) {
-      throw new AppError('VALIDATION_FAILED', 'maxSelect must be >= minSelect')
+      throw new AppError('VALIDATION_FAILED', 'admin.modifier.maxBelowMin')
     }
     if (selectionType === 'SINGLE' && minSelect > 1) {
-      throw new AppError('VALIDATION_FAILED', 'SINGLE selection cannot require more than 1 item')
+      throw new AppError('VALIDATION_FAILED', 'admin.modifier.singleMinTooHigh')
     }
 
     const { result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -576,7 +576,7 @@ export async function linkModifierGroupProduct(
       throw new AppError('VALIDATION_FAILED', 'Product not found')
     }
     if (prod.productType !== 'MENU_FNB') {
-      throw new AppError('VALIDATION_FAILED', 'Modifiers can only be linked to MENU_FNB products')
+      throw new AppError('VALIDATION_FAILED', 'admin.modifier.menuOnly')
     }
     await assertTenantAllowsFnb(tx, actor.tenantId)
 

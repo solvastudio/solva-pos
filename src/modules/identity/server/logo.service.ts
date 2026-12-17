@@ -58,8 +58,8 @@ export async function uploadOutletLogo(
   let sniffed
   try {
     sniffed = sniffImage(bytes)
-  } catch (err) {
-    throw new AppError('VALIDATION_FAILED', err instanceof Error ? err.message : 'Invalid logo image')
+  } catch {
+    throw new AppError('VALIDATION_FAILED', 'admin.settings.logoInvalid')
   }
 
   const sha256 = createHash('sha256').update(bytes).digest('hex')

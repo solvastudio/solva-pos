@@ -37,6 +37,7 @@ import {
 import { listPinStatusesForTenant } from './pin.repo'
 import { deriveStaffPinsForUser } from './pin.service'
 import { assertActorMayAssignRoles } from './role-assign-guard'
+import { groupBy } from '~/lib/group-by'
 
 export interface ListMembersFilter {
   search?: string
@@ -76,12 +77,7 @@ export async function listMembers(
     const allAssignments = await listMemberOutletAssignments(tx, actor.tenantId)
     const pinStatuses = await listPinStatusesForTenant(tx, actor.tenantId)
 
-    const assignmentsByUser = new Map<string, MemberAssignmentDbRow[]>()
-    for (const row of allAssignments) {
-      const list = assignmentsByUser.get(row.userId) ?? []
-      list.push(row)
-      assignmentsByUser.set(row.userId, list)
-    }
+    const assignmentsByUser = groupBy(allAssignments, (row) => row.userId)
 
     const results: MemberDirectoryView[] = []
     for (const user of users) {

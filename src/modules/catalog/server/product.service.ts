@@ -12,7 +12,7 @@ import {
   tenantHasDualTaxOutlet,
 } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
-import { withTenant, withTenantReadOnly } from '~/server/db'
+import { type TenantTx, withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation, uniqueViolationConstraint } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { createLogger } from '~/server/log'
@@ -481,6 +481,91 @@ export async function createProduct(
   }
 }
 
+/** New SKU codes that follow from a product code change (BR-CAT-023). */
+function planSkuCodeRenames(
+  existing: ProductRow,
+  input: { code?: string; renameSkuPrefix?: boolean },
+  skus: readonly SkuRow[],
+): Array<{ id: string; to: string }> {
+  const code = input.code!
+  if (!existing.hasVariants) {
+    // Non-variant: the single "Kode" field is also the default SKU code (BR-CAT-023).
+    // Inactive SKUs left by a variant -> single conversion keep their own codes.
+    const def = skus.find((s) => s.isDefault) ?? skus[0]
+    return def && def.skuCode !== code ? [{ id: def.id, to: code }] : []
+  }
+  if (input.renameSkuPrefix !== true) return []
+  return planSkuPrefixRename(
+    existing.code,
+    code,
+    skus.map((s) => ({ id: s.id, skuCode: s.skuCode })),
+  ).rename.map((r) => ({ id: r.id, to: r.to }))
+}
+
+async function assertProductTypeChange(
+  tx: TenantTx,
+  tenantId: string,
+  existing: ProductRow,
+  to: ProductType,
+  skus: readonly SkuRow[],
+): Promise<void> {
+  if (to === 'MENU_FNB') await assertTenantAllowsFnb(tx, tenantId)
+  const skuIds = skus.map((s) => s.id)
+  // Lock the product so a concurrent stock document cannot land between the check and the write.
+  await getSkuProductTypes(tx, tenantId, skuIds, { lock: 'update' })
+  const block = await findTypeChangeBlock(tx, {
+    tenantId,
+    skuIds,
+    from: existing.productType as ProductType,
+    to,
+  })
+  if (block) {
+    throw new AppError('VALIDATION_FAILED', block.key, { params: block.params })
+  }
+}
+
+async function auditProductUpdate(
+  tx: TenantTx,
+  actor: CatalogActor,
+  deps: CatalogServiceDeps | undefined,
+  nowIso: string,
+  change: {
+    beforeAudit: Awaited<ReturnType<typeof toProductAuditRow>>
+    updated: ProductRow
+    beforeSkuAudits: ReadonlyMap<string, Awaited<ReturnType<typeof toSkuAuditRows>>[number]>
+    renamedSkus: Parameters<typeof toSkuAuditRows>[2]
+  },
+): Promise<void> {
+  const updatedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
+    verb: 'updated',
+    before: change.beforeAudit,
+    after: await toProductAuditRow(tx, actor.tenantId, change.updated),
+    actorUserId: actor.appUserId,
+    occurredAt: nowIso,
+  })
+  if (updatedEntry) {
+    await appendAudit(tx, updatedEntry, auditDepsFrom(deps, nowIso))
+  }
+
+  if (change.renamedSkus.length === 0) return
+  const batchId = newIdFrom(deps)
+  const entries = (await toSkuAuditRows(tx, actor.tenantId, change.renamedSkus))
+    .map((after) =>
+      buildEntityChangeEntry(SKU_AUDIT_SPEC, {
+        verb: 'updated',
+        before: change.beforeSkuAudits.get(after.id)!,
+        after,
+        actorUserId: actor.appUserId,
+        occurredAt: nowIso,
+        batchId,
+      }),
+    )
+    .filter((e): e is AuditEntryInput => e !== null)
+  if (entries.length > 0) {
+    await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
+  }
+}
+
 export async function updateProduct(
   actor: CatalogActor,
   rawInput: UpdateProductInput,
@@ -491,9 +576,6 @@ export async function updateProduct(
   const nowIso = nowIsoFrom(deps)
 
   try {
-    if (parsed.productType === 'MENU_FNB' && parsed.isSellable === false) {
-      throw new AppError('VALIDATION_FAILED', 'admin.catalog.sellableRetailOnly')
-    }
     return await withTenant(actor.tenantId, async (tx) => {
       const existing = await findProductById(tx, actor.tenantId, parsed.id)
       if (!existing) {
@@ -530,22 +612,11 @@ export async function updateProduct(
       }
 
       const codeChanged = parsed.code !== undefined && parsed.code !== existing.code
-      const productSkus = codeChanged ? await listSkusByProduct(tx, actor.tenantId, existing.id) : []
-      let skuRenames: Array<{ id: string; to: string }> = []
-      if (codeChanged && parsed.code !== undefined) {
-        if (!existing.hasVariants) {
-          // Non-variant: the single "Kode" field is also the default SKU code (BR-CAT-023).
-          // Inactive SKUs left by a variant -> single conversion keep their own codes.
-          const def = productSkus.find((s) => s.isDefault) ?? productSkus[0]
-          skuRenames = def && def.skuCode !== parsed.code ? [{ id: def.id, to: parsed.code }] : []
-        } else if (parsed.renameSkuPrefix === true) {
-          skuRenames = planSkuPrefixRename(
-            existing.code,
-            parsed.code,
-            productSkus.map((s) => ({ id: s.id, skuCode: s.skuCode })),
-          ).rename.map((r) => ({ id: r.id, to: r.to }))
-        }
-      }
+      const typeMayChange =
+        parsed.productType !== undefined && parsed.productType !== existing.productType
+      const productSkus =
+        codeChanged || typeMayChange ? await listSkusByProduct(tx, actor.tenantId, existing.id) : []
+      const skuRenames = codeChanged ? planSkuCodeRenames(existing, parsed, productSkus) : []
       const skuById = new Map(productSkus.map((s) => [s.id, s]))
       const beforeSkuAudits = new Map(
         (await toSkuAuditRows(tx, actor.tenantId, skuRenames.map((r) => skuById.get(r.id)!))).map(
@@ -560,22 +631,8 @@ export async function updateProduct(
       }
       const typeChanged =
         parsed.productType !== undefined && parsed.productType !== existing.productType
-      if (typeChanged && parsed.productType === 'MENU_FNB') {
-        await assertTenantAllowsFnb(tx, actor.tenantId)
-      }
-      if (typeChanged && parsed.productType !== undefined) {
-        const typeCheckSkuIds = (await listSkusByProduct(tx, actor.tenantId, existing.id)).map((s) => s.id)
-        // Lock the product so a concurrent stock document cannot land between the check and the write.
-        await getSkuProductTypes(tx, actor.tenantId, typeCheckSkuIds, { lock: 'update' })
-        const block = await findTypeChangeBlock(tx, {
-          tenantId: actor.tenantId,
-          skuIds: typeCheckSkuIds,
-          from: existing.productType as ProductType,
-          to: parsed.productType,
-        })
-        if (block) {
-          throw new AppError('VALIDATION_FAILED', block.key, { params: block.params })
-        }
+      if (typeChanged) {
+        await assertProductTypeChange(tx, actor.tenantId, existing, finalType, productSkus)
       }
 
       if (
@@ -628,36 +685,12 @@ export async function updateProduct(
         return { updated, renamedSkus }
       })
 
-      const updatedEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
-        verb: 'updated',
-        before: beforeAudit,
-        after: await toProductAuditRow(tx, actor.tenantId, result.updated),
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
+      await auditProductUpdate(tx, actor, deps, nowIso, {
+        beforeAudit,
+        updated: result.updated,
+        beforeSkuAudits,
+        renamedSkus: result.renamedSkus,
       })
-      if (updatedEntry) {
-        await appendAudit(tx, updatedEntry, auditDepsFrom(deps, nowIso))
-      }
-
-      if (result.renamedSkus.length > 0) {
-        const batchId = newIdFrom(deps)
-        const afterSkuAudits = await toSkuAuditRows(tx, actor.tenantId, result.renamedSkus)
-        const entries = afterSkuAudits
-          .map((after) =>
-            buildEntityChangeEntry(SKU_AUDIT_SPEC, {
-              verb: 'updated',
-              before: beforeSkuAudits.get(after.id)!,
-              after,
-              actorUserId: actor.appUserId,
-              occurredAt: nowIso,
-              batchId,
-            }),
-          )
-          .filter((e): e is AuditEntryInput => e !== null)
-        if (entries.length > 0) {
-          await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
-        }
-      }
 
       return result.updated
     })

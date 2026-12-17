@@ -1,4 +1,5 @@
 import type { BillRecord, BillSnapshotRecord } from '../db/types'
+import { groupBy } from '~/lib/group-by'
 
 export type DerivedTableStatusKind = 'EMPTY' | 'OCCUPIED' | 'AWAITING_PAYMENT' | 'LOCKED_OTHER'
 
@@ -83,13 +84,7 @@ export function groupBillsByTable(
 ): Map<string, DerivedTableStatus> {
   const out = new Map<string, DerivedTableStatus>()
   const merged = mergeOpenBills(localBills, snapshotBills)
-  const byTable = new Map<string, TableOpenBillEntry[]>()
-
-  for (const b of merged) {
-    const arr = byTable.get(b.tableId) ?? []
-    arr.push(b)
-    byTable.set(b.tableId, arr)
-  }
+  const byTable = groupBy(merged, (b) => b.tableId)
 
   for (const tableId of tableIds) {
     const tableBills = byTable.get(tableId) ?? []

@@ -131,7 +131,7 @@ export async function updateCategory(
 
       if (parsed.parentId !== undefined && parsed.parentId !== null) {
         if (parsed.parentId === parsed.id) {
-          throw new AppError('VALIDATION_FAILED', 'Category cannot be its own parent')
+          throw new AppError('VALIDATION_FAILED', 'admin.catalog.categoryOwnParent')
         }
         const parent = await findCategoryById(tx, actor.tenantId, parsed.parentId)
         if (!parent) {

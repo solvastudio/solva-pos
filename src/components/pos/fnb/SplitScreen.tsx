@@ -9,13 +9,9 @@ import { Segmented } from '~/components/ui/Segmented'
 import { useToast } from '~/components/ui/Toast'
 import { Minus, Plus } from '~/components/ui/icons'
 import {
-  addQty,
   businessDate,
-  cmpQty,
   formatMoney,
   formatQtyText,
-  parseQty,
-  subQty,
   toMoney,
   type CashRoundingUnit,
   type OutletTimezone,
@@ -23,15 +19,20 @@ import {
 import type { SaleConfigSnapshot } from '~/lib/sales-calc'
 import type { BootResult } from '~/pos/boot/boot'
 import { getLocalBillWithItems, type LocalBillWithItems } from '~/pos/data/bill.repo'
-import { splitBillLocal, type LocalSplitChildRequest } from '~/pos/data/bill-split.repo'
+import { splitBillLocal } from '~/pos/data/bill-split.repo'
 import { getOutlet } from '~/pos/data/master.repo'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import {
+  buildSplitChildren,
   canSplitBill,
   previewEqualSplit,
   previewGroupSplit,
+  resizeSplit,
+  splitGroups,
+  stepQtyRow,
   validateItemPartition,
   validateQtyPartition,
+  type SplitModeUi,
 } from '~/pos/domain/split-ui'
 import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 
@@ -40,8 +41,6 @@ export interface SplitScreenProps {
   billId: string
   bootResult: BootResult
 }
-
-type SplitModeUi = 'ITEM' | 'QTY' | 'EQUAL'
 
 export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   const { t } = useTranslation()
@@ -114,47 +113,17 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   )
 
   function handleChangeGroupCount(nextCount: number) {
-    const clamped = Math.max(2, Math.min(6, nextCount))
-    setGroupCount(clamped)
-    setItemAssign((prev) => {
-      const next = new Map(prev)
-      for (const [k, v] of next.entries()) {
-        if (v >= clamped) next.set(k, clamped - 1)
-      }
-      return next
-    })
-    setQtyMatrix((prev) => {
-      const next = new Map<string, string[]>()
-      for (const it of activeItems) {
-        const cur = prev.get(it.id) ?? []
-        const arr = Array.from({ length: clamped }, (_, i) => cur[i] ?? '0')
-        next.set(it.id, arr)
-      }
-      return next
-    })
+    const next = resizeSplit(activeItems.map((it) => it.id), itemAssign, qtyMatrix, nextCount)
+    setGroupCount(next.groupCount)
+    setItemAssign(next.itemAssign)
+    setQtyMatrix(next.qtyMatrix)
   }
 
-  function stepQtySplit(itemId: string, maxQtyStr: string, groupIdx: number, delta: number) {
+  function stepQtySplit(itemId: string, maxQty: string, groupIdx: number, delta: 1 | -1) {
     setQtyMatrix((prev) => {
-      const next = new Map(prev)
-      const row = [...(next.get(itemId) ?? Array.from({ length: groupCount }, () => '0'))]
-      const cur = parseQty((row[groupIdx] ?? '0').trim() || '0')
-      if (delta > 0) {
-        let totalOthers = parseQty('0')
-        for (let i = 0; i < row.length; i += 1) {
-          if (i !== groupIdx) {
-            totalOthers = parseQty(addQty(totalOthers, parseQty(row[i] || '0')))
-          }
-        }
-        const used = parseQty(addQty(totalOthers, cur))
-        if (cmpQty(parseQty(addQty(used, parseQty('1'))), parseQty(maxQtyStr)) > 0) return prev
-        row[groupIdx] = addQty(cur, parseQty('1'))
-      } else {
-        if (cmpQty(cur, parseQty('1')) < 0) return prev
-        row[groupIdx] = subQty(cur, parseQty('1'))
-      }
-      next.set(itemId, row)
-      return next
+      const row = prev.get(itemId) ?? Array.from({ length: groupCount }, () => '0')
+      const nextRow = stepQtyRow(row, groupIdx, delta, maxQty)
+      return nextRow ? new Map(prev).set(itemId, nextRow) : prev
     })
   }
 
@@ -178,34 +147,9 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
         taxLookup,
       })
     }
-    if (mode === 'ITEM') {
-      const groups = Array.from({ length: groupCount }, (_, gIdx) =>
-        activeItems.filter((it) => itemAssign.get(it.id) === gIdx),
-      )
-      return previewGroupSplit({
-        bill: billData.bill,
-        groups,
-        config: config.config,
-        cashRoundingUnit: config.rounding,
-        taxLookup,
-      })
-    }
-    const groups = Array.from({ length: groupCount }, (_, gIdx) =>
-      activeItems.flatMap((it) => {
-        const raw = qtyMatrix.get(it.id)?.[gIdx] ?? '0'
-        try {
-          if (cmpQty(parseQty(raw || '0'), parseQty('0')) > 0) {
-            return [{ ...it, qty: parseQty(raw) }]
-          }
-        } catch {
-          return []
-        }
-        return []
-      }),
-    )
     return previewGroupSplit({
       bill: billData.bill,
-      groups,
+      groups: splitGroups(mode, activeItems, itemAssign, qtyMatrix, groupCount),
       config: config.config,
       cashRoundingUnit: config.rounding,
       taxLookup,
@@ -217,44 +161,10 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
     setSubmitting(true)
     setErrorMsg(null)
     try {
-      let childrenReq: LocalSplitChildRequest[]
-      if (mode === 'EQUAL') {
-        childrenReq = Array.from({ length: groupCount }, (_, i) => ({
-          shareIndex: i + 1,
-          shareCount: groupCount,
-          items: [],
-        }))
-      } else if (mode === 'ITEM') {
-        childrenReq = Array.from({ length: groupCount }, (_, gIdx) => ({
-          items: activeItems
-            .filter((it) => itemAssign.get(it.id) === gIdx)
-            .map((it, lIdx) => ({
-              sourceBillItemId: it.id,
-              lineNo: lIdx + 1,
-              qty: it.qty,
-            })),
-        }))
-      } else {
-        childrenReq = Array.from({ length: groupCount }, (_, gIdx) => ({
-          items: activeItems
-            .map((it) => {
-              const qStr = qtyMatrix.get(it.id)?.[gIdx] ?? '0'
-              const q = parseQty(qStr || '0')
-              return { it, q }
-            })
-            .filter(({ q }) => cmpQty(q, parseQty('0')) > 0)
-            .map(({ it, q }, lIdx) => ({
-              sourceBillItemId: it.id,
-              lineNo: lIdx + 1,
-              qty: q,
-            })),
-        }))
-      }
-
       const res = await splitBillLocal(db, {
         parentBillId: billData.bill.id,
         splitMode: mode,
-        children: childrenReq,
+        children: buildSplitChildren(mode, activeItems, itemAssign, qtyMatrix, groupCount),
         staffId: staff.staffId,
       })
 

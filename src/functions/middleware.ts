@@ -8,8 +8,13 @@ import { toPublicError } from '~/server/public-error'
 
 const log = createLogger('fn')
 
+// Set by `publicErrorMiddleware` on the server. This module is also in the client bundle, so `log` may only
+// appear inside `.server()`: anywhere else the server logger is imported in the browser and the page stays blank.
+let logUnkeyedRejection: (reason: string) => void = () => {}
+
 export const publicErrorMiddleware = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
+    logUnkeyedRejection = (reason) => log.warn({ reason }, 'validation rejected without an i18n key')
     try {
       return await next()
     } catch (err: unknown) {
@@ -65,10 +70,12 @@ export async function runValidatedAction<T>(
     return { ok: true, data: await fn() }
   } catch (err: unknown) {
     if (isValidationFailed(err)) {
+      // A message with spaces is an internal sentence, not an i18n key: show a neutral message, log the real one.
+      const internal = err.message.includes(' ')
+      if (internal) logUnkeyedRejection(err.message)
+      const errorKey = internal ? 'admin.settings.actionRejected' : err.message
       const params = readErrorParams(err)
-      return params
-        ? { ok: false, errorKey: err.message, errorParams: params }
-        : { ok: false, errorKey: err.message }
+      return params ? { ok: false, errorKey, errorParams: params } : { ok: false, errorKey }
     }
     throw err
   }

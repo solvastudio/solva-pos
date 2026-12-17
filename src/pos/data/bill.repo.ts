@@ -1,5 +1,5 @@
 import { liveQuery, type Observable, type Table } from 'dexie'
-import { SCHEMA_VERSION, type BillItemModifierInput } from '~/lib/contracts'
+import { type BillItemModifierInput } from '~/lib/contracts'
 import { parseQty, qtyToBase, toMoney, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
 import { computeModifierDeltaSum, type BillEventEnvelopeV2 } from '~/modules/fnb/shared'
@@ -17,7 +17,8 @@ import { nextBillRef } from '../domain/bill-ref'
 import type { ResolvedCartItem } from '../domain/cart'
 import { enqueuePrintJob } from './print-job.repo'
 import { BillRepoError } from './bill-errors'
-import { appendLocalEventsTx, type BillMutationDeps } from './bill-local-write'
+import { appendLocalEventsTx, billEvent, type BillMutationDeps } from './bill-local-write'
+import { groupBy } from '~/lib/group-by'
 
 export { BillRepoError, type BillRepoErrorCode } from './bill-errors'
 
@@ -46,12 +47,7 @@ export async function getLocalBillWithItems(
     itemIds.length > 0
       ? await db.bill_item_modifier.where('bill_item_id').anyOf(itemIds).toArray()
       : []
-  const modsByItem = new Map<string, BillItemModifierRecord[]>()
-  for (const m of mods) {
-    const arr = modsByItem.get(m.bill_item_id) ?? []
-    arr.push(m)
-    modsByItem.set(m.bill_item_id, arr)
-  }
+  const modsByItem = groupBy(mods, (m) => m.bill_item_id)
   return {
     bill,
     items: items.map((it) => ({
@@ -78,18 +74,8 @@ export async function getLocalBillsWithItems(
     items.length > 0
       ? await db.bill_item_modifier.where('bill_item_id').anyOf(items.map((i) => i.id)).toArray()
       : []
-  const modsByItem = new Map<string, BillItemModifierRecord[]>()
-  for (const m of mods) {
-    const arr = modsByItem.get(m.bill_item_id) ?? []
-    arr.push(m)
-    modsByItem.set(m.bill_item_id, arr)
-  }
-  const itemsByBill = new Map<string, BillItemRecord[]>()
-  for (const it of items) {
-    const arr = itemsByBill.get(it.bill_id) ?? []
-    arr.push(it)
-    itemsByBill.set(it.bill_id, arr)
-  }
+  const modsByItem = groupBy(mods, (m) => m.bill_item_id)
+  const itemsByBill = groupBy(items, (it) => it.bill_id)
   for (const bill of bills) {
     const own = (itemsByBill.get(bill.id) ?? []).sort((a, b) => a.line_no - b.line_no)
     out.set(bill.id, {
@@ -147,12 +133,9 @@ export async function openBill(
       })
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'BILL_OPENED',
@@ -163,13 +146,7 @@ export async function openBill(
           ...(input.customer?.name ? { customer_name: input.customer.name.slice(0, 80) } : {}),
           ...(input.customer?.phone ? { customer_phone: input.customer.phone.slice(0, 20) } : {}),
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -248,12 +225,9 @@ export async function addBillItem(
       const displayName = input.item.variantLabel
         ? `${input.item.itemName} — ${input.item.variantLabel}`
         : input.item.itemName
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'ITEM_ADDED',
@@ -277,13 +251,7 @@ export async function addBillItem(
           note: input.note ? input.note.slice(0, 200) : null,
           modifiers: mods,
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return {
         events: [evt],
         baseBill,
@@ -317,23 +285,14 @@ export async function changeBillItemQty(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'ITEM_QTY_CHANGED',
         payload: { item_id: input.itemId, qty: qtyParsed },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -360,25 +319,16 @@ export async function voidBillItem(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'ITEM_VOIDED',
         payload: { item_id: input.itemId },
         reason_code: input.reasonCode ?? null,
         reason_text: cleanReason.slice(0, 200),
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -412,12 +362,9 @@ export async function setBillItemModifiers(
 
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'MODIFIER_SET',
@@ -427,13 +374,7 @@ export async function setBillItemModifiers(
           unit_price: unitPrice,
           base_unit_price: baseUnitPrice,
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -451,12 +392,9 @@ export async function setBillCustomer(
     buildEvents: async ({ baseBill, nextBillSeq, nextDeviceSeq, env }) => {
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'CUSTOMER_SET',
@@ -464,13 +402,7 @@ export async function setBillCustomer(
           name: input.customerName ? input.customerName.trim().slice(0, 80) : null,
           phone: input.customerPhone ? input.customerPhone.trim().slice(0, 20) : null,
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -492,23 +424,14 @@ export async function setBillTable(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'TABLE_SET',
         payload: { table_id: table.id },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -546,12 +469,9 @@ export async function setBillDiscount(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'DISCOUNT_SET',
@@ -562,13 +482,7 @@ export async function setBillDiscount(
           input: input.discount?.type === 'NOMINAL' ? input.discount.input : null,
           approved_by: input.discount ? (input.approval?.approverId ?? null) : null,
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -591,23 +505,14 @@ export async function printPrebill(
     buildEvents: async ({ baseBill, nextBillSeq, nextDeviceSeq, env }) => {
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'PREBILL_PRINTED',
         payload: {},
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })
@@ -656,23 +561,14 @@ export async function cancelBill(
       }
       const billSeq = await nextBillSeq()
       const deviceSeq = await nextDeviceSeq()
-      const evt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const evt = billEvent(env, {
         bill_id: input.billId,
         bill_seq: billSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: deviceSeq,
         staff_id: input.staffId,
         event_type: 'BILL_CANCELED',
         payload: {},
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
       return { events: [evt], baseBill }
     },
   })

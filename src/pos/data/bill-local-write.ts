@@ -33,6 +33,7 @@ import { enqueuePrintJob } from './print-job.repo'
 import { trustedNowMs } from '../session/device-state'
 import { kickActiveSync } from '../sync'
 import { BillRepoError } from './bill-errors'
+import { groupBy } from '~/lib/group-by'
 
 export function toProjectionItem(
   it: BillItemRecord,
@@ -284,6 +285,37 @@ export async function readEnvForBillAction(db: SolvaDb, deps: BillMutationDeps) 
   }
 }
 
+type BillEnv = Awaited<ReturnType<typeof readEnvForBillAction>>
+
+/** Envelope fields that come from the device environment, the same for every local bill event. */
+type EnvelopeEnvKey =
+  | 'device_id'
+  | 'register_id'
+  | 'created_at_device'
+  | 'clock_offset_ms'
+  | 'occurred_at'
+  | 'business_date'
+  | 'schema_version'
+  | 'app_version'
+type BillEventBody<E = BillEventEnvelopeV2> = E extends BillEventEnvelopeV2
+  ? Omit<E, EnvelopeEnvKey | 'id'> & { id?: string }
+  : never
+
+export function billEvent(env: BillEnv, body: BillEventBody): BillEventEnvelopeV2 {
+  return {
+    ...body,
+    id: body.id ?? env.newId(),
+    device_id: env.device.device_id,
+    register_id: env.device.register_id,
+    created_at_device: env.createdAtDevice,
+    clock_offset_ms: env.offsetMs,
+    occurred_at: env.occurredAt,
+    business_date: env.businessDate,
+    schema_version: SCHEMA_VERSION,
+    app_version: env.appVersion,
+  }
+}
+
 export async function appendLocalEventsTx(
   db: SolvaDb,
   deps: BillMutationDeps,
@@ -349,12 +381,7 @@ export async function appendLocalEventsTx(
       const itemIds = existingItems.map((i) => i.id)
       const mods =
         itemIds.length > 0 ? await modTable.where('bill_item_id').anyOf(itemIds).toArray() : []
-      const modsByItem = new Map<string, BillItemModifierRecord[]>()
-      for (const m of mods) {
-        const arr = modsByItem.get(m.bill_item_id) ?? []
-        arr.push(m)
-        modsByItem.set(m.bill_item_id, arr)
-      }
+      const modsByItem = groupBy(mods, (m) => m.bill_item_id)
       prevState = toProjectionStateFromLocal(existing, existingItems, modsByItem)
       baseBill = existing
     } else {

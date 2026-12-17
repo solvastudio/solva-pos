@@ -32,6 +32,7 @@ import { type EntityDiffCounts, type ImportBarcodeRemoval } from './types'
 import { deriveProductCodePrefix } from '../../domain/product-code'
 import { isAutoCodePlaceholder, type AutoCodePlanGroup } from './catalog-auto-code'
 import { parseAndValidateCatalogCsvRows, type ErrorCollector, type ValidatedCatalogCsvRow } from './catalog-csv'
+import { groupBy } from '~/lib/group-by'
 
 export interface CatalogImportPlan {
   kind: 'catalog'
@@ -468,18 +469,8 @@ interface VariantAttrState {
 }
 
 function buildPlanLookups(dbSnapshot: CatalogImportSnapshot): PlanLookups {
-  const existingSkusByProdId = new Map<string, SnapshotSku[]>()
-  for (const s of dbSnapshot.existingProductSkus) {
-    const arr = existingSkusByProdId.get(s.productId) ?? []
-    arr.push(s)
-    existingSkusByProdId.set(s.productId, arr)
-  }
-  const existingBaseBarcodesBySkuUomId = new Map<string, ExistingBarcodeForPlan[]>()
-  for (const b of dbSnapshot.existingBaseBarcodes) {
-    const arr = existingBaseBarcodesBySkuUomId.get(b.skuUomId) ?? []
-    arr.push(b)
-    existingBaseBarcodesBySkuUomId.set(b.skuUomId, arr)
-  }
+  const existingSkusByProdId = groupBy(dbSnapshot.existingProductSkus, (s) => s.productId)
+  const existingBaseBarcodesBySkuUomId = groupBy(dbSnapshot.existingBaseBarcodes, (b) => b.skuUomId)
   const existingAttrValsByAttrId = new Map<string, Map<string, string>>()
   for (const av of dbSnapshot.existingAttrValues) {
     let m = existingAttrValsByAttrId.get(av.attributeId)

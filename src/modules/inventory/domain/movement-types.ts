@@ -3,20 +3,9 @@
  * The values must match the migration CHECK constraints exactly; schema tests verify this.
  */
 
-export const MOVEMENT_TYPES = [
-  'SALE',
-  'SALE_VOID',
-  'RETURN_IN',
-  'GR_IN',
-  'TRANSFER_OUT',
-  'TRANSFER_IN',
-  'ADJUSTMENT',
-  'RECIPE_CONSUMPTION',
-  'VALUE_ADJUSTMENT',
-  'GR_ADJUSTMENT',
-  'PURCHASE_RETURN',
-  'STOCK_ADJUSTMENT',
-] as const
+import { STOCK_MOVEMENT_KIND } from '../../../lib/contracts/enums'
+
+export const MOVEMENT_TYPES = STOCK_MOVEMENT_KIND
 export type MovementType = (typeof MOVEMENT_TYPES)[number]
 
 /** `UNKNOWN` = movement on a balance whose cost is not known yet (BR-HPP-014). */

@@ -4,6 +4,7 @@ import {
   type AppendBillEventsPayloadV2,
   type BillSplitChildSpec,
 } from '~/lib/contracts'
+import type { OutletTimezone } from '~/lib/kernel'
 import {
   allocateSplitDiscounts,
   type BillEventEnvelopeV2,
@@ -19,10 +20,12 @@ import type {
   LocalCounterRow,
 } from '../db/types'
 import { canEditBill } from '../domain/bill-guards'
+import { billEvent } from './bill-local-write'
 import { BillRepoError, readEnvForBillAction, type BillMutationDeps } from './bill.repo'
 import { billSeqCounterKey, DEVICE_SEQ_KEY, nextSeq } from './counter.repo'
 import { enqueueCommand } from './outbox.repo'
 import { kickActiveSync } from '../sync'
+import { groupBy } from '~/lib/group-by'
 
 export interface LocalSplitChildRequest {
   readonly childBillRef?: string
@@ -88,12 +91,7 @@ async function loadSplittableBill(
   const modTable: Table<BillItemModifierRecord, string> = tx.table('bill_item_modifier')
   const itemIds = items.map((it) => it.id)
   const modifiers = itemIds.length > 0 ? await modTable.where('bill_item_id').anyOf(itemIds).toArray() : []
-  const modifiersByItem = new Map<string, BillItemModifierRecord[]>()
-  for (const m of modifiers) {
-    const list = modifiersByItem.get(m.bill_item_id) ?? []
-    list.push(m)
-    modifiersByItem.set(m.bill_item_id, list)
-  }
+  const modifiersByItem = groupBy(modifiers, (m) => m.bill_item_id)
   return { parent, activeItems, modifiersByItem }
 }
 
@@ -175,23 +173,14 @@ async function closeParentBill(
     registerId: env.device.register_id,
     updatedAt: env.createdAtDevice,
   })
-  const splitEvent: BillEventEnvelopeV2 = {
-    id: env.newId(),
+  const splitEvent = billEvent(env, {
     bill_id: parent.id,
     bill_seq: parentSeq,
-    device_id: env.device.device_id,
-    register_id: env.device.register_id,
     device_seq: deviceSeq,
     staff_id: input.staffId,
     event_type: 'BILL_SPLIT',
     payload: { split_mode: input.splitMode, children: specs },
-    created_at_device: env.createdAtDevice,
-    clock_offset_ms: env.offsetMs,
-    occurred_at: env.occurredAt,
-    business_date: env.businessDate,
-    schema_version: SCHEMA_VERSION,
-    app_version: env.appVersion,
-  }
+  })
   await tx.table<BillEventRecord, string>('bill_event').add({
     ...splitEvent,
     reason_code: null,
@@ -324,29 +313,20 @@ async function writeChildBill(
     updated_at: env.createdAtDevice,
   })
   await tx.table<BillRecord, string>('bill').put(childBill)
-  await tx.table<BillEventRecord, string>('bill_event').add({
+  const opened = billEvent(env, {
     id: child.eventId,
     bill_id: child.billId,
     bill_seq: 1,
-    device_id: env.device.device_id,
-    register_id: env.device.register_id,
     device_seq: child.deviceSeq,
-    staff_id: childBill.created_by,
+    staff_id: childBill.created_by!,
     event_type: 'BILL_OPENED',
     payload: {
       table_id: child.tableId,
       bill_ref: child.billRef,
-      ...(childBill.outlet_timezone ? { outlet_timezone: childBill.outlet_timezone } : {}),
+      ...(childBill.outlet_timezone ? { outlet_timezone: childBill.outlet_timezone as OutletTimezone } : {}),
     },
-    reason_code: null,
-    reason_text: null,
-    created_at_device: env.createdAtDevice,
-    clock_offset_ms: env.offsetMs,
-    occurred_at: env.occurredAt,
-    business_date: env.businessDate,
-    schema_version: SCHEMA_VERSION,
-    app_version: env.appVersion,
   })
+  await tx.table<BillEventRecord, string>('bill_event').add({ ...opened, reason_code: null, reason_text: null })
 
   for (const piece of child.spec.items) {
     const item = source.activeItems.get(piece.source_bill_item_id)!

@@ -27,20 +27,7 @@ export interface RegisterPrefixDbRow {
   invoicePrefix: string
 }
 
-export async function listRegistersRows(
-  tx: TenantTx,
-  tenantId: string,
-  allowedOutletIds: readonly string[] | null,
-): Promise<RegisterDbRow[]> {
-  if (Array.isArray(allowedOutletIds) && allowedOutletIds.length === 0) {
-    return []
-  }
-
-  const conditions = [eq(cashMaster.tenantId, tenantId), isNull(cashMaster.deletedAt)]
-  if (Array.isArray(allowedOutletIds)) {
-    conditions.push(inArray(cashMaster.outletId, [...allowedOutletIds]))
-  }
-
+function selectRegisters(tx: TenantTx) {
   return tx
     .select({
       id: cashMaster.id,
@@ -62,6 +49,23 @@ export async function listRegistersRows(
       outlet,
       and(eq(outlet.tenantId, cashMaster.tenantId), eq(outlet.id, cashMaster.outletId)),
     )
+}
+
+export async function listRegistersRows(
+  tx: TenantTx,
+  tenantId: string,
+  allowedOutletIds: readonly string[] | null,
+): Promise<RegisterDbRow[]> {
+  if (Array.isArray(allowedOutletIds) && allowedOutletIds.length === 0) {
+    return []
+  }
+
+  const conditions = [eq(cashMaster.tenantId, tenantId), isNull(cashMaster.deletedAt)]
+  if (Array.isArray(allowedOutletIds)) {
+    conditions.push(inArray(cashMaster.outletId, [...allowedOutletIds]))
+  }
+
+  return selectRegisters(tx)
     .where(and(...conditions))
     .orderBy(asc(outlet.code), asc(cashMaster.code))
 }
@@ -97,27 +101,7 @@ export async function findRegisterById(
   tenantId: string,
   registerId: string,
 ): Promise<RegisterDbRow | null> {
-  const rows = await tx
-    .select({
-      id: cashMaster.id,
-      outletId: cashMaster.outletId,
-      outletCode: outlet.code,
-      outletName: outlet.name,
-      outletTimezone: outlet.timezone,
-      outletDayCutoffTime: outlet.dayCutoffTime,
-      code: cashMaster.code,
-      name: cashMaster.name,
-      status: cashMaster.status,
-      registerType: cashMaster.registerType,
-      paperWidthMm: cashMaster.paperWidthMm,
-      defaultLocale: cashMaster.defaultLocale,
-      version: cashMaster.version,
-    })
-    .from(cashMaster)
-    .innerJoin(
-      outlet,
-      and(eq(outlet.tenantId, cashMaster.tenantId), eq(outlet.id, cashMaster.outletId)),
-    )
+  const rows = await selectRegisters(tx)
     .where(
       and(
         eq(cashMaster.tenantId, tenantId),

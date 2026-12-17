@@ -1,5 +1,6 @@
 import type { SolvaDb } from '../db/solva-db'
 import type { FnbTableRecord, ModifierGroupRecord, ModifierRecord } from '../db/types'
+import { groupBy } from '~/lib/group-by'
 
 export interface ProductModifierGroupWithOptions {
   readonly group: ModifierGroupRecord
@@ -45,13 +46,8 @@ export async function listProductModifierGroupsWithOptions(
     if (g && !g.deleted_at && g.is_active) groupMap.set(g.id, g)
   }
 
-  const modsByGroup = new Map<string, ModifierRecord[]>()
-  for (const m of allMods) {
-    if (m.deleted_at || !m.is_active) continue
-    const arr = modsByGroup.get(m.modifier_group_id) ?? []
-    arr.push(m)
-    modsByGroup.set(m.modifier_group_id, arr)
-  }
+  const activeMods = allMods.filter((m) => !m.deleted_at && m.is_active)
+  const modsByGroup = groupBy(activeMods, (m) => m.modifier_group_id)
 
   const out: ProductModifierGroupWithOptions[] = []
   for (const link of activeLinks) {

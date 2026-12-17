@@ -59,7 +59,7 @@ export async function assignAutoCodes(
     let n = nextNumber.get(group.prefix)!
     for (;;) {
       if (n > PRODUCT_CODE_MAX_NUMBER) {
-        throw new AppError('VALIDATION_FAILED', 'Product code sequence exhausted')
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.codeSequenceExhausted')
       }
       const code = formatProductCode(group.prefix, n)
       // A derived variant SKU code that another product already uses rules the number out too.

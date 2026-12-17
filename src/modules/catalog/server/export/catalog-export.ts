@@ -2,10 +2,11 @@ import '@tanstack/react-start/server-only'
 import { CATALOG_CSV_COLUMNS } from '../../domain/csv-columns'
 import { listActivePriceEntriesBySkuIds } from '../price.repo'
 import { listProductsByIds } from '../product.repo'
-import { listBarcodesBySkuUomIds, type SkuUomBarcodeRow } from '../sku-uom-barcode.repo'
+import { listBarcodesBySkuUomIds } from '../sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds } from '../sku-uom.repo'
-import { listSkusByProductIds, type SkuRow } from '../variant.repo'
+import { listSkusByProductIds } from '../variant.repo'
 import type { ExportRowWriter } from './types'
+import { groupBy } from '~/lib/group-by'
 
 export const catalogRowWriter: ExportRowWriter = {
   rowUnit: 'sku',
@@ -17,12 +18,7 @@ export const catalogRowWriter: ExportRowWriter = {
 
     const skus = await listSkusByProductIds(tx, ctx.tenantId, productIds)
     if (skus.length === 0) return []
-    const skusByProductId = new Map<string, SkuRow[]>()
-    for (const s of skus) {
-      const list = skusByProductId.get(s.productId) ?? []
-      list.push(s)
-      skusByProductId.set(s.productId, list)
-    }
+    const skusByProductId = groupBy(skus, (s) => s.productId)
 
     const skuIds = skus.map((s) => s.id)
     const skuUoms = await listSkuUomsBySkuIds(tx, ctx.tenantId, skuIds)
@@ -35,12 +31,7 @@ export const catalogRowWriter: ExportRowWriter = {
     )
     const barcodeCellBySkuUomId = new Map<string, string>()
     {
-      const grouped = new Map<string, SkuUomBarcodeRow[]>()
-      for (const b of baseBarcodes) {
-        const arr = grouped.get(b.skuUomId) ?? []
-        arr.push(b)
-        grouped.set(b.skuUomId, arr)
-      }
+      const grouped = groupBy(baseBarcodes, (b) => b.skuUomId)
       for (const [skuUomId, list] of grouped) {
         // Primary first, then display order (BR-CAT-025); re-import keeps the same primary.
         const ordered = [...list].sort(

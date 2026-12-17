@@ -5,6 +5,7 @@ import { roleExceedsActor } from '../domain/role-rules'
 import type { IdentityAuthActor } from './code-crypto'
 import { listActiveRolesOfUser } from './member-directory.repo'
 import { listRoleLimitsByIds, listRolePermissionRowsForRoles } from './role.repo'
+import { groupBy } from '~/lib/group-by'
 
 /**
  * Rejects (`FORBIDDEN`) when any of `roleIds` grants more than the actor holds: a permission the actor
@@ -26,12 +27,7 @@ export async function assertActorMayAssignRoles(
   const actorRoles = await listActiveRolesOfUser(tx, actor.tenantId, actor.appUserId)
   const actorDiscountLimitPct = Math.max(0, ...actorRoles.map((r) => r.discountLimitPct))
 
-  const permsByRole = new Map<string, string[]>()
-  for (const p of permRows) {
-    const list = permsByRole.get(p.roleId) ?? []
-    list.push(p.permissionCode)
-    permsByRole.set(p.roleId, list)
-  }
+  const permsByRole = groupBy(permRows, (p) => p.roleId, (p) => p.permissionCode)
 
   // Roles that no longer exist are skipped: callers validate existence separately.
   for (const target of limits) {

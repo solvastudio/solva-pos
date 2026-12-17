@@ -155,6 +155,9 @@ async function replaceRecipe(
     if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
       throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
     }
+    if (firstErr?.code === 'MULTI_LEVEL_RECIPE') {
+      throw new AppError('VALIDATION_FAILED', 'admin.recipe.multiLevel')
+    }
     throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
   }
 

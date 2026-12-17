@@ -41,6 +41,7 @@ import {
   type RegisterPrefixDbRow,
 } from './register.repo'
 import { assertTenantAllowsFnb } from './business-type.service'
+import { groupBy } from '~/lib/group-by'
 
 function buildRegisterView(
   row: RegisterDbRow,
@@ -106,12 +107,7 @@ export async function listRegisters(
       actor.tenantId,
       regs.map((r) => r.id),
     )
-    const byRegister = new Map<string, RegisterPrefixDbRow[]>()
-    for (const p of prefixes) {
-      const list = byRegister.get(p.registerId) ?? []
-      list.push(p)
-      byRegister.set(p.registerId, list)
-    }
+    const byRegister = groupBy(prefixes, (p) => p.registerId)
     return regs.map((r) => buildRegisterView(r, byRegister.get(r.id) ?? [], nowIso))
   })
 }

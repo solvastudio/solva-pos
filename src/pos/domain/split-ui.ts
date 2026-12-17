@@ -1,4 +1,4 @@
-import { addQty, cmpQty, parseQty, roundCashDue, toMoney, type CashRoundingUnit, type Money } from '~/lib/kernel'
+import { addQty, cmpQty, parseQty, roundCashDue, subQty, toMoney, type CashRoundingUnit, type Money, type Qty } from '~/lib/kernel'
 import {
   calcEqualSplit,
   calcGroupSplit,
@@ -157,5 +157,86 @@ export function previewGroupSplit(input: {
     grandTotal: calc.grandTotal,
     cashTotal: roundCashDue(calc.grandTotal, input.cashRoundingUnit),
     itemCount: input.groups[i]!.length,
+  }))
+}
+
+export type SplitModeUi = 'ITEM' | 'QTY' | 'EQUAL'
+
+/** One `+1` / `-1` press on a quantity cell; returns null when the press is not allowed. */
+export function stepQtyRow(
+  row: readonly string[],
+  groupIdx: number,
+  delta: 1 | -1,
+  maxQty: string,
+): string[] | null {
+  const cur = parseQty((row[groupIdx] ?? '0').trim() || '0')
+  const next = [...row]
+  if (delta === 1) {
+    const used = row.reduce<Qty>((sum, v) => parseQty(addQty(sum, parseQty(v || '0'))), parseQty('0'))
+    if (cmpQty(parseQty(addQty(used, parseQty('1'))), parseQty(maxQty)) > 0) return null
+    next[groupIdx] = addQty(cur, parseQty('1'))
+  } else {
+    if (cmpQty(cur, parseQty('1')) < 0) return null
+    next[groupIdx] = subQty(cur, parseQty('1'))
+  }
+  return next
+}
+
+/** Keeps assignments and quantity rows valid after the number of parts changes. */
+export function resizeSplit(
+  itemIds: readonly string[],
+  itemAssign: ReadonlyMap<string, number>,
+  qtyMatrix: ReadonlyMap<string, string[]>,
+  groupCount: number,
+): { groupCount: number; itemAssign: Map<string, number>; qtyMatrix: Map<string, string[]> } {
+  const clamped = Math.max(2, Math.min(6, groupCount))
+  return {
+    groupCount: clamped,
+    itemAssign: new Map([...itemAssign].map(([id, group]) => [id, Math.min(group, clamped - 1)])),
+    qtyMatrix: new Map(
+      itemIds.map((id) => [id, Array.from({ length: clamped }, (_, i) => qtyMatrix.get(id)?.[i] ?? '0')]),
+    ),
+  }
+}
+
+/** Items (with the quantity each part gets) of every part, for the ITEM and QTY modes. */
+export function splitGroups<T extends Pick<BillItemRecord, 'id' | 'qty'>>(
+  mode: 'ITEM' | 'QTY',
+  activeItems: readonly T[],
+  itemAssign: ReadonlyMap<string, number>,
+  qtyMatrix: ReadonlyMap<string, string[]>,
+  groupCount: number,
+): T[][] {
+  return Array.from({ length: groupCount }, (_, gIdx) => {
+    if (mode === 'ITEM') return activeItems.filter((it) => itemAssign.get(it.id) === gIdx)
+    return activeItems.flatMap((it) => {
+      const raw = qtyMatrix.get(it.id)?.[gIdx] || '0'
+      try {
+        const qty = parseQty(raw)
+        return cmpQty(qty, parseQty('0')) > 0 ? [{ ...it, qty }] : []
+      } catch {
+        return []
+      }
+    })
+  })
+}
+
+/** The child bills that `splitBillLocal` is asked to create. */
+export function buildSplitChildren<T extends Pick<BillItemRecord, 'id' | 'qty'>>(
+  mode: SplitModeUi,
+  activeItems: readonly T[],
+  itemAssign: ReadonlyMap<string, number>,
+  qtyMatrix: ReadonlyMap<string, string[]>,
+  groupCount: number,
+) {
+  if (mode === 'EQUAL') {
+    return Array.from({ length: groupCount }, (_, i) => ({
+      shareIndex: i + 1,
+      shareCount: groupCount,
+      items: [],
+    }))
+  }
+  return splitGroups(mode, activeItems, itemAssign, qtyMatrix, groupCount).map((items) => ({
+    items: items.map((it, lIdx) => ({ sourceBillItemId: it.id, lineNo: lIdx + 1, qty: it.qty })),
   }))
 }

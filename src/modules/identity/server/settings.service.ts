@@ -259,7 +259,7 @@ export async function updateOutletTaxSettings(
 
   const rateNum = Number(input.serviceChargeRate)
   if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100) {
-    throw new AppError('VALIDATION_FAILED', 'serviceChargeRate must be between 0 and 100')
+    throw new AppError('VALIDATION_FAILED', 'admin.settings.serviceChargeRateRange')
   }
   const effectiveServiceRate = input.serviceChargeEnabled ? String(rateNum) : '0'
   const ts = nowIso(deps)
@@ -281,10 +281,7 @@ export async function updateOutletTaxSettings(
 
     const le = await findLegalEntityById(tx, actor.tenantId, current.legalEntityId)
     if (input.taxProfile === 'PPN' && !le?.isPkp) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'PPN tax profile requires a PKP-registered legal entity',
-      )
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.ppnRequiresPkp')
     }
     if (input.taxProfile === 'PPN_PB1') {
       if (!le?.isPkp) {
@@ -406,7 +403,7 @@ export async function addTaxRate(
 
   const rateNum = Number(input.rate)
   if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100) {
-    throw new AppError('VALIDATION_FAILED', 'Tax rate must be between 0 and 100')
+    throw new AppError('VALIDATION_FAILED', 'admin.settings.taxRateRange')
   }
 
   const ts = nowIso(deps)
@@ -422,10 +419,7 @@ export async function addTaxRate(
 
     const todayBDate = businessDate(ts, tz, cutoff)
     if (input.effectiveFrom < todayBDate) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        `effective_from ${input.effectiveFrom} cannot be before today (${todayBDate})`,
-      )
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.taxRateDatePast', { params: { date: todayBDate } })
     }
 
     const duplicate = await tx
@@ -444,10 +438,7 @@ export async function addTaxRate(
       .limit(1)
 
     if (duplicate[0]) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'A tax rate already exists for that effective date; historical rows cannot be overwritten',
-      )
+      throw new AppError('VALIDATION_FAILED', 'admin.settings.taxRateDateTaken')
     }
 
     const newId = identityIdGen.newId()

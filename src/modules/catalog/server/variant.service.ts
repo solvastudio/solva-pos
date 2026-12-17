@@ -60,6 +60,7 @@ import {
   type SkuAttributeValueRow,
   type SkuRow,
 } from './variant.repo'
+import { groupBy } from '~/lib/group-by'
 
 const uuidSchema = z.string().uuid()
 
@@ -123,12 +124,7 @@ export async function listProductVariants(
       skus.map((s) => s.id),
     )
 
-    const valuesByAttr = new Map<string, AttributeValueRow[]>()
-    for (const v of values) {
-      const arr = valuesByAttr.get(v.attributeId) ?? []
-      arr.push(v)
-      valuesByAttr.set(v.attributeId, arr)
-    }
+    const valuesByAttr = groupBy(values, (v) => v.attributeId)
 
     return {
       attributes: attrs.map((attribute) => ({
@@ -162,7 +158,7 @@ export async function addAttributeValue(
         throw new AppError('VALIDATION_FAILED', 'Product not found')
       }
       if (!prod.hasVariants) {
-        throw new AppError('VALIDATION_FAILED', 'Product does not have variants enabled')
+        throw new AppError('VALIDATION_FAILED', 'admin.catalog.variantsNotEnabled')
       }
 
       const attrs = await listProductAttributes(tx, actor.tenantId, prod.id)
@@ -183,19 +179,9 @@ export async function addAttributeValue(
         existingSkus.map((s) => s.id),
       )
 
-      const valuesByAttr = new Map<string, AttributeValueRow[]>()
-      for (const v of existingValues) {
-        const list = valuesByAttr.get(v.attributeId) ?? []
-        list.push(v)
-        valuesByAttr.set(v.attributeId, list)
-      }
+      const valuesByAttr = groupBy(existingValues, (v) => v.attributeId)
 
-      const linksBySku = new Map<string, string[]>()
-      for (const l of existingLinks) {
-        const arr = linksBySku.get(l.skuId) ?? []
-        arr.push(l.attributeValueId)
-        linksBySku.set(l.skuId, arr)
-      }
+      const linksBySku = groupBy(existingLinks, (l) => l.skuId, (l) => l.attributeValueId)
 
       const domainAttrs: VariantAttributeInput[] = attrs.map((a) => {
         const currentVals = (valuesByAttr.get(a.id) ?? []).map((v) => ({

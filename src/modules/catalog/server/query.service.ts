@@ -42,6 +42,7 @@ import {
   type ProductAttributeRow,
   type SkuRow,
 } from './variant.repo'
+import { groupBy } from '~/lib/group-by'
 
 export type {
   AdminProductListItem,
@@ -204,12 +205,7 @@ export async function getAdminProductDetail(
     const availability = rawAvail.filter((a) => allowedSet.has(a.outletId))
     const prices = rawPrices.filter((p) => p.outletId === null || allowedSet.has(p.outletId))
 
-    const valsByAttr = new Map<string, AttributeValueRow[]>()
-    for (const v of attrValues) {
-      const arr = valsByAttr.get(v.attributeId) ?? []
-      arr.push(v)
-      valsByAttr.set(v.attributeId, arr)
-    }
+    const valsByAttr = groupBy(attrValues, (v) => v.attributeId)
 
     return {
       product: prod,
@@ -346,20 +342,9 @@ export async function getAvailabilityMatrix(
     const allSkus = await listSkusByProductIds(tx, actor.tenantId, productIds)
     const allAvail = await listAvailabilityByProductIds(tx, actor.tenantId, productIds)
 
-    const skusByProd = new Map<string, SkuRow[]>()
-    for (const s of allSkus) {
-      const list = skusByProd.get(s.productId) ?? []
-      list.push(s)
-      skusByProd.set(s.productId, list)
-    }
+    const skusByProd = groupBy(allSkus, (s) => s.productId)
 
-    const availByOutletProd = new Map<string, AvailabilityRow[]>()
-    for (const a of allAvail) {
-      const key = `${a.outletId}:${a.productId}`
-      const list = availByOutletProd.get(key) ?? []
-      list.push(a)
-      availByOutletProd.set(key, list)
-    }
+    const availByOutletProd = groupBy(allAvail, (a) => `${a.outletId}:${a.productId}`)
 
     const matrixRows: AvailabilityMatrixRow[] = productRows.map((p) => {
       const pSkus = skusByProd.get(p.productId) ?? []

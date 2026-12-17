@@ -10,11 +10,12 @@ import type {
   OutboxCommandRow,
 } from '../db/types'
 import { canEditBill } from '../domain/bill-guards'
-import { toProjectionItem } from './bill-local-write'
+import { billEvent, toProjectionItem } from './bill-local-write'
 import { BillRepoError, readEnvForBillAction, type BillMutationDeps } from './bill.repo'
 import { billSeqCounterKey, DEVICE_SEQ_KEY, nextSeq } from './counter.repo'
 import { enqueueCommand } from './outbox.repo'
 import { kickActiveSync } from '../sync'
+import { groupBy } from '~/lib/group-by'
 
 /**
  * Atomically merges one or more open bills held by this device into `targetBillId`,
@@ -56,12 +57,7 @@ export async function mergeBillsLocal(
         targetItems.length > 0
           ? await modTable.where('bill_item_id').anyOf(targetItems.map((i) => i.id)).toArray()
           : []
-      const modsByItem = new Map<string, BillItemModifierRecord[]>()
-      for (const m of targetMods) {
-        const arr = modsByItem.get(m.bill_item_id) ?? []
-        arr.push(m)
-        modsByItem.set(m.bill_item_id, arr)
-      }
+      const modsByItem = groupBy(targetMods, (m) => m.bill_item_id)
 
       const incoming: {
         originBillId: string
@@ -89,12 +85,7 @@ export async function mergeBillsLocal(
           srcItems.length > 0
             ? await modTable.where('bill_item_id').anyOf(srcItems.map((i) => i.id)).toArray()
             : []
-        const srcModMap = new Map<string, BillItemModifierRecord[]>()
-        for (const m of srcMods) {
-          const arr = srcModMap.get(m.bill_item_id) ?? []
-          arr.push(m)
-          srcModMap.set(m.bill_item_id, arr)
-        }
+        const srcModMap = groupBy(srcMods, (m) => m.bill_item_id)
 
         const activeIds: string[] = []
         for (const it of srcItems) {
@@ -143,12 +134,9 @@ export async function mergeBillsLocal(
         registerId: env.device.register_id,
         updatedAt: env.createdAtDevice,
       })
-      const mergeEvt: BillEventEnvelopeV2 = {
-        id: env.newId(),
+      const mergeEvt = billEvent(env, {
         bill_id: target.id,
         bill_seq: targetSeq,
-        device_id: env.device.device_id,
-        register_id: env.device.register_id,
         device_seq: targetDevSeq,
         staff_id: input.staffId,
         event_type: 'BILL_MERGED',
@@ -158,13 +146,7 @@ export async function mergeBillsLocal(
           source_device_seqs: sourceDeviceSeqs,
           moved_item_targets: movedItemTargets,
         },
-        created_at_device: env.createdAtDevice,
-        clock_offset_ms: env.offsetMs,
-        occurred_at: env.occurredAt,
-        business_date: env.businessDate,
-        schema_version: SCHEMA_VERSION,
-        app_version: env.appVersion,
-      }
+      })
 
       await eventTable.add({
         id: mergeEvt.id,

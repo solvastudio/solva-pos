@@ -5,7 +5,6 @@ import type {
   BillDetailResponse,
   BillsSnapshotBlock,
   BillSnapshotItem,
-  BillSnapshotModifier,
   BillSnapshotRow,
   BillSplitMode,
   BillStatus,
@@ -19,6 +18,7 @@ import { sku } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
 import { bill, billItem, billItemModifier } from './schema'
+import { groupBy } from '~/lib/group-by'
 
 const log = createLogger('fnb.bills_snapshot')
 export const MAX_BILLS_SNAPSHOT_ROWS = 200
@@ -94,17 +94,11 @@ async function loadItemsWithModifiers(
     .from(billItemModifier)
     .where(and(eq(billItemModifier.tenantId, tenantId), inArray(billItemModifier.billItemId, itemIds)))
 
-  const modsByItem = new Map<string, BillSnapshotModifier[]>()
-  for (const m of mods) {
-    const arr = modsByItem.get(m.billItemId) ?? []
-    arr.push({
-      modifier_id: m.modifierId,
-      name: m.name,
-      price_delta: m.priceDelta,
-      qty: m.qty,
-    })
-    modsByItem.set(m.billItemId, arr)
-  }
+  const modsByItem = groupBy(
+    mods,
+    (m) => m.billItemId,
+    (m) => ({ modifier_id: m.modifierId, name: m.name, price_delta: m.priceDelta, qty: m.qty }),
+  )
 
   for (const it of items) {
     const arr = byBill.get(it.billId) ?? []

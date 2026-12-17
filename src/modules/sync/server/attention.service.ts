@@ -171,7 +171,7 @@ export async function acceptManual(
       return { id: item.id, status: 'ACCEPTED', replay: true }
     }
     if (item.status === 'DISMISSED') {
-      throw new AppError('VALIDATION_FAILED', 'Dismissed items cannot be accepted manually')
+      throw new AppError('VALIDATION_FAILED', 'admin.attention.dismissedCannotAccept')
     }
     if (!canAcceptManualReason(item.reasonClass, item.reasonCode)) {
       throw new AppError(

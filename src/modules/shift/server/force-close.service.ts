@@ -47,7 +47,7 @@ export async function forceCloseShift(
     requireActorPermission(actor, 'shift.force_close', { outletId: shift.outletId })
 
     if (shift.status !== 'OPEN') {
-      throw new AppError('VALIDATION_FAILED', 'Only OPEN shifts can be force-closed')
+      throw new AppError('VALIDATION_FAILED', 'admin.attention.forceClose.notOpen')
     }
 
     await updateForceCloseShiftRow(tx, {

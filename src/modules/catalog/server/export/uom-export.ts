@@ -2,10 +2,11 @@ import '@tanstack/react-start/server-only'
 import { normalizeQty, parseQty } from '~/lib/kernel'
 import { UOM_CSV_COLUMNS } from '../../domain/csv-columns'
 import { listProductsByIds } from '../product.repo'
-import { listBarcodesBySkuUomIds, type SkuUomBarcodeRow } from '../sku-uom-barcode.repo'
-import { listSkuUomsBySkuIds, type SkuUomRow } from '../sku-uom.repo'
-import { listSkusByProductIds, type SkuRow } from '../variant.repo'
+import { listBarcodesBySkuUomIds } from '../sku-uom-barcode.repo'
+import { listSkuUomsBySkuIds } from '../sku-uom.repo'
+import { listSkusByProductIds } from '../variant.repo'
 import type { ExportRowWriter } from './types'
+import { groupBy } from '~/lib/group-by'
 
 export const uomRowWriter: ExportRowWriter = {
   rowUnit: 'sku_uom',
@@ -17,21 +18,11 @@ export const uomRowWriter: ExportRowWriter = {
 
     const skus = await listSkusByProductIds(tx, ctx.tenantId, productIds)
     if (skus.length === 0) return []
-    const skusByProductId = new Map<string, SkuRow[]>()
-    for (const s of skus) {
-      const list = skusByProductId.get(s.productId) ?? []
-      list.push(s)
-      skusByProductId.set(s.productId, list)
-    }
+    const skusByProductId = groupBy(skus, (s) => s.productId)
 
     const skuIds = skus.map((s) => s.id)
     const skuUoms = await listSkuUomsBySkuIds(tx, ctx.tenantId, skuIds)
-    const skuUomsBySkuId = new Map<string, SkuUomRow[]>()
-    for (const su of skuUoms) {
-      const list = skuUomsBySkuId.get(su.skuId) ?? []
-      list.push(su)
-      skuUomsBySkuId.set(su.skuId, list)
-    }
+    const skuUomsBySkuId = groupBy(skuUoms, (su) => su.skuId)
 
     const barcodeCellBySkuUomId = new Map<string, string>()
     if (skuUoms.length > 0) {
@@ -40,12 +31,7 @@ export const uomRowWriter: ExportRowWriter = {
         ctx.tenantId,
         skuUoms.map((su) => su.id),
       )
-      const grouped = new Map<string, SkuUomBarcodeRow[]>()
-      for (const b of barcodes) {
-        const list = grouped.get(b.skuUomId) ?? []
-        list.push(b)
-        grouped.set(b.skuUomId, list)
-      }
+      const grouped = groupBy(barcodes, (b) => b.skuUomId)
       for (const [skuUomId, list] of grouped) {
         const ordered = [...list].sort(
           (a, b) => Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder,

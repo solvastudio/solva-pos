@@ -257,6 +257,7 @@
       }
     },
     "attention": {
+      "dismissedCannotAccept": "Item yang sudah diabaikan tidak bisa diterima manual.",
       "title": "Perlu Perhatian & Gap Invoice",
       "tabsLabel": "Bagian diagnostik",
       "tabAttention": "Perlu perhatian ({{count}})",
@@ -336,6 +337,7 @@
         "saveButton": "Simpan Anotasi"
       },
       "forceClose": {
+        "notOpen": "Shift ini sudah ditutup. Muat ulang halaman.",
         "button": "Tutup shift darurat",
         "dialogTitle": "Tutup Shift Darurat",
         "countedCashLabel": "Hitungan kas manual di laci (Rp)",
@@ -629,6 +631,13 @@
       }
     },
     "settings": {
+      "actionRejected": "Tidak bisa diproses. Periksa isian lalu coba lagi. Bila tetap gagal, muat ulang halaman.",
+      "serviceChargeRateRange": "Tarif biaya layanan harus antara 0 dan 100.",
+      "ppnRequiresPkp": "PPN hanya untuk badan usaha berstatus PKP.",
+      "taxRateDatePast": "Tanggal berlaku tidak boleh sebelum hari ini ({{date}}).",
+      "taxRateDateTaken": "Sudah ada tarif pada tanggal berlaku itu. Pilih tanggal lain.",
+      "logoInvalid": "Logo harus PNG atau JPEG, maksimal 200 KB dan 1024×1024 piksel.",
+      "taxRateRange": "Tarif pajak harus antara 0 dan 100.",
       "title": "Pengaturan Outlet",
       "tabsLabel": "Bagian pengaturan",
       "tabGeneral": "Umum",
@@ -835,6 +844,7 @@
       }
     },
     "users": {
+      "memberInactive": "Anggota ini sudah tidak aktif.",
       "title": "Pengguna, Role & Register",
       "tabsLabel": "Bagian pengguna dan register",
       "tabUsers": "Pengguna",
@@ -1110,6 +1120,7 @@
       },
       "actionRecover": "Pulihkan register",
       "recover": {
+        "noPriorDevice": "Kasir ini belum punya perangkat sebelumnya untuk dipulihkan.",
         "title": "Pulihkan register {{register}}",
         "step1Title": "Langkah 1: Cabut perangkat lama",
         "step1Desc": "Perangkat {{name}} akan dicabut dan tidak bisa lagi mengirim transaksi. Anda dapat memasang perangkat baru dengan nomor seri berlanjut.",
@@ -1135,6 +1146,11 @@
       }
     },
     "catalog": {
+      "variantsNotEnabled": "Produk ini tidak memakai varian.",
+      "codeSequenceExhausted": "Nomor kode untuk awalan ini sudah habis. Pakai awalan lain.",
+      "baseUomFactorFixed": "Faktor konversi satuan dasar harus tetap 1.",
+      "conversionFactorPositive": "Faktor konversi harus lebih besar dari nol.",
+      "categoryOwnParent": "Kategori tidak bisa menjadi induk dirinya sendiri.",
       "title": "Produk & Katalog",
       "addButton": "Tambah produk",
       "unknownBarcodesButton": "Barcode tak dikenal",
@@ -1662,6 +1678,10 @@
       "hasOpenBill": "Meja tidak dapat dinonaktifkan atau dihapus selama masih ada bill aktif."
     },
     "modifier": {
+      "duplicateIngredient": "Bahan yang sama dipilih lebih dari sekali.",
+      "menuOnly": "Modifier hanya bisa dipasang pada produk menu.",
+      "maxBelowMin": "Maksimum pilihan tidak boleh lebih kecil dari minimum.",
+      "singleMinTooHigh": "Pilihan tunggal tidak bisa mewajibkan lebih dari 1 item.",
       "title": "Grup Modifier Menu",
       "subtitle": "Tautkan grup modifier ke menu ini atau kelola pilihan modifier.",
       "linkLabel": "Tautkan grup modifier",
@@ -1716,6 +1736,7 @@
       "title": "Resep / Bill of Materials (BOM)",
       "subtitle": "Atur komposisi bahan baku tunggal per SKU menu.",
       "menuSkuLabel": "Varian / SKU Menu",
+      "multiLevel": "Resep tidak boleh bertingkat: bahan tidak boleh punya resep, dan menu yang dipakai sebagai bahan tidak boleh diberi resep.",
       "selectIngredient": "Pilih SKU bahan...",
       "addIngredient": "Tambah Bahan",
       "qtyLabel": "Takaran per porsi",
