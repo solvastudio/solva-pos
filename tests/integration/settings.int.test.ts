@@ -138,7 +138,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         serviceChargeRate: '0',
         serviceChargeTaxable: true,
       }),
-    ).rejects.toThrow(/PKP/)
+    ).rejects.toThrow('admin.settings.ppnRequiresPkp')
 
     // Valid PB1 + service charge on out1
     const taxUpdate = await updateOutletTaxSettings(
@@ -184,7 +184,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         { taxCode: 'PPN', outletId: out2.id, effectiveFrom: '2026-11-30', rate: '11' },
         { nowIso: () => '2026-12-01T08:00:00.000Z' },
       ),
-    ).rejects.toThrow(/before today/)
+    ).rejects.toThrow('admin.settings.taxRateDatePast')
 
     await addTaxRate(
       ownerActor,
@@ -203,7 +203,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         { taxCode: 'PPN', outletId: out2.id, effectiveFrom: '2026-12-31', rate: '10' },
         { nowIso: () => '2026-12-01T08:00:00.000Z' },
       ),
-    ).rejects.toThrow(/overwritten/)
+    ).rejects.toThrow('admin.settings.taxRateDateTaken')
 
     const out2Settings = await getOutletFullSettings(ownerActor, out2.id)
     const rateRows = out2Settings.taxRates.map((r) => ({
@@ -235,7 +235,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         { outletId: out2.id, base64Data: hugePng.toString('base64') },
         { assetsDir },
       ),
-    ).rejects.toThrow(/limit/)
+    ).rejects.toThrow('admin.settings.logoInvalid')
 
     await expect(
       uploadOutletLogo(
@@ -243,7 +243,7 @@ describe('admin full outlet settings (tax, tax_rate_history, logo upload, paymen
         { outletId: out2.id, base64Data: pngBytes(1025, 64).toString('base64') },
         { assetsDir },
       ),
-    ).rejects.toThrow(/exceed/)
+    ).rejects.toThrow('admin.settings.logoInvalid')
 
     const jpgRes = await uploadOutletLogo(
       ownerActor,

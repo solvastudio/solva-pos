@@ -90,7 +90,7 @@ describe('Recipe / Single-level BOM service integration', () => {
         menuSkuId: f.menu2SkuId,
         items: [{ ingredientSkuId: f.menuSkuId, qty: '1' }],
       }),
-    ).rejects.toThrow(/BR-RCP-001/)
+    ).rejects.toThrow('admin.recipe.multiLevel')
 
     // Non-MENU_FNB rejection
     await expect(
