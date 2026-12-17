@@ -299,14 +299,20 @@ async function assertActiveSkuUomPairs(
   }
 }
 
-/** Active price rows of one outlet (`null` = default price), keyed by `skuId:uomId`. */
-async function loadActivePricesByKey(
+/** Active price rows of the given SKUs, all outlets. */
+function loadActivePriceRows(
   tx: TenantTx,
   tenantId: string,
-  outletId: string | null,
   skuIds: readonly string[],
-): Promise<Map<string, PriceEntryRow>> {
-  const rows = await listActivePriceEntriesBySkuIds(tx, tenantId, [...new Set(skuIds)])
+): Promise<PriceEntryRow[]> {
+  return listActivePriceEntriesBySkuIds(tx, tenantId, [...new Set(skuIds)])
+}
+
+/** Price rows of one outlet (`null` = default price), keyed by `skuId:uomId`. */
+function pricesOfOutlet(
+  rows: readonly PriceEntryRow[],
+  outletId: string | null,
+): Map<string, PriceEntryRow> {
   const map = new Map<string, PriceEntryRow>()
   for (const r of rows) {
     if (r.outletId === outletId) map.set(priceKey(r.skuId, r.uomId), r)
@@ -416,11 +422,9 @@ export async function setPricesBulk(
 
   return withTenant(actor.tenantId, async (tx) => {
     await assertActiveSkuUomPairs(tx, actor.tenantId, validatedItems)
-    const beforeMap = await loadActivePricesByKey(
-      tx,
-      actor.tenantId,
+    const beforeMap = pricesOfOutlet(
+      await loadActivePriceRows(tx, actor.tenantId, validatedItems.map((i) => i.skuId)),
       outletId,
-      validatedItems.map((i) => i.skuId),
     )
     const uniqueItems = dedupePriceItems(validatedItems)
 
@@ -438,11 +442,9 @@ export async function setPricesBulk(
           nowIso,
         })),
       )
-      const saved = await loadActivePricesByKey(
-        tx,
-        actor.tenantId,
+      const saved = pricesOfOutlet(
+        await loadActivePriceRows(tx, actor.tenantId, uniqueItems.map((i) => i.skuId)),
         outletId,
-        uniqueItems.map((i) => i.skuId),
       )
       return uniqueItems.map((item) => saved.get(priceKey(item.skuId, item.uomId))!)
     })
@@ -503,17 +505,15 @@ export async function setPricesAcrossOutlets(
       items: ValidatedPriceItem[]
       beforeMap: Map<string, PriceEntryRow>
     }> = []
+    const allItems = [...itemsByOutlet.values()].flat()
+    const skuIds = allItems.map((i) => i.skuId)
+    await assertActiveSkuUomPairs(tx, actor.tenantId, allItems)
+    const beforeRows = await loadActivePriceRows(tx, actor.tenantId, skuIds)
     for (const [outletId, rawItems] of itemsByOutlet) {
-      await assertActiveSkuUomPairs(tx, actor.tenantId, rawItems)
       plans.push({
         outletId,
         items: dedupePriceItems(rawItems),
-        beforeMap: await loadActivePricesByKey(
-          tx,
-          actor.tenantId,
-          outletId,
-          rawItems.map((i) => i.skuId),
-        ),
+        beforeMap: pricesOfOutlet(beforeRows, outletId),
       })
     }
 
@@ -533,16 +533,11 @@ export async function setPricesAcrossOutlets(
           })),
         ),
       )
-      const savedPerPlan: PriceEntryRow[][] = []
-      for (const plan of plans) {
-        const saved = await loadActivePricesByKey(
-          tx,
-          actor.tenantId,
-          plan.outletId,
-          plan.items.map((i) => i.skuId),
-        )
-        savedPerPlan.push(plan.items.map((item) => saved.get(priceKey(item.skuId, item.uomId))!))
-      }
+      const savedRows = await loadActivePriceRows(tx, actor.tenantId, skuIds)
+      const savedPerPlan = plans.map((plan) => {
+        const saved = pricesOfOutlet(savedRows, plan.outletId)
+        return plan.items.map((item) => saved.get(priceKey(item.skuId, item.uomId))!)
+      })
       return savedPerPlan
     })
 

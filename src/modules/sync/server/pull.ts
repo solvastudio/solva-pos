@@ -6,6 +6,12 @@ import type { FeedCursor, FeedKey, FeedRow, FeedScope } from '../domain/feed-typ
 import { kWayMerge } from '../domain/merge'
 import { getFeedSources } from './feed-registry'
 
+/**
+ * A finished page parks the cursor at `(upper, this id)`: nothing sorts after it within `upper`, so a
+ * poll with an unchanged tenant version is answered without querying any feed source.
+ */
+const CURSOR_END_ID = 'ffffffff-ffff-ffff-ffff-ffffffffffff'
+
 export interface PullCycle {
   upper: number
   tombstoneFloor: number
@@ -76,6 +82,11 @@ export async function pullPage(args: {
       return { fullResyncRequired: true, reason: 'CURSOR_BELOW_FLOOR' }
     }
 
+    const end: FeedCursor = { version: upper, id: CURSOR_END_ID }
+    if (args.cursor?.version === end.version && args.cursor.id === end.id) {
+      return { fullResyncRequired: false, upper, tombstoneFloor, rows: [], nextCursor: end, hasMore: false }
+    }
+
     const sources = getFeedSources()
     if (sources.length === 0) {
       return {
@@ -106,14 +117,7 @@ export async function pullPage(args: {
     const pageKeys = hasMore ? merged.slice(0, args.pageSize) : merged
 
     if (pageKeys.length === 0) {
-      return {
-        fullResyncRequired: false,
-        upper,
-        tombstoneFloor,
-        rows: [],
-        nextCursor: args.cursor,
-        hasMore: false,
-      }
+      return { fullResyncRequired: false, upper, tombstoneFloor, rows: [], nextCursor: end, hasMore: false }
     }
 
     const idsByEntity = new Map<string, string[]>()
@@ -157,7 +161,7 @@ export async function pullPage(args: {
       upper,
       tombstoneFloor,
       rows,
-      nextCursor: { version: lastKey.version, id: lastKey.id },
+      nextCursor: hasMore ? { version: lastKey.version, id: lastKey.id } : end,
       hasMore,
     }
   })

@@ -810,7 +810,7 @@ POST /api/pos/v1/pull
 2. Bila `cursor.version < tenant_sync.tombstone_floor_version` → `FULL_RESYNC_REQUIRED` (§4.3.4).
 3. Ambil 500 **kunci** berikutnya lintas tabel kelas M berurut `(version, id)` — secara konseptual `UNION ALL` ringkas (SCHEMA §5.2.1), diwujudkan sebagai ***k-way merge*** hasil `FeedSource` tiap modul pemilik tabel di transaksi yang sama (§8.4, RK-10); satu cursor cukup karena UUIDv7 unik lintas tabel, terfilter outlet per tabel (`outlet_id = $outlet`, `OR outlet_id IS NULL` untuk `price_entry`/`tax_rate_history`/`user_outlet`; `register_id = device.register` untuk `register_invoice_prefix`; `device_id = $device` untuk `staff_pin`).
 4. Hidrasi baris lengkap per entitas (`WHERE id = ANY($ids)`), **termasuk baris `deleted_at IS NOT NULL`** (dikirim sebagai `op: delete`).
-5. Hitung `next_cursor` = `(version, id)` baris terakhir; `has_more` bila masih ada baris `≤ upper`.
+5. `has_more` bila masih ada baris `≤ upper`; `next_cursor` = `(version, id)` baris terakhir. Halaman **terakhir** (atau kosong) mengembalikan penanda akhir `(upper, ffffffff-ffff-ffff-ffff-ffffffffffff)`; permintaan dengan penanda itu selama `upper` belum berubah dijawab kosong **tanpa membaca tabel master** (hanya `tenant_sync`).
 
 **Mengapa urutan versi aman (tidak melewatkan baris)** — ringkasan alasan BR-SYN-011 dalam konteks implementasi ini:
 

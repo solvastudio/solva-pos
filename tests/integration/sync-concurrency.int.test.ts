@@ -156,6 +156,53 @@ describe('sync concurrency and gapless pull feed guarantees', () => {
     })
   })
 
+  it('answers an unchanged tenant without querying any feed source, and resumes after a write', async () => {
+    const t = await createTestTenant(uniqueSlug('idle'))
+    let selects = 0
+    registerFeedSource({
+      ...TestPaymentMethodFeed,
+      selectKeys: (tx, args) => {
+        selects += 1
+        return TestPaymentMethodFeed.selectKeys(tx, args)
+      },
+    })
+    const addMethod = (code: string) =>
+      withTestTenant(t.id, async (tx) => {
+        await writeMaster(tx, { actorUserId: null }, async (w) => {
+          await tx.execute(sql`
+            INSERT INTO payment_method (tenant_id, version, code, name, kind)
+            VALUES (${w.tenantId}::uuid, ${w.version}, ${code}, ${code}, 'NON_CASH')
+          `)
+        })
+      })
+    const poll = async (cursor: FeedCursor | null) => {
+      const page = await pullPage({
+        tenantId: t.id,
+        scope: DUMMY_SCOPE(t.id),
+        cursor,
+        cycleUpper: null,
+        pageSize: 100,
+      })
+      if (page.fullResyncRequired) throw new Error('unexpected full resync')
+      return page
+    }
+
+    await addMethod('IDLE_1')
+    const first = await poll(null)
+    expect(first.hasMore).toBe(false)
+    expect(first.rows.length).toBeGreaterThan(0)
+
+    const before = selects
+    const idle = await poll(first.nextCursor)
+    expect(idle.rows).toEqual([])
+    expect(idle.nextCursor).toEqual(first.nextCursor)
+    expect(selects).toBe(before)
+
+    await addMethod('IDLE_2')
+    const after = await poll(idle.nextCursor)
+    expect(after.rows.map((r) => (r.op === 'upsert' ? r.row?.code : null))).toEqual(['IDLE_2'])
+  })
+
   it('never misses a row update when 6 random writers race 3 polling readers', async () => {
     const seed = 20261119
     const rand = createPrng(seed)

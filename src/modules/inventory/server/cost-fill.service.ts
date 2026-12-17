@@ -131,7 +131,12 @@ export async function listUnknownCosts(actor: IdentityAuthActor): Promise<Unknow
 }
 
 /** Applies one price to every chosen outlet where the cost of this item is still unknown. */
-export async function fillCost(actor: IdentityAuthActor, input: CostFillInput): Promise<{ filled: number }> {
+export async function fillCost(
+  actor: IdentityAuthActor,
+  input: CostFillInput,
+  /** Item label already read by the caller (a CSV import reads all of them at once). */
+  knownLabel?: string,
+): Promise<{ filled: number }> {
   requireActorPermission(actor, 'inventory.cost_adjust')
   for (const outletId of input.outletIds ?? []) assertOutletInScope(scopeOf(actor), outletId)
   const price = priceOf(input)
@@ -169,7 +174,8 @@ export async function fillCost(actor: IdentityAuthActor, input: CostFillInput): 
     }
 
     // Audit entries go last, after every ledger lock is taken.
-    const label = (await loadSkuLabels(tx, tenantId, [input.skuId])).get(input.skuId) ?? input.skuId
+    const label =
+      knownLabel ?? (await loadSkuLabels(tx, tenantId, [input.skuId])).get(input.skuId) ?? input.skuId
     for (const d of done) {
       await auditInventoryEvent(tx, {
         action: 'cost_fill.posted',
@@ -328,13 +334,18 @@ export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: 
     throw err
   }
 
-  const find = await withTenant(actor.tenantId, (tx) =>
-    loadSkuUnitsByCode(
+  const { find, labels } = await withTenant(actor.tenantId, async (tx) => {
+    const find = await loadSkuUnitsByCode(
       tx,
       actor.tenantId,
       parsed.rows.map((r) => r.cells.sku ?? ''),
-    ),
-  )
+    )
+    const skuIds = parsed.rows.flatMap((r) => {
+      const unit = find(r.cells.sku ?? '', r.cells.unit ?? '')
+      return typeof unit === 'string' ? [] : [unit.skuId]
+    })
+    return { find, labels: await loadSkuLabels(tx, actor.tenantId, [...new Set(skuIds)]) }
+  })
   let filled = 0
   const errors: CsvRowError[] = []
   for (const { rowNumber, cells } of parsed.rows) {
@@ -360,12 +371,11 @@ export async function importCostFillCsv(actor: IdentityAuthActor, input: { csv: 
       continue
     }
     try {
-      const res = await fillCost(actor, {
-        ...unit,
-        unitPrice: price === '' ? null : Number(price),
-        isFree,
-        outletIds: null,
-      })
+      const res = await fillCost(
+        actor,
+        { ...unit, unitPrice: price === '' ? null : Number(price), isFree, outletIds: null },
+        labels.get(unit.skuId),
+      )
       filled += res.filled
     } catch (err) {
       if (!(err instanceof AppError) || !err.message.startsWith('admin.')) throw err

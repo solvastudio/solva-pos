@@ -105,6 +105,24 @@ describe('Recipe / Single-level BOM service integration', () => {
     expect(options.some((o) => o.skuId === f.menuSkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.menu2SkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.ingTrackedSkuId)).toBe(true)
+
+    // Clearing several at once empties each one and records one audit entry per SKU.
+    await clearRecipes(f.catalogActor, { menuSkuIds: [f.menuSkuId, f.menu2SkuId] })
+    expect((await getRecipeForMenuSku(f.catalogActor, f.menuSkuId)).items).toEqual([])
+    const cleared = await withTenant(f.tenantId, async (tx) => {
+      const res = await tx.execute<{ entity_id: string; items: number }>(
+        sql`SELECT entity_id::text AS entity_id, jsonb_array_length(before_data->'items') AS items
+            FROM audit_log WHERE entity_type = 'recipe' ORDER BY chain_seq DESC LIMIT 2`,
+      )
+      return res.rows
+    })
+    expect(cleared).toHaveLength(2)
+    expect(cleared).toEqual(
+      expect.arrayContaining([
+        { entity_id: f.menuSkuId, items: 1 },
+        { entity_id: f.menu2SkuId, items: 0 },
+      ]),
+    )
   })
 
   it('handles dormant RETAIL recipes, ingredientHasDormantRecipe errors, and RETAIL tenant rules', async () => {

@@ -2,7 +2,7 @@ import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { clearRecipesSchema, saveRecipeSchema, type SaveRecipeInput } from '~/lib/contracts'
 import { D, normalizeQty } from '~/lib/kernel'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -21,8 +21,8 @@ import {
   findMenuSkuMeta,
   insertRecipeRows,
   listIngredientOptionRows,
-  listRecipeRowsForMenuSku,
-  softDeleteRecipeRowsForMenuSku,
+  listRecipeRowsForMenuSkus,
+  softDeleteRecipeRowsForMenuSkus,
   type RecipeItemDetailRow,
 } from './recipe.repo'
 
@@ -113,7 +113,7 @@ export async function getRecipeForMenuSku(
     if (!meta) {
       throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
     }
-    const rows = await listRecipeRowsForMenuSku(tx, actor.tenantId, menuSkuId)
+    const rows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [menuSkuId])
     return buildMenuRecipeResult(tx, actor.tenantId, menuSkuId, rows)
   })
 }
@@ -158,17 +158,17 @@ async function replaceRecipe(
     throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
   }
 
-  const beforeRows = await listRecipeRowsForMenuSku(tx, actor.tenantId, parsed.menuSkuId)
+  const beforeRows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [parsed.menuSkuId])
   const normalizedToInsert = validation.normalizedItems.map((item) => ({
     id: newIdFrom(deps),
     ingredientSkuId: item.ingredientSkuId,
     qty: normalizeQty(item.qty),
   }))
 
-  await softDeleteRecipeRowsForMenuSku(
+  await softDeleteRecipeRowsForMenuSkus(
     tx,
     actor.tenantId,
-    parsed.menuSkuId,
+    [parsed.menuSkuId],
     actor.appUserId,
     nowIso,
   )
@@ -183,24 +183,30 @@ async function replaceRecipe(
 
   await appendAudit(
     tx,
-    {
-      actorUserId: actor.appUserId,
-      action: 'recipe.changed',
-      entityType: 'recipe',
-      entityId: parsed.menuSkuId,
-      beforeData: {
-        items: beforeRows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
-      },
-      afterData: {
-        items: normalizedToInsert.map((r) => ({
-          ingredientSkuId: r.ingredientSkuId,
-          qty: r.qty,
-        })),
-      },
-      occurredAt: nowIso,
-    },
+    recipeAuditEntry(actor, parsed.menuSkuId, beforeRows, normalizedToInsert, nowIso),
     { newId: () => newIdFrom(deps), nowIso: () => nowIso },
   )
+}
+
+function recipeAuditEntry(
+  actor: CatalogActor,
+  menuSkuId: string,
+  before: readonly { ingredientSkuId: string; qty: string }[],
+  after: readonly { ingredientSkuId: string; qty: string }[],
+  nowIso: string,
+) {
+  const snapshot = (rows: typeof before) => ({
+    items: rows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
+  })
+  return {
+    actorUserId: actor.appUserId,
+    action: 'recipe.changed',
+    entityType: 'recipe',
+    entityId: menuSkuId,
+    beforeData: snapshot(before),
+    afterData: snapshot(after),
+    occurredAt: nowIso,
+  }
 }
 
 export async function saveRecipe(
@@ -214,7 +220,7 @@ export async function saveRecipe(
 
   return withTenant(actor.tenantId, async (tx) => {
     await replaceRecipe(tx, actor, parsed, nowIso, deps)
-    const afterRows = await listRecipeRowsForMenuSku(tx, actor.tenantId, parsed.menuSkuId)
+    const afterRows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [parsed.menuSkuId])
     return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows)
   })
 }
@@ -229,10 +235,22 @@ export async function clearRecipes(
   const { menuSkuIds } = parseOrThrow(clearRecipesSchema, rawInput, 'Invalid recipe input')
   const nowIso = nowIsoFrom(deps)
 
+  const ids = [...new Set(menuSkuIds)]
+
   await withTenant(actor.tenantId, async (tx) => {
-    for (const menuSkuId of menuSkuIds) {
-      await replaceRecipe(tx, actor, { menuSkuId, items: [] }, nowIso, deps)
+    const existing = await findIngredientSkusMeta(tx, actor.tenantId, ids)
+    if (ids.some((id) => !existing.has(id))) {
+      throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
     }
+    const rows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, ids)
+    await softDeleteRecipeRowsForMenuSkus(tx, actor.tenantId, ids, actor.appUserId, nowIso)
+    await appendAuditBatch(
+      tx,
+      ids.map((id) =>
+        recipeAuditEntry(actor, id, rows.filter((r) => r.menuSkuId === id), [], nowIso),
+      ),
+      { newId: () => newIdFrom(deps), nowIso: () => nowIso },
+    )
   })
 }
 

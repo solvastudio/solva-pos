@@ -117,10 +117,10 @@ export async function findIngredientSkusMeta(
   return map
 }
 
-export async function listRecipeRowsForMenuSku(
+export async function listRecipeRowsForMenuSkus(
   tx: TenantTx,
   tenantId: string,
-  menuSkuId: string,
+  menuSkuIds: readonly string[],
 ): Promise<RecipeItemDetailRow[]> {
   return tx
     .select({
@@ -149,17 +149,17 @@ export async function listRecipeRowsForMenuSku(
     .where(
       and(
         eq(recipeItem.tenantId, tenantId),
-        eq(recipeItem.menuSkuId, menuSkuId),
+        inArray(recipeItem.menuSkuId, [...menuSkuIds]),
         isNull(recipeItem.deletedAt),
       ),
     )
     .orderBy(asc(product.name), asc(sku.skuCode), asc(recipeItem.id))
 }
 
-export async function softDeleteRecipeRowsForMenuSku(
+export async function softDeleteRecipeRowsForMenuSkus(
   tx: TenantTx,
   tenantId: string,
-  menuSkuId: string,
+  menuSkuIds: readonly string[],
   actorUserId: string,
   nowIso: string,
 ): Promise<void> {
@@ -173,7 +173,7 @@ export async function softDeleteRecipeRowsForMenuSku(
     .where(
       and(
         eq(recipeItem.tenantId, tenantId),
-        eq(recipeItem.menuSkuId, menuSkuId),
+        inArray(recipeItem.menuSkuId, [...menuSkuIds]),
         isNull(recipeItem.deletedAt),
       ),
     )
