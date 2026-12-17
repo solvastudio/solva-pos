@@ -4,6 +4,10 @@ import { useTranslation } from 'react-i18next'
 import {
   Button,
   Chip,
+  DataTable,
+  Dialog,
+  Field,
+  IconButton,
   Input,
   PencilLine,
   Plus,
@@ -44,6 +48,14 @@ export function VariantsTab({
     id: string
     value: string
   } | null>(null)
+  const [removing, setRemoving] = useState<{ id: string; value: string } | null>(null)
+  /** Attributes whose "add value" button was pressed with an empty input. */
+  const [emptyAdds, setEmptyAdds] = useState<Record<string, boolean>>({})
+
+  const activeSkuCount = detail.skus.filter((s) => s.isActive).length
+  const removingSkuCount = detail.skuAttributeLinks.filter(
+    (l) => l.attributeValueId === removing?.id,
+  ).length
 
   const skuCodeDirty = detail.skus.some((s) => {
     const draft = skuDrafts[s.id]
@@ -77,11 +89,25 @@ export function VariantsTab({
         <p className="text-body text-ink-soft">{t('admin.catalog.variantModeHint')}</p>
         {canEditMaster ? (
           detail.product.hasVariants ? (
-            <Button type="button" variant="secondary" onClick={() => setConvertSingleOpen(true)}>
-              {t('admin.catalog.convertToSingle')}
-            </Button>
+            <div className="flex flex-col items-start gap-1 sm:items-end">
+              <Button
+                type="button"
+                size="md"
+                variant="secondary"
+                disabled={activeSkuCount !== 1}
+                aria-describedby={activeSkuCount !== 1 ? 'convert-single-reason' : undefined}
+                onClick={() => setConvertSingleOpen(true)}
+              >
+                {t('admin.catalog.convertToSingle')}
+              </Button>
+              {activeSkuCount !== 1 ? (
+                <p id="convert-single-reason" className="text-caption text-ink-muted">
+                  {t('admin.catalog.convertNeedsOneActiveSku', { count: activeSkuCount })}
+                </p>
+              ) : null}
+            </div>
           ) : (
-            <Button type="button" variant="secondary" onClick={() => setConvertOpen(true)}>
+            <Button type="button" size="md" variant="secondary" onClick={() => setConvertOpen(true)}>
               {t('admin.catalog.convertToVariants')}
             </Button>
           )
@@ -114,174 +140,206 @@ export function VariantsTab({
       ) : null}
 
       {detail.attributes.length > 0 ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {detail.attributes.map(({ attribute, values }) => (
-            <div key={attribute.id} className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4">
-              <h3 className="text-h3 font-semibold text-ink">{attribute.name}</h3>
-              <div className="flex flex-wrap gap-2">
-                {values.map((val) => (
-                  <span
-                    key={val.id}
-                    className="inline-flex items-center gap-1 rounded-sm border border-line bg-surface-sunken px-2 py-1 text-body text-ink"
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {detail.attributes.map(({ attribute, values }) => {
+            const inputId = `add-value-${attribute.id}`
+            const draft = newValues[attribute.id] ?? ''
+            const error =
+              emptyAdds[attribute.id] && !draft.trim() ? t('validation.required') : undefined
+            return (
+              <div key={attribute.id} className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">
+                <h3 className="text-h3 font-semibold text-ink">{attribute.name}</h3>
+                <div className="flex flex-wrap gap-2">
+                  {values.map((val) => (
+                    <span
+                      key={val.id}
+                      className="inline-flex items-center rounded-control border border-line bg-surface-sunken pl-3 text-body text-ink"
+                    >
+                      <span className="mr-1">{val.value}</span>
+                      {canEditMaster ? (
+                        <IconButton
+                          label={t('admin.catalog.renameValueAction', { value: val.value })}
+                          icon={<PencilLine className="size-4" />}
+                          disabled={mutate.isPending}
+                          onClick={() => setRenaming({ id: val.id, value: val.value })}
+                        />
+                      ) : null}
+                      {canEditMaster && values.length > 1 ? (
+                        <IconButton
+                          label={`${t('admin.catalog.deleteAction')} ${val.value}`}
+                          icon={<Trash2 className="size-4" />}
+                          variant="danger-ghost"
+                          disabled={mutate.isPending}
+                          onClick={() => setRemoving({ id: val.id, value: val.value })}
+                        />
+                      ) : null}
+                    </span>
+                  ))}
+                </div>
+                {canEditMaster && detail.skus.length < 100 ? (
+                  <Field
+                    label={t('admin.catalog.variantAddValueLabel', { attribute: attribute.name })}
+                    htmlFor={inputId}
+                    error={error}
                   >
-                    {val.value}
-                    {canEditMaster ? (
-                      <button
+                    <div className="flex items-center gap-2">
+                      <Input
+                        id={inputId}
+                        controlSize="md"
+                        className="flex-1"
+                        value={draft}
+                        invalid={Boolean(error)}
+                        aria-describedby={error ? `${inputId}-error` : undefined}
+                        onChange={(e) =>
+                          setNewValues((prev) => ({ ...prev, [attribute.id]: e.target.value }))
+                        }
+                      />
+                      <Button
                         type="button"
-                        aria-label={t('admin.catalog.renameValueAction', {
-                          value: val.value,
-                        })}
-                        disabled={mutate.isPending}
-                        onClick={() => setRenaming({ id: val.id, value: val.value })}
-                        className="ml-1 text-ink-soft hover:text-ink"
-                      >
-                        <PencilLine className="size-3.5" />
-                      </button>
-                    ) : null}
-                    {canEditMaster && values.length > 1 ? (
-                      <button
-                        type="button"
-                        aria-label={`${t('admin.catalog.deleteAction')} ${val.value}`}
-                        disabled={mutate.isPending}
-                        onClick={() =>
+                        size="md"
+                        loading={mutate.isPending}
+                        onClick={() => {
+                          const val = draft.trim()
+                          setEmptyAdds((prev) => ({ ...prev, [attribute.id]: !val }))
+                          if (!val) {
+                            document.getElementById(inputId)?.focus()
+                            return
+                          }
                           mutate.mutate({
                             data: {
-                              action: 'removeValue',
+                              action: 'addValue',
                               productId: detail.product.id,
-                              attributeValueId: val.id,
+                              attributeId: attribute.id,
+                              value: val,
                             },
                           })
-                        }
-                        className="ml-1 text-ink-soft hover:text-danger-ink"
+                          setNewValues((prev) => ({ ...prev, [attribute.id]: '' }))
+                        }}
                       >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    ) : null}
-                  </span>
-                ))}
+                        <Plus className="size-4" />
+                        {t('admin.catalog.variantAddButton')}
+                      </Button>
+                    </div>
+                  </Field>
+                ) : null}
               </div>
-              {canEditMaster && detail.skus.length < 100 ? (
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={newValues[attribute.id] ?? ''}
-                    aria-label={t('admin.catalog.variantAddValueLabel', { attribute: attribute.name })}
-                    onChange={(e) =>
-                      setNewValues((prev) => ({
-                        ...prev,
-                        [attribute.id]: e.target.value,
-                      }))
-                    }
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    loading={mutate.isPending}
-                    onClick={() => {
-                      const val = (newValues[attribute.id] ?? '').trim()
-                      if (!val) return
-                      mutate.mutate({
-                        data: {
-                          action: 'addValue',
-                          productId: detail.product.id,
-                          attributeId: attribute.id,
-                          value: val,
-                        },
-                      })
-                      setNewValues((prev) => ({ ...prev, [attribute.id]: '' }))
-                    }}
-                  >
-                    <Plus className="size-4" />
-                    {t('admin.catalog.variantAddButton')}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          ))}
+            )
+          })}
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-md border border-line bg-surface">
-        <table className="w-full text-left text-body">
-          <thead className="border-b border-line bg-surface-sunken text-caption font-semibold text-ink-soft">
-            <tr>
-              <th className="px-4 py-3">{t('admin.catalog.skuCodeCol')}</th>
-              <th className="px-4 py-3">{t('admin.catalog.variantLabelCol')}</th>
-              <th className="px-4 py-3">{t('admin.catalog.skuStatusCol')}</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {detail.skus.map((s) => {
+      {removing ? (
+        <Dialog
+          open
+          alert
+          size="sm"
+          onOpenChange={(open) => (!open ? setRemoving(null) : undefined)}
+          onOpenAutoFocus={(e) => {
+            // Destructive confirmation: focus starts on Cancel (DESIGN 5.1).
+            e.preventDefault()
+            document.getElementById('remove-value-cancel')?.focus()
+          }}
+          title={t('admin.catalog.removeValueTitle', { value: removing.value })}
+          description={t('admin.catalog.removeValueBody', { count: removingSkuCount })}
+          footer={
+            <>
+              <Button id="remove-value-cancel" size="md" variant="secondary" onClick={() => setRemoving(null)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                size="md"
+                variant="danger"
+                onClick={() => {
+                  mutate.mutate({
+                    data: {
+                      action: 'removeValue',
+                      productId: detail.product.id,
+                      attributeValueId: removing.id,
+                    },
+                  })
+                  setRemoving(null)
+                }}
+              >
+                {t('admin.catalog.removeValueConfirm')}
+              </Button>
+            </>
+          }
+        />
+      ) : null}
+
+      <DataTable
+        caption={t('admin.catalog.tabVariants')}
+        rows={detail.skus}
+        getRowKey={(s) => s.id}
+        // A product holds at most 100 active SKUs, so the editor stays on one page.
+        pageSize={Math.max(100, detail.skus.length)}
+        emptyTitle={t('admin.catalog.tabVariants')}
+        columns={[
+          {
+            id: 'code',
+            header: t('admin.catalog.skuCodeCol'),
+            cell: (s) => {
               const draft = skuDrafts[s.id] ?? s.skuCode
-              return (
-                <tr key={s.id}>
-                  <td className="px-4 py-2">
-                    {canEditMaster && detail.product.hasVariants ? (
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={draft}
-                          aria-label={`${t('admin.catalog.skuCodeCol')} ${s.variantLabel ?? s.skuCode}`}
-                          onChange={(e) =>
-                            setSkuDrafts((prev) => ({
-                              ...prev,
-                              [s.id]: e.target.value,
-                            }))
-                          }
-                        />
-                        {draft !== s.skuCode ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            loading={mutate.isPending}
-                            onClick={() =>
-                              mutate.mutate({
-                                data: {
-                                  action: 'updateSku',
-                                  skuId: s.id,
-                                  skuCode: draft.trim(),
-                                },
-                              })
-                            }
-                          >
-                            {t('common.save')}
-                          </Button>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <span className="font-mono">{s.skuCode}</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-ink">
-                    {s.variantLabel ?? (
-                      <Chip status="base_unit" label={t('admin.catalog.baseUomRowBadge')} />
-                    )}
-                  </td>
-                  <td className="px-4 py-2">
-                    {/* Without variants the status follows the product; only a legacy inactive SKU can be re-enabled. */}
-                    {!detail.product.hasVariants && s.isActive ? (
-                      <span className="text-ink">{t('common.active')}</span>
-                    ) : (
-                      <Switch
-                        label={s.isActive ? t('common.active') : t('common.inactive')}
-                        checked={s.isActive}
-                        disabled={!canEditMaster || mutate.isPending}
-                        onCheckedChange={(checked) =>
-                          mutate.mutate({
-                            data: {
-                              action: 'updateSku',
-                              skuId: s.id,
-                              isActive: checked,
-                            },
-                          })
-                        }
-                      />
-                    )}
-                  </td>
-                </tr>
+              return canEditMaster && detail.product.hasVariants ? (
+                <div className="flex items-center gap-2">
+                  <Input
+                    controlSize="md"
+                    value={draft}
+                    aria-label={`${t('admin.catalog.skuCodeCol')} ${s.variantLabel ?? s.skuCode}`}
+                    onChange={(e) =>
+                      setSkuDrafts((prev) => ({ ...prev, [s.id]: e.target.value }))
+                    }
+                  />
+                  {draft !== s.skuCode ? (
+                    <Button
+                      type="button"
+                      size="md"
+                      loading={mutate.isPending}
+                      onClick={() =>
+                        mutate.mutate({
+                          data: { action: 'updateSku', skuId: s.id, skuCode: draft.trim() },
+                        })
+                      }
+                    >
+                      {t('common.save')}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                <span className="font-mono">{s.skuCode}</span>
               )
-            })}
-          </tbody>
-        </table>
-      </div>
+            },
+          },
+          {
+            id: 'variant',
+            header: t('admin.catalog.variantLabelCol'),
+            cell: (s) =>
+              s.variantLabel ?? (
+                <Chip status="base_unit" label={t('admin.catalog.baseUomRowBadge')} />
+              ),
+          },
+          {
+            id: 'status',
+            header: t('admin.catalog.skuStatusCol'),
+            // Without variants the status follows the product; only a legacy inactive SKU can be re-enabled.
+            cell: (s) =>
+              !detail.product.hasVariants && s.isActive ? (
+                <span className="text-ink">{t('common.active')}</span>
+              ) : (
+                <Switch
+                  label={s.isActive ? t('common.active') : t('common.inactive')}
+                  checked={s.isActive}
+                  disabled={!canEditMaster || mutate.isPending}
+                  onCheckedChange={(checked) =>
+                    mutate.mutate({
+                      data: { action: 'updateSku', skuId: s.id, isActive: checked },
+                    })
+                  }
+                />
+              ),
+          },
+        ]}
+      />
 
       {!detail.product.hasVariants ? (
         <p className="text-caption text-ink-soft">
