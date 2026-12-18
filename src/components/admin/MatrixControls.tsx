@@ -4,6 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { Button, Input, Search, Select, Switch } from '~/components/ui'
 import { categoriesQueryOptions } from '~/queries/catalog.queries'
 
+/** Keeps the search text focused and selected after submit so the next barcode scan replaces it (BR-CAT-056). */
+export function keepSearchSelected(form: HTMLFormElement): void {
+  const input = form.querySelector('input')
+  input?.focus()
+  input?.select()
+}
+
 export interface MatrixFilterBarProps {
   tenantSlug: string
   /** Search text currently in the URL. */
@@ -52,6 +59,7 @@ export function MatrixFilterBar({
         onSubmit={(e) => {
           e.preventDefault()
           onSearch(searchDraft.trim() || undefined)
+          keepSearchSelected(e.currentTarget)
         }}
         className="flex items-center gap-2 md:col-span-2"
       >

@@ -1173,7 +1173,7 @@
         "tooManyRows": "The filtered result exceeds 50,000 rows. Narrow the product filter and try again."
       },
       "categoriesUomsButton": "Categories & UOMs",
-      "searchPlaceholder": "Search product name or code",
+      "searchPlaceholder": "Search name, product code, SKU code, or barcode",
       "categoryFilterLabel": "Category filter",
       "typeFilterLabel": "Type filter",
       "allCategories": "All categories",
@@ -1195,6 +1195,8 @@
       "colActions": "Actions",
       "availabilitySummary": "{{available}}/{{total}} outlets",
       "priceNotSet": "Not set",
+      "matchHint": "Match: {{detail}}",
+      "matchHintInactive": "Inactive",
       "openPriceBadge": "Open price",
       "newTitle": "New Product",
       "editTitle": "Edit Product — {{name}}",
@@ -1423,7 +1425,7 @@
     "prices": {
       "title": "Price Matrix",
       "auditNote": "Price changes apply going forward and are recorded in the audit log.",
-      "searchPlaceholder": "Search product, SKU, or barcode",
+      "searchPlaceholder": "Search name, product code, SKU code, or barcode",
       "onlyMissingLabel": "Only missing default price",
       "copyFromAction": "Copy from outlet…",
       "increasePercentAction": "Increase %",
@@ -1452,7 +1454,7 @@
     "availability": {
       "title": "Outlet Availability",
       "colSelect": "Select",
-      "searchPlaceholder": "Search product name or code",
+      "searchPlaceholder": "Search name, product code, SKU code, or barcode",
       "onlyExceptionsLabel": "Only items with exceptions",
       "bulkAvailable": "Mark available",
       "bulkUnavailable": "Mark unavailable",

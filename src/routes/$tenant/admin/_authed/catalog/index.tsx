@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
+import { keepSearchSelected } from '~/components/admin/MatrixControls'
 import { CatalogExportDialog } from '~/components/admin/catalog/CatalogExportDialog'
 import { CategoryManager } from '~/components/admin/catalog/CategoryManager'
 import { ProductTable } from '~/components/admin/catalog/ProductTable'
@@ -175,6 +176,7 @@ function CatalogListPage() {
           onSubmit={(e) => {
             e.preventDefault()
             updateFilters({ q: searchDraft.trim() || undefined })
+            keepSearchSelected(e.currentTarget)
           }}
           className="flex items-center gap-2 md:col-span-2"
         >

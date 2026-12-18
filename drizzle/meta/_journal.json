@@ -624,6 +624,20 @@
       "when": 1797433909555,
       "tag": "0088_absent_phantom_reporter",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797573562042,
+      "tag": "0089_barcode_key_lowercase",
+      "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797573853529,
+      "tag": "0090_catalog_search_trgm",
+      "breakpoints": true
     }
   ]
 }

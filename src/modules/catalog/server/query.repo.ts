@@ -3,7 +3,9 @@ import { and, count, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import { uuidList, parseSafeBigint, type TenantTx } from '~/server/db'
 import type { ProductType } from '../shared'
 import { chunkArray } from './chunk'
+import { parseCatalogSearch } from '../domain/search-input'
 import { sku, skuUom } from './schema'
+import { productSearchSql, skuUomSearchSql } from './search-condition'
 
 export interface OutletSummary {
   id: string
@@ -108,10 +110,7 @@ export async function queryAdminProductList(
   },
 ): Promise<{ total: number; rows: RawProductSummaryRow[] }> {
   const offset = (params.page - 1) * params.pageSize
-  const like = params.search ? `%${params.search}%` : null
-  const searchCond = like
-    ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like})`
-    : sql`TRUE`
+  const searchCond = productSearchSql(params.tenantId, parseCatalogSearch(params.search))
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const typeCond = params.productType ? sql`p.product_type = ${params.productType}` : sql`TRUE`
   const sellableCond =
@@ -284,16 +283,12 @@ export async function queryPriceMatrixPairs(
   },
 ): Promise<{ total: number; rows: RawPriceMatrixPair[] }> {
   const offset = (params.page - 1) * params.pageSize
-  const like = params.search ? `%${params.search}%` : null
-  const searchCond = like
-    ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like} OR s.sku_code ILIKE ${like} OR EXISTS (
-        SELECT 1 FROM sku_uom_barcode b
-        WHERE b.tenant_id = ${params.tenantId}::uuid
-          AND b.sku_uom_id = su.id
-          AND b.deleted_at IS NULL
-          AND b.barcode ILIKE ${like}
-      ))`
-    : sql`TRUE`
+  const searchCond = skuUomSearchSql(params.tenantId, parseCatalogSearch(params.search), {
+    productName: sql`p.name`,
+    productCode: sql`p.code`,
+    skuCode: sql`s.sku_code`,
+    skuUomId: sql`su.id`,
+  })
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const missingCond = params.onlyMissing
     ? sql`NOT p.is_open_price AND NOT EXISTS (
@@ -418,8 +413,7 @@ export async function queryAvailabilityProductPage(
   },
 ): Promise<{ total: number; rows: RawAvailabilityProductPage[] }> {
   const offset = (params.page - 1) * params.pageSize
-  const like = params.search ? `%${params.search}%` : null
-  const searchCond = like ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like})` : sql`TRUE`
+  const searchCond = productSearchSql(params.tenantId, parseCatalogSearch(params.search))
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const availOutletCond = buildOutletScopeSql(sql`a.outlet_id`, params.scopedOutletIds)
   const exceptionCond = params.onlyExceptions
@@ -510,8 +504,7 @@ export async function queryExportProductIds(
     sellable?: 'YES' | 'NO'
   },
 ): Promise<{ productIds: string[]; rowTotal: number }> {
-  const like = params.search ? `%${params.search}%` : null
-  const searchCond = like ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like})` : sql`TRUE`
+  const searchCond = productSearchSql(params.tenantId, parseCatalogSearch(params.search))
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const typeCond = params.productType ? sql`p.product_type = ${params.productType}` : sql`TRUE`
   const sellableCond = params.sellable

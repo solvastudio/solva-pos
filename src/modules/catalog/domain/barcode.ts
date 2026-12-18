@@ -27,10 +27,31 @@ export function isGtinCandidate(raw: string): boolean {
 }
 
 /**
- * Matching key used for uniqueness and scan lookup: GTIN candidates are left-padded
- * with zeros to 14 digits (GTIN-14); every other code is the trimmed input as-is.
+ * Folds ASCII letters A-Z to a-z and leaves every other character untouched.
+ * ASCII only on purpose: the SQL migration folds with `translate()` over the same 26 letters,
+ * so JavaScript and PostgreSQL always agree (locale-dependent `lower()` could differ).
+ */
+function foldAsciiCase(value: string): string {
+  return value.replace(/[A-Z]/g, (c) => c.toLowerCase())
+}
+
+/**
+ * Matching key used for uniqueness and scan lookup (BR-CAT-026): GTIN candidates are
+ * left-padded with zeros to 14 digits (GTIN-14); every other code is the trimmed input
+ * with ASCII letters folded to lower case, so barcodes are not case sensitive.
  */
 export function barcodeKey(raw: string): string {
+  const value = raw.trim()
+  return isGtinCandidate(value) ? value.padStart(14, '0') : foldAsciiCase(value)
+}
+
+/**
+ * Key as computed before barcodes became case insensitive: same as `barcodeKey` but without
+ * the case folding. Only the POS lookup uses it, to find rows a device pulled before the
+ * re-key migration reached it.
+ * shortcut: transition helper, remove together with its caller in POS `findByBarcode` one release after the re-key migration ships.
+ */
+export function legacyBarcodeKey(raw: string): string {
   const value = raw.trim()
   return isGtinCandidate(value) ? value.padStart(14, '0') : value
 }

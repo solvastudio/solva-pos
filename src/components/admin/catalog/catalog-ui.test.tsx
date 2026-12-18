@@ -103,6 +103,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         availability: { available: 2, total: 3 },
         isActive: true,
         isSellable: true,
+        matched: null,
       },
       {
         id: 'p-not-sellable',
@@ -116,6 +117,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
         availability: { available: 3, total: 3 },
         isActive: true,
         isSellable: false,
+        matched: null,
       },
     ]
 
@@ -126,6 +128,59 @@ describe('catalog admin UI components (jsdom + axe)', () => {
 
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
+  })
+
+  it('ProductTable explains a barcode match under the product code and flags an inactive SKU', async () => {
+    const base: AdminProductListItem = {
+      id: 'p1',
+      code: 'KAOS',
+      name: 'Kaos Polos',
+      categoryId: 'c1',
+      categoryPath: 'Beverages',
+      productType: 'RETAIL',
+      skuCount: 2,
+      priceRange: null,
+      availability: { available: 2, total: 2 },
+      isActive: true,
+      isSellable: true,
+      matched: {
+        skuId: 's2',
+        skuCode: 'KAOS-M',
+        variantLabel: 'M',
+        skuIsActive: false,
+        barcode: 'Kaos-M-001',
+        uomCode: 'pcs',
+      },
+    }
+    await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={[base]} />)
+    expect(screen.getAllByText('Match: KAOS-M · Kaos-M-001 · pcs').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Inactive').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('ProductTable shows no hint when nothing is left to explain', async () => {
+    const row: AdminProductListItem = {
+      id: 'p2',
+      code: 'TOPI',
+      name: 'Topi Rimba',
+      categoryId: 'c1',
+      categoryPath: 'Beverages',
+      productType: 'RETAIL',
+      skuCount: 1,
+      priceRange: null,
+      availability: { available: 1, total: 1 },
+      isActive: true,
+      isSellable: true,
+      matched: {
+        skuId: 's3',
+        skuCode: 'TOPI',
+        variantLabel: null,
+        skuIsActive: true,
+        barcode: null,
+        uomCode: null,
+      },
+    }
+    await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={[row]} />)
+    expect(screen.queryByText(/^Match:/)).toBeNull()
   })
 
   it('links each product to its detail page with a back target', async () => {
@@ -141,6 +196,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       availability: { available: 2, total: 3 },
       isActive: true,
       isSellable: true,
+      matched: null,
     }
     await renderWithRouter(
       <ProductTable sort={null} onSortChange={() => undefined} rows={[row]} loading={false} filtered={false} back="/acme/admin/catalog?page=2" />,
@@ -294,6 +350,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
           productStatuses: { o1: 'AVAILABLE', o2: 'AVAILABLE' },
           skuOverrides: {},
           effectiveCounts: { o1: { available: 1, total: 1 }, o2: { available: 1, total: 1 } },
+          matched: null,
         },
       ],
     }

@@ -181,6 +181,34 @@ describe('pos/data/catalog.repo', () => {
       },
       {
         cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-susu-legacy',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-susu-pcs',
+          barcode: 'LEG-1',
+          barcode_key: 'LEG-1',
+          is_primary: false,
+          sort_order: 2,
+        },
+      },
+      {
+        cycle_id: 'c1',
+        entity: 'sku_uom_barcode',
+        op: 'upsert',
+        id: 'bc-susu-mixed',
+        version: 1,
+        payload: {
+          sku_uom_id: 'su-susu-pcs',
+          barcode: 'Kode-2',
+          barcode_key: barcodeKey('Kode-2'),
+          is_primary: false,
+          sort_order: 3,
+        },
+      },
+      {
+        cycle_id: 'c1',
         entity: 'price_entry',
         op: 'upsert',
         id: 'pe-susu-pcs-def',
@@ -226,6 +254,12 @@ describe('pos/data/catalog.repo', () => {
     expect((await findByBarcode(db, '036000291452'))?.product.id).toBe('p-susu')
     expect((await findByBarcode(db, '0036000291452'))?.product.id).toBe('p-susu')
     expect(await findByBarcode(db, 'unknown')).toBeNull()
+    // Case insensitive: stored as `Kode-2`, key `kode-2`.
+    expect((await findByBarcode(db, 'KODE-2'))?.product.id).toBe('p-susu')
+    expect((await findByBarcode(db, ' kode-2 '))?.product.id).toBe('p-susu')
+    expect((await findByBarcode(db, 'Kode-2'))?.skuUom.uom_id).toBe('u-pcs')
+    // Transition: a row still keyed in its old (unfolded) form is found when scanned in that exact case.
+    expect((await findByBarcode(db, 'LEG-1'))?.product.id).toBe('p-susu')
 
     // Outlet price wins over tenant default for pcs; dus uses default without 12 * pcs multiplication.
     expect(await getPrice(db, 's-susu', 'u-pcs', OUTLET_A)).toEqual({

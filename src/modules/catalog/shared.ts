@@ -301,6 +301,18 @@ export interface OutletSummaryView {
   name: string
 }
 
+/** Why a result row matched the search text, shown as "Cocok: …" (BR-CAT-057). */
+export interface ProductSearchMatch {
+  skuId: string
+  skuCode: string
+  variantLabel: string | null
+  skuIsActive: boolean
+  /** Original spelling of the matched barcode; null when the match came from the SKU code. */
+  barcode: string | null
+  /** Code of the unit that owns the matched barcode; null when the match came from the SKU code. */
+  uomCode: string | null
+}
+
 export interface AdminProductListItem {
   id: string
   code: string
@@ -313,6 +325,8 @@ export interface AdminProductListItem {
   availability: { available: number; total: number }
   isActive: boolean
   isSellable: boolean
+  /** Set only while a search text matches one specific SKU of this product. */
+  matched: ProductSearchMatch | null
 }
 
 export interface AdminProductListResult {
@@ -380,6 +394,8 @@ export interface AvailabilityMatrixRow {
   productStatuses: Record<string, AvailabilityStatus>
   skuOverrides: Record<string, AvailabilityStatus>
   effectiveCounts: Record<string, { available: number; total: number }>
+  /** Set only while a search text matches one specific SKU of this product. */
+  matched: ProductSearchMatch | null
 }
 
 export interface AvailabilityMatrixResult {

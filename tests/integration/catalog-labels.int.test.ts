@@ -157,12 +157,13 @@ describe('catalog label printing query (BR-CAT-033)', () => {
     expect(allRows.map((r) => r.skuCode)).toEqual(['AIR', 'SUSU'])
     expect(allRows.find((r) => r.skuCode === 'AIR')?.barcode).toBeNull()
 
-    // Case 5: barcode prefix search finds SUSU
+    // Case 5: exact barcode search finds SUSU; a barcode prefix no longer matches (BR-CAT-056)
     const susuByBarcode = await listLabelRows(env.owner, {
       outletId: env.outA.id,
-      search: '89910010',
+      search: '8991001000002',
     })
     expect(susuByBarcode.map((r) => r.skuCode)).toEqual(['SUSU'])
+    expect(await listLabelRows(env.owner, { outletId: env.outA.id, search: '89910010' })).toEqual([])
 
     // Case 6: outlet-scoped actor cannot query another outlet
     const scopedActor: CatalogActor = {

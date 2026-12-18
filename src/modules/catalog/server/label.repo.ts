@@ -1,7 +1,9 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, ilike, isNull, or } from 'drizzle-orm'
+import { and, asc, eq, isNull, sql } from 'drizzle-orm'
 import type { TenantTx } from '~/server/db'
+import { parseCatalogSearch } from '../domain/search-input'
 import { product, sku, skuUom, skuUomBarcode, uom } from './schema'
+import { skuUomSearchSql } from './search-condition'
 
 export interface LabelSourceRow {
   skuUomId: string
@@ -20,16 +22,13 @@ export async function listLabelSourceRows(
   tenantId: string,
   params: { search?: string; limit: number },
 ): Promise<LabelSourceRow[]> {
-  // shortcut: % and _ in the search text act as LIKE wildcards; fine for an admin search box.
-  const term = params.search?.trim() ?? ''
-  const searchCond =
-    term.length > 0
-      ? or(
-          ilike(product.name, `%${term}%`),
-          ilike(sku.skuCode, `${term}%`),
-          ilike(skuUomBarcode.barcode, `${term}%`),
-        )
-      : undefined
+  // The text may match any active barcode of the unit; the joined primary barcode below is only for display.
+  const searchCond = skuUomSearchSql(tenantId, parseCatalogSearch(params.search), {
+    productName: sql`${product.name}`,
+    productCode: sql`${product.code}`,
+    skuCode: sql`${sku.skuCode}`,
+    skuUomId: sql`${skuUom.id}`,
+  })
 
   return tx
     .select({
@@ -63,7 +62,7 @@ export async function listLabelSourceRows(
         isNull(product.deletedAt),
         eq(sku.isActive, true),
         eq(product.isActive, true),
-        ...(searchCond ? [searchCond] : []),
+        searchCond,
       ),
     )
     .orderBy(asc(product.name), asc(sku.sortOrder), asc(sku.skuCode), asc(uom.code), asc(skuUom.id))

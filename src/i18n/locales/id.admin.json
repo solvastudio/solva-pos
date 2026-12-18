@@ -1173,7 +1173,7 @@
         "tooManyRows": "Hasil filter melebihi 50.000 baris. Persempit filter produk lalu coba lagi."
       },
       "categoriesUomsButton": "Kategori & Satuan",
-      "searchPlaceholder": "Cari nama atau kode produk",
+      "searchPlaceholder": "Cari nama, kode produk, kode SKU, atau barcode",
       "categoryFilterLabel": "Filter kategori",
       "typeFilterLabel": "Filter tipe",
       "allCategories": "Semua kategori",
@@ -1195,6 +1195,8 @@
       "colActions": "Aksi",
       "availabilitySummary": "{{available}}/{{total}} outlet",
       "priceNotSet": "Belum diatur",
+      "matchHint": "Cocok: {{detail}}",
+      "matchHintInactive": "Nonaktif",
       "openPriceBadge": "Harga bebas",
       "newTitle": "Produk Baru",
       "editTitle": "Ubah Produk — {{name}}",
@@ -1423,7 +1425,7 @@
     "prices": {
       "title": "Matriks Harga",
       "auditNote": "Perubahan harga berlaku ke depan dan tercatat di audit.",
-      "searchPlaceholder": "Cari produk, SKU, atau barcode",
+      "searchPlaceholder": "Cari nama, kode produk, kode SKU, atau barcode",
       "onlyMissingLabel": "Hanya yang belum diatur",
       "copyFromAction": "Salin dari outlet…",
       "increasePercentAction": "Naikkan %",
@@ -1452,7 +1454,7 @@
     "availability": {
       "title": "Ketersediaan Outlet",
       "colSelect": "Pilih",
-      "searchPlaceholder": "Cari nama atau kode produk",
+      "searchPlaceholder": "Cari nama, kode produk, kode SKU, atau barcode",
       "onlyExceptionsLabel": "Hanya yang ada pengecualian",
       "bulkAvailable": "Tandai tersedia",
       "bulkUnavailable": "Tandai tidak tersedia",

@@ -12,6 +12,7 @@ import {
 import { buttonVariants } from '~/components/ui/Button'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import type { AdminProductListItem } from '~/modules/catalog/shared'
+import { SearchMatchHint } from './SearchMatchHint'
 
 export interface ProductTableProps {
   rows: readonly AdminProductListItem[]
@@ -64,6 +65,7 @@ export function ProductTable({
             {r.name}
           </TenantLink>
           <span className="font-mono text-caption text-ink-soft">{r.code}</span>
+          <SearchMatchHint match={r.matched} productCode={r.code} />
         </div>
       ),
     },

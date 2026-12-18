@@ -13,6 +13,7 @@ import {
   type PriceMatrixRow,
   type ProductType,
 } from '../shared'
+import { parseCatalogSearch } from '../domain/search-input'
 import { requireCatalogPermission, requireCatalogView, type CatalogActor } from './auth'
 import {
   listAvailabilityByProductIds,
@@ -30,6 +31,7 @@ import {
   type OutletSummary,
 } from './query.repo'
 import { countRecipeItemsForSkus } from './recipe.repo'
+import { findSearchMatches } from './search-match.repo'
 import { listBarcodesBySkuUomIds, type SkuUomBarcodeRow } from './sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds, type SkuUomRow } from './sku-uom.repo'
 import {
@@ -138,6 +140,12 @@ export async function listAdminProducts(
       scopedOutletIds: outlets.map((o) => o.id),
     })
 
+    const matches = await findSearchMatches(
+      tx,
+      actor.tenantId,
+      rows.map((r) => r.id),
+      parseCatalogSearch(cleanSearch),
+    )
     const totalOutlets = outlets.length
     return {
       items: rows.map((r) => ({
@@ -158,6 +166,7 @@ export async function listAdminProducts(
         },
         isActive: r.isActive,
         isSellable: r.isSellable,
+        matched: matches.get(r.id) ?? null,
       })),
       total,
       page,
@@ -343,6 +352,7 @@ export async function getAvailabilityMatrix(
     })
 
     const productIds = productRows.map((p) => p.productId)
+    const matches = await findSearchMatches(tx, actor.tenantId, productIds, parseCatalogSearch(cleanSearch))
     const allSkus = await listSkusByProductIds(tx, actor.tenantId, productIds)
     const allAvail = await listAvailabilityByProductIds(tx, actor.tenantId, productIds)
 
@@ -388,6 +398,7 @@ export async function getAvailabilityMatrix(
         productStatuses,
         skuOverrides,
         effectiveCounts,
+        matched: matches.get(p.productId) ?? null,
       }
     })
 

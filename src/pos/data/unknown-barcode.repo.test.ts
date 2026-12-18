@@ -63,6 +63,16 @@ describe('pos/data/unknown-barcode.repo', () => {
     })
   })
 
+  it('merges barcodes that differ only by letter case and keeps the latest spelling', async () => {
+    const db = await openTenantDb(T)
+    await recordUnknownBarcode(db, { barcode: 'Ab-9', outletId: OUTLET, nowIso: '2026-12-03T08:00:00.000Z' })
+    await recordUnknownBarcode(db, { barcode: 'AB-9', outletId: OUTLET, nowIso: '2026-12-03T08:01:00.000Z' })
+
+    const rows = await db.unknown_barcode_local.toArray()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({ barcode_key: 'ab-9', barcode: 'AB-9', count: 2 })
+  })
+
   it('caps distinct entries at 200 while still incrementing existing keys', async () => {
     const db = await openTenantDb(T)
     for (let i = 1; i <= 200; i += 1) {
@@ -84,7 +94,7 @@ describe('pos/data/unknown-barcode.repo', () => {
     })
 
     expect(await db.unknown_barcode_local.count()).toBe(200)
-    expect((await db.unknown_barcode_local.get('LOCAL-1'))?.count).toBe(2)
+    expect((await db.unknown_barcode_local.get('local-1'))?.count).toBe(2)
   })
 
   it('opens the 24h window on first call, flushes after 24h or 50 waiting, and skips when not due', async () => {

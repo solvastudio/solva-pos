@@ -2,6 +2,7 @@ import Dexie from 'dexie'
 import { toMoney } from '~/lib/kernel'
 import {
   barcodeKey,
+  legacyBarcodeKey,
   resolvePrice,
   type PriceEntryLike,
   type PriceResolution,
@@ -26,8 +27,11 @@ export interface CatalogProductEntry {
 }
 
 /**
- * Looks up a SKU + product by barcode through the GTIN matching key (BR-CAT-026):
- * `036000291452` and `0036000291452` find the same row. The index is not unique (EC-138).
+ * Looks up a SKU + product by barcode through the matching key (BR-CAT-026): GTIN forms
+ * `036000291452` and `0036000291452` find the same row, and letter case is ignored.
+ * The index is not unique (EC-138).
+ * shortcut: also tries the pre-folding key so rows a device pulled before the re-key migration still
+ * match when scanned in their stored case; remove `legacyBarcodeKey` here one release after that migration ships.
  */
 export async function findByBarcode(
   db: SolvaDb,
@@ -38,7 +42,8 @@ export async function findByBarcode(
     return null
   }
 
-  const candidates = await db.sku_uom_barcode.where('barcode_key').equals(barcodeKey(trimmed)).toArray()
+  const keys = [...new Set([barcodeKey(trimmed), legacyBarcodeKey(trimmed)])]
+  const candidates = await db.sku_uom_barcode.where('barcode_key').anyOf(keys).toArray()
   const hit = candidates.find((row) => !row.deleted_at)
   if (!hit) {
     return null

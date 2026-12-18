@@ -54,6 +54,16 @@ describe('planBarcodeReplace (BR-CAT-035)', () => {
     expect(p.unchanged).toBe(1)
   })
 
+  it('treats a barcode that differs only by letter case as the same and keeps the stored spelling', () => {
+    const existing = [{ id: 'k', barcode: 'AB-1', barcodeKey: 'ab-1', isPrimary: true, sortOrder: 0 }]
+    const p = planBarcodeReplace(existing, ['ab-1'])
+    expect(p.toAdd).toEqual([])
+    expect(p.toRemove).toEqual([])
+    expect(p.primaryOn).toBeNull()
+    expect(p.primaryOff).toEqual([])
+    expect(p.unchanged).toBe(1)
+  })
+
   it('a new first barcode becomes primary and the old primary is unset', () => {
     const existing = [row('a', '8991001000002', true, 0)]
     const p = planBarcodeReplace(existing, ['8991001000019', '8991001000002'])

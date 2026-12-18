@@ -1,3 +1,4 @@
+import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   barcodeKey,
@@ -7,6 +8,7 @@ import {
   hasValidGtinCheckDigit,
   isGtinCandidate,
   isScaleReservedPrefix,
+  legacyBarcodeKey,
 } from './barcode'
 
 describe('barcodeKey (BR-CAT-026)', () => {
@@ -17,15 +19,39 @@ describe('barcodeKey (BR-CAT-026)', () => {
     ['4006381333931', '04006381333931'],
     ['10614141000415', '10614141000415'],
     ['12345', '12345'],
-    ['ABC-123', 'ABC-123'],
+    ['ABC-123', 'abc-123'],
     ['123456789012345', '123456789012345'],
-    ['  KODE 01  ', 'KODE 01'],
+    ['  KODE 01  ', 'kode 01'],
+    ['ab-1', 'ab-1'],
+    ['Kode-2', 'kode-2'],
+    ['É-1', 'É-1'],
   ])('%s -> %s', (raw, key) => {
     expect(barcodeKey(raw)).toBe(key)
   })
 
   it('treats UPC-A and the same EAN-13 with a leading zero as one key', () => {
     expect(barcodeKey('036000291452')).toBe(barcodeKey('0036000291452'))
+  })
+
+  it('treats codes that differ only by ASCII letter case as one key', () => {
+    expect(barcodeKey('AB-1')).toBe(barcodeKey('ab-1'))
+    expect(barcodeKey(' Ab-1 ')).toBe('ab-1')
+  })
+
+  it('is idempotent', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 64 }), (raw) => {
+        expect(barcodeKey(barcodeKey(raw))).toBe(barcodeKey(raw))
+      }),
+    )
+  })
+
+  it('never changes digit-only keys other than by padding', () => {
+    fc.assert(
+      fc.property(fc.stringMatching(/^[0-9]{1,20}$/), (raw) => {
+        expect(barcodeKey(raw)).toBe(isGtinCandidate(raw) ? raw.padStart(14, '0') : raw)
+      }),
+    )
   })
 })
 
@@ -104,5 +130,21 @@ describe('barcodeWarnings', () => {
     expect(barcodeWarnings('2100000000012')).toEqual(['SCALE_PREFIX_RESERVED'])
     expect(barcodeWarnings('2100000000013')).toEqual(['CHECK_DIGIT_INVALID', 'SCALE_PREFIX_RESERVED'])
     expect(barcodeWarnings('KODE-INTERNAL')).toEqual([])
+  })
+})
+
+describe('legacyBarcodeKey', () => {
+  it('matches the old behaviour: GTIN padding without case folding', () => {
+    expect(legacyBarcodeKey('036000291452')).toBe('00036000291452')
+    expect(legacyBarcodeKey('ABC-123')).toBe('ABC-123')
+    expect(legacyBarcodeKey('  KODE 01  ')).toBe('KODE 01')
+  })
+
+  it('differs from barcodeKey only by letter case', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 64 }), (raw) => {
+        expect(barcodeKey(raw)).toBe(legacyBarcodeKey(raw).replace(/[A-Z]/g, (c) => c.toLowerCase()))
+      }),
+    )
   })
 })

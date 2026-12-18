@@ -23,6 +23,7 @@ import {
   type AvailabilityMatrixResult,
   type AvailabilityStatus,
 } from '~/modules/catalog/shared'
+import { SearchMatchHint } from '~/components/admin/catalog/SearchMatchHint'
 import { qk } from '~/queries/keys'
 
 export interface AvailabilityMatrixProps {
@@ -383,6 +384,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
                       <div className="flex flex-col gap-1">
                         <span className="font-medium text-ink">{r.productName}</span>
                         <span className="font-mono text-caption text-ink-soft">{r.productCode}</span>
+                        <SearchMatchHint match={r.matched} productCode={r.productCode} />
                         {r.skus.length > 1 ? (
                           <button
                             type="button"
