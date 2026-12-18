@@ -23,11 +23,13 @@ export * from './domain/product-code'
 export * from './domain/recipe'
 export * from './domain/search-tokens'
 export * from './domain/sku-code'
+export * from './domain/sku-picker-search'
 export * from './domain/uom-factor'
 export * from './domain/variants'
 import type { CsvKind, ImportMode } from './domain/csv-columns'
 import type { AttributeValueRenamePlan, SkuCodeRenamePlan } from './domain/sku-code'
 import { BARCODE_MAX_LENGTH } from './domain/barcode'
+import { SKU_PICKER_BY_IDS_MAX, SKU_PICKER_MAX_OFFSET } from './domain/sku-picker-search'
 
 export const createCategorySchema = z.object({
   parentId: z.string().uuid().nullable().optional(),
@@ -552,6 +554,7 @@ export interface ModifierIngredientView {
   ingredientSkuId: string
   ingredientSkuCode: string
   ingredientProductName: string
+  ingredientVariantLabel: string | null
   uomCode: string
   adjustType: 'ADD' | 'REDUCE' | 'REMOVE'
   qty: string | null
@@ -610,6 +613,7 @@ export interface RecipeItemView {
   ingredientSkuId: string
   ingredientSkuCode: string
   ingredientProductName: string
+  ingredientVariantLabel: string | null
   ingredientTrackStock: boolean
   uomCode: string
   qty: string
@@ -617,16 +621,61 @@ export interface RecipeItemView {
   estimatedLineCost: number | null
 }
 
-export interface IngredientOptionView {
+/** One unit of a SKU in a picker row; `factor` is the canonical decimal string of the conversion factor. */
+export interface SkuPickerUom {
+  uomId: string
+  uomCode: string
+  factor: string
+  isBase: boolean
+}
+
+/** One row of the SKU picker dialog (BR-CAT-058). */
+export interface SkuPickerOption {
   skuId: string
   skuCode: string
+  /** Variant text such as "L / Abu"; null for a product without variants. */
+  variantLabel: string | null
   productId: string
   productName: string
   productType: ProductType
   trackStock: boolean
-  uomCode: string
+  taxable: boolean
+  baseUomId: string
+  baseUomCode: string
+  /** Active units of the SKU, base unit first. */
+  uoms: SkuPickerUom[]
   hasDormantRecipe: boolean
 }
+
+/** One page of picker results. */
+export interface SkuPickerPage {
+  items: SkuPickerOption[]
+  /** True when at least one more row exists after this page. */
+  hasMore: boolean
+  /** SKU that owns the barcode equal to the search text, only when that SKU is in `items`; else null. */
+  exactSkuId: string | null
+}
+
+/** Input shared by every picker search server function. */
+export const skuPickerSearchInputSchema = z.object({
+  search: z.string().max(200).optional(),
+  offset: z.number().int().min(0).max(SKU_PICKER_MAX_OFFSET).optional(),
+})
+
+/** Ingredient search (recipe and modifier pickers); `excludeMenuSkuId` hides the menu SKU being edited. */
+export const ingredientPickerSearchInputSchema = skuPickerSearchInputSchema.extend({
+  excludeMenuSkuId: z.string().uuid().optional(),
+})
+
+/** Stock document search: `STOCK` = SKUs that may hold stock, `MENU` = F&B menu SKUs (waste-from-menu). */
+export const stockPickerSearchInputSchema = skuPickerSearchInputSchema.extend({
+  kind: z.enum(['STOCK', 'MENU']),
+})
+
+/** Fetch picker rows for known SKU ids (lines already on a form). */
+export const skuOptionsByIdsInputSchema = z.object({
+  skuIds: z.array(z.string().uuid()).max(SKU_PICKER_BY_IDS_MAX),
+})
 
 export interface MenuRecipeResult {
   menuSkuId: string

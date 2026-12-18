@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
+import { pickSkuSingle } from '../../../../tests/helpers/pick-sku'
 import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { TransferForm } from './TransferForm'
 
@@ -20,21 +21,35 @@ const { optionsMock, destinationsMock, lookupMock, saveDraftMock } = vi.hoisted(
 }))
 
 vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  listTransferDestinationsFn: destinationsMock,
-  listSkuOptionsFn: async () => [
-    {
-      skuId: 'sku-1',
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: 'u-pcs',
-      baseUomCode: 'pcs',
-      uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-  lookupStockBarcodeFn: lookupMock,
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  return {
+    listTransferDestinationsFn: destinationsMock,
+    lookupStockBarcodeFn: lookupMock,
+    ...makeStockSkuFns([
+      {
+        skuId: 'sku-1',
+        skuCode: 'SUSU',
+        productName: 'Susu UHT',
+        productType: 'RETAIL',
+        baseUomId: 'u-pcs',
+        baseUomCode: 'pcs',
+        taxable: true,
+        uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
+      },
+      {
+        skuId: 'sku-menu',
+        skuCode: 'NASI',
+        productName: 'Nasi Goreng',
+        productType: 'MENU_FNB',
+        baseUomId: 'u-pcs',
+        baseUomCode: 'pcs',
+        taxable: true,
+        uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
+      },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   saveTransferDraftFn: saveDraftMock,
 }))
@@ -106,8 +121,7 @@ describe('TransferForm', () => {
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
     await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
 
     await changeLocale('id-ID')
     fireEvent.change(await screen.findByLabelText('Qty'), { target: { value: '2,5' } })
@@ -131,12 +145,33 @@ describe('TransferForm', () => {
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
     await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '3' } })
 
     await user.click(screen.getByRole('button', { name: 'Save draft' }))
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith({ id: 'trf-draft-1', docNo: 'DRAFT' }))
     expect(screen.queryByRole('button', { name: 'Send transfer' })).toBeNull()
+  })
+
+  it('rejects a scanned menu SKU', async () => {
+    lookupMock.mockResolvedValue({ skuId: 'sku-menu', uomId: 'u-pcs', uomCode: 'pcs', isBase: true })
+    await renderForm()
+
+    const scan = screen.getByLabelText('Scan or type a barcode')
+    fireEvent.change(scan, { target: { value: '8991001000002' } })
+    fireEvent.keyDown(scan, { key: 'Enter' })
+
+    expect(await screen.findByText(/cannot be picked in this document/)).toBeTruthy()
+    expect(screen.queryByText('Unit: pcs')).toBeNull()
+  })
+
+  it('replaces the item with the picker and offers only stock SKUs', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.click(screen.getByRole('button', { name: 'Item' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose item' })
+    expect(await within(dialog).findByText('Susu UHT')).toBeTruthy()
+    expect(within(dialog).queryByText('Nasi Goreng')).toBeNull()
   })
 })

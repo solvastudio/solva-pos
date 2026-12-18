@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Button,
@@ -14,17 +14,21 @@ import {
   Trash2,
   useToast,
 } from '~/components/ui'
+import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
 import { createModifierFn, updateModifierFn } from '~/functions/catalog/modifier.fn'
+import { searchIngredientOptionsFn } from '~/functions/catalog/recipe.fn'
 import type { ModifierAdjustType } from '~/lib/contracts'
-import type { IngredientOptionView, ModifierView } from '~/modules/catalog/shared'
+import type { ModifierView, SkuPickerOption } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
-import { IngredientPicker } from './IngredientPicker'
 
 interface DraftIngredient {
   ingredientSkuId: string
   adjustType: ModifierAdjustType
   qty: string
 }
+
+/** Which picker is open: adding rows, or replacing the ingredient of one row. */
+type PickerTarget = { kind: 'add' } | { kind: 'replace'; index: number }
 
 export interface ModifierDialogProps {
   open: boolean
@@ -33,7 +37,6 @@ export interface ModifierDialogProps {
   productId: string
   groupId: string
   editing: ModifierView | null
-  ingredientOptions: readonly IngredientOptionView[]
 }
 
 export function ModifierDialog({
@@ -43,7 +46,6 @@ export function ModifierDialog({
   productId,
   groupId,
   editing,
-  ingredientOptions,
 }: ModifierDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -55,6 +57,9 @@ export function ModifierDialog({
   const [isActive, setIsActive] = useState(true)
   const [ingredients, setIngredients] = useState<DraftIngredient[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [picker, setPicker] = useState<PickerTarget | null>(null)
+  // Display data of ingredients picked in this session (saved ones come from `editing`).
+  const [pickedMeta, setPickedMeta] = useState<Map<string, SkuPickerOption>>(() => new Map())
 
   useEffect(() => {
     if (!open) return
@@ -78,7 +83,48 @@ export function ModifierDialog({
       setIngredients([])
     }
     setErrorMsg(null)
+    setPicker(null)
+    setPickedMeta(new Map())
   }, [open, editing])
+
+  const metaBySkuId = useMemo(() => {
+    const map = new Map<string, { label: string }>()
+    for (const i of editing?.ingredients ?? []) {
+      map.set(i.ingredientSkuId, {
+        label: `${i.ingredientVariantLabel ? `${i.ingredientProductName} — ${i.ingredientVariantLabel}` : i.ingredientProductName} (${i.ingredientSkuCode}) — ${i.uomCode}`,
+      })
+    }
+    for (const p of pickedMeta.values()) {
+      const name = p.variantLabel ? `${p.productName} — ${p.variantLabel}` : p.productName
+      map.set(p.skuId, { label: `${name} (${p.skuCode}) — ${p.baseUomCode}` })
+    }
+    return map
+  }, [editing, pickedMeta])
+
+  const usedSkuIds = useMemo(() => new Set(ingredients.map((i) => i.ingredientSkuId)), [ingredients])
+
+  function applyPicked(picked: SkuPickerOption[]) {
+    if (!picker || picked.length === 0) return
+    setPickedMeta((prev) => {
+      const next = new Map(prev)
+      for (const p of picked) next.set(p.skuId, p)
+      return next
+    })
+    if (picker.kind === 'replace') {
+      const skuId = picked[0]!.skuId
+      setIngredients((prev) => prev.map((item, i) => (i === picker.index ? { ...item, ingredientSkuId: skuId } : item)))
+      return
+    }
+    setIngredients((prev) => {
+      const used = new Set(prev.map((i) => i.ingredientSkuId))
+      return [
+        ...prev,
+        ...picked
+          .filter((p) => !used.has(p.skuId))
+          .map((p) => ({ ingredientSkuId: p.skuId, adjustType: 'ADD' as ModifierAdjustType, qty: '1' })),
+      ]
+    })
+  }
 
   const saveMut = useMutation({
     retry: 0,
@@ -136,6 +182,7 @@ export function ModifierDialog({
   })
 
   return (
+    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
@@ -202,22 +249,7 @@ export function ModifierDialog({
             <span className="text-body font-medium text-ink">
               {t('admin.modifier.ingredientsTitle')}
             </span>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={ingredientOptions.length === 0}
-              onClick={() =>
-                setIngredients((prev) => [
-                  ...prev,
-                  {
-                    ingredientSkuId: ingredientOptions[0]?.skuId ?? '',
-                    adjustType: 'ADD',
-                    qty: '1',
-                  },
-                ])
-              }
-            >
+            <Button type="button" variant="secondary" size="sm" onClick={() => setPicker({ kind: 'add' })}>
               <Plus className="size-4" aria-hidden="true" />
               <span>{t('admin.modifier.addIngredientButton')}</span>
             </Button>
@@ -225,17 +257,18 @@ export function ModifierDialog({
 
           {ingredients.map((row, idx) => (
             <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-12 md:items-center">
-              <div className="md:col-span-5">
-                <IngredientPicker
-                  ariaLabel={t('admin.recipe.selectIngredient')}
-                  options={ingredientOptions}
-                  value={row.ingredientSkuId}
-                  onValueChange={(skuId) =>
-                    setIngredients((prev) =>
-                      prev.map((item, i) => (i === idx ? { ...item, ingredientSkuId: skuId } : item)),
-                    )
-                  }
-                />
+              <div className="flex flex-wrap items-center gap-2 md:col-span-5">
+                <span className="min-w-0 break-words text-body text-ink">
+                  {metaBySkuId.get(row.ingredientSkuId)?.label ?? row.ingredientSkuId}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPicker({ kind: 'replace', index: idx })}
+                >
+                  {t('admin.skuPicker.changeItem')}
+                </Button>
               </div>
               <div className="md:col-span-4">
                 <Select
@@ -303,5 +336,20 @@ export function ModifierDialog({
         </div>
       </form>
     </Dialog>
+
+      <SkuPickerDialog
+        open={picker !== null}
+        onOpenChange={(next) => {
+          if (!next) setPicker(null)
+        }}
+        title={picker?.kind === 'replace' ? t('admin.skuPicker.titleReplace') : t('admin.skuPicker.titleIngredient')}
+        mode={picker?.kind === 'replace' ? 'single' : 'multi'}
+        queryKey={qk.ingredientSearch(tenantSlug)}
+        fetchPage={({ search, offset }) => searchIngredientOptionsFn({ data: { search, offset } })}
+        takenSkuIds={usedSkuIds}
+        lockTaken
+        onConfirm={applyPicked}
+      />
+    </>
   )
 }

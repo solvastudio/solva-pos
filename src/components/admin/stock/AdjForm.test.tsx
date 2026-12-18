@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickSkuSingle, pickSkusMulti } from '../../../../tests/helpers/pick-sku'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import type { BusinessType } from '~/lib/business-type'
@@ -12,10 +13,14 @@ import { AdjForm } from './AdjForm'
 
 const OUTLET_A = { id: '00000000-0000-4000-8000-000000000021', code: 'OUT01', name: 'Outlet A' }
 const SKU_MILK = '00000000-0000-4000-8000-000000000001'
-const SKU_MENU = '00000000-0000-4000-8000-000000000003'
 const UOM_ID = '00000000-0000-4000-8000-000000000011'
 
-const { previewMenuWasteMock, saveAdjMock, previewAdjMock, postAdjMock, cancelDocMock } = vi.hoisted(() => ({
+const { previewMenuWasteMock, saveAdjMock, previewAdjMock, postAdjMock, cancelDocMock, lookupMock, SKU_MILK_H, SKU_SUGAR_H, SKU_MENU_H, UOM_ID_H } = vi.hoisted(() => ({
+  lookupMock: vi.fn(async (_arg?: unknown) => null as unknown),
+  SKU_MILK_H: '00000000-0000-4000-8000-000000000001',
+  SKU_SUGAR_H: '00000000-0000-4000-8000-000000000004',
+  SKU_MENU_H: '00000000-0000-4000-8000-000000000003',
+  UOM_ID_H: '00000000-0000-4000-8000-000000000011',
   previewMenuWasteMock: vi.fn(async (_arg?: unknown) => ({
     ok: true as const,
     data: [{ skuId: '00000000-0000-4000-8000-000000000001', uomId: '00000000-0000-4000-8000-000000000011', uomCode: 'pcs', qty: '300' }],
@@ -47,31 +52,19 @@ const { previewMenuWasteMock, saveAdjMock, previewAdjMock, postAdjMock, cancelDo
 vi.mock('~/functions/identity/org.fn', () => ({
   listOutletOptionsFn: async () => [OUTLET_A],
 }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  lookupStockBarcodeFn: vi.fn(async () => null),
-  listSkuOptionsFn: async () => [
-    {
-      skuId: SKU_MILK,
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: UOM_ID,
-      baseUomCode: 'pcs',
-      taxable: true,
-      uoms: [{ uomId: UOM_ID, uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-    {
-      skuId: SKU_MENU,
-      skuCode: 'KOPI',
-      productName: 'Kopi Aren',
-      productType: 'MENU_FNB' as const,
-      baseUomId: UOM_ID,
-      baseUomCode: 'pcs',
-      taxable: true,
-      uoms: [{ uomId: UOM_ID, uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  const uoms = [{ uomId: UOM_ID_H, uomCode: 'pcs', factor: '1', isBase: true }]
+  const base = { productType: 'RETAIL' as const, baseUomId: UOM_ID_H, baseUomCode: 'pcs', taxable: true, uoms }
+  return {
+    lookupStockBarcodeFn: lookupMock,
+    ...makeStockSkuFns([
+      { ...base, skuId: SKU_MILK_H, skuCode: 'SUSU', productName: 'Susu UHT' },
+      { ...base, skuId: SKU_SUGAR_H, skuCode: 'GULA', productName: 'Gula Pasir' },
+      { ...base, skuId: SKU_MENU_H, skuCode: 'KOPI', productName: 'Kopi Aren', productType: 'MENU_FNB' as const },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   cancelStockDocDraftFn: cancelDocMock,
   saveAdjDraftFn: saveAdjMock,
@@ -109,6 +102,8 @@ async function renderForm(
 }
 
 beforeEach(async () => {
+  lookupMock.mockReset()
+  lookupMock.mockResolvedValue(null)
   previewMenuWasteMock.mockClear()
   saveAdjMock.mockClear()
   previewAdjMock.mockClear()
@@ -143,6 +138,7 @@ describe('AdjForm', () => {
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
 
     await user.click(screen.getByRole('button', { name: 'Discard menu item' }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Menu item' }), 'Kopi Aren', 'Choose a menu item')
     fireEvent.change(screen.getByLabelText('Portions'), { target: { value: '2' } })
     await user.click(screen.getByRole('button', { name: 'Add ingredients' }))
 
@@ -212,6 +208,44 @@ describe('AdjForm', () => {
       }),
     )
     await waitFor(() => expect(onCanceled).toHaveBeenCalledTimes(1))
+  })
+
+  it('adds several items at once with Add items, filling the empty line first', async () => {
+    const user = userEvent.setup()
+    await renderForm({ businessType: 'RETAIL' })
+
+    expect(screen.getAllByRole('button', { name: 'Item' })).toHaveLength(1)
+    await pickSkusMulti(user, screen.getByRole('button', { name: 'Add items' }), ['Susu UHT', 'Gula Pasir'], 'Choose items')
+
+    const items = screen.getAllByRole('button', { name: 'Item' })
+    expect(items).toHaveLength(2)
+    expect(items[0]!.textContent).toContain('Susu UHT')
+    expect(items[1]!.textContent).toContain('Gula Pasir')
+  })
+
+  it('changes the item of a line with the single picker', async () => {
+    const user = userEvent.setup()
+    await renderForm({ businessType: 'RETAIL' })
+
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
+    expect(screen.getByRole('button', { name: 'Item' }).textContent).toContain('Susu UHT')
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Gula Pasir', 'Change item')
+    expect(screen.getByRole('button', { name: 'Item' }).textContent).toContain('Gula Pasir')
+  })
+
+  it('fetches the scanned SKU by id and rejects menu SKUs', async () => {
+    const user = userEvent.setup()
+    await renderForm({ businessType: 'BOTH' })
+    const scan = screen.getByLabelText('Scan or type a barcode')
+
+    lookupMock.mockResolvedValueOnce({ skuId: SKU_MILK_H, uomId: UOM_ID_H, uomCode: 'pcs', isBase: true })
+    await user.type(scan, '8999999999991{Enter}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Item' }).textContent).toContain('Susu UHT'))
+
+    lookupMock.mockResolvedValueOnce({ skuId: SKU_MENU_H, uomId: UOM_ID_H, uomCode: 'pcs', isBase: true })
+    await user.type(scan, '8999999999992{Enter}')
+    expect(await screen.findByText(/cannot be picked in this document/)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Item' })).toHaveLength(1)
   })
 
   it('keeps the item of a draft line whose SKU was deactivated', async () => {

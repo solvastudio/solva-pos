@@ -3,10 +3,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickSkuSingle } from '../../../../tests/helpers/pick-sku'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
-import { stockSkuOptionsQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
+import { stockSkusByIdsQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
 import { fromGrDetail } from './gr-form-state'
 import { GrFormPage } from './GrFormPage'
 
@@ -36,23 +37,27 @@ const { optionsMock, suppliersMock, outletCtxMock, saveDraftMock, postGrMock, ca
 }))
 
 vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  getGrOutletContextFn: outletCtxMock,
-  listSuppliersFn: suppliersMock,
-  listSkuOptionsFn: async () => [
-    {
-      skuId: '00000000-0000-4000-8000-000000000001',
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: '00000000-0000-4000-8000-000000000011',
-      baseUomCode: 'pcs',
-      taxable: true,
-      uoms: [{ uomId: '00000000-0000-4000-8000-000000000011', uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-  lookupStockBarcodeFn: async () => null,
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  const PCS = '00000000-0000-4000-8000-000000000011'
+  return {
+    getGrOutletContextFn: outletCtxMock,
+    listSuppliersFn: suppliersMock,
+    lookupStockBarcodeFn: async () => null,
+    ...makeStockSkuFns([
+      {
+        skuId: '00000000-0000-4000-8000-000000000001',
+        skuCode: 'SUSU',
+        productName: 'Susu UHT',
+        productType: 'RETAIL',
+        baseUomId: PCS,
+        baseUomCode: 'pcs',
+        taxable: true,
+        uoms: [{ uomId: PCS, uomCode: 'pcs', factor: '1', isBase: true }],
+      },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   cancelStockDocDraftFn: cancelDocMock,
   postGrFn: postGrMock,
@@ -107,7 +112,9 @@ async function renderFormPage(
   })
   if (props.copyDetail) {
     await Promise.all([
-      client.ensureQueryData(stockSkuOptionsQueryOptions('acme')),
+      client.ensureQueryData(
+        stockSkusByIdsQueryOptions('acme', [...new Set(props.copyDetail.lines.map((l) => l.skuId))]),
+      ),
       client.ensureQueryData(stockSuppliersQueryOptions('acme', true)),
     ])
   }
@@ -155,8 +162,7 @@ describe('GrFormPage', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '2' } })
     await user.click(screen.getByRole('button', { name: 'Save draft' }))
 
@@ -247,7 +253,7 @@ describe('GrFormPage', () => {
 
     expect(((await screen.findByLabelText('Invoice no.')) as HTMLInputElement).value).toBe('')
     expect((screen.getByLabelText('Note') as HTMLInputElement).value).toBe('')
-    expect(screen.getAllByRole('combobox', { name: 'Item' })[0]!.textContent).toContain('Susu UHT')
+    expect(screen.getAllByRole('button', { name: 'Item' })[0]!.textContent).toContain('Susu UHT')
     expect(await screen.findByText(/1 line\(s\) skipped because the product is inactive\./)).toBeTruthy()
   })
 })

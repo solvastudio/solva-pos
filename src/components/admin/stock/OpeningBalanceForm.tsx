@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { TenantLink } from '~/components/layout/TenantLink'
@@ -18,22 +18,26 @@ import {
   useToast,
 } from '~/components/ui'
 import { parseOpeningCsvFn, postOpeningFn, previewOpeningFn } from '~/functions/inventory/stock-write.fn'
+import { StockSkuPicker } from './StockSkuPicker'
+import type { SkuPickerOption } from '~/modules/catalog/shared'
 import { useLang } from '~/hooks/use-lang'
 import { toCsv } from '~/lib/format/csv'
 import { cmpQty, formatMoney, formatQtyText, parseQty, proRate } from '~/lib/kernel'
 import { runtimeIdGenerator } from '~/lib/runtime-id'
 import type { CsvRowError, OpeningPreview, OpeningPreviewLine } from '~/modules/inventory/public'
+import { SkuPickButton } from '~/components/admin/SkuPickButton'
 import {
+  formatSkuLabel,
   parseMoneyInput,
-  skuSelectOptions,
   unwrapAction,
   useFormIssues,
+  useKnownSkus,
   useOutletOptions,
-  useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
   type FormIssue,
 } from './stock-shared'
+import { fillOrAppendLines } from './fill-or-append-lines'
 
 export interface OpeningFormLine {
   key: string
@@ -48,6 +52,26 @@ export function emptyOpeningLine(): OpeningFormLine {
   return { key: runtimeIdGenerator.newId(), skuId: '', uomId: '', physicalQty: '', unitPrice: '', isFree: false }
 }
 
+/** Server limit of lines in one opening balance. */
+export const OPENING_MAX_LINES = 200
+
+/**
+ * Adds one line per picked SKU in its base unit. Empty lines (no SKU, no quantity) are filled first, the
+ * rest are appended.
+ */
+export function addPickedOpeningLines(
+  lines: readonly OpeningFormLine[],
+  picked: readonly Pick<SkuPickerOption, 'skuId' | 'baseUomId'>[],
+): OpeningFormLine[] {
+  return fillOrAppendLines(
+    lines,
+    picked,
+    (l) => l.skuId === '' && l.physicalQty === '',
+    (l, p) => ({ ...l, skuId: p.skuId, uomId: p.baseUomId }),
+    (p) => ({ ...emptyOpeningLine(), skuId: p.skuId, uomId: p.baseUomId }),
+  )
+}
+
 export function OpeningBalanceForm() {
   const { t } = useTranslation()
   const { locale } = useLang()
@@ -56,12 +80,18 @@ export function OpeningBalanceForm() {
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
-  const skus = useSkuOptions({ stockableOnly: true })
 
   // One id per document: a retry or double click posts only once.
   const [docId, setDocId] = useState(() => runtimeIdGenerator.newId())
   const [outletId, setOutletId] = useState('')
   const [lines, setLines] = useState<OpeningFormLine[]>(() => [emptyOpeningLine()])
+  const lineSkuIds = useMemo(() => lines.map((l) => l.skuId), [lines])
+  const { skus, remember } = useKnownSkus(lineSkuIds)
+  const skuById = useMemo(() => new Map(skus.map((s) => [s.skuId, s])), [skus])
+  const usedSkuIds = useMemo(() => new Set(lines.flatMap((l) => (l.skuId ? [l.skuId] : []))), [lines])
+  const remainingLines = OPENING_MAX_LINES - lines.filter((l) => l.skuId !== '').length
+  /** `replaceKey` set = change the item of that line; null = add items. */
+  const [pick, setPick] = useState<{ replaceKey: string | null } | null>(null)
   const [preview, setPreview] = useState<OpeningPreview | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -95,6 +125,17 @@ export function OpeningBalanceForm() {
   }
   const updateLine = (key: string, patch: Partial<OpeningFormLine>) =>
     changeLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+
+  const handlePicked = (picked: SkuPickerOption[]) => {
+    remember(picked)
+    const replaceKey = pick?.replaceKey ?? null
+    if (replaceKey) {
+      const only = picked[0]
+      if (only) updateLine(replaceKey, { skuId: only.skuId, uomId: only.baseUomId })
+      return
+    }
+    changeLines((cur) => addPickedOpeningLines(cur, picked))
+  }
 
   const previewMut = useMutation({
     mutationFn: async (_openConfirm: boolean) => unwrapAction(await previewOpeningFn({ data: payload() })),
@@ -255,23 +296,20 @@ export function OpeningBalanceForm() {
       ) : null}
 
       {lines.map((line) => {
-        const sku = skus.find((s) => s.skuId === line.skuId)
+        const sku = skuById.get(line.skuId)
         const checked = preview?.lines[filled.indexOf(line)]
         const qtyError = form.has('qty') && line.skuId !== '' && badQty(line)
         return (
           <div key={line.key} className="flex flex-col gap-3 rounded-control border border-line p-3.5">
             <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
               <Field label={t('admin.stock.opening.item')} htmlFor={`opening-sku-${line.key}`}>
-                <Select
+                <SkuPickButton
                   id={`opening-sku-${line.key}`}
-                  size="md"
+                  ariaLabel={t('admin.stock.opening.item')}
+                  label={sku ? formatSkuLabel(sku) : null}
+                  placeholder={t('admin.skuPicker.pickItem')}
                   invalid={form.has('lines')}
-                  options={[{ value: '', label: t('admin.stock.opening.chooseItem') }, ...skuSelectOptions(skus, line)]}
-                  value={line.skuId}
-                  onValueChange={(v) => {
-                    const base = skus.find((s) => s.skuId === v)?.uoms.find((u) => u.isBase)
-                    updateLine(line.key, { skuId: v, uomId: base?.uomId ?? '' })
-                  }}
+                  onClick={() => setPick({ replaceKey: line.key })}
                 />
               </Field>
               <Field label={t('admin.stock.opening.unit')} htmlFor={`opening-uom-${line.key}`}>
@@ -370,15 +408,27 @@ export function OpeningBalanceForm() {
       {form.has('lines') ? <FieldError>{t('admin.stock.opening.needsLine')}</FieldError> : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          variant="secondary"
-          size="md"
-          onClick={() => changeLines((cur) => [...cur, emptyOpeningLine()])}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          {t('admin.stock.opening.addLine')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            onClick={() => changeLines((cur) => [...cur, emptyOpeningLine()])}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {t('admin.stock.opening.addLine')}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="md"
+            disabled={remainingLines <= 0}
+            onClick={() => setPick({ replaceKey: null })}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            {t('admin.stock.addItems')}
+          </Button>
+        </div>
         <div className="flex gap-2">
           <Button
             type="button"
@@ -430,6 +480,17 @@ export function OpeningBalanceForm() {
         </ul>
         {unsyncedText ? <p className="text-body-sm text-danger-ink">{unsyncedText}</p> : null}
       </Dialog>
+
+      <StockSkuPicker
+        open={pick !== null}
+        onOpenChange={(open) => !open && setPick(null)}
+        adding={pick?.replaceKey == null}
+        replacingFilled={Boolean(lines.find((l) => l.key === pick?.replaceKey)?.skuId)}
+        takenSkuIds={usedSkuIds}
+        remainingLines={remainingLines}
+        outletId={outletId}
+        onConfirm={handlePicked}
+      />
     </section>
   )
 }

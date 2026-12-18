@@ -5,7 +5,7 @@ import {
   parseMoneyInput,
   unwrapAction,
   useFormIssues,
-  useSkuOptions,
+  useKnownSkus,
   useStockErrorToast,
   useStockInvalidate,
   type FormIssue,
@@ -28,8 +28,8 @@ export function CostPriceDialog({ target, unknownRows, onClose }: CostPriceDialo
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const skus = useSkuOptions()
   const item = target.mode === 'fill' ? target.row : target.fill
+  const { skus } = useKnownSkus([item.skuId])
   // The options list only active items; an inactive one can still be priced in its base unit.
   const uoms = skus.find((s) => s.skuId === item.skuId)?.uoms ?? [
     { uomId: item.baseUomId, uomCode: item.baseUomCode, isBase: true },

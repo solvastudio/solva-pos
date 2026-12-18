@@ -8,6 +8,7 @@ import {
   type GrCostLineInput,
   type GrCostResult,
 } from '~/modules/inventory/shared'
+import { fillOrAppendLines } from './fill-or-append-lines'
 import type { SavedSku } from './stock-doc-types'
 
 export type DiscountKind = 'NONE' | 'PERCENT' | 'NOMINAL'
@@ -188,6 +189,27 @@ export function emptyGrForm(): GrFormState {
     allocMode: 'AUTO',
     lines: [emptyGrLine()],
   }
+}
+
+/** Server limit of lines in one goods receipt. */
+export const GR_MAX_LINES = 200
+
+/**
+ * Adds one line per picked SKU (base unit, no quantity yet). Empty lines are filled first, the rest are
+ * appended. `taxable` is copied from the SKU so cost previews and the suggested VAT are right at once.
+ */
+export function addPickedGrLines(
+  state: GrFormState,
+  picked: readonly { skuId: string; taxable: boolean }[],
+): GrFormState {
+  const lines = fillOrAppendLines(
+    state.lines,
+    picked,
+    (l) => l.skuId === '' && l.qty === '',
+    (l, p) => ({ ...l, skuId: p.skuId, uomId: '', uomCode: '', taxable: p.taxable }),
+    (p) => ({ ...emptyGrLine(), skuId: p.skuId, taxable: p.taxable }),
+  )
+  return { ...state, lines }
 }
 
 /** Normalizes user-typed percentage to scale-4 string (`"10"` → `"10.0000"`); null if invalid or > 100. */
@@ -421,7 +443,7 @@ export function toGrDraftInput(
         const manual = state.allocMode === 'MANUAL'
         return {
           skuId: l.skuId,
-          uomId: l.uomId || sku!.baseUomId,
+          uomId: l.uomId || sku?.baseUomId || '',
           qty: l.qty.trim() || '0',
           qtyBonus: l.qtyBonus.trim() || '0',
           unitCost: l.priceMode === 'UNIT' ? l.unitCost : null,

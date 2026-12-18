@@ -1,12 +1,15 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { Button, DateInput, Field, QTY_INPUT_INVALID, QtyInput, Select, useToast } from '~/components/ui'
 import { lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { saveTransferDraftFn } from '~/functions/inventory/stock-write.fn'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
+import { StockSkuPicker } from './StockSkuPicker'
+import type { SkuPickerOption } from '~/modules/catalog/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
+import { SkuPickButton } from '~/components/admin/SkuPickButton'
 import { EMPTY_TRANSFER_FORM, type TransferFormInit } from './transfer-form-state'
 import {
   addOneScanQty,
@@ -15,8 +18,8 @@ import {
   todayIso,
   unwrapAction,
   useFormIssues,
+  useKnownSkus,
   useOutletOptions,
-  useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
   useTransferDestinations,
@@ -40,7 +43,6 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
   const destinations = useTransferDestinations()
-  const skus = useSkuOptions({ stockableOnly: true })
   const start = initial ?? EMPTY_TRANSFER_FORM
 
   const [fromId, setFromId] = useState(start.fromId)
@@ -49,6 +51,20 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
   const [skuId, setSkuId] = useState(start.skuId)
   const [uom, setUom] = useState<{ id: string; code: string } | null>(start.uom)
   const [qty, setQty] = useState(start.qty)
+
+  const lineSkuIds = useMemo(() => [skuId], [skuId])
+  const { skus, remember, ensure } = useKnownSkus(lineSkuIds)
+  const pickedSku = skus.find((s) => s.skuId === skuId)
+  const [pickOpen, setPickOpen] = useState(false)
+  const usedSkuIds = useMemo(() => new Set(skuId ? [skuId] : []), [skuId])
+
+  const handlePicked = (picked: SkuPickerOption[]) => {
+    const only = picked[0]
+    if (!only) return
+    remember(picked)
+    setSkuId(only.skuId)
+    setUom(null)
+  }
 
   const { dirty, markSaved, touchProps } = useDirtyTracker({
     fromId,
@@ -73,7 +89,8 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
   const handleScan = async (barcode: string): Promise<string | null> => {
     const match = await lookupStockBarcodeFn({ data: { barcode, ...(fromId ? { outletId: fromId } : {}) } })
     if (!match) return t('admin.stock.scanUnknown')
-    if (!skus.some((s) => s.skuId === match.skuId)) return t('admin.stock.scanNotInList')
+    const [scanned] = await ensure([match.skuId])
+    if (!scanned || scanned.productType === 'MENU_FNB') return t('admin.stock.scanNotInList')
     if (skuId === match.skuId && scanMatchesUnit(uom?.id ?? '', match)) {
       const nextQty = addOneScanQty(qty)
       if (!nextQty) return t('admin.stock.scanQtyInvalid')
@@ -89,14 +106,14 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
 
   const saveMut = useMutation({
     mutationFn: async () => {
-      const sku = skus.find((s) => s.skuId === skuId)!
+      const [sku] = await ensure([skuId])
       return unwrapAction(
         await saveTransferDraftFn({
           data: {
             fromOutletId: fromId,
             toOutletId: toId,
             businessDate,
-            lines: [{ skuId, uomId: uom?.id ?? sku.baseUomId, qtyInput: qty.trim() }],
+            lines: [{ skuId, uomId: uom?.id ?? sku?.baseUomId ?? '', qtyInput: qty.trim() }],
           },
         }),
       )
@@ -157,19 +174,13 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
           <DateInput id="tr-date" className="w-full" value={businessDate} onChange={setBusinessDate} />
         </Field>
         <Field label={t('admin.stock.colItem')} htmlFor="tr-sku" error={selectError('sku', t('admin.stock.colItem'))}>
-          <Select
+          <SkuPickButton
             id="tr-sku"
-            size="md"
+            ariaLabel={t('admin.stock.colItem')}
+            label={pickedSku ? formatSkuLabel(pickedSku) : null}
+            placeholder={t('admin.skuPicker.pickItem')}
             invalid={form.has('sku')}
-            options={[
-              { value: '', label: t('admin.stock.chooseItem') },
-              ...skus.map((s) => ({ value: s.skuId, label: formatSkuLabel(s) })),
-            ]}
-            value={skuId}
-            onValueChange={(v) => {
-              setSkuId(v)
-              setUom(null)
-            }}
+            onClick={() => setPickOpen(true)}
           />
         </Field>
       </div>
@@ -202,6 +213,16 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
           </Button>
         </div>
       </div>
+
+      <StockSkuPicker
+        open={pickOpen}
+        onOpenChange={setPickOpen}
+        adding={false}
+        replacingFilled={skuId !== ''}
+        takenSkuIds={usedSkuIds}
+        outletId={fromId}
+        onConfirm={handlePicked}
+      />
     </section>
   )
 }

@@ -14,6 +14,7 @@ import {
   getGrAdjustment,
   getGrOutletContext,
   getPurchaseReturn,
+  getSkuOptionsByIds,
   getStockAdjustment,
   getStockCard,
   getStocktake,
@@ -26,7 +27,6 @@ import {
   listGrPage,
   listGraPage,
   listGrrPage,
-  listSkuOptions,
   listStocktakesPage,
   listSuppliers,
   listTransferDestinations,
@@ -34,7 +34,9 @@ import {
   listUnknownCosts,
   lookupStockBarcode,
   reportR02,
+  searchStockSkus,
 } from '~/modules/inventory/public'
+import { skuOptionsByIdsInputSchema, stockPickerSearchInputSchema } from '~/modules/catalog/shared'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { requireAnyPermission, requirePermission } from '~/server/auth/auth-middleware'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
@@ -92,9 +94,21 @@ export const getTransferFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
   .handler(async ({ data, context }) => getTransfer(context.auth, data.id))
 
-export const listSkuOptionsFn = createServerFn({ method: 'GET' })
-  .middleware([publicErrorMiddleware, requireAnyPermission('inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust')])
-  .handler(async ({ context }) => listSkuOptions(context.auth))
+export const searchStockSkusFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => stockPickerSearchInputSchema.parse(raw))
+  .middleware([
+    publicErrorMiddleware,
+    requireAnyPermission('inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'),
+  ])
+  .handler(async ({ data, context }) => searchStockSkus(context.auth, data))
+
+export const getSkuOptionsByIdsFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => skuOptionsByIdsInputSchema.parse(raw))
+  .middleware([
+    publicErrorMiddleware,
+    requireAnyPermission('inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'),
+  ])
+  .handler(async ({ data, context }) => getSkuOptionsByIds(context.auth, data))
 
 export const lookupStockBarcodeFn = createServerFn({ method: 'POST' })
   .validator((raw: unknown) =>

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickSkuSingle } from '../../../../tests/helpers/pick-sku'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
@@ -45,46 +46,34 @@ const {
 }))
 
 vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  getGrOutletContextFn: outletCtxMock,
-  listSuppliersFn: suppliersMock,
-  listSkuOptionsFn: async () => [
-    {
-      skuId: '00000000-0000-4000-8000-000000000001',
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: '00000000-0000-4000-8000-000000000011',
-      baseUomCode: 'pcs',
-      taxable: true,
-      uoms: [
-        { uomId: '00000000-0000-4000-8000-000000000011', uomCode: 'pcs', factor: '1', isBase: true },
-        { uomId: '00000000-0000-4000-8000-000000000013', uomCode: 'dus', factor: '12', isBase: false },
-      ],
-    },
-    {
-      skuId: '00000000-0000-4000-8000-000000000002',
-      skuCode: 'NASI',
-      productName: 'Nasi Goreng',
-      productType: 'MENU_FNB' as const,
-      baseUomId: '00000000-0000-4000-8000-000000000011',
-      baseUomCode: 'pcs',
-      taxable: false,
-      uoms: [{ uomId: '00000000-0000-4000-8000-000000000011', uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-    {
-      skuId: '00000000-0000-4000-8000-000000000003',
-      skuCode: 'GULA',
-      productName: 'Gula Pasir',
-      productType: 'RETAIL' as const,
-      baseUomId: '00000000-0000-4000-8000-000000000011',
-      baseUomCode: 'pcs',
-      taxable: false,
-      uoms: [{ uomId: '00000000-0000-4000-8000-000000000011', uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-  lookupStockBarcodeFn: lookupMock,
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  const uom = (id: string, code: string, factor: string, isBase: boolean) => ({ uomId: id, uomCode: code, factor, isBase })
+  const PCS = '00000000-0000-4000-8000-000000000011'
+  const DUS = '00000000-0000-4000-8000-000000000013'
+  return {
+    getGrOutletContextFn: outletCtxMock,
+    listSuppliersFn: suppliersMock,
+    lookupStockBarcodeFn: lookupMock,
+    ...makeStockSkuFns([
+      {
+        skuId: '00000000-0000-4000-8000-000000000001', skuCode: 'SUSU', productName: 'Susu UHT',
+        productType: 'RETAIL', baseUomId: PCS, baseUomCode: 'pcs', taxable: true,
+        uoms: [uom(PCS, 'pcs', '1', true), uom(DUS, 'dus', '12', false)],
+      },
+      {
+        skuId: '00000000-0000-4000-8000-000000000002', skuCode: 'NASI', productName: 'Nasi Goreng',
+        productType: 'MENU_FNB', baseUomId: PCS, baseUomCode: 'pcs', taxable: false,
+        uoms: [uom(PCS, 'pcs', '1', true)],
+      },
+      {
+        skuId: '00000000-0000-4000-8000-000000000003', skuCode: 'GULA', productName: 'Gula Pasir',
+        productType: 'RETAIL', baseUomId: PCS, baseUomCode: 'pcs', taxable: false,
+        uoms: [uom(PCS, 'pcs', '1', true)],
+      },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   cancelStockDocDraftFn: cancelDocMock,
   postGrFn: postGrMock,
@@ -137,6 +126,8 @@ async function renderFormWithLeaveLink() {
 }
 
 beforeEach(async () => {
+  lookupMock.mockReset()
+  lookupMock.mockResolvedValue(null)
   optionsMock.mockResolvedValue([OUTLET_A])
   suppliersMock.mockResolvedValue([SUPPLIER_UMUM])
   outletCtxMock.mockResolvedValue({ isPkp: false, today: '2026-12-08', ppnRate: '11' })
@@ -163,8 +154,7 @@ describe('GrForm', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
 
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
 
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Unit price'), { target: { value: '2000' } })
@@ -194,8 +184,7 @@ describe('GrForm', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '1' } })
 
     await user.click(screen.getByRole('button', { name: 'Save draft' }))
@@ -227,8 +216,7 @@ describe('GrForm', () => {
     const user = userEvent.setup()
     await renderForm()
 
-    await user.click(await screen.findByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, await screen.findByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
 
     const unitPrice = screen.getByLabelText('Unit price') as HTMLInputElement
     fireEvent.change(unitPrice, { target: { value: '2000' } })
@@ -247,13 +235,10 @@ describe('GrForm', () => {
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
 
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
 
     await user.click(screen.getByRole('button', { name: 'Add line' }))
-    const itemBoxes = screen.getAllByRole('combobox', { name: 'Item' })
-    await user.click(itemBoxes[1]!)
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getAllByRole('button', { name: 'Item' })[1]!, 'Susu UHT', 'Choose item')
 
     expect(screen.getByText('This SKU and unit are already on line 1.')).toBeTruthy()
     expect((screen.getByRole('button', { name: 'Save draft' }) as HTMLButtonElement).disabled).toBe(false)
@@ -263,8 +248,7 @@ describe('GrForm', () => {
     const user = userEvent.setup()
     await renderForm()
 
-    await user.click(await screen.findByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, await screen.findByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
 
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText('Unit price'), { target: { value: '2000' } })
@@ -295,8 +279,7 @@ describe('GrForm', () => {
     await user.click(screen.getByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
     expect(screen.queryByText('Select outlet first.')).toBeNull()
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     expect(screen.queryByText('The document must have at least one line.')).toBeNull()
 
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '1,5' } })
@@ -411,8 +394,7 @@ describe('GrForm', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '10' } })
     fireEvent.change(screen.getByLabelText('Unit price'), { target: { value: '10000' } })
     fireEvent.blur(screen.getByLabelText('Unit price'))
@@ -445,8 +427,7 @@ describe('GrForm', () => {
     await user.click(screen.getAllByRole('radio', { name: '%' })[0]!)
     fireEvent.change(screen.getByLabelText('Discount %'), { target: { value: '10' } })
     await user.click(screen.getByRole('button', { name: 'Add line' }))
-    await user.click(screen.getAllByRole('combobox', { name: 'Item' })[1]!)
-    await user.click(await screen.findByRole('option', { name: /Gula Pasir/ }))
+    await pickSkuSingle(user, screen.getAllByRole('button', { name: 'Item' })[1]!, 'Gula Pasir', 'Choose item')
     fireEvent.change(screen.getAllByLabelText('Qty')[1]!, { target: { value: '1' } })
     const gross2 = screen.getAllByLabelText('Gross')[1]! as HTMLInputElement
     fireEvent.focus(gross2)
@@ -537,8 +518,7 @@ describe('GrForm', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Unit price'), { target: { value: '2000' } })
     fireEvent.blur(screen.getByLabelText('Unit price'))
@@ -617,5 +597,45 @@ describe('GrForm', () => {
     await user.click(screen.getByRole('link', { name: 'Leave' }))
     expect(await screen.findByRole('alertdialog')).toBeTruthy()
     expect(dirtyView.router.state.location.pathname).toBe('/acme/admin/stock/documents/receipts/new')
+  })
+
+  it('adds several items at once with Add items', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.click(screen.getByRole('button', { name: 'Add items' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Choose items' })
+    await user.click(await within(dialog).findByText('Susu UHT'))
+    await user.click(await within(dialog).findByText('Gula Pasir'))
+    await user.click(within(dialog).getByRole('button', { name: 'Add (2)' }))
+
+    const items = screen.getAllByRole('button', { name: 'Item' })
+    expect(items).toHaveLength(2)
+    expect(items[0]!.textContent).toContain('Susu UHT')
+    expect(items[1]!.textContent).toContain('Gula Pasir')
+  })
+
+  it('fetches the scanned SKU by id and rejects menu SKUs', async () => {
+    const user = userEvent.setup()
+    await renderForm()
+    const scan = screen.getByLabelText('Scan or type a barcode')
+
+    lookupMock.mockResolvedValueOnce({
+      skuId: '00000000-0000-4000-8000-000000000001',
+      uomId: '00000000-0000-4000-8000-000000000011',
+      uomCode: 'pcs',
+      isBase: true,
+    })
+    await user.type(scan, '8999999999991{Enter}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Item' }).textContent).toContain('Susu UHT'))
+
+    lookupMock.mockResolvedValueOnce({
+      skuId: '00000000-0000-4000-8000-000000000002',
+      uomId: '00000000-0000-4000-8000-000000000011',
+      uomCode: 'pcs',
+      isBase: true,
+    })
+    await user.type(scan, '8999999999992{Enter}')
+    expect(await screen.findByText(/cannot be picked in this document/)).toBeTruthy()
   })
 })

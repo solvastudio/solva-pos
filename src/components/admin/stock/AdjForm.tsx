@@ -17,10 +17,15 @@ import {
   Trash2,
   useToast,
 } from '~/components/ui'
-import { lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
+import { lookupStockBarcodeFn, searchStockSkusFn } from '~/functions/inventory/stock-read.fn'
 import { postAdjFn, previewAdjFn, previewMenuWasteFn, saveAdjDraftFn } from '~/functions/inventory/stock-write.fn'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
+import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { StockSkuPicker } from './StockSkuPicker'
+import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
+import type { SkuPickerOption } from '~/modules/catalog/shared'
+import { stockSkuSearchKey } from '~/queries/stock.queries'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
 import {
@@ -30,7 +35,9 @@ import {
   type StockAdjustmentReason,
 } from '~/modules/inventory/shared'
 import {
+  ADJ_MAX_LINES,
   addMenuLines,
+  addPickedLines,
   emptyAdjForm,
   emptyAdjLine,
   setReason,
@@ -39,17 +46,17 @@ import {
   type AdjFormState,
 } from './adj-form-state'
 import { BarcodeScanInput } from './BarcodeScanInput'
+import { SkuPickButton } from '~/components/admin/SkuPickButton'
 import { StockDocFooter } from './StockDocFooter'
 import type { AdjPostResultView, StockFormCallbacks } from './stock-doc-types'
 import {
   addOneScanQty,
-  formatSkuLabel,
+  lineSkuLabel,
   scanMatchesUnit,
-  skuSelectOptions,
   unwrapAction,
   useFormIssues,
+  useKnownSkus,
   useOutletOptions,
-  useSkuOptions,
   useStockErrorToast,
   useStockInvalidate,
   type FormIssue,
@@ -84,12 +91,18 @@ export function AdjForm({
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
   const outlets = useOutletOptions()
-  const allSkus = useSkuOptions()
-  const stockableSkus = useMemo(() => allSkus.filter((s) => s.productType !== 'MENU_FNB'), [allSkus])
-  const menuSkus = useMemo(() => allSkus.filter((s) => s.productType === 'MENU_FNB'), [allSkus])
 
   const [state, setState] = useState<AdjFormState>(() => initial ?? emptyAdjForm())
   const { dirty, markSaved, touchProps } = useDirtyTracker(state)
+  const { slug } = useCurrentTenant()
+  const lineSkuIds = useMemo(() => state.lines.flatMap((l) => [l.skuId, l.fromMenuSkuId ?? '']), [state.lines])
+  const { skus, remember, ensure } = useKnownSkus(lineSkuIds)
+  const skuById = useMemo(() => new Map(skus.map((s) => [s.skuId, s])), [skus])
+  const usedSkuIds = useMemo(() => new Set(state.lines.flatMap((l) => (l.skuId ? [l.skuId] : []))), [state.lines])
+  const remainingLines = ADJ_MAX_LINES - state.lines.filter((l) => l.skuId !== '').length
+  /** `replaceKey` set = change the item of that line; null = add items. */
+  const [stockPick, setStockPick] = useState<{ replaceKey: string | null } | null>(null)
+  const [wastePickOpen, setWastePickOpen] = useState(false)
   const [previewResult, setPreviewResult] = useState<AdjPostResultView | null>(null)
 
   const [wasteOpen, setWasteOpen] = useState(false)
@@ -104,12 +117,24 @@ export function AdjForm({
       lines: cur.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)),
     }))
 
+  const handlePicked = (picked: SkuPickerOption[]) => {
+    remember(picked)
+    const replaceKey = stockPick?.replaceKey ?? null
+    if (replaceKey) {
+      const only = picked[0]
+      if (only) updateLine(replaceKey, { skuId: only.skuId, uomId: '', uomCode: '' })
+      return
+    }
+    setState((cur) => addPickedLines(cur, picked))
+  }
+
   const handleScan = async (barcode: string): Promise<string | null> => {
     const match = await lookupStockBarcodeFn({
       data: { barcode, ...(state.outletId ? { outletId: state.outletId } : {}) },
     })
     if (!match) return t('admin.stock.scanUnknown')
-    if (!stockableSkus.some((s) => s.skuId === match.skuId)) return t('admin.stock.scanNotInList')
+    const [scanned] = await ensure([match.skuId])
+    if (!scanned || scanned.productType === 'MENU_FNB') return t('admin.stock.scanNotInList')
     const matchIdx = state.lines.findIndex(
       (l) => !l.fromMenuSkuId && l.skuId === match.skuId && scanMatchesUnit(l.uomId, match),
     )
@@ -139,7 +164,7 @@ export function AdjForm({
     return null
   }
 
-  const draftPayload = useMemo(() => toAdjDraftInput(state, stockableSkus), [state, stockableSkus])
+  const draftPayload = useMemo(() => toAdjDraftInput(state, skus), [state, skus])
   const skuLines = state.lines.filter((l) => l.skuId !== '')
   const emptyQtyLine = skuLines.find((l) => l.qty.trim() === '')
   const badQtyLine = state.lines.find((l) => l.qty === QTY_INPUT_INVALID)
@@ -154,7 +179,7 @@ export function AdjForm({
   const form = useFormIssues(issues)
 
   const saveMut = useMutation({
-    mutationFn: async () => unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, stockableSkus) })),
+    mutationFn: async () => unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, skus) })),
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id }))
       setDocNo(res.docNo)
@@ -168,7 +193,7 @@ export function AdjForm({
 
   const preparePostMut = useMutation({
     mutationFn: async () => {
-      const saved = unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, stockableSkus) }))
+      const saved = unwrapAction(await saveAdjDraftFn({ data: toAdjDraftInput(state, skus) }))
       const preview = unwrapAction(await previewAdjFn({ data: { id: saved.id } }))
       return { savedId: saved.id, docNo: saved.docNo, preview }
     },
@@ -274,9 +299,9 @@ export function AdjForm({
           </div>
 
           {state.lines.map((line) => {
-            const sku = allSkus.find((s) => s.skuId === line.skuId)
+            const sku = skuById.get(line.skuId)
             const unitLabel = line.uomCode || sku?.baseUomCode || ''
-            const menuSku = line.fromMenuSkuId ? allSkus.find((s) => s.skuId === line.fromMenuSkuId) : undefined
+            const menuSku = line.fromMenuSkuId ? skuById.get(line.fromMenuSkuId) : undefined
             const dir = line.fromMenuSkuId ? 'OUT' : (fixedDir ?? line.direction)
             const dirLabel =
               dir === 'IN' ? t('admin.stock.adj.dirIn') : dir === 'OUT' ? t('admin.stock.adj.dirOut') : dash
@@ -297,17 +322,13 @@ export function AdjForm({
                       </span>
                     ) : null}
                   </div>
-                  <Select
+                  <SkuPickButton
                     id={`adj-sku-${line.key}`}
-                    size="md"
                     ariaLabel={t('admin.stock.colItem')}
+                    label={lineSkuLabel(skuById, line)}
+                    placeholder={t('admin.skuPicker.pickItem')}
                     disabled={line.fromMenuSkuId !== null}
-                    options={[
-                      { value: '', label: t('admin.stock.chooseItem') },
-                      ...skuSelectOptions(stockableSkus, line),
-                    ]}
-                    value={line.skuId}
-                    onValueChange={(v) => updateLine(line.key, { skuId: v, uomId: '', uomCode: '' })}
+                    onClick={() => setStockPick({ replaceKey: line.key })}
                   />
                   {unitLabel ? (
                     <span className="hidden text-caption text-ink-muted md:inline">
@@ -394,12 +415,21 @@ export function AdjForm({
           >
             {t('admin.stock.adj.addLine')}
           </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={remainingLines <= 0}
+            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
+            onClick={() => setStockPick({ replaceKey: null })}
+          >
+            {t('admin.stock.addItems')}
+          </Button>
           {allowWaste ? (
             <Button
               variant="secondary"
               size="sm"
               onClick={() => {
-                setWasteMenuSkuId(menuSkus[0]?.skuId ?? '')
+                setWasteMenuSkuId('')
                 setWastePortions('1')
                 setWasteError(null)
                 wasteForm.reset()
@@ -463,15 +493,13 @@ export function AdjForm({
             htmlFor="adj-waste-menu"
             error={wasteForm.has('menu') ? t('validation.selectRequired', { field: t('admin.stock.adj.wasteMenuLabel') }) : undefined}
           >
-            <Select
+            <SkuPickButton
               id="adj-waste-menu"
+              ariaLabel={t('admin.stock.adj.wasteMenuLabel')}
+              label={wasteMenuSkuId ? lineSkuLabel(skuById, { skuId: wasteMenuSkuId }) : null}
+              placeholder={t('admin.skuPicker.pickMenu')}
               invalid={wasteForm.has('menu')}
-              options={[
-                { value: '', label: t('admin.stock.chooseItem') },
-                ...menuSkus.map((m) => ({ value: m.skuId, label: formatSkuLabel(m) })),
-              ]}
-              value={wasteMenuSkuId}
-              onValueChange={setWasteMenuSkuId}
+              onClick={() => setWastePickOpen(true)}
             />
           </Field>
           <Field
@@ -530,6 +558,32 @@ export function AdjForm({
           ) : null}
         </div>
       </Dialog>
+
+      <StockSkuPicker
+        open={stockPick !== null}
+        onOpenChange={(open) => !open && setStockPick(null)}
+        adding={stockPick?.replaceKey == null}
+        replacingFilled={Boolean(state.lines.find((l) => l.key === stockPick?.replaceKey)?.skuId)}
+        takenSkuIds={usedSkuIds}
+        remainingLines={remainingLines}
+        outletId={state.outletId}
+        onConfirm={handlePicked}
+      />
+
+      <SkuPickerDialog
+        open={wastePickOpen}
+        onOpenChange={setWastePickOpen}
+        title={t('admin.skuPicker.titleMenu')}
+        mode="single"
+        queryKey={stockSkuSearchKey(slug, 'MENU')}
+        fetchPage={({ search, offset }) => searchStockSkusFn({ data: { kind: 'MENU', search, offset } })}
+        onConfirm={(picked) => {
+          const menu = picked[0]
+          if (!menu) return
+          remember(picked)
+          setWasteMenuSkuId(menu.skuId)
+        }}
+      />
     </section>
   )
 }

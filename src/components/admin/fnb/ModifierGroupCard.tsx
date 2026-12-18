@@ -146,11 +146,14 @@ export function ModifierGroupCard({
                   {mod.ingredients.length > 0 ? (
                     <p className="text-caption text-ink-soft">
                       {mod.ingredients
-                        .map((ing) =>
-                          ing.adjustType === 'REMOVE'
-                            ? `REMOVE ${ing.ingredientProductName}`
-                            : `${ing.adjustType} ${ing.qty === null ? '' : formatQtyText(ing.qty, locale)} ${ing.uomCode} ${ing.ingredientProductName}`,
-                        )
+                        .map((ing) => {
+                          const name = ing.ingredientVariantLabel
+                            ? `${ing.ingredientProductName} (${ing.ingredientVariantLabel})`
+                            : ing.ingredientProductName
+                          return ing.adjustType === 'REMOVE'
+                            ? `REMOVE ${name}`
+                            : `${ing.adjustType} ${ing.qty === null ? '' : formatQtyText(ing.qty, locale)} ${ing.uomCode} ${name}`
+                        })
                         .join(' · ')}
                     </p>
                   ) : null}

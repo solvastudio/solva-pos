@@ -1,93 +1,50 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { D, normalizeQty, parseQty } from '~/lib/kernel'
-import { recordBackOfficeUnknownBarcode } from '~/modules/catalog/public'
-import { BARCODE_MAX_LENGTH, barcodeKey, type ProductType } from '~/modules/catalog/shared'
+import { D } from '~/lib/kernel'
+import {
+  getSkuPickerOptionsByIds,
+  recordBackOfficeUnknownBarcode,
+  searchSkuPickerRows,
+} from '~/modules/catalog/public'
+import {
+  BARCODE_MAX_LENGTH,
+  barcodeKey,
+  skuOptionsByIdsInputSchema,
+  stockPickerSearchInputSchema,
+  type SkuPickerOption,
+  type SkuPickerPage,
+} from '~/modules/catalog/shared'
 import { requireActorAnyPermission, type IdentityAuthActor } from '~/modules/identity/public'
-import { uuidList, withTenant, type TenantTx } from '~/server/db'
+import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
+import { parseOrThrow } from '~/server/parse-or-throw'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { stockBalance } from './schema'
 
-/** Active SKU options for stock document forms (GR, transfer, stocktake). UOM = the product's base UOM. */
+/** SKU lookups for stock documents: picker search, per-id rows, and barcode lookup. */
 
-export interface SkuUomOption {
-  readonly uomId: string
-  readonly uomCode: string
-  /** Canonical decimal string, e.g. "12". */
-  readonly factor: string
-  readonly isBase: boolean
+/** Anyone who can work on a stock document may pick SKUs for it. */
+const SKU_PICKER_PERMISSIONS = ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'] as const
+
+/**
+ * One page of the stock SKU picker (BR-CAT-058). `STOCK` hides F&B menu SKUs (BR-CAT-045);
+ * `MENU` lists only menu SKUs, for the waste-from-menu flow.
+ */
+export async function searchStockSkus(actor: IdentityAuthActor, rawInput: unknown): Promise<SkuPickerPage> {
+  requireActorAnyPermission(actor, [...SKU_PICKER_PERMISSIONS])
+  const input = parseOrThrow(stockPickerSearchInputSchema, rawInput, 'Invalid stock SKU search')
+  return withTenantReadOnly(actor.tenantId, (tx) =>
+    searchSkuPickerRows(tx, actor.tenantId, { kind: input.kind, search: input.search, offset: input.offset }),
+  )
 }
 
-export interface SkuOption {
-  readonly skuId: string
-  readonly skuCode: string
-  readonly productName: string
-  readonly productType: ProductType
-  readonly baseUomId: string
-  readonly baseUomCode: string
-  readonly taxable: boolean
-  /** Active units of the SKU, base unit first. */
-  readonly uoms: readonly SkuUomOption[]
-}
-
-export async function listSkuOptions(actor: IdentityAuthActor): Promise<SkuOption[]> {
-  requireActorAnyPermission(actor, ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'])
-  return withTenant(actor.tenantId, async (tx) => {
-    const res = await tx.execute<{
-      sku_id: string
-      sku_code: string
-      product_name: string
-      product_type: ProductType
-      base_uom_id: string
-      base_uom_code: string
-      taxable: boolean
-    }>(sql`
-      SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, p.product_type, p.base_uom_id, u.code AS base_uom_code, p.taxable
-      FROM sku s
-      JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
-      JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
-      WHERE s.tenant_id = ${actor.tenantId}::uuid
-        AND s.deleted_at IS NULL AND s.is_active
-        AND p.deleted_at IS NULL AND p.is_active
-      ORDER BY p.name, s.sku_code
-      LIMIT 1000
-    `)
-    const skuIds = res.rows.map((r) => r.sku_id)
-    const uomsBySku = new Map<string, SkuUomOption[]>()
-    if (skuIds.length > 0) {
-      const uomRes = await tx.execute<{ sku_id: string; uom_id: string; uom_code: string; factor: string; is_base: boolean }>(sql`
-        SELECT su.sku_id, su.uom_id, u.code AS uom_code, su.conversion_factor::text AS factor, su.is_base
-        FROM sku_uom su
-        JOIN uom u ON u.tenant_id = su.tenant_id AND u.id = su.uom_id
-        WHERE su.tenant_id = ${actor.tenantId}::uuid
-          AND su.deleted_at IS NULL
-          AND su.sku_id = ANY(ARRAY[${uuidList(skuIds)}])
-        ORDER BY su.is_base DESC, u.code
-      `)
-      for (const u of uomRes.rows) {
-        const list = uomsBySku.get(u.sku_id) ?? []
-        list.push({
-          uomId: u.uom_id,
-          uomCode: u.uom_code,
-          factor: normalizeQty(parseQty(u.factor)),
-          isBase: u.is_base,
-        })
-        uomsBySku.set(u.sku_id, list)
-      }
-    }
-    return res.rows.map((r) => ({
-      skuId: r.sku_id,
-      skuCode: r.sku_code,
-      productName: r.product_name,
-      productType: r.product_type,
-      baseUomId: r.base_uom_id,
-      baseUomCode: r.base_uom_code,
-      taxable: r.taxable,
-      uoms: uomsBySku.get(r.sku_id) ?? [
-        { uomId: r.base_uom_id, uomCode: r.base_uom_code, factor: '1', isBase: true },
-      ],
-    }))
-  })
+/**
+ * Picker rows (with units) for SKU ids already on a form. Inactive or unknown ids are left out;
+ * callers fall back to what the saved document stored.
+ */
+export async function getSkuOptionsByIds(actor: IdentityAuthActor, rawInput: unknown): Promise<SkuPickerOption[]> {
+  requireActorAnyPermission(actor, [...SKU_PICKER_PERMISSIONS])
+  const input = parseOrThrow(skuOptionsByIdsInputSchema, rawInput, 'Invalid SKU ids')
+  return withTenantReadOnly(actor.tenantId, (tx) => getSkuPickerOptionsByIds(tx, actor.tenantId, input.skuIds))
 }
 
 /**

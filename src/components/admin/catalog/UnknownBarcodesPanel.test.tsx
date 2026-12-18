@@ -1,15 +1,18 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import { UnknownBarcodesPanel } from './UnknownBarcodesPanel'
 
-const { listUnknownMock, listOutletsMock } = vi.hoisted(() => ({
+const { listUnknownMock, listOutletsMock, searchMock, actionMock } = vi.hoisted(() => ({
   listUnknownMock: vi.fn(async (_input?: unknown) => [] as unknown[]),
   listOutletsMock: vi.fn(async () => [] as unknown[]),
+  searchMock: vi.fn(async (_arg?: unknown) => ({ items: [] as unknown[], hasMore: false, exactSkuId: null })),
+  actionMock: vi.fn(async (_arg?: unknown) => ({ ok: true as const, data: {} })),
 }))
 
 vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
@@ -20,12 +23,8 @@ vi.mock('~/functions/catalog/catalog-read.fn', async (importOriginal) => {
       listUnknownMock(...args),
   }
 })
-vi.mock('~/functions/catalog/catalog-write.fn', () => ({
-  unknownBarcodeActionFn: vi.fn(),
-}))
-vi.mock('~/functions/catalog/recipe.fn', () => ({
-  listIngredientOptionsFn: async () => [],
-}))
+vi.mock('~/functions/catalog/catalog-write.fn', () => ({ unknownBarcodeActionFn: actionMock }))
+vi.mock('~/functions/catalog/recipe.fn', () => ({ searchIngredientOptionsFn: searchMock }))
 vi.mock('~/functions/identity/org.fn', () => ({
   listOutletOptionsFn: listOutletsMock,
 }))
@@ -73,5 +72,46 @@ describe('UnknownBarcodesPanel', () => {
 
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
+  })
+
+  it('registers the barcode to the SKU picked in the picker dialog', async () => {
+    searchMock.mockResolvedValue({
+      items: [
+        {
+          skuId: '00000000-0000-4000-8000-000000000001',
+          skuCode: 'SABUN',
+          variantLabel: null,
+          productId: 'p-1',
+          productName: 'Sabun',
+          productType: 'RETAIL',
+          trackStock: true,
+          taxable: true,
+          baseUomId: 'u-pcs',
+          baseUomCode: 'pcs',
+          uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
+          hasDormantRecipe: false,
+        },
+      ],
+      hasMore: false,
+      exactSkuId: null,
+    })
+    const user = userEvent.setup()
+    renderPanel()
+
+    await user.click((await screen.findAllByRole('button', { name: 'Register' }))[0]!)
+    const register = await screen.findByRole('dialog', { name: 'Register 8991001000002' })
+    expect((within(register).getByRole('button', { name: 'Register barcode' }) as HTMLButtonElement).disabled).toBe(true)
+
+    await user.click(within(register).getByRole('button', { name: 'Target item' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose item' })
+    await user.click(await within(picker).findByText('Sabun'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose item' })).toBeNull())
+
+    await user.click(within(register).getByRole('button', { name: 'Register barcode' }))
+    await waitFor(() =>
+      expect(actionMock).toHaveBeenCalledWith({
+        data: { action: 'register', id: 'u1', skuId: '00000000-0000-4000-8000-000000000001' },
+      }),
+    )
   })
 })

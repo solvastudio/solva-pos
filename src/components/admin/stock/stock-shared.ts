@@ -1,12 +1,14 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast, type ChipStatus } from '~/components/ui'
 import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
-import { listSkuOptionsFn, listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
+import { listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import type { MutationActionResult } from '~/modules/identity/shared'
+import type { SkuPickerOption } from '~/modules/catalog/shared'
+import { stockSkusByIdsQueryOptions } from '~/queries/stock.queries'
 import type { SavedSku } from './stock-doc-types'
 import { useStockDocsNav } from './stock-docs-context'
 
@@ -88,32 +90,94 @@ export function useTransferDestinations() {
   return query.data ?? []
 }
 
-/** Stock document SKU options; `stockableOnly` drops F&B menu SKUs for GR and transfer (BR-CAT-045). */
-export function useSkuOptions(opts: { stockableOnly?: boolean } = {}) {
+/** Display label `CODE — Product name` (plus ` (variant)` when the SKU has one) of a SKU in stock forms and panels. */
+export function formatSkuLabel(sku: {
+  readonly skuCode: string
+  readonly productName: string
+  readonly variantLabel?: string | null
+}): string {
+  const base = `${sku.skuCode} — ${sku.productName}`
+  return sku.variantLabel ? `${base} (${sku.variantLabel})` : base
+}
+
+/** A SKU a stock form knows about: a picked one or one fetched for a line already on the form. */
+export type KnownSku = SkuPickerOption
+
+/**
+ * The SKUs a stock form works with. Instead of loading every SKU of the tenant, it fetches only the SKUs of
+ * the lines on the form (`lineSkuIds`) and remembers the ones the user just picked.
+ * - `skus`: every known SKU, for render-time lookups (unit, base unit, taxable).
+ * - `loading`: true while the SKUs of the form's lines are still being fetched (derived values such as a
+ *   suggested tax amount should wait for it).
+ * - `remember`: stores picker results so they need no extra fetch.
+ * - `ensure`: returns the known rows of `ids` in that order, fetching unknown ones first; ids of inactive or
+ *   missing SKUs are absent from the result. Call it before building a payload or handling a scan.
+ */
+export function useKnownSkus(lineSkuIds: readonly string[]) {
   const { slug } = useCurrentTenant()
-  const query = useQuery({ queryKey: ['admin', slug, 'stock', 'skus'], queryFn: () => listSkuOptionsFn() })
-  return useMemo(() => {
-    const all = query.data ?? []
-    return opts.stockableOnly ? all.filter((s) => s.productType !== 'MENU_FNB') : all
-  }, [query.data, opts.stockableOnly])
+  const queryClient = useQueryClient()
+  const [remembered, setRemembered] = useState<ReadonlyMap<string, KnownSku>>(() => new Map())
+
+  const wanted = useMemo(
+    () => [...new Set(lineSkuIds.filter((id) => id !== '' && !remembered.has(id)))].sort(),
+    [lineSkuIds, remembered],
+  )
+  const query = useQuery({
+    ...stockSkusByIdsQueryOptions(slug, wanted),
+    enabled: wanted.length > 0,
+    placeholderData: keepPreviousData,
+  })
+
+  const skus = useMemo(() => {
+    const byId = new Map<string, KnownSku>()
+    for (const s of query.data ?? []) byId.set(s.skuId, s)
+    for (const s of remembered.values()) byId.set(s.skuId, s)
+    return [...byId.values()]
+  }, [query.data, remembered])
+
+  const skusRef = useRef(skus)
+  useEffect(() => {
+    skusRef.current = skus
+  }, [skus])
+
+  const remember = useCallback((picked: readonly KnownSku[]) => {
+    if (picked.length === 0) return
+    setRemembered((prev) => {
+      const next = new Map(prev)
+      for (const s of picked) next.set(s.skuId, s)
+      return next
+    })
+  }, [])
+
+  const ensure = useCallback(
+    async (ids: readonly string[]): Promise<KnownSku[]> => {
+      const have = new Map(skusRef.current.map((s) => [s.skuId, s]))
+      const missing = [...new Set(ids.filter((id) => id !== '' && !have.has(id)))]
+      if (missing.length > 0) {
+        const fetched = await queryClient.fetchQuery(stockSkusByIdsQueryOptions(slug, missing))
+        for (const s of fetched) have.set(s.skuId, s)
+        remember(fetched)
+      }
+      return ids.flatMap((id) => {
+        const s = have.get(id)
+        return s ? [s] : []
+      })
+    },
+    [queryClient, slug, remember],
+  )
+
+  return { skus, remember, ensure, loading: wanted.length > 0 && query.isFetching }
 }
 
-/** Display label `CODE — Product name` of a SKU in stock forms and panels. */
-export function formatSkuLabel(sku: { readonly skuCode: string; readonly productName: string }): string {
-  return `${sku.skuCode} — ${sku.productName}`
-}
-
-/** Item options of a draft line: active SKUs, plus the line's saved SKU when it is no longer active. */
-export function skuSelectOptions(
-  skus: ReadonlyArray<{ readonly skuId: string; readonly skuCode: string; readonly productName: string }>,
+/** Text of a line's chosen item: the known SKU, else the label saved on the draft, else empty. */
+export function lineSkuLabel(
+  known: ReadonlyMap<string, KnownSku>,
   line: { readonly skuId: string; readonly savedSku?: SavedSku },
-): Array<{ value: string; label: string }> {
-  const options = skus.map((s) => ({ value: s.skuId, label: formatSkuLabel(s) }))
+): string {
+  const sku = known.get(line.skuId)
+  if (sku) return formatSkuLabel(sku)
   const saved = line.savedSku
-  if (saved && saved.skuId === line.skuId && !skus.some((s) => s.skuId === saved.skuId)) {
-    options.push({ value: saved.skuId, label: formatSkuLabel(saved) })
-  }
-  return options
+  return saved && saved.skuId === line.skuId ? formatSkuLabel(saved) : ''
 }
 
 export interface GrDraftLine {

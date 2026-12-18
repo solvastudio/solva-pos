@@ -2,10 +2,9 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Checkbox, Field, IconButton, Input, MoneyInput, QtyInput, Segmented, Select, Trash2 } from '~/components/ui'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
+import { SkuPickButton } from '~/components/admin/SkuPickButton'
 import { grLinePricePair, unitChangePatch, type DiscountKind, type GrFormLine } from './gr-form-state'
-import { skuSelectOptions, type useSkuOptions } from './stock-shared'
-
-type SkuOption = ReturnType<typeof useSkuOptions>[number]
+import { formatSkuLabel, type KnownSku } from './stock-shared'
 
 export const GR_TABLE_COLS_WITH_COST =
   'lg:grid-cols-[minmax(10rem,2.1fr)_minmax(5rem,0.7fr)_minmax(5rem,0.8fr)_minmax(5rem,0.8fr)_minmax(7.5rem,1.1fr)_minmax(7.5rem,1.1fr)_minmax(12rem,1.6fr)_minmax(5.5rem,0.9fr)_3rem_minmax(5.5rem,0.9fr)_2.5rem]'
@@ -101,7 +100,8 @@ export function DiscountField({
 
 export interface GrLineEditorProps {
   line: GrFormLine
-  skus: readonly SkuOption[]
+  /** The known SKU of the line (units, taxable); undefined while loading or when the SKU is inactive. */
+  sku: KnownSku | undefined
   preview: GrCostLineResult | undefined
   manualAlloc: boolean
   canRemove: boolean
@@ -110,12 +110,13 @@ export interface GrLineEditorProps {
   formatMoney: (n: number) => string
   onChange: (patch: Partial<GrFormLine>) => void
   onRemove: () => void
+  onPickItem: () => void
 }
 
 /** One editable goods receipt line formatted as a desktop table row / mobile card (DESIGN SCR-A15). */
 export function GrLineEditor({
   line,
-  skus,
+  sku,
   preview,
   manualAlloc,
   canRemove,
@@ -124,9 +125,9 @@ export function GrLineEditor({
   formatMoney,
   onChange,
   onRemove,
+  onPickItem,
 }: GrLineEditorProps) {
   const { t } = useTranslation()
-  const sku = skus.find((s) => s.skuId === line.skuId)
   // A deactivated SKU is missing from `skus`; the draft's saved label keeps its item and unit visible.
   const savedSku = !sku && line.savedSku?.skuId === line.skuId ? line.savedSku : undefined
   const dash = t('common.dash')
@@ -141,16 +142,12 @@ export function GrLineEditor({
         <label htmlFor={`gr-sku-${line.key}`} className="text-label-sm font-medium text-ink-soft lg:hidden">
           {t('admin.stock.colItem')}
         </label>
-        <Select
+        <SkuPickButton
           id={`gr-sku-${line.key}`}
-          size="md"
           ariaLabel={t('admin.stock.colItem')}
-          options={[
-            { value: '', label: t('admin.stock.chooseItem') },
-            ...skuSelectOptions(skus, line),
-          ]}
-          value={line.skuId}
-          onValueChange={(v) => onChange({ skuId: v, uomId: '', uomCode: '', taxable: null })}
+          label={sku ? formatSkuLabel(sku) : savedSku ? formatSkuLabel(savedSku) : null}
+          placeholder={t('admin.skuPicker.pickItem')}
+          onClick={onPickItem}
         />
       </div>
 

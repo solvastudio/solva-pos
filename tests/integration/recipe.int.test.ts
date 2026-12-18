@@ -5,8 +5,8 @@ import {
   createModifierGroup,
   getRecipeForMenuSku,
   linkModifierGroupProduct,
-  listIngredientOptions,
   saveRecipe,
+  searchIngredientOptions,
   unlinkModifierGroupProduct,
   updateProduct,
 } from '~/modules/catalog/public'
@@ -77,6 +77,14 @@ describe('Recipe / Single-level BOM service integration', () => {
 
     const fetched = await getRecipeForMenuSku(f.catalogActor, f.menuSkuId)
     expect(fetched.items).toHaveLength(1)
+    expect(fetched.items[0]?.ingredientVariantLabel).toBeNull()
+
+    // The saved row carries the ingredient's variant label so two variants of one product stay distinguishable.
+    await withTenant(f.tenantId, (tx) =>
+      tx.execute(sql`UPDATE sku SET variant_label = 'L / Merah' WHERE id = ${f.ingTrackedSkuId}::uuid`),
+    )
+    const labelled = await getRecipeForMenuSku(f.catalogActor, f.menuSkuId)
+    expect(labelled.items[0]?.ingredientVariantLabel).toBe('L / Merah')
 
     // Clearing several recipes is all or nothing.
     await expect(
@@ -101,7 +109,7 @@ describe('Recipe / Single-level BOM service integration', () => {
     ).rejects.toThrow(/MENU_FNB/)
 
     // Ingredient picker options exclude SKUs that have their own recipe and excluded menuSkuId
-    const options = await listIngredientOptions(f.catalogActor, f.menu2SkuId)
+    const { items: options } = await searchIngredientOptions(f.catalogActor, { excludeMenuSkuId: f.menu2SkuId })
     expect(options.some((o) => o.skuId === f.menuSkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.menu2SkuId)).toBe(false)
     expect(options.some((o) => o.skuId === f.ingTrackedSkuId)).toBe(true)
@@ -150,8 +158,8 @@ describe('Recipe / Single-level BOM service integration', () => {
       productType: 'RETAIL',
     })
 
-    // 1. listIngredientOptions surfaces the dormant RETAIL SKU with hasDormantRecipe: true.
-    const opts = await listIngredientOptions(f.catalogActor, f.menuSkuId)
+    // 1. The ingredient picker surfaces the dormant RETAIL SKU with hasDormantRecipe: true.
+    const { items: opts } = await searchIngredientOptions(f.catalogActor, { excludeMenuSkuId: f.menuSkuId })
     const dormantOpt = opts.find((o) => o.skuId === f.menu2SkuId)
     expect(dormantOpt).toBeTruthy()
     expect(dormantOpt?.hasDormantRecipe).toBe(true)

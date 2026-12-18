@@ -41,6 +41,7 @@ vi.mock('~/functions/catalog/recipe.fn', async (importOriginal) => {
           ingredientSkuId: 'ing1',
           ingredientSkuCode: 'GULA',
           ingredientProductName: 'Gula Aren',
+          ingredientVariantLabel: null,
           ingredientTrackStock: true,
           uomCode: 'gr',
           qty: '15.0000',
@@ -51,18 +52,7 @@ vi.mock('~/functions/catalog/recipe.fn', async (importOriginal) => {
       estimatedTotalCost: null,
       warnings: [],
     }),
-    listIngredientOptionsFn: async () => [
-      {
-        skuId: 'ing-dormant',
-        skuCode: 'SYR',
-        productId: 'p-syr',
-        productName: 'Syrup Base',
-        productType: 'RETAIL' as const,
-        trackStock: true,
-        uomCode: 'ml',
-        hasDormantRecipe: true,
-      },
-    ],
+    searchIngredientOptionsFn: async () => ({ items: [], hasMore: false, exactSkuId: null }),
     saveRecipeFn: (...args: Parameters<typeof actual.saveRecipeFn>) => saveRecipeMock(...args),
     clearRecipesFn: (...args: Parameters<typeof actual.clearRecipesFn>) => clearRecipesMock(...args),
   }

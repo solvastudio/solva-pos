@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickSkuSingle } from '../../../../tests/helpers/pick-sku'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
 import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
@@ -42,7 +43,9 @@ const DRAFT_DETAIL: AdjDetailView = {
   ],
 }
 
-const { saveAdjMock, previewAdjMock, postAdjMock, cancelDocMock } = vi.hoisted(() => ({
+const { saveAdjMock, previewAdjMock, postAdjMock, cancelDocMock, SKU_MILK_H, UOM_ID_H } = vi.hoisted(() => ({
+  SKU_MILK_H: '00000000-0000-4000-8000-000000000001',
+  UOM_ID_H: '00000000-0000-4000-8000-000000000011',
   saveAdjMock: vi.fn(async (_arg?: unknown) => ({ ok: true as const, data: { id: 'adj-1', docNo: 'DRAFT-1' } })),
   previewAdjMock: vi.fn(async (_arg?: unknown) => ({
     ok: true as const,
@@ -70,21 +73,25 @@ const { saveAdjMock, previewAdjMock, postAdjMock, cancelDocMock } = vi.hoisted((
 vi.mock('~/functions/identity/org.fn', () => ({
   listOutletOptionsFn: async () => [OUTLET_A],
 }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  lookupStockBarcodeFn: vi.fn(async () => null),
-  listSkuOptionsFn: async () => [
-    {
-      skuId: SKU_MILK,
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: UOM_ID,
-      baseUomCode: 'pcs',
-      taxable: true,
-      uoms: [{ uomId: UOM_ID, uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  const uoms = [{ uomId: UOM_ID_H, uomCode: 'pcs', factor: '1', isBase: true }]
+  return {
+    lookupStockBarcodeFn: vi.fn(async () => null),
+    ...makeStockSkuFns([
+      {
+        skuId: SKU_MILK_H,
+        skuCode: 'SUSU',
+        productName: 'Susu UHT',
+        productType: 'RETAIL' as const,
+        baseUomId: UOM_ID_H,
+        baseUomCode: 'pcs',
+        taxable: true,
+        uoms,
+      },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   cancelStockDocDraftFn: cancelDocMock,
   saveAdjDraftFn: saveAdjMock,
@@ -136,8 +143,7 @@ describe('AdjFormPage', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '2' } })
     await user.click(screen.getByRole('button', { name: 'Save draft' }))
 

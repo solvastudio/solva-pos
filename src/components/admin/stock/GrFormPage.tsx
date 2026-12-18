@@ -8,12 +8,11 @@ import {
   stockDocEditPath,
   stockDocListPath,
 } from '~/lib/admin-nav/stock-docs'
-import { stockSuppliersQueryOptions } from '~/queries/stock.queries'
+import { stockSkusByIdsQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
 import { copyGrToDraft, type GrDetailLike, type GrFormState } from './gr-form-state'
 import { GrForm } from './GrForm'
 import { StockDocPageHeader } from './StockDocPageHeader'
 import { useStockBackTarget, useStockWarnings } from './stock-doc-route'
-import { useSkuOptions } from './stock-shared'
 import { useStockDocNavigate } from './use-stock-doc-navigate'
 
 export interface GrFormPageProps {
@@ -39,14 +38,19 @@ export function GrFormPage({ mode, initial, draftDocNo, copyDetail, canViewCost,
   const goTo = useStockDocNavigate()
   const warnings = useStockWarnings()
   const backTarget = useStockBackTarget(back, LIST)
-  const skus = useSkuOptions({ stockableOnly: true })
+  // Only the SKUs of the source lines are needed to tell which are still active; the route loader already cached them.
+  const copySkuIds = copyDetail ? [...new Set(copyDetail.lines.map((l) => l.skuId))] : []
+  const copySkusQuery = useQuery({
+    ...stockSkusByIdsQueryOptions(slug, copySkuIds),
+    enabled: copySkuIds.length > 0,
+  })
   const suppliersQuery = useQuery(stockSuppliersQueryOptions(slug, true))
 
   // A copy is computed once, when the form opens (the form reads its start state only once).
   const [copy] = useState(() =>
     copyDetail
       ? copyGrToDraft(copyDetail, {
-          activeSkuIds: new Set(skus.map((s) => s.skuId)),
+          activeSkuIds: new Set((copySkusQuery.data ?? []).map((s) => s.skuId)),
           activeSupplierIds: new Set((suppliersQuery.data ?? []).filter((s) => s.active).map((s) => s.id)),
         })
       : null,

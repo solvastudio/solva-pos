@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { TenantTx } from '~/server/db'
-import type { IngredientOptionView, ProductType } from '../shared'
+import type { ProductType } from '../shared'
 import type { RecipeSkuMeta } from '../domain/recipe'
 import { chunkArray } from './chunk'
 import { product, sku, uom } from './schema'
@@ -21,6 +21,7 @@ export interface RecipeItemDetailRow {
   ingredientSkuId: string
   ingredientSkuCode: string
   ingredientProductName: string
+  ingredientVariantLabel: string | null
   ingredientTrackStock: boolean
   uomCode: string
   qty: string
@@ -129,6 +130,7 @@ export async function listRecipeRowsForMenuSkus(
       ingredientSkuId: recipeItem.ingredientSkuId,
       ingredientSkuCode: sku.skuCode,
       ingredientProductName: product.name,
+      ingredientVariantLabel: sku.variantLabel,
       ingredientTrackStock: product.trackStock,
       uomCode: uom.code,
       qty: recipeItem.qty,
@@ -201,62 +203,6 @@ export async function insertRecipeRows(
       updatedBy: actorUserId,
     })),
   )
-}
-
-export async function listIngredientOptionRows(
-  tx: TenantTx,
-  tenantId: string,
-  excludeMenuSkuId?: string,
-): Promise<IngredientOptionView[]> {
-  const conditions = [
-    eq(sku.tenantId, tenantId),
-    isNull(sku.deletedAt),
-    isNull(product.deletedAt),
-    eq(product.isActive, true),
-    eq(sku.isActive, true),
-    sql`(${product.productType} = 'RETAIL' OR NOT EXISTS (
-      SELECT 1 FROM recipe_item r
-      WHERE r.tenant_id = ${sku.tenantId}
-        AND r.menu_sku_id = ${sku.id}
-        AND r.deleted_at IS NULL
-    ))`,
-  ]
-  if (excludeMenuSkuId) {
-    conditions.push(ne(sku.id, excludeMenuSkuId))
-  }
-
-  const rows = await tx
-    .select({
-      skuId: sku.id,
-      skuCode: sku.skuCode,
-      productId: product.id,
-      productName: product.name,
-      productType: product.productType,
-      trackStock: product.trackStock,
-      uomCode: uom.code,
-      hasDormantRecipe: sql<boolean>`EXISTS (
-        SELECT 1 FROM recipe_item r
-        WHERE r.tenant_id = ${sku.tenantId}
-          AND r.menu_sku_id = ${sku.id}
-          AND r.deleted_at IS NULL
-      )`,
-    })
-    .from(sku)
-    .innerJoin(
-      product,
-      and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId)),
-    )
-    .innerJoin(
-      uom,
-      and(eq(uom.tenantId, product.tenantId), eq(uom.id, product.baseUomId)),
-    )
-    .where(and(...conditions))
-    .orderBy(asc(product.name), asc(sku.skuCode), asc(sku.id))
-
-  return rows.map((r) => ({
-    ...r,
-    productType: r.productType as ProductType,
-  }))
 }
 
 /** Names of non-deleted menu products whose recipe uses one of the SKUs as an ingredient, sorted. */

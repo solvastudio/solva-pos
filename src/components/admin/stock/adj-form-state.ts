@@ -1,4 +1,5 @@
 import type { StockAdjustmentDirection, StockAdjustmentReason } from '~/modules/inventory/shared'
+import { fillOrAppendLines } from './fill-or-append-lines'
 import type { AdjDetailView, MenuWasteLineView, SavedSku } from './stock-doc-types'
 
 export interface AdjFormLine {
@@ -64,6 +65,24 @@ export function emptyAdjForm(): AdjFormState {
     note: '',
     lines: [emptyAdjLine()],
   }
+}
+
+/** Server limit of lines in one stock adjustment. */
+export const ADJ_MAX_LINES = 500
+
+/**
+ * Adds one line per picked SKU (base unit, no quantity yet). Empty lines are filled first, the rest are
+ * appended. Menu-waste lines are never touched.
+ */
+export function addPickedLines(state: AdjFormState, picked: readonly { skuId: string }[]): AdjFormState {
+  const lines = fillOrAppendLines(
+    state.lines,
+    picked,
+    (l) => l.skuId === '' && l.qty === '' && !l.fromMenuSkuId,
+    (l, p) => ({ ...l, skuId: p.skuId, uomId: '', uomCode: '' }),
+    (p) => ({ ...emptyAdjLine(), skuId: p.skuId }),
+  )
+  return { ...state, lines }
 }
 
 export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
