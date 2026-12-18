@@ -1,6 +1,14 @@
 import { useTranslation } from 'react-i18next'
 import { TenantLink } from '~/components/layout/TenantLink'
-import { Chip, DataTable, Package, PencilLine, Plus, type DataTableColumn } from '~/components/ui'
+import {
+  Chip,
+  DataTable,
+  Package,
+  PencilLine,
+  Plus,
+  type DataTableColumn,
+  type DataTableSort,
+} from '~/components/ui'
 import { buttonVariants } from '~/components/ui/Button'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import type { AdminProductListItem } from '~/modules/catalog/shared'
@@ -13,6 +21,9 @@ export interface ProductTableProps {
   canCreate?: boolean
   /** Value for the detail page's ?back param (the current list URL). */
   back?: string
+  /** Server-side ordering: the active sort column and its change handler. */
+  sort: DataTableSort | null
+  onSortChange: (next: DataTableSort | null) => void
 }
 
 function formatPriceRange(
@@ -30,6 +41,8 @@ export function ProductTable({
   filtered = false,
   canCreate = false,
   back,
+  sort,
+  onSortChange,
 }: ProductTableProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId = i18n.language === 'en' ? 'en-US' : 'id-ID'
@@ -39,7 +52,7 @@ export function ProductTable({
       id: 'name',
       header: t('admin.catalog.colName'),
       stickyFirst: true,
-      sortValue: (r) => r.name,
+      sortable: true,
       cell: (r) => (
         <div className="flex flex-col">
           <TenantLink
@@ -57,7 +70,7 @@ export function ProductTable({
     {
       id: 'category',
       header: t('admin.catalog.colCategory'),
-      sortValue: (r) => r.categoryPath,
+      sortable: true,
       cell: (r) => <span className="text-body text-ink-soft">{r.categoryPath}</span>,
     },
     {
@@ -80,7 +93,7 @@ export function ProductTable({
       header: t('admin.catalog.colSkus'),
       align: 'right',
       numeric: true,
-      sortValue: (r) => r.skuCount,
+      sortable: true,
       cell: (r) => <span className="font-mono tabular-nums">{r.skuCount}</span>,
     },
     {
@@ -129,10 +142,10 @@ export function ProductTable({
           to="/$tenant/admin/catalog/$productId"
           params={{ productId: r.id }}
           search={{ back }}
-          className="inline-flex min-h-control-md items-center gap-1 rounded-sm px-2 text-body font-medium text-action hover:bg-surface-sunken"
+          aria-label={`${t('common.edit')} ${r.name}`}
+          className="inline-flex size-control-md pointer-fine:size-control-sm items-center justify-center rounded-control text-ink-soft transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
         >
-          <PencilLine className="size-4" />
-          {t('common.edit')}
+          <PencilLine className="size-5" aria-hidden="true" />
         </TenantLink>
       ),
     },
@@ -146,6 +159,8 @@ export function ProductTable({
       getRowKey={(r) => r.id}
       loading={loading}
       pageSize={50}
+      sort={sort}
+      onSortChange={onSortChange}
       emptyIcon={<Package className="size-10" />}
       emptyTitle={t(filtered ? 'admin.catalog.emptyFilteredTitle' : 'admin.catalog.emptyTitle')}
       emptyDescription={t(

@@ -13,6 +13,8 @@ describe('lib/filters/catalog', () => {
         categoryId: '',
         type: 'UNKNOWN',
         sellable: 'MAYBE',
+        sort: 'price',
+        dir: 'sideways',
         page: '0',
       }),
     ).toEqual({
@@ -20,6 +22,8 @@ describe('lib/filters/catalog', () => {
       categoryId: undefined,
       type: 'ALL',
       sellable: 'ALL',
+      sort: 'NONE',
+      dir: 'asc',
       page: 1,
     })
 
@@ -30,6 +34,8 @@ describe('lib/filters/catalog', () => {
         categoryId: catId,
         type: 'MENU_FNB',
         sellable: 'NO',
+        sort: 'skus',
+        dir: 'desc',
         page: '3',
       }),
     ).toEqual({
@@ -37,6 +43,8 @@ describe('lib/filters/catalog', () => {
       categoryId: catId,
       type: 'MENU_FNB',
       sellable: 'NO',
+      sort: 'skus',
+      dir: 'desc',
       page: 3,
     })
 

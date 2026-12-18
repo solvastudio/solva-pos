@@ -4,6 +4,7 @@
  */
 export {
   Archive,
+  ArrowUpDown,
   Ban,
   Banknote,
   Bell,

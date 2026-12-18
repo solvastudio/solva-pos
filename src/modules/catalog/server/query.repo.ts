@@ -99,6 +99,9 @@ export async function queryAdminProductList(
     categoryIds?: readonly string[] | null
     productType?: ProductType
     sellable?: boolean
+    /** Column to order by; omitted keeps the catalog order (sort_order, name). */
+    sort?: 'name' | 'category' | 'skus'
+    dir?: 'asc' | 'desc'
     page: number
     pageSize: number
     scopedOutletIds: readonly string[]
@@ -119,10 +122,30 @@ export async function queryAdminProductList(
       ? sql`pe.outlet_id IS NULL`
       : sql`(pe.outlet_id IS NULL OR ${buildOutletScopeSql(sql`pe.outlet_id`, params.scopedOutletIds)})`
 
+  const dir = sql.raw(params.dir === 'desc' ? 'DESC' : 'ASC')
+  const orderBy =
+    params.sort === 'name'
+      ? sql`name ${dir}, sort_order ASC, id ASC`
+      : params.sort === 'category'
+        ? sql`sort_category ${dir}, name ASC, id ASC`
+        : params.sort === 'skus'
+          ? sql`sku_total ${dir}, name ASC, id ASC`
+          : sql`sort_order ASC, name ASC, id ASC`
+  // The SKU count only feeds the ordering, so it is computed over the filtered set only when needed.
+  const skuTotalCol =
+    params.sort === 'skus'
+      ? sql`(SELECT count(*)::int FROM sku s0
+             WHERE s0.tenant_id = p.tenant_id AND s0.product_id = p.id AND s0.deleted_at IS NULL)`
+      : sql`0`
+
   const res = await tx.execute(sql`
     WITH filtered AS (
-      SELECT p.id, p.code, p.name, p.category_id, p.product_type, p.is_active, p.is_sellable, p.sort_order
+      SELECT p.id, p.code, p.name, p.category_id, p.product_type, p.is_active, p.is_sellable, p.sort_order,
+        COALESCE(cp.name || ' > ' || c.name, c.name, '') AS sort_category,
+        ${skuTotalCol} AS sku_total
       FROM product p
+      LEFT JOIN category c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
+      LEFT JOIN category cp ON cp.tenant_id = c.tenant_id AND cp.id = c.parent_id
       WHERE p.tenant_id = ${params.tenantId}::uuid
         AND p.deleted_at IS NULL
         AND ${searchCond}
@@ -134,9 +157,10 @@ export async function queryAdminProductList(
       SELECT count(*)::int AS total FROM filtered
     ),
     paged AS (
-      SELECT id, code, name, category_id, product_type, is_active, is_sellable, sort_order
+      SELECT id, code, name, category_id, product_type, is_active, is_sellable, sort_order,
+        sort_category, sku_total
       FROM filtered
-      ORDER BY sort_order ASC, name ASC, id ASC
+      ORDER BY ${orderBy}
       LIMIT ${params.pageSize}
       OFFSET ${offset}
     ),
@@ -193,7 +217,7 @@ export async function queryAdminProductList(
     LEFT JOIN sku_agg sa ON sa.product_id = pg.id
     LEFT JOIN price_agg pa ON pa.product_id = pg.id
     LEFT JOIN avail_agg aa ON aa.product_id = pg.id
-    ORDER BY pg.sort_order ASC, pg.name ASC, pg.id ASC
+    ORDER BY ${orderBy}
   `)
 
   if (res.rows.length === 0) {
@@ -483,12 +507,16 @@ export async function queryExportProductIds(
     search?: string
     categoryIds?: readonly string[] | null
     productType?: ProductType
+    sellable?: 'YES' | 'NO'
   },
 ): Promise<{ productIds: string[]; rowTotal: number }> {
   const like = params.search ? `%${params.search}%` : null
   const searchCond = like ? sql`(p.name ILIKE ${like} OR p.code ILIKE ${like})` : sql`TRUE`
   const catCond = buildCategoryFilterSql(sql`p.category_id`, params.categoryIds)
   const typeCond = params.productType ? sql`p.product_type = ${params.productType}` : sql`TRUE`
+  const sellableCond = params.sellable
+    ? sql`p.is_sellable = ${params.sellable === 'YES'}`
+    : sql`TRUE`
   const res = await tx.execute(sql`
     SELECT p.id
     FROM product p
@@ -497,6 +525,7 @@ export async function queryExportProductIds(
       AND ${searchCond}
       AND ${catCond}
       AND ${typeCond}
+      AND ${sellableCond}
     ORDER BY lower(p.code) ASC, p.id ASC
   `)
   const productIds = res.rows.map((r) => String((r as { id: unknown }).id))

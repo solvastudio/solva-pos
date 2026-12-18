@@ -5,6 +5,7 @@ export interface CatalogExportFilter {
   search?: string
   categoryId?: string
   productType?: ProductType
+  sellable?: 'YES' | 'NO'
 }
 
 export interface CatalogExportRequest {

@@ -4,6 +4,7 @@ export interface CatalogExportFilterParams {
   q?: string
   categoryId?: string
   type?: 'RETAIL' | 'MENU_FNB'
+  sellable?: 'YES' | 'NO'
 }
 
 /** URL of the streaming catalog export route (BR-CAT-041). */
@@ -18,6 +19,7 @@ export function buildCatalogExportUrl(
   if (filter.q?.trim()) params.set('q', filter.q.trim())
   if (filter.categoryId) params.set('categoryId', filter.categoryId)
   if (filter.type) params.set('type', filter.type)
+  if (filter.sellable) params.set('sellable', filter.sellable)
   if (template) params.set('template', '1')
   return `/${slug}/admin/api/catalog-export?${params.toString()}`
 }
