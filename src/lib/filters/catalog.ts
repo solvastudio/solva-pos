@@ -27,6 +27,13 @@ export const productListSearchSchema = z.object({
   sellable: z
     .preprocess((v) => (v === 'YES' || v === 'NO' ? v : 'ALL'), z.enum(['ALL', 'YES', 'NO']))
     .default('ALL'),
+  sort: z
+    .preprocess(
+      (v) => (v === 'name' || v === 'category' || v === 'skus' ? v : 'NONE'),
+      z.enum(['NONE', 'name', 'category', 'skus']),
+    )
+    .default('NONE'),
+  dir: z.preprocess((v) => (v === 'desc' ? v : 'asc'), z.enum(['asc', 'desc'])).default('asc'),
   page: z.preprocess(cleanPage, z.number().int().min(1)).default(1),
 })
 

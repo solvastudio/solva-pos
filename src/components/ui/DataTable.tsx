@@ -4,7 +4,7 @@ import { cn } from '~/lib/cn'
 import { Button } from './Button'
 import { EmptyState } from './EmptyState'
 import { Skeleton } from './Skeleton'
-import { ChevronDown, ChevronUp, Inbox } from './icons'
+import { ArrowUpDown, ChevronDown, ChevronUp, Inbox } from './icons'
 
 export interface DataTableColumn<T> {
   readonly id: string
@@ -17,6 +17,8 @@ export interface DataTableColumn<T> {
   /** Spans both columns on the mobile card grid (useful for long values such as email). */
   readonly mobileSpan?: 'full'
   readonly sortValue?: (row: T) => string | number
+  /** Sortable by the parent (server-side ordering); needs `sort` and `onSortChange` on the table. */
+  readonly sortable?: boolean
   readonly cell: (row: T) => ReactNode
 }
 
@@ -34,9 +36,20 @@ export interface DataTableProps<T> {
   className?: string
   mobileActions?: (row: T) => ReactNode
   mobileTitle?: (row: T) => ReactNode
+  /**
+   * Controlled sort for server-ordered lists: the table shows `rows` as given and reports header
+   * clicks through `onSortChange` (null clears the sort). Without it the table sorts the rows itself.
+   */
+  sort?: DataTableSort | null
+  onSortChange?: (next: DataTableSort | null) => void
 }
 
 type SortDirection = 'asc' | 'desc'
+
+export interface DataTableSort {
+  columnId: string
+  dir: SortDirection
+}
 
 export function DataTable<T>({
   caption,
@@ -52,13 +65,17 @@ export function DataTable<T>({
   className,
   mobileActions,
   mobileTitle,
+  sort,
+  onSortChange,
 }: DataTableProps<T>) {
   const { t } = useTranslation()
-  const [sortState, setSortState] = useState<{ columnId: string; dir: SortDirection } | null>(null)
+  const [localSort, setSortState] = useState<DataTableSort | null>(null)
+  const controlled = onSortChange !== undefined
+  const sortState = controlled ? (sort ?? null) : localSort
   const [page, setPage] = useState(0)
 
   const sortedRows = useMemo(() => {
-    if (!sortState) return rows
+    if (!sortState || controlled) return rows
     const col = columns.find((c) => c.id === sortState.columnId)
     if (!col?.sortValue) return rows
     const getter = col.sortValue
@@ -71,7 +88,7 @@ export function DataTable<T>({
       }
       return String(av).localeCompare(String(bv)) * factor
     })
-  }, [columns, rows, sortState])
+  }, [columns, controlled, rows, sortState])
 
   const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize))
   const safePage = Math.min(page, totalPages - 1)
@@ -81,17 +98,15 @@ export function DataTable<T>({
     [pageStart, pageSize, sortedRows],
   )
 
+  function nextSort(prev: DataTableSort | null, columnId: string): DataTableSort | null {
+    if (!prev || prev.columnId !== columnId) return { columnId, dir: 'asc' }
+    return prev.dir === 'asc' ? { columnId, dir: 'desc' } : null
+  }
+
   function toggleSort(columnId: string) {
     setPage(0)
-    setSortState((prev) => {
-      if (!prev || prev.columnId !== columnId) {
-        return { columnId, dir: 'asc' }
-      }
-      if (prev.dir === 'asc') {
-        return { columnId, dir: 'desc' }
-      }
-      return null
-    })
+    if (onSortChange) onSortChange(nextSort(sortState, columnId))
+    else setSortState((prev) => nextSort(prev, columnId))
   }
 
   if (loading) {
@@ -131,7 +146,8 @@ export function DataTable<T>({
               {columns.map((col, idx) => {
                 const isNumeric = Boolean(col.numeric || col.align === 'right')
                 const isSorted = sortState?.columnId === col.id
-                const ariaSort: 'ascending' | 'descending' | 'none' | undefined = col.sortValue
+                const sortable = Boolean(col.sortValue || col.sortable)
+                const ariaSort: 'ascending' | 'descending' | 'none' | undefined = sortable
                   ? isSorted
                     ? sortState.dir === 'asc'
                       ? 'ascending'
@@ -150,7 +166,7 @@ export function DataTable<T>({
                       col.stickyFirst && idx === 0 && 'left-0 z-sticky',
                     )}
                   >
-                    {col.sortValue ? (
+                    {sortable ? (
                       <button
                         type="button"
                         onClick={() => toggleSort(col.id)}
@@ -160,16 +176,12 @@ export function DataTable<T>({
                         )}
                       >
                         <span>{col.header}</span>
-                        {isSorted && sortState.dir === 'asc' ? (
+                        {!isSorted ? (
+                          <ArrowUpDown className="size-3.5 text-ink-muted" aria-hidden="true" />
+                        ) : sortState.dir === 'asc' ? (
                           <ChevronUp className="size-3.5 text-ink" aria-hidden="true" />
                         ) : (
-                          <ChevronDown
-                            className={cn(
-                              'size-3.5',
-                              isSorted ? 'text-ink' : 'text-ink-muted',
-                            )}
-                            aria-hidden="true"
-                          />
+                          <ChevronDown className="size-3.5 text-ink" aria-hidden="true" />
                         )}
                       </button>
                     ) : (
@@ -189,7 +201,7 @@ export function DataTable<T>({
                     <td
                       key={col.id}
                       className={cn(
-                        'min-h-control-md px-4 py-2.5 text-body text-ink align-middle',
+                        'min-h-control-md pointer-fine:min-h-control-sm px-4 py-2.5 pointer-fine:py-1.5 text-body text-ink align-middle',
                         isNumeric && 'text-right tabular-nums whitespace-nowrap',
                         col.stickyFirst &&
                           idx === 0 &&

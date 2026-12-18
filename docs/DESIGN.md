@@ -1836,7 +1836,7 @@ Desktop (>= xl)
 
 #### SCR-A03 — Master Produk, Varian, UOM, Barcode (FR-CAT-001..007, FR-CAT-014..020, FR-CAT-023..029)
 
-Daftar: tabel (CMP-10) kolom **Nama · Kategori · Tipe (Retail/Menu F&B) · Jumlah SKU · Harga (rentang) · Ketersediaan (mis. 3/3 outlet) · Status**; tombol "Export CSV" (pemegang `catalog.export`), "Impor CSV", dan "+ Produk".
+Daftar: tabel (CMP-10) kolom **Nama · Kategori · Tipe (Retail/Menu F&B) · Jumlah SKU · Harga (rentang) · Ketersediaan (mis. 3/3 outlet) · Status**; tombol "Export CSV" (pemegang `catalog.export`), "Impor CSV", dan "+ Produk". Kolom Nama, Kategori, dan Jumlah SKU dapat diurut; pengurutan dilakukan server atas seluruh hasil (bukan hanya halaman yang tampil) dan tersimpan di URL (`?sort=&dir=`). Footer menampilkan "Menampilkan x–y dari N" dan pagination bila lebih dari satu halaman. Filter "Dijual di kasir" ikut diterapkan pada Export CSV.
 
 ```
 Form produk (desktop; tab pill di atas)

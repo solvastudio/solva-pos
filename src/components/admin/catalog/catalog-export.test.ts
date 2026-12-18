@@ -8,6 +8,12 @@ describe('catalog-export helpers (BR-CAT-041)', () => {
     ).toBe('/acme/admin/api/catalog-export?kind=price&q=kopi&categoryId=c1&type=RETAIL')
   })
 
+  it('passes the sellable filter through', () => {
+    expect(buildCatalogExportUrl('acme', 'catalog', { sellable: 'NO' })).toBe(
+      '/acme/admin/api/catalog-export?kind=catalog&sellable=NO',
+    )
+  })
+
   it('includes only kind when filter is empty', () => {
     expect(buildCatalogExportUrl('acme', 'catalog', {})).toBe(
       '/acme/admin/api/catalog-export?kind=catalog',

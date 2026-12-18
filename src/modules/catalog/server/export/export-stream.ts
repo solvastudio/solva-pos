@@ -63,6 +63,7 @@ export async function prepareCatalogExport(
             search: req.filter.search,
             categoryIds,
             productType: req.filter.productType,
+            sellable: req.filter.sellable,
           })
       if (found.rowTotal > CSV_IMPORT_MAX_DATA_ROWS) {
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.export.tooManyRows')
@@ -123,6 +124,7 @@ export async function* streamCatalogExport(
             q: req.filter.search ?? null,
             categoryId: req.filter.categoryId ?? null,
             type: req.filter.productType ?? null,
+            sellable: req.filter.sellable ?? null,
           },
           rowCount,
           template: req.template,

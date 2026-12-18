@@ -14,6 +14,7 @@ const querySchema = z.object({
   q: z.string().trim().max(100).optional(),
   categoryId: z.string().uuid().optional(),
   type: z.enum(['RETAIL', 'MENU_FNB']).optional(),
+  sellable: z.enum(['YES', 'NO']).optional(),
   template: z.literal('1').optional(),
 })
 
@@ -37,7 +38,12 @@ export async function handleCatalogExport(request: Request, rawSlug: string): Pr
   try {
     chunks = await openCatalogExport(ctx, {
       kind: q.kind,
-      filter: { search: q.q || undefined, categoryId: q.categoryId, productType: q.type },
+      filter: {
+        search: q.q || undefined,
+        categoryId: q.categoryId,
+        productType: q.type,
+        sellable: q.sellable,
+      },
       template: q.template === '1',
     })
   } catch (err: unknown) {

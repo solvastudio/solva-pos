@@ -11,6 +11,8 @@ export interface ProductListQueryFilter {
   categoryId?: string
   type?: ProductType
   sellable?: 'YES' | 'NO'
+  sort?: 'name' | 'category' | 'skus'
+  dir?: 'asc' | 'desc'
   page?: number
   pageSize?: number
 }

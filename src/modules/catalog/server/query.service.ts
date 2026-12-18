@@ -107,6 +107,8 @@ export async function listAdminProducts(
     categoryId?: string
     type?: ProductType
     sellable?: 'ALL' | 'YES' | 'NO'
+    sort?: 'name' | 'category' | 'skus'
+    dir?: 'asc' | 'desc'
     page?: number
     pageSize?: number
   },
@@ -129,6 +131,8 @@ export async function listAdminProducts(
       productType: params?.type,
       sellable:
         params?.sellable === 'YES' ? true : params?.sellable === 'NO' ? false : undefined,
+      sort: params?.sort,
+      dir: params?.dir ?? 'asc',
       page,
       pageSize,
       scopedOutletIds: outlets.map((o) => o.id),

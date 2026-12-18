@@ -52,6 +52,8 @@ const listProductsInputSchema = z.object({
   categoryId: z.string().uuid().optional(),
   type: z.enum(PRODUCT_TYPES).optional(),
   sellable: z.enum(['YES', 'NO']).optional(),
+  sort: z.enum(['name', 'category', 'skus']).optional(),
+  dir: z.enum(['asc', 'desc']).optional(),
   page: z.number().int().min(1).default(1),
   pageSize: z.number().int().min(1).max(100).default(50),
 })

@@ -119,7 +119,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       },
     ]
 
-    const { container } = await wrap(<ProductTable rows={rows} />)
+    const { container } = await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={rows} />)
     expect(screen.getAllByText('Kopi Aren').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('2/3 outlets').length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByText('Not sold').length).toBeGreaterThanOrEqual(1)
@@ -143,7 +143,7 @@ describe('catalog admin UI components (jsdom + axe)', () => {
       isSellable: true,
     }
     await renderWithRouter(
-      <ProductTable rows={[row]} loading={false} filtered={false} back="/acme/admin/catalog?page=2" />,
+      <ProductTable sort={null} onSortChange={() => undefined} rows={[row]} loading={false} filtered={false} back="/acme/admin/catalog?page=2" />,
       { url: '/acme/admin/catalog', tenant: { id: 'T1', slug: 'acme', name: 'Acme' } },
     )
     const link = screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/catalog/'))
@@ -393,20 +393,20 @@ describe('catalog admin UI components (jsdom + axe)', () => {
   })
 
   it('ProductTable offers the add action only to users who can create products', async () => {
-    const readOnly = await wrap(<ProductTable rows={[]} />)
+    const readOnly = await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={[]} />)
     expect(screen.getByText('No products yet')).toBeTruthy()
     expect(screen.getByText('No products to show yet.')).toBeTruthy()
     expect(screen.queryByText(/Add your first product/)).toBeNull()
     expect(screen.queryByRole('link', { name: /Add product/i })).toBeNull()
     readOnly.unmount()
 
-    await wrap(<ProductTable rows={[]} canCreate />)
+    await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={[]} canCreate />)
     expect(screen.getByText(/Add your first product/)).toBeTruthy()
     expect(screen.getByRole('link', { name: /Add product/i })).toBeTruthy()
   })
 
   it('ProductTable says "no match" instead of "no products yet" when a search or filter is active', async () => {
-    await wrap(<ProductTable rows={[]} filtered canCreate />)
+    await wrap(<ProductTable sort={null} onSortChange={() => undefined} rows={[]} filtered canCreate />)
     expect(screen.getByText('No products match your search')).toBeTruthy()
     expect(screen.getByText('Change the keyword or filters and try again.')).toBeTruthy()
     expect(screen.queryByText('No products yet')).toBeNull()

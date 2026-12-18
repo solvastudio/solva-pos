@@ -48,6 +48,8 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
     categoryId: search.categoryId,
     type: search.type,
     sellable: search.sellable,
+    sort: search.sort,
+    dir: search.dir,
     page: search.page,
   }),
   loader: async ({ params, context, deps, cause }) => {
@@ -59,6 +61,8 @@ export const Route = createFileRoute('/$tenant/admin/_authed/catalog/')({
           categoryId: deps.categoryId,
           type: deps.type === 'ALL' ? undefined : deps.type,
           sellable: deps.sellable === 'ALL' ? undefined : deps.sellable,
+          sort: deps.sort === 'NONE' ? undefined : deps.sort,
+          dir: deps.sort === 'NONE' ? undefined : deps.dir,
           page: deps.page,
           pageSize: 50,
         }),
@@ -93,6 +97,8 @@ function CatalogListPage() {
     categoryId: search.categoryId,
     type: search.type === 'ALL' ? undefined : search.type,
     sellable: search.sellable === 'ALL' ? undefined : search.sellable,
+    sort: search.sort === 'NONE' ? undefined : search.sort,
+    dir: search.sort === 'NONE' ? undefined : search.dir,
     page: search.page,
     pageSize: 50,
   }
@@ -222,35 +228,53 @@ function CatalogListPage() {
           }
           canCreate={canEditMaster}
           back={back}
+          sort={search.sort === 'NONE' ? null : { columnId: search.sort, dir: search.dir }}
+          onSortChange={(next) =>
+            updateFilters({
+              sort: (next?.columnId ?? 'NONE') as typeof search.sort,
+              dir: next?.dir ?? 'asc',
+            })
+          }
         />
       </BusyRegion>
 
-      {listData && listData.total > listData.pageSize ? (
-        <div className="flex items-center justify-end gap-3">
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={search.page <= 1}
-            onClick={() => updateFilters({ page: search.page - 1 })}
-          >
-            {t('common.previous')}
-          </Button>
-          <span className="text-caption text-ink-soft">
-            {t('common.pageOf', {
-              page: search.page,
-              totalPages: Math.max(1, Math.ceil(listData.total / listData.pageSize)),
+      {listData && listData.total > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-body-sm text-ink-soft">
+          <span className="tabular-nums">
+            {t('common.showingRows', {
+              from: (listData.page - 1) * listData.pageSize + 1,
+              to: Math.min(listData.page * listData.pageSize, listData.total),
+              total: listData.total,
             })}
           </span>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            disabled={search.page * listData.pageSize >= listData.total}
-            onClick={() => updateFilters({ page: search.page + 1 })}
-          >
-            {t('common.next')}
-          </Button>
+          {listData.total > listData.pageSize ? (
+            <div className="flex items-center gap-3">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={search.page <= 1}
+                onClick={() => updateFilters({ page: search.page - 1 })}
+              >
+                {t('common.previous')}
+              </Button>
+              <span className="tabular-nums">
+                {t('common.pageOf', {
+                  page: search.page,
+                  totalPages: Math.max(1, Math.ceil(listData.total / listData.pageSize)),
+                })}
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={search.page * listData.pageSize >= listData.total}
+                onClick={() => updateFilters({ page: search.page + 1 })}
+              >
+                {t('common.next')}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -278,6 +302,7 @@ function CatalogListPage() {
           q: search.q,
           categoryId: search.categoryId,
           type: search.type === 'ALL' ? undefined : search.type,
+          sellable: search.sellable === 'ALL' ? undefined : search.sellable,
         }}
       />
     </div>

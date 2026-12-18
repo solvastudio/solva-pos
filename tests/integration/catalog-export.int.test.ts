@@ -105,7 +105,7 @@ async function setupExportFixture(prefix: string) {
     isActive: false,
   })
 
-  return { tenantId: created.tenantId, owner, idActor, rootCat, snackCat }
+  return { tenantId: created.tenantId, owner, idActor, rootCat, snackCat, pcs }
 }
 
 describe('catalog streaming export (BR-CAT-041, BR-AUD-010)', () => {
@@ -123,6 +123,36 @@ describe('catalog streaming export (BR-CAT-041, BR-AUD-010)', () => {
 
   afterAll(async () => {
     await closePools()
+  })
+
+  it('applies the sellable filter of the product table to the export', async () => {
+    const fx = await setupExportFixture('cexs')
+    await createProduct(fx.owner, {
+      categoryId: fx.snackCat.id,
+      code: 'BHN-1',
+      name: 'Gula Bahan',
+      productType: 'RETAIL',
+      baseUomId: fx.pcs.id,
+      isSellable: false,
+    })
+    const run = async (sellable?: 'YES' | 'NO') =>
+      collectCsv(
+        await openCatalogExport(fx.owner, {
+          kind: 'catalog',
+          filter: { sellable },
+          template: false,
+        }),
+      )
+
+    const no = await run('NO')
+    expect(no.trimEnd().split('\n')).toHaveLength(2)
+    expect(no).toContain('BHN-1')
+
+    const yes = await run('YES')
+    expect(yes.trimEnd().split('\n')).toHaveLength(3)
+    expect(yes).not.toContain('BHN-1')
+
+    expect((await run()).trimEnd().split('\n')).toHaveLength(4)
   })
 
   it('requires catalog.export, streams BOM + English header + filtered rows including inactive products, and audits catalog.exported', async () => {

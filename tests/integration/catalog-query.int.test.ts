@@ -229,5 +229,22 @@ describe('catalog-query integration (5,000-product list speed, matrix filters, M
     const sellableOnly = await listAdminProducts(fx.owner, { sellable: 'YES' })
     expect(sellableOnly.items.some((i) => i.id === biji.product.id)).toBe(false)
     expect(sellableOnly.items.every((i) => i.isSellable)).toBe(true)
+
+    // Server-side ordering applies to the whole result, not just the visible page.
+    const byNameAsc = await listAdminProducts(fx.owner, { sort: 'name', dir: 'asc' })
+    const byNameDesc = await listAdminProducts(fx.owner, { sort: 'name', dir: 'desc' })
+    expect(byNameAsc.items.length).toBeGreaterThan(1)
+    expect(byNameDesc.items.map((i) => i.id)).toEqual(byNameAsc.items.map((i) => i.id).reverse())
+
+    const bySkusDesc = await listAdminProducts(fx.owner, { sort: 'skus', dir: 'desc' })
+    const skuCounts = bySkusDesc.items.map((i) => i.skuCount)
+    expect(skuCounts).toEqual([...skuCounts].sort((a, b) => b - a))
+    const topOfSkus = await listAdminProducts(fx.owner, { sort: 'skus', dir: 'desc', pageSize: 1 })
+    expect(topOfSkus.items[0]?.skuCount).toBe(Math.max(...skuCounts))
+
+    const byCategory = await listAdminProducts(fx.owner, { sort: 'category', dir: 'asc' })
+    expect(byCategory.items.map((i) => i.id).sort()).toEqual(
+      byNameAsc.items.map((i) => i.id).sort(),
+    )
   })
 })
