@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { findProductsByNameFn, suggestProductCodeFn } from '~/functions/catalog/catalog-read.fn'
 import { qk } from '~/queries/keys'
 
@@ -44,16 +44,15 @@ export function useProductCodeSuggestion(opts: ProductCodeSuggestionOptions): { 
   })
 
   const suggested = query.data?.code
+  const nameEmpty = name.trim().length === 0
+  // `setCode` may change identity between renders; the effect must only react to the inputs below.
+  const applySuggestion = useEffectEvent(() => {
+    if (nameEmpty) setCode('')
+    else if (suggested !== undefined) setCode(suggested)
+  })
   useEffect(() => {
-    if (!auto) return
-    if (name.trim().length === 0) {
-      setCode('')
-      return
-    }
-    if (suggested !== undefined) setCode(suggested)
-    // setCode is a stable state setter; the effect must only react to these inputs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [auto, suggested, name.trim().length === 0])
+    if (auto) applySuggestion()
+  }, [auto, suggested, nameEmpty])
 
   return { refresh: () => void query.refetch() }
 }

@@ -34,10 +34,10 @@ import {
 import { listProductsByIds } from '../product.repo'
 import { listSkusByCodes } from '../variant.repo'
 import { planAvailabilityCell, type CellContext } from './availability-matrix'
-import { createErrorCollector, isScientificNotation, pushScientificNotation } from './catalog-csv'
+import { createErrorCollector, isScientificNotation, pushScientificNotation, uniqueSkuCodes } from './catalog-csv'
 import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
-import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
+import { requireOutletScope, resolveOutletColumns, type OutletColumn } from './outlet-columns'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import type { CommitImportResult, EntityDiffCounts, ImportReport } from './types'
 
@@ -83,10 +83,7 @@ export async function previewAvailabilityImport(
   deps?: CatalogServiceDeps,
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
-  if (actor.outletIds === undefined) {
-    throw new AppError('FORBIDDEN', 'Outlet scope is unknown')
-  }
-  const scopedOutletIds = actor.outletIds
+  const scopedOutletIds = requireOutletScope(actor)
 
   const col = createErrorCollector()
   const summary: { item_outlet_availability: EntityDiffCounts } = {
@@ -122,14 +119,8 @@ export async function previewAvailabilityImport(
           return { parsed, outletColumns, skus: [], products: [], avail: [] }
         }
 
-        const uniqueSkuCodes = Array.from(
-          new Set(
-            parsed.rows
-              .map((r) => r.cells.sku_code?.trim() ?? '')
-              .filter((code) => code.length > 0),
-          ),
-        )
-        const skus = await listSkusByCodes(tx, actor.tenantId, uniqueSkuCodes)
+        const uniqueCodes = uniqueSkuCodes(parsed.rows)
+        const skus = await listSkusByCodes(tx, actor.tenantId, uniqueCodes)
         const productIds = Array.from(new Set(skus.map((s) => s.productId)))
         const products = await listProductsByIds(tx, actor.tenantId, productIds)
         const avail = await listAvailabilityByProductIds(tx, actor.tenantId, productIds)

@@ -1,42 +1,22 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
-import {
-  addMoney,
-  D,
-  roundHalfUp,
-  subMoney,
-  toMoney,
-  ZERO,
-} from '~/lib/kernel'
 import { uuidList, type TenantTx } from '~/server/db'
-import { AppError } from '~/server/error-classify'
+import { REPORT_MAX_TABLE_ROWS, type CashierSalesBreakdownItem, type ReportGroupBy, type SalesReportResult } from '../shared'
 import {
-  REPORT_MAX_TABLE_ROWS,
-  type CashierSalesBreakdownItem,
-  type PaymentMethodBreakdownItem,
-  type ReportGroupBy,
-  type SalesReportGroupRow,
-  type SalesReportResult,
-  type SalesReportTotals,
-} from '../shared'
+  buildGroupRow,
+  foldPayments,
+  foldTaxByGroup,
+  sumGroupRows,
+  toSafeReportMoney,
+  type CashierRow,
+  type GroupRow,
+  type PaymentRow,
+  type TaxRow,
+} from './r01-sales-fold'
 import { reportDateRangeSql } from './report-range-sql'
 
-export function toSafeReportMoney(val: string | number | bigint | null | undefined): number {
-  if (val === null || val === undefined || val === '') return 0
-  let big: bigint
-  try {
-    big = typeof val === 'bigint' ? val : BigInt(String(val))
-  } catch {
-    throw new AppError('INTERNAL_ERROR', `Invalid integer money aggregate: ${String(val)}`)
-  }
-  const maxSafe = BigInt(Number.MAX_SAFE_INTEGER)
-  if (big > maxSafe || big < -maxSafe) {
-    throw new AppError('INTERNAL_ERROR', 'Report total exceeds Number.MAX_SAFE_INTEGER')
-  }
-  const num = Number(big)
-  return num === 0 ? 0 : num
-}
+export { toSafeReportMoney }
 
 function periodExpr(col: SQL, groupBy: ReportGroupBy): SQL {
   if (groupBy === 'WEEK') {
@@ -251,222 +231,16 @@ export async function querySalesReport(
     GROUP BY 1, 2, 3
   `)
 
-  const taxByGroup = new Map<string, { pb1: number; ppn: number }>()
-  for (const raw of saleTaxRes.rows as Array<{
-    period_key: string
-    outlet_id: string
-    tax_code: string | null
-    tax: string | number
-  }>) {
-    if (raw.tax_code !== 'PB1' && raw.tax_code !== 'PPN') continue
-    const key = `${raw.period_key}::${raw.outlet_id.toLowerCase()}`
-    const cur = taxByGroup.get(key) ?? { pb1: 0, ppn: 0 }
-    const val = toSafeReportMoney(raw.tax)
-    if (raw.tax_code === 'PB1') cur.pb1 += val
-    else cur.ppn += val
-    taxByGroup.set(key, cur)
-  }
-  for (const raw of cnTaxRes.rows as Array<{
-    period_key: string
-    outlet_id: string
-    tax_code: string | null
-    tax: string | number
-  }>) {
-    if (raw.tax_code !== 'PB1' && raw.tax_code !== 'PPN') continue
-    const key = `${raw.period_key}::${raw.outlet_id.toLowerCase()}`
-    const cur = taxByGroup.get(key) ?? { pb1: 0, ppn: 0 }
-    const val = toSafeReportMoney(raw.tax)
-    if (raw.tax_code === 'PB1') cur.pb1 -= val
-    else cur.ppn -= val
-    taxByGroup.set(key, cur)
-  }
+  const taxByGroup = foldTaxByGroup(saleTaxRes.rows as unknown as TaxRow[], cnTaxRes.rows as unknown as TaxRow[])
+  const { paymentsByGroupKey, overall } = foldPayments(paymentRes.rows as unknown as PaymentRow[])
 
-  const paymentsByGroupKey = new Map<string, PaymentMethodBreakdownItem[]>()
-  const overallPaymentMap = new Map<
-    string,
-    {
-      methodCode: string
-      methodName: string
-      methodKind: 'CASH' | 'NON_CASH'
-      amountApplied: number
-      transactionCount: number
-    }
-  >()
-
-  for (const raw of paymentRes.rows as Array<{
-    period_key: string
-    outlet_id: string
-    method_code: string
-    method_name: string
-    method_kind: string
-    amount_applied: string | number
-    tx_count: string | number
-  }>) {
-    const key = `${raw.period_key}::${raw.outlet_id.toLowerCase()}`
-    const amountApplied = toSafeReportMoney(raw.amount_applied)
-    const transactionCount = toSafeReportMoney(raw.tx_count)
-    const methodKind: 'CASH' | 'NON_CASH' = raw.method_kind === 'CASH' ? 'CASH' : 'NON_CASH'
-    const item: PaymentMethodBreakdownItem = {
-      methodCode: raw.method_code,
-      methodName: raw.method_name,
-      methodKind,
-      amountApplied,
-      transactionCount,
-    }
-    const list = paymentsByGroupKey.get(key) ?? []
-    list.push(item)
-    paymentsByGroupKey.set(key, list)
-
-    const existing = overallPaymentMap.get(raw.method_code)
-    if (existing) {
-      existing.amountApplied = addMoney(toMoney(existing.amountApplied), toMoney(amountApplied))
-      existing.transactionCount += transactionCount
-    } else {
-      overallPaymentMap.set(raw.method_code, { ...item })
-    }
-  }
-
-  const rawRows = groupRes.rows as Array<{
-    period_key: string
-    outlet_id: string
-    outlet_code: string
-    outlet_name: string
-    tx_count: string | number
-    void_count: string | number
-    gross: string | number
-    discount: string | number
-    net_subtotal: string | number
-    service_charge: string | number
-    tax: string | number
-    rounding: string | number
-    total_received: string | number
-    cn_net: string | number
-    cn_service: string | number
-    cn_tax: string | number
-    cn_rounding: string | number
-    cn_refund: string | number
-  }>
-
+  const rawRows = groupRes.rows as unknown as GroupRow[]
   const truncated = rawRows.length > REPORT_MAX_TABLE_ROWS
   const boundedRows = truncated ? rawRows.slice(0, REPORT_MAX_TABLE_ROWS) : rawRows
+  const rows = boundedRows.map((r) => buildGroupRow(r, taxByGroup, paymentsByGroupKey))
+  const totals = sumGroupRows(rows)
 
-  let totalTxCount = 0
-  let totalVoidCount = 0
-  let totalGross = ZERO
-  let totalDiscount = ZERO
-  let totalNetSubtotal = ZERO
-  let totalServiceCharge = ZERO
-  let totalTax = ZERO
-  let totalRounding = ZERO
-  let totalReceivedAcc = ZERO
-  let totalReturns = ZERO
-  let totalNetSales = ZERO
-  let totalNetBeforeTax = ZERO
-  let totalNetTax = ZERO
-  let totalNetTaxPb1 = ZERO
-  let totalNetTaxPpn = ZERO
-  let totalNetRounding = ZERO
-
-  const rows: SalesReportGroupRow[] = boundedRows.map((r) => {
-    const transactionCount = toSafeReportMoney(r.tx_count)
-    const voidCount = toSafeReportMoney(r.void_count)
-    const gross = toMoney(toSafeReportMoney(r.gross))
-    const discount = toMoney(toSafeReportMoney(r.discount))
-    const netSubtotal = toMoney(toSafeReportMoney(r.net_subtotal))
-    const serviceCharge = toMoney(toSafeReportMoney(r.service_charge))
-    const tax = toMoney(toSafeReportMoney(r.tax))
-    const rounding = toMoney(toSafeReportMoney(r.rounding))
-    const totalReceived = toMoney(toSafeReportMoney(r.total_received))
-
-    const cnNet = toMoney(toSafeReportMoney(r.cn_net))
-    const cnService = toMoney(toSafeReportMoney(r.cn_service))
-    const cnTax = toMoney(toSafeReportMoney(r.cn_tax))
-    const cnRounding = toMoney(toSafeReportMoney(r.cn_rounding))
-    const returns = toMoney(toSafeReportMoney(r.cn_refund))
-
-    const netSales = subMoney(totalReceived, returns)
-    const netBeforeTax = subMoney(addMoney(netSubtotal, serviceCharge), addMoney(cnNet, cnService))
-    const netTax = subMoney(tax, cnTax)
-    const netRounding = subMoney(rounding, cnRounding)
-
-    const groupKey = `${r.period_key}::${r.outlet_id.toLowerCase()}`
-    const tGroup = taxByGroup.get(groupKey) ?? { pb1: 0, ppn: 0 }
-    const netTaxPb1 = toMoney(tGroup.pb1)
-    const netTaxPpn = toMoney(tGroup.ppn)
-
-    totalTxCount += transactionCount
-    totalVoidCount += voidCount
-    totalGross = addMoney(totalGross, gross)
-    totalDiscount = addMoney(totalDiscount, discount)
-    totalNetSubtotal = addMoney(totalNetSubtotal, netSubtotal)
-    totalServiceCharge = addMoney(totalServiceCharge, serviceCharge)
-    totalTax = addMoney(totalTax, tax)
-    totalRounding = addMoney(totalRounding, rounding)
-    totalReceivedAcc = addMoney(totalReceivedAcc, totalReceived)
-    totalReturns = addMoney(totalReturns, returns)
-    totalNetSales = addMoney(totalNetSales, netSales)
-    totalNetBeforeTax = addMoney(totalNetBeforeTax, netBeforeTax)
-    totalNetTax = addMoney(totalNetTax, netTax)
-    totalNetTaxPb1 = addMoney(totalNetTaxPb1, netTaxPb1)
-    totalNetTaxPpn = addMoney(totalNetTaxPpn, netTaxPpn)
-    totalNetRounding = addMoney(totalNetRounding, netRounding)
-
-    return {
-      periodKey: r.period_key,
-      outletId: r.outlet_id,
-      outletCode: r.outlet_code,
-      outletName: r.outlet_name,
-      transactionCount,
-      voidCount,
-      gross,
-      discount,
-      netSubtotal,
-      serviceCharge,
-      tax,
-      rounding,
-      totalReceived,
-      returns,
-      netSales,
-      netBeforeTax,
-      netTax,
-      netTaxPb1,
-      netTaxPpn,
-      netRounding,
-      byPaymentMethod: paymentsByGroupKey.get(groupKey) ?? [],
-    }
-  })
-
-  const averageTransaction =
-    totalTxCount > 0 ? roundHalfUp(new D(totalReceivedAcc).div(totalTxCount)) : 0
-
-  const totals: SalesReportTotals = {
-    transactionCount: totalTxCount,
-    voidCount: totalVoidCount,
-    gross: totalGross,
-    discount: totalDiscount,
-    netSubtotal: totalNetSubtotal,
-    serviceCharge: totalServiceCharge,
-    tax: totalTax,
-    rounding: totalRounding,
-    totalReceived: totalReceivedAcc,
-    returns: totalReturns,
-    netSales: totalNetSales,
-    netBeforeTax: totalNetBeforeTax,
-    netTax: totalNetTax,
-    netTaxPb1: totalNetTaxPb1,
-    netTaxPpn: totalNetTaxPpn,
-    netRounding: totalNetRounding,
-    averageTransaction,
-  }
-
-  const byCashier: CashierSalesBreakdownItem[] = (
-    cashierRes.rows as Array<{
-      cashier_id: string
-      cashier_name: string
-      tx_count: string | number
-      total_received: string | number
-    }>
-  ).map((c) => ({
+  const byCashier: CashierSalesBreakdownItem[] = (cashierRes.rows as unknown as CashierRow[]).map((c) => ({
     cashierId: c.cashier_id,
     cashierName: c.cashier_name,
     transactionCount: toSafeReportMoney(c.tx_count),
@@ -477,7 +251,7 @@ export async function querySalesReport(
     range: summarizeRanges(input.ranges),
     rows,
     totals,
-    byPaymentMethod: [...overallPaymentMap.values()],
+    byPaymentMethod: overall,
     byCashier,
     truncated,
   }

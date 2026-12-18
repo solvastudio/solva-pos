@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { type FormEvent, useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import type { BillItemModifierInput } from '~/lib/contracts'
@@ -74,8 +74,7 @@ export function ModifierSheet({
   const [note, setNote] = useState(initialNote)
 
   // Fill the form on open only: the parent passes new objects whenever a sync re-renders it.
-  useEffect(() => {
-    if (!open) return
+  const fillForm = useEffectEvent(() => {
     const next = new Map<string, number>()
     for (const m of initialSelected) {
       next.set(m.modifier_id, m.qty)
@@ -83,7 +82,9 @@ export function ModifierSheet({
     setSelected(next)
     setQtyInput(initialQty)
     setNote(initialNote)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (open) fillForm()
   }, [open])
 
   const optionById = useMemo(() => {

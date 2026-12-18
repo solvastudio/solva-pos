@@ -1,34 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  Button,
-  Chip,
-  CircleAlert,
-  DataTable,
-  Dialog,
-  Field,
-  Info,
-  Input,
-  PencilLine,
-  Plus,
-  Radio,
-  Select,
-  Store,
-  Switch,
-  useToast,
-  type DataTableColumn,
-} from '~/components/ui'
+import { Button, DataTable, Plus, Store, useToast } from '~/components/ui'
 import { createOutletFn, updateOutletFn } from '~/functions/identity/org.fn'
 import { useFormIssues } from '~/hooks/use-form-issues'
-import { AuditHistoryButton } from '../audit/AuditHistoryButton'
+import { OutletFormDialog, outletFieldIds, type OutletFormValues } from './OutletFormDialog'
+import { buildOutletColumns } from './outlet-table-columns'
 import {
   createOutletSchema,
   updateOutletSchema,
-  type OutletTimezoneValue,
   type OutletView,
   type PriceTaxMode,
-  type TaxProfile,
 } from '~/modules/identity/shared'
 import { legalEntitiesQueryOptions, outletsQueryOptions } from '~/queries/identity.queries'
 import { qk } from '~/queries/keys'
@@ -38,6 +20,19 @@ export interface OutletsSectionProps {
   canCreateOutlet: boolean
   canViewAudit?: boolean
   canViewAuditSensitive?: boolean
+}
+
+const EMPTY_OUTLET_FORM: OutletFormValues = {
+  legalEntityId: '',
+  code: '',
+  name: '',
+  address: '',
+  phone: '',
+  timezone: 'Asia/Jakarta',
+  dayCutoffTime: '00:00',
+  priceTaxMode: '',
+  taxProfile: 'NONE',
+  isActive: true,
 }
 
 export function OutletsSection({
@@ -55,16 +50,9 @@ export function OutletsSection({
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<OutletView | null>(null)
-  const [legalEntityId, setLegalEntityId] = useState('')
-  const [code, setCode] = useState('')
-  const [name, setName] = useState('')
-  const [address, setAddress] = useState('')
-  const [phone, setPhone] = useState('')
-  const [timezone, setTimezone] = useState<OutletTimezoneValue>('Asia/Jakarta')
-  const [dayCutoffTime, setDayCutoffTime] = useState('00:00')
-  const [priceTaxMode, setPriceTaxMode] = useState<PriceTaxMode | ''>('')
-  const [taxProfile, setTaxProfile] = useState<TaxProfile>('NONE')
-  const [isActive, setIsActive] = useState(true)
+  const [values, setValues] = useState<OutletFormValues>(EMPTY_OUTLET_FORM)
+  const { legalEntityId, code, name, address, phone, timezone, dayCutoffTime, priceTaxMode, taxProfile, isActive } = values
+  const patchValues = (patch: Partial<OutletFormValues>) => setValues((cur) => ({ ...cur, ...patch }))
   const [formError, setFormError] = useState<string | null>(null)
 
   const saveMutation = useMutation({
@@ -119,16 +107,18 @@ export function OutletsSection({
 
   function applyForm(row: OutletView | null) {
     setEditing(row)
-    setLegalEntityId(row ? row.legalEntityId : (entities[0]?.id ?? ''))
-    setCode(row?.code ?? '')
-    setName(row?.name ?? '')
-    setAddress(row?.address ?? '')
-    setPhone(row?.phone ?? '')
-    setTimezone(row?.timezone ?? 'Asia/Jakarta')
-    setDayCutoffTime(row?.dayCutoffTime ?? '00:00')
-    setPriceTaxMode(row?.priceTaxMode ?? '')
-    setTaxProfile(row?.taxProfile ?? 'NONE')
-    setIsActive(row?.isActive ?? true)
+    setValues({
+      legalEntityId: row ? row.legalEntityId : (entities[0]?.id ?? ''),
+      code: row?.code ?? '',
+      name: row?.name ?? '',
+      address: row?.address ?? '',
+      phone: row?.phone ?? '',
+      timezone: row?.timezone ?? 'Asia/Jakarta',
+      dayCutoffTime: row?.dayCutoffTime ?? '00:00',
+      priceTaxMode: row?.priceTaxMode ?? '',
+      taxProfile: row?.taxProfile ?? 'NONE',
+      isActive: row?.isActive ?? true,
+    })
     form.reset()
     setFormError(null)
     setDialogOpen(true)
@@ -142,15 +132,7 @@ export function OutletsSection({
     applyForm(row)
   }
 
-  const entitySelectId = `${formIdPrefix}-out-entity`
-  const codeId = `${formIdPrefix}-out-code`
-  const nameId = `${formIdPrefix}-out-name`
-  const tzId = `${formIdPrefix}-out-tz`
-  const cutoffId = `${formIdPrefix}-out-cutoff`
-  const taxModeId = `${formIdPrefix}-out-tax-mode`
-  const taxProfileId = `${formIdPrefix}-out-tax-profile`
-  const addressId = `${formIdPrefix}-out-address`
-  const phoneId = `${formIdPrefix}-out-phone`
+  const ids = outletFieldIds(formIdPrefix)
 
   // Parsed on every render so that, once shown, each message follows its input (DESIGN CMP-28).
   const schemaResult = editing
@@ -194,13 +176,13 @@ export function OutletsSection({
 
   // In on-screen order, so the first failing field takes focus.
   const focusIds = {
-    legalEntityId: entitySelectId,
-    code: codeId,
-    name: nameId,
-    dayCutoffTime: cutoffId,
-    priceTaxMode: taxModeId,
-    address: addressId,
-    phone: phoneId,
+    legalEntityId: ids.entity,
+    code: ids.code,
+    name: ids.name,
+    dayCutoffTime: ids.cutoff,
+    priceTaxMode: ids.taxMode,
+    address: ids.address,
+    phone: ids.phone,
   }
   const form = useFormIssues(
     Object.entries(focusIds)
@@ -235,97 +217,7 @@ export function OutletsSection({
     label: t(`admin.settings.tax.profile${p}`),
   }))
 
-  const columns: readonly DataTableColumn<OutletView>[] = [
-    {
-      id: 'code',
-      header: t('admin.settings.outlet.colCode'),
-      stickyFirst: true,
-      sortValue: (row) => row.code,
-      cell: (row) => <span className="font-mono font-semibold">{row.code}</span>,
-    },
-    {
-      id: 'name',
-      header: t('admin.settings.outlet.colName'),
-      sortValue: (row) => row.name,
-      cell: (row) => row.name,
-    },
-    {
-      id: 'entity',
-      header: t('admin.settings.outlet.colEntity'),
-      cell: (row) => row.legalEntityName,
-    },
-    {
-      id: 'timezone',
-      header: t('admin.settings.outlet.colTimezone'),
-      cell: (row) => row.timezone,
-    },
-    {
-      id: 'cutoff',
-      header: t('admin.settings.outlet.colCutoff'),
-      numeric: true,
-      cell: (row) => row.dayCutoffTime,
-    },
-    {
-      id: 'tax',
-      header: t('admin.settings.outlet.colTax'),
-      cell: (row) => (
-        <span className="inline-flex items-center rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-label-sm font-medium text-ink">
-          {t(`admin.settings.tax.profile${row.taxProfile}`)}
-        </span>
-      ),
-    },
-    {
-      id: 'priceMode',
-      header: t('admin.settings.outlet.colPriceMode'),
-      cell: (row) => (
-        <span
-          className={
-            row.priceTaxMode === 'INCLUSIVE'
-              ? 'inline-flex items-center rounded-md border border-info-line bg-info-soft px-2 py-0.5 text-label-sm font-medium whitespace-nowrap text-info-ink'
-              : 'inline-flex items-center rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-label-sm font-medium whitespace-nowrap text-ink'
-          }
-        >
-          {t(`admin.settings.outlet.priceMode${row.priceTaxMode}`)}
-        </span>
-      ),
-    },
-    {
-      id: 'status',
-      header: t('admin.settings.outlet.colStatus'),
-      cell: (row) => (
-        <Chip
-          status={row.isActive ? 'active' : 'inactive'}
-          label={row.isActive ? t('common.active') : t('common.inactive')}
-          size="sm"
-        />
-      ),
-    },
-    {
-      id: 'action',
-      header: t('admin.settings.outlet.colAction'),
-      align: 'right',
-      hideOnMobileCard: true,
-      cell: (row) => (
-        <div className="inline-flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="md"
-            leadingIcon={<PencilLine className="size-4" aria-hidden="true" />}
-            onClick={() => openEdit(row)}
-          >
-            {t('common.edit')}
-          </Button>
-          {canViewAudit ? (
-            <AuditHistoryButton
-              entityType="outlet"
-              entityId={row.id}
-              canViewSensitive={canViewAuditSensitive}
-            />
-          ) : null}
-        </div>
-      ),
-    },
-  ]
+  const columns = buildOutletColumns(t, { canViewAudit, canViewAuditSensitive, onEdit: openEdit })
 
 
   return (
@@ -363,215 +255,24 @@ export function OutletsSection({
         )}
       />
 
-      <Dialog
+      <OutletFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        title={
-          editing ? t('admin.settings.outlet.editTitle') : t('admin.settings.outlet.createTitle')
-        }
-        size="lg"
-      >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          {formError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-control border border-danger-solid bg-danger-soft p-3 text-body-sm text-danger-ink"
-            >
-              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{formError}</span>
-            </div>
-          ) : null}
-
-          {timeSettingsChanged ? (
-            <div className="flex items-start gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink">
-              <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{t('admin.settings.outlet.nextTxBanner')}</span>
-            </div>
-          ) : null}
-
-          {timeSettingsChanged ? (
-            <div className="flex items-start gap-2 rounded-control border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink">
-              <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              <span>{t('admin.settings.outlet.timeChangeWarning')}</span>
-            </div>
-          ) : null}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            {!editing ? (
-              <Field
-                label={t('admin.settings.outlet.legalEntityLabel')}
-                htmlFor={entitySelectId}
-                error={fieldError('legalEntityId')}
-              >
-                <Select
-                  id={entitySelectId}
-                  value={legalEntityId}
-                  onValueChange={(v) => {
-                    setLegalEntityId(v)
-                    if (taxProfile === 'PPN' && !isPkp(v)) setTaxProfile('NONE')
-                  }}
-                  options={entityOptions}
-                  placeholder={t('admin.settings.outlet.legalEntityPlaceholder')}
-                  invalid={form.has('legalEntityId')}
-                  size="md"
-                />
-              </Field>
-            ) : null}
-
-            <Field
-              label={t('admin.settings.outlet.codeLabel')}
-              htmlFor={codeId}
-              hint={t('admin.settings.outlet.codeHint')}
-              error={fieldError('code')}
-            >
-              <Input
-                id={codeId}
-                controlSize="md"
-                value={code}
-                disabled={Boolean(editing)}
-                invalid={form.has('code')}
-                className="font-mono uppercase"
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                maxLength={10}
-              />
-            </Field>
-
-            <Field
-              label={t('admin.settings.outlet.nameLabel')}
-              htmlFor={nameId}
-              error={fieldError('name')}
-            >
-              <Input
-                id={nameId}
-                controlSize="md"
-                value={name}
-                invalid={form.has('name')}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={120}
-              />
-            </Field>
-
-            <Field label={t('admin.settings.outlet.timezoneLabel')} htmlFor={tzId}>
-              <Select
-                id={tzId}
-                value={timezone}
-                onValueChange={(v) => setTimezone(v as OutletTimezoneValue)}
-                options={tzOptions}
-                size="md"
-              />
-            </Field>
-
-            <Field
-              label={t('admin.settings.outlet.cutoffLabel')}
-              htmlFor={cutoffId}
-              error={fieldError('dayCutoffTime')}
-            >
-              <Input
-                id={cutoffId}
-                controlSize="md"
-                value={dayCutoffTime}
-                invalid={form.has('dayCutoffTime')}
-                className="font-mono tabular-nums"
-                onChange={(e) => setDayCutoffTime(e.target.value)}
-                maxLength={5}
-              />
-            </Field>
-
-            {!editing ? (
-              <>
-                <Field
-                  label={t('admin.settings.outlet.priceTaxModeLabel')}
-                  htmlFor={taxModeId}
-                  error={fieldError('priceTaxMode')}
-                >
-                  <Radio
-                    id={taxModeId}
-                    invalid={form.has('priceTaxMode')}
-                    ariaLabel={t('admin.settings.outlet.priceTaxModeLabel')}
-                    value={priceTaxMode}
-                    onValueChange={(v) => setPriceTaxMode(v as PriceTaxMode)}
-                    options={[
-                      { value: 'INCLUSIVE', label: t('admin.settings.outlet.priceInclusive') },
-                      { value: 'EXCLUSIVE', label: t('admin.settings.outlet.priceExclusive') },
-                    ]}
-                  />
-                </Field>
-
-                <Field
-                  label={t('admin.settings.outlet.taxProfileLabel')}
-                  htmlFor={taxProfileId}
-                  hint={isPkp(legalEntityId) ? undefined : t('admin.settings.outlet.ppnRequiresPkp')}
-                >
-                  <Select
-                    id={taxProfileId}
-                    value={taxProfile}
-                    onValueChange={(v) => setTaxProfile(v as TaxProfile)}
-                    options={taxProfileOptions}
-                    size="md"
-                  />
-                  {isPkp(legalEntityId) && taxProfile === 'NONE' ? (
-                    <p className="text-caption text-warning-ink">{t('admin.settings.tax.pkpUntaxedWarning')}</p>
-                  ) : null}
-                </Field>
-              </>
-            ) : null}
-
-            <Field
-              label={t('admin.settings.outlet.addressLabel')}
-              htmlFor={addressId}
-              error={fieldError('address')}
-            >
-              <Input
-                id={addressId}
-                controlSize="md"
-                value={address}
-                invalid={form.has('address')}
-                onChange={(e) => setAddress(e.target.value)}
-                maxLength={400}
-              />
-            </Field>
-
-            <Field
-              label={t('admin.settings.outlet.phoneLabel')}
-              htmlFor={phoneId}
-              error={fieldError('phone')}
-            >
-              <Input
-                id={phoneId}
-                controlSize="md"
-                value={phone}
-                invalid={form.has('phone')}
-                onChange={(e) => setPhone(e.target.value)}
-                maxLength={40}
-              />
-            </Field>
-          </div>
-
-          {editing ? (
-            <div className="rounded-control border border-line bg-surface-subtle px-3 py-1">
-              <Switch
-                label={t('admin.settings.outlet.activeLabel')}
-                checked={isActive}
-                onCheckedChange={setIsActive}
-              />
-            </div>
-          ) : null}
-
-          <div className="flex justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="md"
-              onClick={() => setDialogOpen(false)}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" variant="primary" size="md" loading={saveMutation.isPending}>
-              {t('common.save')}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+        editing={editing}
+        values={values}
+        onChange={patchValues}
+        ids={ids}
+        fieldError={(field) => fieldError(field as keyof typeof focusIds)}
+        hasIssue={(field) => form.has(field)}
+        formError={formError}
+        timeSettingsChanged={timeSettingsChanged}
+        entityOptions={entityOptions}
+        tzOptions={tzOptions}
+        taxProfileOptions={taxProfileOptions}
+        isPkp={isPkp}
+        saving={saveMutation.isPending}
+        onSubmit={handleSubmit}
+      />
     </section>
   )
 }

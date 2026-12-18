@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { cmpQty, normalizeQty, parseQty, proRate, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { CsvImportError, parseCsv } from '~/modules/catalog/public'
 import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
-import { withTenant, type TenantTx } from '~/server/db'
+import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { ZERO_QTY } from '../domain/costing'
 import { auditInventoryEvent, auditInventoryEvents } from './audit'
@@ -142,6 +142,40 @@ type FillResult = { readonly filled: number } | { readonly errorKey: string }
 const FILL_CHUNK = 500
 
 /**
+ * Reads, for all rows at once, the unit factors and the outlets that still have an unknown cost, so the row loop
+ * below does not query per row. Nothing here changes while the loop runs: the fills are applied after it.
+ */
+async function loadFillLookups(
+  tx: TenantTx,
+  actor: IdentityAuthActor,
+  rows: readonly FillRow[],
+): Promise<{ factors: Map<string, Qty>; emptyOutlets: Map<string, string[]> }> {
+  const { tenantId } = actor
+  const factors = new Map<string, Qty>()
+  const emptyOutlets = new Map<string, string[]>()
+  const skuIds = [...new Set(rows.map((r) => r.input.skuId))]
+  if (skuIds.length === 0) return { factors, emptyOutlets }
+
+  const factorRes = await tx.execute<{ sku_id: string; uom_id: string; factor: string }>(sql`
+    SELECT sku_id, uom_id, conversion_factor::text AS factor FROM sku_uom
+    WHERE tenant_id = ${tenantId}::uuid AND sku_id IN (${uuidList(skuIds)}) AND deleted_at IS NULL`)
+  for (const r of factorRes.rows) factors.set(`${r.sku_id}:${r.uom_id}`, parseQty(r.factor))
+
+  const emptyRes = await tx.execute<{ sku_id: string; outlet_id: string }>(sql`
+    SELECT sku_id, outlet_id FROM stock_balance
+    WHERE tenant_id = ${tenantId}::uuid AND sku_id IN (${uuidList(skuIds)}) AND cost_unknown
+      AND (qty <> 0 OR uncosted_out_qty <> 0)
+      ${scopeCondition(actor, sql`outlet_id`)}
+    ORDER BY outlet_id`)
+  for (const r of emptyRes.rows) {
+    const list = emptyOutlets.get(r.sku_id)
+    if (list) list.push(r.outlet_id)
+    else emptyOutlets.set(r.sku_id, [r.outlet_id])
+  }
+  return { factors, emptyOutlets }
+}
+
+/**
  * Fills the unknown costs of every row in one transaction. A row that cannot be filled is reported in its result
  * and does not block the others.
  */
@@ -154,19 +188,15 @@ async function fillCostRows(actor: IdentityAuthActor, rows: readonly FillRow[]):
     const claimed = new Set<string>()
     const planned: { row: number; input: CostFillInput; label?: string; price: Money; fill: PriceFill }[] = []
 
+    const { factors, emptyOutlets } = await loadFillLookups(tx, actor, rows)
+
     for (const [row, { input, label }] of rows.entries()) {
       try {
         const price = priceOf(input)
-        const factor = await loadUnitFactor(tx, tenantId, input.skuId, input.uomId)
-        const empty = await tx.execute<{ outlet_id: string }>(sql`
-          SELECT outlet_id FROM stock_balance
-          WHERE tenant_id = ${tenantId}::uuid AND sku_id = ${input.skuId}::uuid AND cost_unknown
-            AND (qty <> 0 OR uncosted_out_qty <> 0)
-            ${scopeCondition(actor, sql`outlet_id`)}
-          ORDER BY outlet_id`)
+        const factor = factors.get(`${input.skuId}:${input.uomId}`.toLowerCase())
+        if (factor === undefined) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.uomNotOfSku')
         // An earlier row of the same item already takes its outlets.
-        const outletIds = empty.rows
-          .map((r) => r.outlet_id)
+        const outletIds = (emptyOutlets.get(input.skuId.toLowerCase()) ?? [])
           .filter((id) => input.outletIds === null || input.outletIds.includes(id))
           .filter((id) => !claimed.has(`${id}:${input.skuId}`))
         if (outletIds.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.costNothingToFill')

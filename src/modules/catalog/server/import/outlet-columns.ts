@@ -1,6 +1,15 @@
 import { ERROR_FILE_EXTRA_COLUMNS } from '../../domain/csv-columns'
+import { AppError } from '~/server/error-classify'
 import { normalizeCsvHeader } from '../csv/parse-csv'
 import type { ErrorCollector } from './catalog-csv'
+
+/** The outlets the actor may import for (null = every outlet); refuses when the scope was never resolved. */
+export function requireOutletScope(actor: { outletIds?: readonly string[] | null }): readonly string[] | null {
+  if (actor.outletIds === undefined) {
+    throw new AppError('FORBIDDEN', 'Outlet scope is unknown')
+  }
+  return actor.outletIds
+}
 
 export interface OutletColumn {
   index: number

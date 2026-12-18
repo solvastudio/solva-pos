@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useState, type FormEvent } from 'react'
+import { type FormEvent, lazy, Suspense, useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -75,11 +75,7 @@ export function DiscountDialog({
   const [pinDialogOpen, setPinDialogOpen] = useState(false)
 
   // Fill the form on open only: the parent passes new objects whenever a sync re-renders it.
-  useEffect(() => {
-    if (!open) {
-      setPinDialogOpen(false)
-      return
-    }
+  const fillForm = useEffectEvent(() => {
     const cur =
       target?.kind === 'LINE'
         ? target.line.discount
@@ -89,7 +85,13 @@ export function DiscountDialog({
     setMode(cur?.type ?? 'PERCENT')
     setPctText(cur?.type === 'PERCENT' ? cur.pct ?? '' : '')
     setNominal(cur?.type === 'NOMINAL' ? cur.input ?? null : null)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (!open) {
+      setPinDialogOpen(false)
+      return
+    }
+    fillForm()
   }, [open])
 
   const proposedDiscount = useMemo<CartDiscount | null>(() => {

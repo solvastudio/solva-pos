@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { type FormEvent, useEffect, useEffectEvent, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -26,12 +26,12 @@ export function CustomerDialog({
   const [phone, setPhone] = useState(initialCustomer?.phone ?? '')
 
   // Fill the form on open only: the parent passes a new object whenever a sync re-renders it.
+  const fillForm = useEffectEvent(() => {
+    setName(initialCustomer?.name ?? '')
+    setPhone(initialCustomer?.phone ?? '')
+  })
   useEffect(() => {
-    if (open) {
-      setName(initialCustomer?.name ?? '')
-      setPhone(initialCustomer?.phone ?? '')
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (open) fillForm()
   }, [open])
 
   function handleSubmit(e: FormEvent) {

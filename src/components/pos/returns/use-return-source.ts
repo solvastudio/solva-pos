@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { loadProductTypesBySku } from '~/pos/data/catalog.repo'
 import { getLocalNonCashRefunds, getLocalReturnedSumsBySaleLine } from '~/pos/data/credit-note.repo'
 import {
@@ -119,14 +119,15 @@ export function useReturnSource({
     }
   }
 
-  useEffect(() => {
-    if (!db) return
+  const loadInitialSource = useEffectEvent((openDb: NonNullable<typeof db>) => {
     if (saleId && saleId !== 'lookup') {
-      void loadSale(db, saleId).catch(() => setLookupStatus('error'))
+      void loadSale(openDb, saleId).catch(() => setLookupStatus('error'))
     } else if (initialInvoiceNo) {
       void runInvoiceLookup(initialInvoiceNo)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })
+  useEffect(() => {
+    if (db) loadInitialSource(db)
   }, [db, saleId, initialInvoiceNo])
 
   return {

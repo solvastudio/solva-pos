@@ -29,10 +29,10 @@ import { priceSnapshot } from '../price.service'
 import { listSkuUomsBySkuIds } from '../sku-uom.repo'
 import { listUoms } from '../uom.repo'
 import { listSkusByCodes } from '../variant.repo'
-import { createErrorCollector, isScientificNotation, pushScientificNotation } from './catalog-csv'
+import { createErrorCollector, isScientificNotation, pushScientificNotation, uniqueSkuCodes } from './catalog-csv'
 import { createDuplicateRowChecker, invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
-import { resolveOutletColumns, type OutletColumn } from './outlet-columns'
+import { requireOutletScope, resolveOutletColumns, type OutletColumn } from './outlet-columns'
 import { IMPORT_TX_OPTIONS } from './tx-options'
 import type { CommitImportResult, EntityDiffCounts, ImportReport } from './types'
 
@@ -75,10 +75,7 @@ export async function previewPriceImport(
   deps?: CatalogServiceDeps,
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
-  if (actor.outletIds === undefined) {
-    throw new AppError('FORBIDDEN', 'Outlet scope is unknown')
-  }
-  const scopedOutletIds = actor.outletIds
+  const scopedOutletIds = requireOutletScope(actor)
 
   const col = createErrorCollector()
   const summary: { price_entry: EntityDiffCounts } = {
@@ -129,14 +126,8 @@ export async function previewPriceImport(
           }
         }
 
-        const uniqueSkuCodes = Array.from(
-          new Set(
-            parsed.rows
-              .map((r) => r.cells.sku_code?.trim() ?? '')
-              .filter((code) => code.length > 0),
-          ),
-        )
-        const skus = await listSkusByCodes(tx, actor.tenantId, uniqueSkuCodes)
+        const uniqueCodes = uniqueSkuCodes(parsed.rows)
+        const skus = await listSkusByCodes(tx, actor.tenantId, uniqueCodes)
         const uoms = await listUoms(tx, actor.tenantId)
         const skuIds = skus.map((s) => s.id)
         const skuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, skuIds)

@@ -68,6 +68,7 @@ export function LoginRouteScreen({
 
   const { trustedNowMs, maxSeenMs } = useMemo(
     () => computeEffectiveClock(clockMeta, Date.now()),
+    // `minuteTick` and `statusError` are not read inside: they only force a fresh `Date.now()` reading.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [clockMeta, minuteTick, statusError],
   )

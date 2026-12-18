@@ -1,5 +1,3 @@
-import { APP_VERSION } from '~/lib/app-version'
-import { SCHEMA_VERSION } from '~/lib/contracts'
 import { getMeta } from '../data/meta.repo'
 import {
   getOutboxQueueSummary,
@@ -21,13 +19,12 @@ import { runFullResync, type FullResyncProgress } from './full-resync'
 import { runDeviceLogShipper } from './log-shipper'
 import { runIncrementalPull } from './puller'
 import { runPush } from './pusher'
-import { evaluateRelease } from './release-state'
 import { createSyncScheduler, type SyncKickReason } from './scheduler'
 import { createSignalsClient } from './signals'
+import { deriveSyncBanners } from './sync-snapshot'
 import {
   createInitialSyncState,
   createSyncStateStore,
-  type SyncState,
   type SyncStateStore,
 } from './sync-state'
 
@@ -56,6 +53,43 @@ let activeController: SyncController | null = null
 // Bumped on every start: an engine still booting must not go live once a newer start has begun.
 let startGeneration = 0
 
+/** Listens to browser online/offline/focus/visibility events; returns the function that removes them. */
+function attachWindowListeners(handlers: {
+  onOnline: () => void
+  onOffline: () => void
+  onFocusOrVisible: () => void
+}): () => void {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handlers.onOnline)
+    window.addEventListener('offline', handlers.onOffline)
+    window.addEventListener('focus', handlers.onFocusOrVisible)
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handlers.onFocusOrVisible)
+  }
+  return () => {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handlers.onOnline)
+      window.removeEventListener('offline', handlers.onOffline)
+      window.removeEventListener('focus', handlers.onFocusOrVisible)
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handlers.onFocusOrVisible)
+    }
+  }
+}
+
+/** Controller of an engine that never runs (passive tab, or a start that lost to a newer one). */
+function inactiveController(): SyncController {
+  return {
+    active: false,
+    store: sharedStore,
+    kick: () => {},
+    runFullResync: async () => 'FAILED',
+    stop: () => {},
+  }
+}
+
 export function getGlobalSyncStore(): SyncStateStore {
   return sharedStore
 }
@@ -73,13 +107,7 @@ export async function startSyncEngine(
   opts: StartSyncEngineOptions,
 ): Promise<SyncController> {
   if (!opts.isPrimaryLock) {
-    return {
-      active: false,
-      store: sharedStore,
-      kick: () => {},
-      runFullResync: async () => 'FAILED',
-      stop: () => {},
-    }
+    return inactiveController()
   }
 
   const generation = (startGeneration += 1)
@@ -146,47 +174,12 @@ export async function startSyncEngine(
       },
     })
 
-    let deviceBanner: SyncState['device'] = 'OK'
-    let leaseHoursLeft: number | undefined
-    if (devState.kind === 'LEASE_WARNING') {
-      deviceBanner = 'LEASE_WARNING'
-      leaseHoursLeft = devState.hoursLeft
-    } else if (
-      devState.kind === 'LOCKED_LEASE' ||
-      devState.kind === 'LOCKED_CLOCK' ||
-      devState.kind === 'REVOKED' ||
-      devState.kind === 'CREDENTIAL_EXPIRED' ||
-      devState.kind === 'TENANT_SUSPENDED' ||
-      devState.kind === 'UNKNOWN_DEVICE'
-    ) {
-      deviceBanner = 'LOCKED'
-    }
-
-    const relEval = minSupported
-      ? evaluateRelease(
-          {
-            latest: minSupported.latest ?? minSupported.app_version,
-            min_supported_app_version: minSupported.app_version,
-            min_supported_schema_version: minSupported.schema_version,
-            is_mandatory: minSupported.is_mandatory,
-            accept_previous_until: minSupported.accept_previous_until ?? null,
-            max_schema_version: minSupported.max_schema_version ?? minSupported.schema_version,
-          },
-          { appVersion: APP_VERSION, schemaVersion: SCHEMA_VERSION },
-          clock.trustedNow(),
-        )
-      : 'UP_TO_DATE'
-
-    const updateState: SyncState['update'] =
-      syncFlags?.update_required || relEval === 'REQUIRED'
-        ? 'REQUIRED'
-        : relEval === 'HARD'
-          ? 'PENDING_APPLY'
-          : relEval === 'SOFT'
-            ? 'AVAILABLE'
-            : 'NONE'
-
-    const serverBehind = Boolean(syncFlags?.server_behind) || relEval === 'SERVER_BEHIND'
+    const banners = deriveSyncBanners({
+      devState,
+      syncFlags,
+      minSupported,
+      trustedNowMs: clock.trustedNow(),
+    })
 
     sharedStore.patch({
       queue: {
@@ -194,10 +187,7 @@ export async function startSyncEngine(
         oldestAt: queue.oldestAt,
         attention: queue.attention,
       },
-      device: deviceBanner,
-      leaseHoursLeft,
-      update: updateState,
-      serverBehind,
+      ...banners,
       lastSuccessAt: lastSync,
       clockWarning: clock.offsetWarning(),
     })
@@ -301,34 +291,21 @@ export async function startSyncEngine(
   if (generation !== startGeneration) {
     // A newer start began while this one was booting: it owns the sync loop, so this one never goes live.
     stopped = true
-    return {
-      active: false,
-      store: sharedStore,
-      kick: () => {},
-      runFullResync: async () => 'FAILED',
-      stop: () => {},
-    }
+    return inactiveController()
   }
   const unsubDexie = subscribeSyncStateInputs(opts.db, () => {
     void refreshDexieSnapshot().catch(() => {})
   })
 
-  const onWindowOnline = () => connectivity.handleBrowserOnline()
-  const onWindowOffline = () => connectivity.handleBrowserOffline()
-  const onFocusOrVisible = () => {
-    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-      scheduler.kick('focus')
-    }
-  }
-
-  if (typeof window !== 'undefined') {
-    window.addEventListener('online', onWindowOnline)
-    window.addEventListener('offline', onWindowOffline)
-    window.addEventListener('focus', onFocusOrVisible)
-  }
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onFocusOrVisible)
-  }
+  const detachWindowListeners = attachWindowListeners({
+    onOnline: () => connectivity.handleBrowserOnline(),
+    onOffline: () => connectivity.handleBrowserOffline(),
+    onFocusOrVisible: () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        scheduler.kick('focus')
+      }
+    },
+  })
 
   connectivity.start()
   sseClient.start()
@@ -359,14 +336,7 @@ export async function startSyncEngine(
       sseClient.stop()
       scheduler.stop()
       connectivity.stop()
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('online', onWindowOnline)
-        window.removeEventListener('offline', onWindowOffline)
-        window.removeEventListener('focus', onFocusOrVisible)
-      }
-      if (typeof document !== 'undefined') {
-        document.removeEventListener('visibilitychange', onFocusOrVisible)
-      }
+      detachWindowListeners()
       if (activeController === controller) {
         activeController = null
       }

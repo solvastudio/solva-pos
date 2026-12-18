@@ -49,9 +49,8 @@ export function useStockWarnings(): readonly StockFormWarning[] {
     if (warnings.length === 0) return
     const { href, state } = router.state.location
     router.history.replace(href, { ...state, stockWarnings: undefined })
-    // Runs once: `warnings` is fixed at mount.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    // `warnings` is fixed at mount and the router instance is stable, so this runs once.
+  }, [router, warnings])
   return warnings
 }
 

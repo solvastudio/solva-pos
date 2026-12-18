@@ -31,6 +31,11 @@ const INTEGER_RE = /^-?\d+$/
 /** What a spreadsheet writes for a long number (`4E+11`, `4,0E+11`); the original digits are lost. */
 const SCIENTIFIC_NOTATION_RE = /^\d+([.,]\d+)?E\+\d+$/i
 
+/** Distinct non-empty SKU codes of a parsed CSV, trimmed, in file order. */
+export function uniqueSkuCodes(rows: ReadonlyArray<{ cells: { sku_code?: string | undefined } }>): string[] {
+  return Array.from(new Set(rows.map((r) => r.cells.sku_code?.trim() ?? '').filter((code) => code.length > 0)))
+}
+
 export function isScientificNotation(value: string): boolean {
   return SCIENTIFIC_NOTATION_RE.test(value)
 }

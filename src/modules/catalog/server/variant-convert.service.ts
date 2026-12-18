@@ -44,9 +44,8 @@ import { getSkuStockReaderPort } from './ports'
 import { listActivePriceEntriesBySku, upsertPriceEntryBatch } from './price.repo'
 import { findProductById, updateProductRow } from './product.repo'
 import { listSkuUomsBySkuIds, upsertSkuUomBatch, type SkuUomRow } from './sku-uom.repo'
+import { insertPreparedAttributes, prepareAttributes } from './variant-attributes'
 import {
-  insertAttributeValueBatch,
-  insertProductAttributeBatch,
   insertSkuAttributeValueBatch,
   listAttributeValuesByAttributes,
   listProductAttributes,
@@ -82,16 +81,7 @@ export async function convertToVariants(
     }
   }
 
-  const preparedAttrs = parsed.attributes.map((a, attrIdx) => ({
-    id: newIdFrom(deps),
-    name: a.name,
-    sortOrder: attrIdx,
-    values: a.values.map((value, valIdx) => ({
-      id: newIdFrom(deps),
-      value,
-      sortOrder: valIdx,
-    })),
-  }))
+  const preparedAttrs = prepareAttributes(parsed.attributes, deps)
   const existingCombo = preparedAttrs.map((a, i) => a.values[parsed.existingSkuValueIndexes[i]!]!)
   const existingLabel = existingCombo.map((v) => v.value).join(' / ')
 
@@ -145,20 +135,7 @@ export async function convertToVariants(
             hasVariants: true,
             nowIso,
           })
-          await insertProductAttributeBatch(
-            tx,
-            w.tenantId,
-            w.actorUserId,
-            preparedAttrs.map((a) => ({ id: a.id, productId: prod.id, name: a.name, sortOrder: a.sortOrder, nowIso })),
-          )
-          await insertAttributeValueBatch(
-            tx,
-            w.tenantId,
-            w.actorUserId,
-            preparedAttrs.flatMap((a) =>
-              a.values.map((v) => ({ id: v.id, attributeId: a.id, value: v.value, sortOrder: v.sortOrder, nowIso })),
-            ),
-          )
+          await insertPreparedAttributes(tx, w, prod.id, preparedAttrs, nowIso)
 
           // The existing SKU keeps id, code, stock, cost, prices and barcodes (BR-CAT-028).
           const updatedOldSku = await updateSkuRow(tx, w, {

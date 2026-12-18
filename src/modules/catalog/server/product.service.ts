@@ -71,9 +71,8 @@ import {
   upsertSkuUomBatch,
 } from './sku-uom.repo'
 import { findUomById } from './uom.repo'
+import { insertPreparedAttributes, prepareAttributes, type PreparedAttribute } from './variant-attributes'
 import {
-  insertAttributeValueBatch,
-  insertProductAttributeBatch,
   insertSkuAttributeValueBatch,
   listAttributeValuesByAttributes,
   listProductAttributes,
@@ -148,6 +147,246 @@ export async function getProductById(actor: CatalogActor, rawId: string): Promis
   return withTenantReadOnly(actor.tenantId, (tx) => findProductById(tx, actor.tenantId, idRes.data))
 }
 
+type ParsedCreateProduct = z.output<typeof createProductSchema>
+type SkuItem = Parameters<typeof upsertSkuBatch>[2][number]
+type SkuUomItem = Parameters<typeof upsertSkuUomBatch>[2][number]
+type SkuAttributeItem = Parameters<typeof insertSkuAttributeValueBatch>[3][number]
+type GeneratedSku = ReturnType<typeof generateSkus>['create'][number]
+
+/** Rejects input that mixes the single-variant and multi-variant shapes. */
+function assertCreateShape(parsed: ParsedCreateProduct, cleanBarcode: string | null): void {
+  if (parsed.hasVariants) {
+    if (!parsed.attributes || parsed.attributes.length === 0) {
+      throw new AppError('VALIDATION_FAILED', 'Multi-variant product requires at least one attribute')
+    }
+    if (cleanBarcode !== null) {
+      throw new AppError('VALIDATION_FAILED', 'Barcode can only be set directly on a single-variant product')
+    }
+  } else if (parsed.attributes && parsed.attributes.length > 0) {
+    throw new AppError('VALIDATION_FAILED', 'Single-variant product cannot define variant attributes')
+  }
+}
+
+/** Generates the SKU combinations of a new multi-variant product (validates max 3 attributes, max 100 SKUs). */
+function generateInitialSkus(productCode: string, attributes: readonly PreparedAttribute[]): GeneratedSku[] {
+  const domainAttrs: VariantAttributeInput[] = attributes.map((a) => ({
+    name: a.name,
+    values: a.values.map((v) => ({ id: v.id, value: v.value })),
+  }))
+  try {
+    return generateSkus({ productCode, attributes: domainAttrs, existing: [] }).create
+  } catch (err) {
+    if (err instanceof VariantLimitError) {
+      throw new AppError('VALIDATION_FAILED', err.message, { params: err.params })
+    }
+    throw err
+  }
+}
+
+/** Checks that the category, base unit, barcode and excluded outlets of a new product exist and are free. */
+async function assertCreateReferences(
+  tx: TenantTx,
+  tenantId: string,
+  parsed: ParsedCreateProduct,
+  cleanBarcode: string | null,
+  activeOutlets: readonly string[],
+  excludeOutletSet: ReadonlySet<string>,
+): Promise<void> {
+  if (!(await findCategoryById(tx, tenantId, parsed.categoryId))) {
+    throw new AppError('VALIDATION_FAILED', 'Category not found')
+  }
+  if (!(await findUomById(tx, tenantId, parsed.baseUomId))) {
+    throw new AppError('VALIDATION_FAILED', 'Base UOM not found')
+  }
+  if (!parsed.hasVariants && cleanBarcode !== null) {
+    const holder = await findBarcodeHolderByKey(tx, tenantId, barcodeKey(cleanBarcode))
+    if (holder) {
+      const holderLabel = holder.variantLabel
+        ? `${holder.productName} — ${holder.variantLabel}`
+        : holder.productName
+      throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTakenBy', {
+        params: { product: holderLabel },
+      })
+    }
+  }
+  const activeOutletSet = new Set(activeOutlets)
+  for (const exId of excludeOutletSet) {
+    if (!activeOutletSet.has(exId)) {
+      throw new AppError('VALIDATION_FAILED', `Outlet not found: ${exId}`)
+    }
+  }
+}
+
+/** Saving a still-generated code raises the counter in the same transaction; a rollback leaves it untouched. */
+async function raiseCodeCounterIfGenerated(
+  tx: TenantTx,
+  tenantId: string,
+  parsed: ParsedCreateProduct,
+): Promise<void> {
+  if (parsed.codeSource !== 'auto') return
+  const auto = parseAutoProductCode(parsed.code)
+  // The flag comes from the client: a number far above the counter is ignored, not trusted.
+  if (
+    auto &&
+    auto.n <= (await getProductCodeSequence(tx, tenantId, auto.prefix)) + PRODUCT_CODE_SUGGESTION_WINDOW
+  ) {
+    await raiseProductCodeSequence(tx, tenantId, auto.prefix, auto.n)
+  }
+}
+
+interface InitialSkuRows {
+  skuItems: SkuItem[]
+  skuUomItems: SkuUomItem[]
+  skuAttrItems: SkuAttributeItem[]
+  /** Base unit of the default SKU of a single-variant product; null for a multi-variant product. */
+  defaultBaseSkuUomId: string | null
+}
+
+/** Builds the SKU, unit and SKU-attribute rows of a new product (one default SKU, or one per variant). */
+function buildInitialSkuRows(params: {
+  productId: string
+  productCode: string
+  baseUomId: string
+  hasVariants: boolean
+  generatedSkus: readonly GeneratedSku[]
+  nowIso: string
+  deps?: CatalogServiceDeps
+}): InitialSkuRows {
+  const { productId, productCode, baseUomId, hasVariants, generatedSkus, nowIso, deps } = params
+  const rows: InitialSkuRows = { skuItems: [], skuUomItems: [], skuAttrItems: [], defaultBaseSkuUomId: null }
+
+  if (!hasVariants) {
+    const defaultSkuId = newIdFrom(deps)
+    rows.defaultBaseSkuUomId = newIdFrom(deps)
+    rows.skuItems.push({
+      id: defaultSkuId,
+      productId,
+      skuCode: productCode,
+      variantLabel: null,
+      isDefault: true,
+      isActive: true,
+      sortOrder: 0,
+      nowIso,
+    })
+    rows.skuUomItems.push({
+      id: rows.defaultBaseSkuUomId,
+      skuId: defaultSkuId,
+      uomId: baseUomId,
+      conversionFactor: '1',
+      isBase: true,
+      nowIso,
+    })
+    return rows
+  }
+
+  generatedSkus.forEach((spec, idx) => {
+    const skuId = newIdFrom(deps)
+    rows.skuItems.push({
+      id: skuId,
+      productId,
+      skuCode: spec.skuCode,
+      variantLabel: spec.variantLabel,
+      isDefault: false,
+      isActive: true,
+      sortOrder: idx,
+      nowIso,
+    })
+    for (const valId of spec.valueIds) {
+      rows.skuAttrItems.push({ id: newIdFrom(deps), skuId, attributeValueId: valId, nowIso })
+    }
+    rows.skuUomItems.push({
+      id: newIdFrom(deps),
+      skuId,
+      uomId: baseUomId,
+      conversionFactor: '1',
+      isBase: true,
+      nowIso,
+    })
+  })
+  return rows
+}
+
+/** Reads back the stored rows of a new product, in their canonical order. */
+async function readCreatedProduct(
+  tx: TenantTx,
+  tenantId: string,
+  productId: string,
+  activeOutlets: readonly string[],
+): Promise<Pick<CreateProductResult, 'skus' | 'attributes' | 'availability'>> {
+  const skus: SkuRow[] = await listSkusByProduct(tx, tenantId, productId)
+  const attributeRows = await listProductAttributes(tx, tenantId, productId)
+  const valueRows = await listAttributeValuesByAttributes(
+    tx,
+    tenantId,
+    attributeRows.map((a) => a.id),
+  )
+  const attributes = attributeRows.map((attribute) => ({
+    attribute,
+    values: valueRows.filter((v) => v.attributeId === attribute.id),
+  }))
+  const outletRank = new Map(activeOutlets.map((id, i) => [id, i] as const))
+  const availability: AvailabilityRow[] = (await listAvailabilityByProductIds(tx, tenantId, [productId])).sort(
+    (a, b) => (outletRank.get(a.outletId) ?? 0) - (outletRank.get(b.outletId) ?? 0),
+  )
+  return { skus, attributes, availability }
+}
+
+/** Audit entries of a new product: the product, its barcode, and every outlet that starts unavailable. */
+async function auditProductCreated(
+  tx: TenantTx,
+  actor: CatalogActor,
+  deps: CatalogServiceDeps | undefined,
+  nowIso: string,
+  created: { product: ProductRow; skuCount: number; barcode: SkuUomBarcodeRow | null; availability: readonly AvailabilityRow[] },
+): Promise<void> {
+  const { product, skuCount, barcode, availability } = created
+  const createdEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
+    verb: 'created',
+    before: null,
+    after: await toProductAuditRow(tx, actor.tenantId, product, skuCount),
+    actorUserId: actor.appUserId,
+    occurredAt: nowIso,
+  })
+  if (createdEntry) {
+    await appendAudit(tx, createdEntry, auditDepsFrom(deps, nowIso))
+  }
+
+  if (barcode) {
+    const barcodeEntry = buildEntityChangeEntry(SKU_UOM_BARCODE_AUDIT_SPEC, {
+      verb: 'created',
+      before: null,
+      after: await toSkuUomBarcodeAuditRow(tx, actor.tenantId, barcode),
+      actorUserId: actor.appUserId,
+      occurredAt: nowIso,
+    })
+    if (barcodeEntry) {
+      await appendAudit(tx, barcodeEntry, auditDepsFrom(deps, nowIso))
+    }
+  }
+
+  await appendAuditBatch(
+    tx,
+    availability
+      .filter((availRow) => availRow.status === 'UNAVAILABLE')
+      .map(
+        (availRow): AuditEntryInput => ({
+          action: 'availability.changed',
+          entityType: 'item_outlet_availability',
+          entityId: availRow.id,
+          outletId: availRow.outletId,
+          beforeData: null,
+          afterData: { productId: product.id, skuId: null, status: 'UNAVAILABLE' },
+          actorUserId: actor.appUserId,
+          occurredAt: nowIso,
+          entityLabel: product.name,
+          rootEntityType: 'product',
+          rootEntityId: product.id,
+        }),
+      ),
+    { newId: () => newIdFrom(deps), nowIso: () => nowIso },
+  )
+}
+
 export async function createProduct(
   actor: CatalogActor,
   rawInput: CreateProductInput,
@@ -158,59 +397,11 @@ export async function createProduct(
   const nowIso = nowIsoFrom(deps)
   const productId = newIdFrom(deps)
   const cleanBarcode = parsed.barcode?.trim() || null
+  assertCreateShape(parsed, cleanBarcode)
 
-  if (parsed.hasVariants) {
-    if (!parsed.attributes || parsed.attributes.length === 0) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'Multi-variant product requires at least one attribute',
-      )
-    }
-    if (cleanBarcode !== null) {
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'Barcode can only be set directly on a single-variant product',
-      )
-    }
-  } else if (parsed.attributes && parsed.attributes.length > 0) {
-    throw new AppError(
-      'VALIDATION_FAILED',
-      'Single-variant product cannot define variant attributes',
-    )
-  }
-
-  // Pre-build attributes and SKUs outside tx (validates max 3 attributes, max 100 SKUs, no duplicates).
-  const preparedAttributes = (parsed.attributes ?? []).map((attr, attrIdx) => ({
-    id: newIdFrom(deps),
-    name: attr.name,
-    sortOrder: attrIdx,
-    values: attr.values.map((val, valIdx) => ({
-      id: newIdFrom(deps),
-      value: val,
-      sortOrder: valIdx,
-    })),
-  }))
-
-  let generatedSkus: ReturnType<typeof generateSkus>['create'] = []
-  if (parsed.hasVariants) {
-    const domainAttrs: VariantAttributeInput[] = preparedAttributes.map((a) => ({
-      name: a.name,
-      values: a.values.map((v) => ({ id: v.id, value: v.value })),
-    }))
-    try {
-      generatedSkus = generateSkus({
-        productCode: parsed.code,
-        attributes: domainAttrs,
-        existing: [],
-      }).create
-    } catch (err) {
-      if (err instanceof VariantLimitError) {
-        throw new AppError('VALIDATION_FAILED', err.message, { params: err.params })
-      }
-      throw err
-    }
-  }
-
+  // Prepared outside the transaction so a bad variant set fails before any lock is taken.
+  const preparedAttributes = prepareAttributes(parsed.attributes ?? [], deps)
+  const generatedSkus = parsed.hasVariants ? generateInitialSkus(parsed.code, preparedAttributes) : []
   const excludeOutletSet = new Set(parsed.excludeOutletIds ?? [])
 
   try {
@@ -221,33 +412,8 @@ export async function createProduct(
       if (parsed.productType === 'MENU_FNB') {
         await assertTenantAllowsFnb(tx, actor.tenantId)
       }
-      const cat = await findCategoryById(tx, actor.tenantId, parsed.categoryId)
-      if (!cat) {
-        throw new AppError('VALIDATION_FAILED', 'Category not found')
-      }
-      const baseUom = await findUomById(tx, actor.tenantId, parsed.baseUomId)
-      if (!baseUom) {
-        throw new AppError('VALIDATION_FAILED', 'Base UOM not found')
-      }
-      if (!parsed.hasVariants && cleanBarcode !== null) {
-        const holder = await findBarcodeHolderByKey(tx, actor.tenantId, barcodeKey(cleanBarcode))
-        if (holder) {
-          const holderLabel = holder.variantLabel
-            ? `${holder.productName} — ${holder.variantLabel}`
-            : holder.productName
-          throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeTakenBy', {
-            params: { product: holderLabel },
-          })
-        }
-      }
-
       const activeOutlets = await listActiveOutletIds(tx, actor.tenantId)
-      const activeOutletSet = new Set(activeOutlets)
-      for (const exId of excludeOutletSet) {
-        if (!activeOutletSet.has(exId)) {
-          throw new AppError('VALIDATION_FAILED', `Outlet not found: ${exId}`)
-        }
-      }
+      await assertCreateReferences(tx, actor.tenantId, parsed, cleanBarcode, activeOutlets, excludeOutletSet)
 
       let createdBarcode: SkuUomBarcodeRow | null = null
       const { version, result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -268,102 +434,25 @@ export async function createProduct(
           sortOrder: parsed.sortOrder,
           nowIso,
         })
-        // Saving a still-generated code raises the counter in the same transaction; a rollback leaves it untouched.
-        if (parsed.codeSource === 'auto') {
-          const auto = parseAutoProductCode(parsed.code)
-          // The flag comes from the client: a number far above the counter is ignored, not trusted.
-          if (
-            auto &&
-            auto.n <=
-              (await getProductCodeSequence(tx, actor.tenantId, auto.prefix)) +
-                PRODUCT_CODE_SUGGESTION_WINDOW
-          ) {
-            await raiseProductCodeSequence(tx, actor.tenantId, auto.prefix, auto.n)
-          }
-        }
+        await raiseCodeCounterIfGenerated(tx, actor.tenantId, parsed)
 
-        let defaultBaseSkuUomId: string | null = null
-        const skuItems: Parameters<typeof upsertSkuBatch>[2][number][] = []
-        const skuUomItems: Parameters<typeof upsertSkuUomBatch>[2][number][] = []
-        const attrItems: Parameters<typeof insertProductAttributeBatch>[3][number][] = []
-        const attrValueItems: Parameters<typeof insertAttributeValueBatch>[3][number][] = []
-        const skuAttrItems: Parameters<typeof insertSkuAttributeValueBatch>[3][number][] = []
-
-        if (!parsed.hasVariants) {
-          const defaultSkuId = newIdFrom(deps)
-          defaultBaseSkuUomId = newIdFrom(deps)
-          skuItems.push({
-            id: defaultSkuId,
-            productId,
-            skuCode: parsed.code,
-            variantLabel: null,
-            isDefault: true,
-            isActive: true,
-            sortOrder: 0,
-            nowIso,
-          })
-          skuUomItems.push({
-            id: defaultBaseSkuUomId,
-            skuId: defaultSkuId,
-            uomId: parsed.baseUomId,
-            conversionFactor: '1',
-            isBase: true,
-            nowIso,
-          })
-        } else {
-          for (const attr of preparedAttributes) {
-            attrItems.push({
-              id: attr.id,
-              productId,
-              name: attr.name,
-              sortOrder: attr.sortOrder,
-              nowIso,
-            })
-            for (const val of attr.values) {
-              attrValueItems.push({
-                id: val.id,
-                attributeId: attr.id,
-                value: val.value,
-                sortOrder: val.sortOrder,
-                nowIso,
-              })
-            }
-          }
-          generatedSkus.forEach((spec, idx) => {
-            const skuId = newIdFrom(deps)
-            skuItems.push({
-              id: skuId,
-              productId,
-              skuCode: spec.skuCode,
-              variantLabel: spec.variantLabel,
-              isDefault: false,
-              isActive: true,
-              sortOrder: idx,
-              nowIso,
-            })
-            for (const valId of spec.valueIds) {
-              skuAttrItems.push({ id: newIdFrom(deps), skuId, attributeValueId: valId, nowIso })
-            }
-            skuUomItems.push({
-              id: newIdFrom(deps),
-              skuId,
-              uomId: parsed.baseUomId,
-              conversionFactor: '1',
-              isBase: true,
-              nowIso,
-            })
-          })
-        }
-
-        await insertProductAttributeBatch(tx, w.tenantId, w.actorUserId, attrItems)
-        await insertAttributeValueBatch(tx, w.tenantId, w.actorUserId, attrValueItems)
-        await upsertSkuBatch(tx, w, skuItems)
-        await insertSkuAttributeValueBatch(tx, w.tenantId, w.actorUserId, skuAttrItems)
-        await upsertSkuUomBatch(tx, w, skuUomItems)
-        if (!parsed.hasVariants && cleanBarcode !== null && defaultBaseSkuUomId !== null) {
+        const rows = buildInitialSkuRows({
+          productId,
+          productCode: parsed.code,
+          baseUomId: parsed.baseUomId,
+          hasVariants: parsed.hasVariants,
+          generatedSkus,
+          nowIso,
+          deps,
+        })
+        await insertPreparedAttributes(tx, w, productId, preparedAttributes, nowIso)
+        await upsertSkuBatch(tx, w, rows.skuItems)
+        await insertSkuAttributeValueBatch(tx, w.tenantId, w.actorUserId, rows.skuAttrItems)
+        await upsertSkuUomBatch(tx, w, rows.skuUomItems)
+        if (rows.defaultBaseSkuUomId !== null && cleanBarcode !== null) {
           createdBarcode = await insertBarcodeRow(tx, w, {
             id: newIdFrom(deps),
-            skuUomId: defaultBaseSkuUomId,
+            skuUomId: rows.defaultBaseSkuUomId,
             barcode: cleanBarcode,
             barcodeKey: barcodeKey(cleanBarcode),
             isPrimary: true,
@@ -384,30 +473,7 @@ export async function createProduct(
           })),
         )
 
-        // Read back so the result carries the stored rows, in their canonical order.
-        const createdSkus: SkuRow[] = await listSkusByProduct(tx, actor.tenantId, productId)
-        const attributeRows = await listProductAttributes(tx, actor.tenantId, productId)
-        const valueRows = await listAttributeValuesByAttributes(
-          tx,
-          actor.tenantId,
-          attributeRows.map((a) => a.id),
-        )
-        const createdAttrs: Array<{ attribute: ProductAttributeRow; values: AttributeValueRow[] }> =
-          attributeRows.map((attribute) => ({
-            attribute,
-            values: valueRows.filter((v) => v.attributeId === attribute.id),
-          }))
-        const outletRank = new Map(activeOutlets.map((id, i) => [id, i] as const))
-        const availability: AvailabilityRow[] = (
-          await listAvailabilityByProductIds(tx, actor.tenantId, [productId])
-        ).sort((a, b) => (outletRank.get(a.outletId) ?? 0) - (outletRank.get(b.outletId) ?? 0))
-
-        return {
-          product: createdProduct,
-          skus: createdSkus,
-          attributes: createdAttrs,
-          availability,
-        }
+        return { product: createdProduct, ...(await readCreatedProduct(tx, actor.tenantId, productId, activeOutlets)) }
       })
 
       log.info(
@@ -420,57 +486,12 @@ export async function createProduct(
         },
         'Created product',
       )
-
-      const createdEntry = buildEntityChangeEntry(PRODUCT_AUDIT_SPEC, {
-        verb: 'created',
-        before: null,
-        after: await toProductAuditRow(tx, actor.tenantId, result.product, result.skus.length),
-        actorUserId: actor.appUserId,
-        occurredAt: nowIso,
+      await auditProductCreated(tx, actor, deps, nowIso, {
+        product: result.product,
+        skuCount: result.skus.length,
+        barcode: createdBarcode,
+        availability: result.availability,
       })
-      if (createdEntry) {
-        await appendAudit(tx, createdEntry, auditDepsFrom(deps, nowIso))
-      }
-
-      if (createdBarcode) {
-        const barcodeEntry = buildEntityChangeEntry(SKU_UOM_BARCODE_AUDIT_SPEC, {
-          verb: 'created',
-          before: null,
-          after: await toSkuUomBarcodeAuditRow(tx, actor.tenantId, createdBarcode),
-          actorUserId: actor.appUserId,
-          occurredAt: nowIso,
-        })
-        if (barcodeEntry) {
-          await appendAudit(tx, barcodeEntry, auditDepsFrom(deps, nowIso))
-        }
-      }
-
-      await appendAuditBatch(
-        tx,
-        result.availability
-          .filter((availRow) => availRow.status === 'UNAVAILABLE')
-          .map(
-            (availRow): AuditEntryInput => ({
-              action: 'availability.changed',
-              entityType: 'item_outlet_availability',
-              entityId: availRow.id,
-              outletId: availRow.outletId,
-              beforeData: null,
-              afterData: {
-                productId,
-                skuId: null,
-                status: 'UNAVAILABLE',
-              },
-              actorUserId: actor.appUserId,
-              occurredAt: nowIso,
-              entityLabel: result.product.name,
-              rootEntityType: 'product',
-              rootEntityId: productId,
-            }),
-          ),
-        { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-      )
-
       return { ...result, version }
     })
   } catch (err) {

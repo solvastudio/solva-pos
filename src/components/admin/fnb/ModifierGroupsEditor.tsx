@@ -3,25 +3,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useFormIssues, type FormIssue } from '~/hooks/use-form-issues'
 import { useLang } from '~/hooks/use-lang'
-import {
-  Button,
-  Card,
-  Chip,
-  Dialog,
-  EmptyState,
-  Field,
-  FieldError,
-  Input,
-  PencilLine,
-  Plus,
-  Select,
-  Switch,
-  Trash2,
-  TriangleAlert,
-  Unlink,
-  Utensils,
-  useToast,
-} from '~/components/ui'
+import { Button, EmptyState, Plus, Select, useToast, Utensils } from '~/components/ui'
 import {
   createModifierGroupFn,
   deleteModifierFn,
@@ -31,7 +13,6 @@ import {
   updateModifierGroupFn,
 } from '~/functions/catalog/modifier.fn'
 import type { ModifierSelectionType } from '~/lib/contracts'
-import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
 import {
   ingredientOptionsQueryOptions,
@@ -40,6 +21,8 @@ import {
 } from '~/queries/catalog.queries'
 import { qk } from '~/queries/keys'
 import { ModifierDialog } from './ModifierDialog'
+import { ModifierGroupCard } from './ModifierGroupCard'
+import { ModifierGroupDialog } from './ModifierGroupDialog'
 
 export interface ModifierGroupsEditorProps {
   tenantSlug: string
@@ -330,269 +313,58 @@ export function ModifierGroupsEditor({
       ) : (
         <div className="flex flex-col gap-4">
           {linkedGroups.map((group) => (
-            <Card key={group.modifierGroupId} className="flex flex-col gap-4 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div
-                  className={
-                    mode === 'dormant'
-                      ? 'flex flex-wrap items-center gap-2 opacity-60'
-                      : 'flex flex-wrap items-center gap-2'
-                  }
-                >
-                  <h3 className="text-h3 font-semibold text-ink">{group.name}</h3>
-                  <Chip
-                    status={group.isActive ? 'active' : 'inactive'}
-                    label={
-                      group.isActive
-                        ? t('admin.tables.statusActive')
-                        : t('admin.tables.statusInactive')
-                    }
-                  />
-                  <span className="text-caption text-ink-soft">
-                    {t('admin.modifier.ruleSummary', {
-                      type: translate(`admin.modifier.selection${group.selectionType}`),
-                      min: group.minSelect,
-                      max: group.maxSelect === null ? '∞' : group.maxSelect,
-                    })}
-                  </span>
-                </div>
-
-                {effectiveCanEdit || canUnlinkOnly ? (
-                  <div className="flex flex-wrap items-center gap-1">
-                    {effectiveCanEdit ? (
-                      <>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setModDialogGroupId(group.modifierGroupId)
-                            setEditingMod(null)
-                            setModDialogOpen(true)
-                          }}
-                        >
-                          <Plus className="size-4" aria-hidden="true" />
-                          <span>{t('admin.modifier.addOptionButton')}</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => openEditGroupDialog(group)}
-                        >
-                          <PencilLine className="size-4" aria-hidden="true" />
-                          <span>{t('admin.modifier.editGroupButton')}</span>
-                        </Button>
-                      </>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => unlinkMut.mutate(group.modifierGroupId)}
-                    >
-                      <Unlink className="size-4" aria-hidden="true" />
-                      <span>{t('admin.modifier.unlinkButton')}</span>
-                    </Button>
-                    {effectiveCanEdit ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`${t('admin.modifier.deleteGroupButton')} ${group.name}`}
-                        onClick={() => deleteGroupMut.mutate(group.modifierGroupId)}
-                      >
-                        <Trash2 className="size-4" aria-hidden="true" />
-                      </Button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-
-              <div className={mode === 'dormant' ? 'flex flex-col gap-3 opacity-60' : 'flex flex-col gap-3'}>
-                {group.negativeDeltaWarning ? (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 rounded-sm border border-warning-line bg-warning-soft p-3 text-body-sm text-warning-ink"
-                  >
-                    <TriangleAlert className="size-4 shrink-0" aria-hidden="true" />
-                    <span>{t('admin.modifier.negativeDeltaWarning')}</span>
-                  </div>
-                ) : null}
-
-                {group.modifiers.length === 0 ? (
-                  <p className="text-body-sm text-ink-soft">{t('admin.modifier.noOptions')}</p>
-                ) : (
-                  <div className="divide-y divide-line rounded-sm border border-line">
-                    {group.modifiers.map((mod) => (
-                      <div
-                        key={mod.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
-                      >
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-body font-medium text-ink">{mod.name}</span>
-                            {!mod.isActive ? (
-                              <Chip status="inactive" label={t('admin.tables.statusInactive')} />
-                            ) : null}
-                            <span className="font-mono text-body-sm text-ink-soft">
-                              {mod.priceDelta > 0
-                                ? `+${formatMoney(toMoney(mod.priceDelta), locale)}`
-                                : formatMoney(toMoney(mod.priceDelta), locale)}
-                            </span>
-                          </div>
-                          {mod.ingredients.length > 0 ? (
-                            <p className="text-caption text-ink-soft">
-                              {mod.ingredients
-                                .map((ing) =>
-                                  ing.adjustType === 'REMOVE'
-                                    ? `REMOVE ${ing.ingredientProductName}`
-                                    : `${ing.adjustType} ${ing.qty === null ? '' : formatQtyText(ing.qty, locale)} ${ing.uomCode} ${ing.ingredientProductName}`,
-                                )
-                                .join(' · ')}
-                            </p>
-                          ) : null}
-                        </div>
-
-                        {effectiveCanEdit ? (
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setModDialogGroupId(group.modifierGroupId)
-                              setEditingMod(mod)
-                              setModDialogOpen(true)
-                            }}
-                          >
-                            <PencilLine className="size-4" aria-hidden="true" />
-                            <span>{t('admin.modifier.editOptionButton')}</span>
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`${t('admin.modifier.deleteOptionButton')} ${mod.name}`}
-                            onClick={() => deleteModMut.mutate(mod.id)}
-                          >
-                            <Trash2 className="size-4" aria-hidden="true" />
-                          </Button>
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                  </div>
-                )}
-              </div>
-            </Card>
+            <ModifierGroupCard
+              key={group.modifierGroupId}
+              group={group}
+              mode={mode}
+              canEdit={effectiveCanEdit}
+              canUnlinkOnly={canUnlinkOnly}
+              locale={locale}
+              onAddOption={() => {
+                setModDialogGroupId(group.modifierGroupId)
+                setEditingMod(null)
+                setModDialogOpen(true)
+              }}
+              onEditGroup={() => openEditGroupDialog(group)}
+              onUnlink={() => unlinkMut.mutate(group.modifierGroupId)}
+              onDeleteGroup={() => deleteGroupMut.mutate(group.modifierGroupId)}
+              onEditOption={(mod) => {
+                setModDialogGroupId(group.modifierGroupId)
+                setEditingMod(mod)
+                setModDialogOpen(true)
+              }}
+              onDeleteOption={(id) => deleteModMut.mutate(id)}
+            />
           ))}
         </div>
       )}
 
-      <Dialog
+      <ModifierGroupDialog
         open={groupDialogOpen}
         onOpenChange={setGroupDialogOpen}
-        title={
-          editingGroup ? t('admin.modifier.groupDialogEdit') : t('admin.modifier.groupDialogAdd')
-        }
-        size="md"
-        variant="sheet"
+        editing={editingGroup !== null}
         dirty={groupDirty}
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-          document.getElementById('mod-grp-name')?.focus()
+        onDirty={() => setGroupDirty(true)}
+        error={dialogError}
+        name={groupName}
+        onNameChange={setGroupName}
+        selectionType={selectionType}
+        onSelectionTypeChange={setSelectionType}
+        minSelect={minSelectStr}
+        onMinSelectChange={setMinSelectStr}
+        maxSelect={maxSelectStr}
+        onMaxSelectChange={setMaxSelectStr}
+        active={groupActive}
+        onActiveChange={setGroupActive}
+        nameError={nameError}
+        minError={minError}
+        maxError={maxError}
+        saving={saveGroupMut.isPending}
+        onSubmit={() => {
+          setDialogError(null)
+          if (form.guard()) saveGroupMut.mutate()
         }}
-      >
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onChange={() => setGroupDirty(true)}
-          onSubmit={(e) => {
-            e.preventDefault()
-            setDialogError(null)
-            if (form.guard()) saveGroupMut.mutate()
-          }}
-        >
-          {dialogError ? (
-            <div role="alert">
-              <FieldError>{dialogError}</FieldError>
-            </div>
-          ) : null}
-
-          <Field label={t('admin.modifier.groupNameLabel')} htmlFor="mod-grp-name" error={nameError}>
-            <Input
-              id="mod-grp-name"
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              maxLength={60}
-              aria-required
-              invalid={Boolean(nameError)}
-            />
-          </Field>
-
-          <Field label={t('admin.modifier.selectionTypeLabel')} htmlFor="mod-grp-type">
-            <Select
-              id="mod-grp-type"
-              ariaLabel={t('admin.modifier.selectionTypeLabel')}
-              value={selectionType}
-              onValueChange={(val) => {
-                setSelectionType(val as ModifierSelectionType)
-                setGroupDirty(true)
-              }}
-              options={[
-                { value: 'SINGLE', label: t('admin.modifier.selectionSINGLE') },
-                { value: 'MULTI', label: t('admin.modifier.selectionMULTI') },
-              ]}
-            />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-4">
-            <Field label={t('admin.modifier.minSelectLabel')} htmlFor="mod-grp-min" error={minError}>
-              <Input
-                id="mod-grp-min"
-                inputMode="numeric"
-                value={minSelectStr}
-                onChange={(e) => setMinSelectStr(e.target.value)}
-                invalid={Boolean(minError)}
-              />
-            </Field>
-            <Field
-              label={t('admin.modifier.maxSelectLabel')}
-              htmlFor="mod-grp-max"
-              hint={t('admin.modifier.maxSelectHint')}
-              error={maxError}
-            >
-              <Input
-                id="mod-grp-max"
-                inputMode="numeric"
-                value={maxSelectStr}
-                onChange={(e) => setMaxSelectStr(e.target.value)}
-                invalid={Boolean(maxError)}
-              />
-            </Field>
-          </div>
-
-          <Switch
-            id="mod-grp-active"
-            label={groupActive ? t('admin.tables.statusActive') : t('admin.tables.statusInactive')}
-            checked={groupActive}
-            onCheckedChange={(v) => {
-              setGroupActive(v)
-              setGroupDirty(true)
-            }}
-          />
-
-          <div className="mt-2 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={() => setGroupDialogOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="submit" loading={saveGroupMut.isPending}>
-              {t('common.save')}
-            </Button>
-          </div>
-        </form>
-      </Dialog>
+      />
 
       <ModifierDialog
         open={modDialogOpen}
