@@ -19,17 +19,26 @@ import {
   TriangleAlert,
   useToast,
 } from '~/components/ui'
-import { clearRecipesFn, saveRecipeFn } from '~/functions/catalog/recipe.fn'
+import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
+import { clearRecipesFn, saveRecipeFn, searchIngredientOptionsFn } from '~/functions/catalog/recipe.fn'
 import { formatMoney, toMoney } from '~/lib/kernel'
-import type { AdminProductDetail } from '~/modules/catalog/shared'
-import { ingredientOptionsQueryOptions, recipeForSkuQueryOptions } from '~/queries/catalog.queries'
+import type { AdminProductDetail, SkuPickerOption } from '~/modules/catalog/shared'
+import { recipeForSkuQueryOptions } from '~/queries/catalog.queries'
 import { qk } from '~/queries/keys'
-import { IngredientPicker } from './IngredientPicker'
 import { isRecipeDraftDirty } from './recipe-draft'
 
 interface DraftRecipeRow {
   ingredientSkuId: string
   qty: string
+}
+
+/** What a recipe row needs to show about its ingredient. */
+interface IngredientMeta {
+  skuCode: string
+  productName: string
+  variantLabel: string | null
+  trackStock: boolean
+  uomCode: string
 }
 
 export interface RecipeEditorProps {
@@ -68,12 +77,11 @@ export function RecipeEditor({
     ...recipeForSkuQueryOptions(tenantSlug, selectedSkuId),
     enabled: Boolean(selectedSkuId),
   })
-  const { data: ingredientOptions = [] } = useQuery(
-    ingredientOptionsQueryOptions(tenantSlug, selectedSkuId || undefined),
-  )
 
   const [rows, setRows] = useState<DraftRecipeRow[]>([])
-  const [pickSkuId, setPickSkuId] = useState('')
+  const [pickerOpen, setPickerOpen] = useState(false)
+  // Display data of ingredients picked in this session (saved ones come from the recipe itself).
+  const [pickedMeta, setPickedMeta] = useState<Map<string, SkuPickerOption>>(() => new Map())
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -93,30 +101,44 @@ export function RecipeEditor({
   )
 
   const optionBySkuId = useMemo(() => {
-    const map = new Map(ingredientOptions.map((o) => [o.skuId, o]))
-    if (recipe) {
-      for (const item of recipe.items) {
-        if (!map.has(item.ingredientSkuId)) {
-          map.set(item.ingredientSkuId, {
-            skuId: item.ingredientSkuId,
-            skuCode: item.ingredientSkuCode,
-            productId: '',
-            productName: item.ingredientProductName,
-            productType: 'RETAIL',
-            trackStock: item.ingredientTrackStock,
-            uomCode: item.uomCode,
-            hasDormantRecipe: false,
-          })
-        }
-      }
+    const map = new Map<string, IngredientMeta>()
+    for (const item of recipe?.items ?? []) {
+      map.set(item.ingredientSkuId, {
+        skuCode: item.ingredientSkuCode,
+        productName: item.ingredientProductName,
+        variantLabel: item.ingredientVariantLabel,
+        trackStock: item.ingredientTrackStock,
+        uomCode: item.uomCode,
+      })
+    }
+    for (const picked of pickedMeta.values()) {
+      map.set(picked.skuId, {
+        skuCode: picked.skuCode,
+        productName: picked.productName,
+        variantLabel: picked.variantLabel,
+        trackStock: picked.trackStock,
+        uomCode: picked.baseUomCode,
+      })
     }
     return map
-  }, [ingredientOptions, recipe])
+  }, [recipe, pickedMeta])
 
-  const availableOptions = useMemo(() => {
-    const used = new Set(rows.map((r) => r.ingredientSkuId))
-    return ingredientOptions.filter((o) => !used.has(o.skuId))
-  }, [ingredientOptions, rows])
+  const usedSkuIds = useMemo(() => new Set(rows.map((r) => r.ingredientSkuId)), [rows])
+
+  function addPicked(picked: SkuPickerOption[]) {
+    setPickedMeta((prev) => {
+      const next = new Map(prev)
+      for (const p of picked) next.set(p.skuId, p)
+      return next
+    })
+    setRows((prev) => {
+      const used = new Set(prev.map((r) => r.ingredientSkuId))
+      return [
+        ...prev,
+        ...picked.filter((p) => !used.has(p.skuId)).map((p) => ({ ingredientSkuId: p.skuId, qty: '1' })),
+      ]
+    })
+  }
 
   const hasUntrackedIngredient = rows.some(
     (r) => optionBySkuId.get(r.ingredientSkuId)?.trackStock === false,
@@ -231,26 +253,8 @@ export function RecipeEditor({
       ) : null}
 
       {effectiveCanEdit ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-full max-w-md">
-            <IngredientPicker
-              ariaLabel={t('admin.recipe.selectIngredient')}
-              options={availableOptions}
-              value={pickSkuId}
-              onValueChange={setPickSkuId}
-              disabled={availableOptions.length === 0}
-            />
-          </div>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!pickSkuId}
-            onClick={() => {
-              if (!pickSkuId) return
-              setRows((prev) => [...prev, { ingredientSkuId: pickSkuId, qty: '1' }])
-              setPickSkuId('')
-            }}
-          >
+        <div>
+          <Button type="button" variant="secondary" onClick={() => setPickerOpen(true)}>
             <Plus className="size-4" aria-hidden="true" />
             <span>{t('admin.recipe.addIngredient')}</span>
           </Button>
@@ -277,6 +281,7 @@ export function RecipeEditor({
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-body font-medium text-ink">
                       {meta?.productName ?? row.ingredientSkuId}
+                      {meta?.variantLabel ? ` — ${meta.variantLabel}` : ''}
                     </span>
                     <span className="font-mono text-caption text-ink-soft">
                       {meta?.skuCode ?? ''}
@@ -384,6 +389,22 @@ export function RecipeEditor({
           </Button>
         </div>
       </Dialog>
+
+      {effectiveCanEdit ? (
+        <SkuPickerDialog
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          title={t('admin.skuPicker.titleIngredient')}
+          mode="multi"
+          queryKey={qk.ingredientSearch(tenantSlug, selectedSkuId)}
+          fetchPage={({ search, offset }) =>
+            searchIngredientOptionsFn({ data: { search, offset, excludeMenuSkuId: selectedSkuId } })
+          }
+          takenSkuIds={usedSkuIds}
+          lockTaken
+          onConfirm={addPicked}
+        />
+      ) : null}
     </div>
   )
 }

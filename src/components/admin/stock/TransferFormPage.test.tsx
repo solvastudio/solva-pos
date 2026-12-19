@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { ToastProvider } from '~/components/ui'
 import { changeLocale } from '~/i18n'
-import { stockSkuOptionsQueryOptions } from '~/queries/stock.queries'
+import { stockSkusByIdsQueryOptions } from '~/queries/stock.queries'
+import { pickSkuSingle } from '../../../../tests/helpers/pick-sku'
 import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { TransferFormPage } from './TransferFormPage'
 
@@ -20,21 +21,25 @@ const { optionsMock, destinationsMock, saveDraftMock } = vi.hoisted(() => ({
 }))
 
 vi.mock('~/functions/identity/org.fn', () => ({ listOutletOptionsFn: optionsMock }))
-vi.mock('~/functions/inventory/stock-read.fn', () => ({
-  listTransferDestinationsFn: destinationsMock,
-  listSkuOptionsFn: async () => [
-    {
-      skuId: 'sku-1',
-      skuCode: 'SUSU',
-      productName: 'Susu UHT',
-      productType: 'RETAIL' as const,
-      baseUomId: 'u-pcs',
-      baseUomCode: 'pcs',
-      uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
-    },
-  ],
-  lookupStockBarcodeFn: async () => null,
-}))
+vi.mock('~/functions/inventory/stock-read.fn', async () => {
+  const { makeStockSkuFns } = await import('../../../../tests/helpers/sku-picker-mocks')
+  return {
+    listTransferDestinationsFn: destinationsMock,
+    lookupStockBarcodeFn: async () => null,
+    ...makeStockSkuFns([
+      {
+        skuId: 'sku-1',
+        skuCode: 'SUSU',
+        productName: 'Susu UHT',
+        productType: 'RETAIL',
+        baseUomId: 'u-pcs',
+        baseUomCode: 'pcs',
+        taxable: true,
+        uoms: [{ uomId: 'u-pcs', uomCode: 'pcs', factor: '1', isBase: true }],
+      },
+    ]),
+  }
+})
 vi.mock('~/functions/inventory/stock-write.fn', () => ({
   saveTransferDraftFn: saveDraftMock,
 }))
@@ -47,7 +52,7 @@ async function renderPage(
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
   if (props.copySource) {
-    await client.ensureQueryData(stockSkuOptionsQueryOptions('acme'))
+    await client.ensureQueryData(stockSkusByIdsQueryOptions('acme', [...new Set(props.copySource.lines.map((l) => l.skuId))]))
   }
   return renderWithRouter(
     <QueryClientProvider client={client}>
@@ -94,8 +99,7 @@ describe('TransferFormPage', () => {
     await user.click(await screen.findByRole('option', { name: 'Outlet A' }))
     await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
     await user.click(await screen.findByRole('option', { name: 'Outlet B' }))
-    await user.click(screen.getByRole('combobox', { name: 'Item' }))
-    await user.click(await screen.findByRole('option', { name: /Susu UHT/ }))
+    await pickSkuSingle(user, screen.getByRole('button', { name: 'Item' }), 'Susu UHT', 'Choose item')
     fireEvent.change(screen.getByLabelText('Qty'), { target: { value: '3' } })
 
     await user.click(screen.getByRole('button', { name: 'Save draft' }))

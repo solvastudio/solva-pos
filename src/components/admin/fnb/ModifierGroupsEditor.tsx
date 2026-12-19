@@ -15,7 +15,6 @@ import {
 import type { ModifierSelectionType } from '~/lib/contracts'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
 import {
-  ingredientOptionsQueryOptions,
   modifierGroupsQueryOptions,
   productModifierGroupsQueryOptions,
 } from '~/queries/catalog.queries'
@@ -49,7 +48,6 @@ export function ModifierGroupsEditor({
     productModifierGroupsQueryOptions(tenantSlug, productId),
   )
   const { data: allGroups = [] } = useQuery(modifierGroupsQueryOptions(tenantSlug))
-  const { data: ingredientOptions = [] } = useQuery(ingredientOptionsQueryOptions(tenantSlug))
 
   const [selectedGroupId, setSelectedGroupId] = useState('')
   const [groupDialogOpen, setGroupDialogOpen] = useState(false)
@@ -373,7 +371,6 @@ export function ModifierGroupsEditor({
         productId={productId}
         groupId={modDialogGroupId}
         editing={editingMod}
-        ingredientOptions={ingredientOptions}
       />
     </div>
   )

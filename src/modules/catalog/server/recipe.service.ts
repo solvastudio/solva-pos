@@ -8,7 +8,12 @@ import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { parseOrThrow } from '~/server/parse-or-throw'
 import { validateRecipe } from '../domain/recipe'
-import type { IngredientOptionView, MenuRecipeResult, RecipeItemView } from '../shared'
+import {
+  ingredientPickerSearchInputSchema,
+  type MenuRecipeResult,
+  type RecipeItemView,
+  type SkuPickerPage,
+} from '../shared'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -20,11 +25,11 @@ import {
   findIngredientSkusMeta,
   findMenuSkuMeta,
   insertRecipeRows,
-  listIngredientOptionRows,
   listRecipeRowsForMenuSkus,
   softDeleteRecipeRowsForMenuSkus,
   type RecipeItemDetailRow,
 } from './recipe.repo'
+import { searchSkuPickerRows } from './sku-picker.repo'
 
 const uuidSchema = z.string().uuid()
 
@@ -83,6 +88,7 @@ async function buildMenuRecipeResult(
       ingredientSkuId: r.ingredientSkuId,
       ingredientSkuCode: r.ingredientSkuCode,
       ingredientProductName: r.ingredientProductName,
+      ingredientVariantLabel: r.ingredientVariantLabel,
       ingredientTrackStock: r.ingredientTrackStock,
       uomCode: r.uomCode,
       qty: r.qty,
@@ -257,15 +263,22 @@ export async function clearRecipes(
   })
 }
 
-export async function listIngredientOptions(
+/**
+ * One page of ingredient candidates for the recipe/modifier pickers (BR-CAT-058).
+ * `excludeMenuSkuId` hides the menu SKU being edited.
+ */
+export async function searchIngredientOptions(
   actor: CatalogActor,
-  excludeMenuSkuId?: string,
-): Promise<IngredientOptionView[]> {
+  rawInput: unknown,
+): Promise<SkuPickerPage> {
   requireCatalogPermission(actor)
-  if (excludeMenuSkuId !== undefined && !uuidSchema.safeParse(excludeMenuSkuId).success) {
-    throw new AppError('VALIDATION_FAILED', 'Invalid excludeMenuSkuId')
-  }
-  return withTenantReadOnly(actor.tenantId, async (tx) => {
-    return listIngredientOptionRows(tx, actor.tenantId, excludeMenuSkuId)
-  })
+  const input = parseOrThrow(ingredientPickerSearchInputSchema, rawInput ?? {}, 'Invalid ingredient search')
+  return withTenantReadOnly(actor.tenantId, (tx) =>
+    searchSkuPickerRows(tx, actor.tenantId, {
+      kind: 'INGREDIENT',
+      search: input.search,
+      offset: input.offset,
+      excludeMenuSkuId: input.excludeMenuSkuId,
+    }),
+  )
 }

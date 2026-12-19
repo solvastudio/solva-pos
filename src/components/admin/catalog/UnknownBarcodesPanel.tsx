@@ -8,17 +8,18 @@ import {
   DataTable,
   Dialog,
   Field,
-  Input,
   Select,
   useToast,
   type DataTableColumn,
 } from '~/components/ui'
+import { SkuPickButton } from '~/components/admin/SkuPickButton'
+import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
 import { listUnknownBarcodesFn } from '~/functions/catalog/catalog-read.fn'
 import { unknownBarcodeActionFn } from '~/functions/catalog/catalog-write.fn'
+import { searchIngredientOptionsFn } from '~/functions/catalog/recipe.fn'
 import { useIsClient } from '~/hooks/use-is-client'
 import { UNKNOWN_BARCODE_STATUS, type UnknownBarcodeStatus } from '~/lib/contracts'
-import type { UnknownBarcodeActionInput, UnknownBarcodeView } from '~/modules/catalog/shared'
-import { ingredientOptionsQueryOptions } from '~/queries/catalog.queries'
+import type { SkuPickerOption, UnknownBarcodeActionInput, UnknownBarcodeView } from '~/modules/catalog/shared'
 import { outletOptionsQueryOptions } from '~/queries/identity.queries'
 import { qk } from '~/queries/keys'
 
@@ -39,8 +40,8 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
   const [outletId, setOutletId] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [registerTarget, setRegisterTarget] = useState<UnknownBarcodeView | null>(null)
-  const [skuSearch, setSkuSearch] = useState('')
-  const [selectedSkuId, setSelectedSkuId] = useState<string | null>(null)
+  const [selectedSku, setSelectedSku] = useState<SkuPickerOption | null>(null)
+  const [pickerOpen, setPickerOpen] = useState(false)
 
   const filter = { status, ...(outletId ? { outletId } : {}) }
   const { data: rows = [], isLoading } = useQuery({
@@ -48,25 +49,11 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
     queryFn: () => listUnknownBarcodesFn({ data: filter }),
   })
   const { data: outlets = [] } = useQuery(outletOptionsQueryOptions(tenantSlug))
-  const { data: skuOptions = [], isLoading: loadingSkus } = useQuery({
-    ...ingredientOptionsQueryOptions(tenantSlug),
-    enabled: registerTarget !== null,
-  })
 
   const outletCodeById = useMemo(
     () => new Map(outlets.map((o) => [o.id, o.code] as const)),
     [outlets],
   )
-
-  const filteredSkus = useMemo(() => {
-    const q = skuSearch.trim().toLowerCase()
-    const matches = q
-      ? skuOptions.filter(
-          (s) => s.productName.toLowerCase().includes(q) || s.skuCode.toLowerCase().includes(q),
-        )
-      : skuOptions
-    return matches.slice(0, 20)
-  }, [skuOptions, skuSearch])
 
   const actionMutation = useMutation({
     retry: 0,
@@ -82,8 +69,7 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
         toast.show({ tone: 'success', message: t('admin.unknownBarcodes.ignored') })
       } else {
         setRegisterTarget(null)
-        setSkuSearch('')
-        setSelectedSkuId(null)
+        setSelectedSku(null)
         toast.show({ tone: 'success', message: t('admin.unknownBarcodes.registered') })
       }
     },
@@ -92,15 +78,13 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
 
   function openRegister(row: UnknownBarcodeView) {
     setErrorMsg(null)
-    setSkuSearch('')
-    setSelectedSkuId(null)
+    setSelectedSku(null)
     setRegisterTarget(row)
   }
 
   function closeRegister() {
     setRegisterTarget(null)
-    setSkuSearch('')
-    setSelectedSkuId(null)
+    setSelectedSku(null)
   }
 
   function renderActions(row: UnknownBarcodeView) {
@@ -218,42 +202,19 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
         })}
       >
         <div className="flex flex-col gap-4">
-          <Field label={t('admin.unknownBarcodes.searchSku')} htmlFor={`${filterId}-sku-search`}>
-            <Input
-              id={`${filterId}-sku-search`}
-              type="search"
-              value={skuSearch}
-              onChange={(e) => setSkuSearch(e.target.value)}
+          <Field label={t('admin.unknownBarcodes.skuLabel')} htmlFor={`${filterId}-sku`}>
+            <SkuPickButton
+              id={`${filterId}-sku`}
+              ariaLabel={t('admin.unknownBarcodes.skuLabel')}
+              label={
+                selectedSku
+                  ? `${selectedSku.productName}${selectedSku.variantLabel ? ` (${selectedSku.variantLabel})` : ''} · ${selectedSku.skuCode} · ${selectedSku.baseUomCode}`
+                  : null
+              }
+              placeholder={t('admin.skuPicker.pickItem')}
+              onClick={() => setPickerOpen(true)}
             />
           </Field>
-
-          {loadingSkus ? (
-            <p className="text-body text-ink-soft">{t('common.loading')}</p>
-          ) : (
-            <div className="max-h-64 divide-y divide-line overflow-y-auto rounded-sm border border-line">
-              {filteredSkus.map((item) => {
-                const selected = selectedSkuId === item.skuId
-                return (
-                  <button
-                    key={item.skuId}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setSelectedSkuId(item.skuId)
-                      setErrorMsg(null)
-                    }}
-                    className={`flex w-full items-center justify-between px-3 py-2 text-left text-body ${
-                      selected ? 'bg-action-soft text-ink font-semibold' : 'bg-surface text-ink hover:bg-surface-sunken'
-                    }`}
-                  >
-                    <span>
-                      {item.productName} · <span className="font-mono">{item.skuCode}</span> · {item.uomCode}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
 
           <p className="text-caption text-ink-soft">{t('admin.unknownBarcodes.registerHint')}</p>
 
@@ -269,12 +230,12 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
             </Button>
             <Button
               type="button"
-              disabled={!selectedSkuId || !registerTarget}
+              disabled={!selectedSku || !registerTarget}
               loading={actionMutation.isPending}
               onClick={() => {
-                if (!registerTarget || !selectedSkuId) return
+                if (!registerTarget || !selectedSku) return
                 actionMutation.mutate({
-                  data: { action: 'register', id: registerTarget.id, skuId: selectedSkuId },
+                  data: { action: 'register', id: registerTarget.id, skuId: selectedSku.skuId },
                 })
               }}
             >
@@ -283,6 +244,21 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
           </div>
         </div>
       </Dialog>
+
+      <SkuPickerDialog
+        open={pickerOpen}
+        onOpenChange={setPickerOpen}
+        title={t('admin.unknownBarcodes.pickTitle')}
+        mode="single"
+        queryKey={qk.ingredientSearch(tenantSlug)}
+        fetchPage={({ search, offset }) => searchIngredientOptionsFn({ data: { search, offset } })}
+        onConfirm={(picked) => {
+          const sku = picked[0]
+          if (!sku) return
+          setSelectedSku(sku)
+          setErrorMsg(null)
+        }}
+      />
     </div>
   )
 }

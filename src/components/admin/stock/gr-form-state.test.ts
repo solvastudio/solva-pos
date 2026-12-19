@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { grDraftSchema } from '~/lib/contracts/inventory'
 import {
+  addPickedGrLines,
   grLinePricePair,
   copyGrToDraft,
   duplicateLineNumbers,
@@ -374,5 +375,19 @@ describe('grLinePricePair (DESIGN SCR-A06)', () => {
     expect(grLinePricePair({ priceMode: 'UNIT', qty: '', unitCost: 1000, lineValue: null }).lineValue).toBeNull()
     expect(grLinePricePair({ priceMode: 'UNIT', qty: 'invalid', unitCost: 1000, lineValue: null }).lineValue).toBeNull()
     expect(grLinePricePair({ priceMode: 'TOTAL', qty: '0', unitCost: null, lineValue: 1000 }).unitCost).toBeNull()
+  })
+
+  it('addPickedGrLines fills the empty line first, copies taxable and appends the rest', () => {
+    const state = { ...emptyGrForm(), lines: [emptyGrLine(), { ...emptyGrLine(), skuId: 'x', qty: '2' }] }
+    const next = addPickedGrLines(state, [
+      { skuId: 'a', taxable: false },
+      { skuId: 'b', taxable: true },
+    ])
+    expect(next.lines.map((l) => [l.skuId, l.taxable])).toEqual([
+      ['a', false],
+      ['x', null],
+      ['b', true],
+    ])
+    expect(next.lines[0]!.key).toBe(state.lines[0]!.key)
   })
 })

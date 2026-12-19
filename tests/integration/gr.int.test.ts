@@ -5,7 +5,6 @@ import { createLegalEntity, createOutlet } from '~/modules/identity/public'
 import {
   getGr,
   getGrOutletContext,
-  listSkuOptions,
   listSuppliers,
   postGr,
   saveGrDraft,
@@ -364,15 +363,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
       )
     })
     await expect(postGr(t.actor, draft.id)).rejects.toThrow('admin.stock.err.menuSkuNotStockable')
-  })
-
-  it('listSkuOptions returns active units with base unit first (BR-STK-051)', async () => {
-    const t = await setupInventoryTenant('gr-sku-uoms')
-    const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
-    const opts = await listSkuOptions(t.actor)
-    const skuA = opts.find((o) => o.skuId === t.skuA)!
-    expect(skuA.uoms[0]).toEqual({ uomId: t.pcsUomId, uomCode: 'pcs', factor: '1', isBase: true })
-    expect(skuA.uoms.find((u) => u.uomId === dusId)).toEqual({ uomId: dusId, uomCode: 'dus', factor: '12', isBase: false })
   })
 
   it('getGrOutletContext returns outlet local calendar date today', async () => {

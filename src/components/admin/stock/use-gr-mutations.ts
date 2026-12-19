@@ -9,13 +9,14 @@ import {
   unwrapAction,
   useStockErrorToast,
   useStockInvalidate,
-  type useSkuOptions,
+  type KnownSku,
 } from './stock-shared'
 
 export interface UseGrMutationsArgs {
   state: GrFormState
   effectiveSupplierId: string
-  skus: ReturnType<typeof useSkuOptions>
+  /** Resolves the known SKUs of the given ids (fetching unknown ones); needed for base units and tax defaults. */
+  ensure: (ids: readonly string[]) => Promise<KnownSku[]>
   setState: Dispatch<SetStateAction<GrFormState>>
   setDocNo: (docNo: string) => void
   setWarnings: (warnings: readonly StockFormWarning[]) => void
@@ -29,7 +30,7 @@ export interface UseGrMutationsArgs {
 export function useGrMutations({
   state,
   effectiveSupplierId,
-  skus,
+  ensure,
   setState,
   setDocNo,
   setWarnings,
@@ -43,11 +44,11 @@ export function useGrMutations({
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
 
-  const saveDraftPayload = () =>
-    toGrDraftInput({ ...state, supplierId: effectiveSupplierId }, skus)
+  const saveDraftPayload = async () =>
+    toGrDraftInput({ ...state, supplierId: effectiveSupplierId }, await ensure(state.lines.map((l) => l.skuId)))
 
   const saveMut = useMutation({
-    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: saveDraftPayload() })),
+    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: await saveDraftPayload() })),
     onSuccess: async (res) => {
       setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))
       setDocNo(res.docNo)
@@ -61,7 +62,7 @@ export function useGrMutations({
   })
 
   const preparePostMut = useMutation({
-    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: saveDraftPayload() })),
+    mutationFn: async () => unwrapAction(await saveGrDraftFn({ data: await saveDraftPayload() })),
     onSuccess: (res) => {
       markSaved()
       setState((cur) => ({ ...cur, id: res.id, supplierId: cur.supplierId || effectiveSupplierId }))

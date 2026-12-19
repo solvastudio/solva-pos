@@ -6,7 +6,7 @@ import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { stockDocCopySearchSchema } from '~/lib/filters/stock-docs'
-import { stockSkuOptionsQueryOptions, transferDetailQueryOptions } from '~/queries/stock.queries'
+import { stockSkusByIdsQueryOptions, transferDetailQueryOptions } from '~/queries/stock.queries'
 
 const canonicalNewSearch = canonicalSearchGuard(stockDocCopySearchSchema.parse({}))
 
@@ -19,10 +19,9 @@ export const Route = createFileRoute('/$tenant/admin/_authed/stock/documents/tra
   loaderDeps: ({ search }) => ({ copyFrom: search.copyFrom }),
   loader: async ({ params, context, deps }) => {
     if (!deps.copyFrom) return
-    await Promise.all([
-      loadStockDoc(context.queryClient, transferDetailQueryOptions(params.tenant, deps.copyFrom)),
-      context.queryClient.ensureQueryData(stockSkuOptionsQueryOptions(params.tenant)),
-    ])
+    const detail = await loadStockDoc(context.queryClient, transferDetailQueryOptions(params.tenant, deps.copyFrom))
+    const ids = [...new Set(detail.lines.map((l) => l.skuId))]
+    if (ids.length > 0) await context.queryClient.ensureQueryData(stockSkusByIdsQueryOptions(params.tenant, ids))
   },
   component: NewTransferPage,
 })

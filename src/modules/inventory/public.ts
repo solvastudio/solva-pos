@@ -147,11 +147,10 @@ export {
 } from './server/stock-card.service'
 export { listSuppliers, saveSupplier, deleteSupplier, type SupplierRow, type SupplierInput } from './server/supplier.service'
 export {
-  listSkuOptions,
+  getSkuOptionsByIds,
   lookupStockBarcode,
   readTenantSkuAverageCosts,
-  type SkuOption,
-  type SkuUomOption,
+  searchStockSkus,
   type StockBarcodeMatch,
 } from './server/sku-options.service'
 export { listNonZeroStockBySkus, listPendingStockDocsWithSkus } from './server/sku-stock.repo'

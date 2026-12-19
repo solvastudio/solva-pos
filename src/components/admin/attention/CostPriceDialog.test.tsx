@@ -16,7 +16,7 @@ const { fillMock } = vi.hoisted(() => ({
 }))
 
 // The item is inactive, so it is not among the options.
-vi.mock('~/functions/inventory/stock-read.fn', () => ({ listSkuOptionsFn: async () => [] }))
+vi.mock('~/functions/inventory/stock-read.fn', () => ({ getSkuOptionsByIdsFn: async () => [] }))
 vi.mock('~/functions/inventory/stock-write.fn', () => ({ fillCostFn: fillMock, correctCostFillFn: vi.fn() }))
 
 afterEach(() => {

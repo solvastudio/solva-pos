@@ -1,11 +1,13 @@
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useToast } from '~/components/ui'
+import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { stockDocDetailPath, stockDocListPath } from '~/lib/admin-nav/stock-docs'
+import { stockSkusByIdsQueryOptions } from '~/queries/stock.queries'
 import { StockDocPageHeader } from './StockDocPageHeader'
 import { TransferForm } from './TransferForm'
 import { useStockBackTarget } from './stock-doc-route'
-import { useSkuOptions } from './stock-shared'
 import { copyTransferToForm, type TransferCopySource } from './transfer-form-state'
 import { useStockDocNavigate } from './use-stock-doc-navigate'
 
@@ -22,11 +24,17 @@ export function TransferFormPage({ copySource, back }: TransferFormPageProps) {
   const toast = useToast()
   const goTo = useStockDocNavigate()
   const backTarget = useStockBackTarget(back, LIST)
-  const skus = useSkuOptions({ stockableOnly: true })
+  const { slug } = useCurrentTenant()
+  // Only the SKU of the source line is needed to tell whether it is still active; the route loader already cached it.
+  const copySkuIds = copySource ? [...new Set(copySource.lines.map((l) => l.skuId))] : []
+  const copySkusQuery = useQuery({
+    ...stockSkusByIdsQueryOptions(slug, copySkuIds),
+    enabled: copySkuIds.length > 0,
+  })
 
   // Computed once when the page opens; the form reads its start values only once.
   const [copy] = useState(() =>
-    copySource ? copyTransferToForm(copySource, new Set(skus.map((s) => s.skuId))) : null,
+    copySource ? copyTransferToForm(copySource, new Set((copySkusQuery.data ?? []).map((s) => s.skuId))) : null,
   )
   const skippedToast = useRef(false)
   useEffect(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMenuLines, copyAdjToDraft, emptyAdjForm, setReason, toAdjDraftInput } from './adj-form-state'
+import { addMenuLines, addPickedLines, copyAdjToDraft, emptyAdjForm, emptyAdjLine, setReason, toAdjDraftInput } from './adj-form-state'
 import type { AdjDetailView } from './stock-doc-types'
 
 const SKUS = [{ skuId: 'sku-1', baseUomId: 'uom-1' }]
@@ -99,5 +99,18 @@ describe('adj-form-state', () => {
     expect(res.state.note).toBe('')
     expect(res.state.lines.map((l) => l.skuId)).toEqual(['sku-1'])
     expect(res.menuGroups).toEqual([{ menuSkuId: 'menu-1', portions: '2' }])
+  })
+
+  it('addPickedLines fills the empty line first and appends the rest', () => {
+    const state = { ...emptyAdjForm(), lines: [emptyAdjLine(), { ...emptyAdjLine(), skuId: 'x', qty: '2' }] }
+    const next = addPickedLines(state, [{ skuId: 'a' }, { skuId: 'b' }])
+    expect(next.lines.map((l) => l.skuId)).toEqual(['a', 'x', 'b'])
+    expect(next.lines[0]!.key).toBe(state.lines[0]!.key)
+  })
+
+  it('addPickedLines leaves a form without empty lines unchanged except for the appended ones', () => {
+    const state = { ...emptyAdjForm(), lines: [{ ...emptyAdjLine(), skuId: 'x', qty: '1' }] }
+    expect(addPickedLines(state, []).lines).toHaveLength(1)
+    expect(addPickedLines(state, [{ skuId: 'a' }]).lines.map((l) => l.skuId)).toEqual(['x', 'a'])
   })
 })

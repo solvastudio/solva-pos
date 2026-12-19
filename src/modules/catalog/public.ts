@@ -42,12 +42,17 @@ export {
 } from './server/modifier.service'
 export {
   getRecipeForMenuSku,
-  listIngredientOptions,
   registerRecipeCostReaderPort,
   saveRecipe,
+  searchIngredientOptions,
   clearRecipes,
   type RecipeCostReaderPort,
 } from './server/recipe.service'
+export {
+  getSkuPickerOptionsByIds,
+  searchSkuPickerRows,
+  type SkuPickerSearchParams,
+} from './server/sku-picker.repo'
 export {
   createCategory,
   deleteCategory,

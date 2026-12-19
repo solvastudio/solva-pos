@@ -4,20 +4,20 @@ import { clearRecipesSchema, saveRecipeSchema } from '~/lib/contracts'
 import {
   clearRecipes,
   getRecipeForMenuSku,
-  listIngredientOptions,
   saveRecipe,
+  searchIngredientOptions,
 } from '~/modules/catalog/public'
-import type { IngredientOptionView, MenuRecipeResult } from '~/modules/catalog/shared'
+import {
+  ingredientPickerSearchInputSchema,
+  type MenuRecipeResult,
+  type SkuPickerPage,
+} from '~/modules/catalog/shared'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { requirePermission } from '~/server/auth/auth-middleware'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
 const getRecipeInputSchema = z.object({
   menuSkuId: z.string().uuid(),
-})
-
-const ingredientOptionsInputSchema = z.object({
-  excludeMenuSkuId: z.string().uuid().optional(),
 })
 
 export const getRecipeForMenuSkuFn = createServerFn({ method: 'GET' })
@@ -27,11 +27,11 @@ export const getRecipeForMenuSkuFn = createServerFn({ method: 'GET' })
     return getRecipeForMenuSku(context.auth, data.menuSkuId)
   })
 
-export const listIngredientOptionsFn = createServerFn({ method: 'GET' })
-  .validator((raw: unknown) => ingredientOptionsInputSchema.parse(raw ?? {}))
+export const searchIngredientOptionsFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => ingredientPickerSearchInputSchema.parse(raw ?? {}))
   .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
-  .handler(async ({ data, context }): Promise<IngredientOptionView[]> => {
-    return listIngredientOptions(context.auth, data.excludeMenuSkuId)
+  .handler(async ({ data, context }): Promise<SkuPickerPage> => {
+    return searchIngredientOptions(context.auth, data)
   })
 
 export const saveRecipeFn = createServerFn({ method: 'POST' })

@@ -6,8 +6,10 @@ import { Button, Dialog, FieldError, Plus } from '~/components/ui'
 import { getGrOutletContextFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
+import { StockSkuPicker } from './StockSkuPicker'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { formatMoney, toMoney } from '~/lib/kernel'
+import type { SkuPickerOption } from '~/modules/catalog/shared'
 import type { GrCostLineResult } from '~/modules/inventory/shared'
 import { BarcodeScanInput } from './BarcodeScanInput'
 import { GrAdjustmentsFields } from './GrAdjustmentsFields'
@@ -16,9 +18,11 @@ import { GrSummaryBox } from './GrSummaryBox'
 import { StockDocFooter } from './StockDocFooter'
 import { GR_TABLE_COLS_NO_COST, GR_TABLE_COLS_WITH_COST, GrLineEditor } from './GrLineEditor'
 import {
+  addPickedGrLines,
   duplicateLineNumbers,
   emptyGrForm,
   emptyGrLine,
+  GR_MAX_LINES,
   grPpnTriggerKey,
   validateGrForm,
   type GrFormErrorField,
@@ -30,7 +34,7 @@ import {
 } from './gr-form-state'
 import type { StockFormCallbacks, StockFormWarning } from './stock-doc-types'
 import { useGrMutations } from './use-gr-mutations'
-import { addOneScanQty, scanMatchesUnit, useOutletOptions, useSkuOptions } from './stock-shared'
+import { addOneScanQty, scanMatchesUnit, useKnownSkus, useOutletOptions } from './stock-shared'
 
 export interface GrFormProps extends StockFormCallbacks {
   /** Existing draft to edit, or null for a new GR. */
@@ -58,7 +62,6 @@ export function GrForm({
   const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
-  const skus = useSkuOptions({ stockableOnly: true })
   const suppliersQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'suppliers', false],
     queryFn: () => listSuppliersFn({ data: {} }),
@@ -66,6 +69,13 @@ export function GrForm({
 
   const [state, setState] = useState<GrFormState>(() => initial ?? emptyGrForm())
   const { dirty, markSaved, touchProps } = useDirtyTracker(state)
+  const lineSkuIds = useMemo(() => state.lines.map((l) => l.skuId), [state.lines])
+  const { skus, remember, ensure, loading: skusLoading } = useKnownSkus(lineSkuIds)
+  const skuById = useMemo(() => new Map(skus.map((s) => [s.skuId, s])), [skus])
+  const usedSkuIds = useMemo(() => new Set(state.lines.flatMap((l) => (l.skuId ? [l.skuId] : []))), [state.lines])
+  const remainingLines = GR_MAX_LINES - state.lines.filter((l) => l.skuId !== '').length
+  /** `replaceKey` set = change the item of that line; null = add items. */
+  const [stockPick, setStockPick] = useState<{ replaceKey: string | null } | null>(null)
   const [warnings, setWarnings] = useState<readonly StockFormWarning[]>(initialWarnings)
   const [confirmPostId, setConfirmPostId] = useState<string | null>(null)
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
@@ -103,8 +113,8 @@ export function GrForm({
     [state, isPkp, taxableBySku],
   )
   const suggestedPpn = useMemo(
-    () => (supplierIsPkp ? suggestGrFormPpn(state, { isPkp, taxableBySku, rate: ppnRate }) : 0),
-    [supplierIsPkp, state, isPkp, taxableBySku, ppnRate],
+    () => (supplierIsPkp ? (skusLoading ? null : suggestGrFormPpn(state, { isPkp, taxableBySku, rate: ppnRate })) : 0),
+    [supplierIsPkp, skusLoading, state, isPkp, taxableBySku, ppnRate],
   )
   const triggerKey = grPpnTriggerKey(state, effectiveSupplierId)
   const lastTriggerKey = useRef(triggerKey)
@@ -133,6 +143,7 @@ export function GrForm({
     if (grPpnTriggerKey(next, nextSup) === grPpnTriggerKey(cur, prevSup)) return next
     const nextIsPkpSupplier = suppliers.find((s) => s.id === nextSup)?.isPkp ?? false
     if (nextIsPkpSupplier && (next.outletId !== state.outletId || ctxQuery.data === undefined)) return next
+    if (nextIsPkpSupplier && skusLoading) return next
     const sug = nextIsPkpSupplier ? suggestGrFormPpn(next, { isPkp, taxableBySku, rate: ppnRate }) : 0
     if (sug === null) return next
     return (next.ppnAmount ?? 0) === sug ? next : { ...next, ppnAmount: sug === 0 ? null : sug }
@@ -155,10 +166,22 @@ export function GrForm({
       charges: cur.charges.map((c) => (c.key === key ? { ...c, ...patch } : c)),
     }))
 
+  const handlePicked = (picked: SkuPickerOption[]) => {
+    remember(picked)
+    const replaceKey = stockPick?.replaceKey ?? null
+    if (replaceKey) {
+      const only = picked[0]
+      if (only) updateLine(replaceKey, { skuId: only.skuId, uomId: '', uomCode: '', taxable: only.taxable })
+      return
+    }
+    updateState((cur) => addPickedGrLines(cur, picked))
+  }
+
   const handleScan = async (barcode: string): Promise<string | null> => {
     const match = await lookupStockBarcodeFn({ data: { barcode, ...(state.outletId ? { outletId: state.outletId } : {}) } })
     if (!match) return t('admin.stock.scanUnknown')
-    if (!skus.some((s) => s.skuId === match.skuId)) return t('admin.stock.scanNotInList')
+    const [scanned] = await ensure([match.skuId])
+    if (!scanned || scanned.productType === 'MENU_FNB') return t('admin.stock.scanNotInList')
     setWarnings([])
     const matchIdx = state.lines.findIndex((l) => l.skuId === match.skuId && scanMatchesUnit(l.uomId, match))
     if (matchIdx !== -1) {
@@ -180,6 +203,7 @@ export function GrForm({
       skuId: match.skuId,
       uomId: match.uomId,
       uomCode: match.uomCode,
+      taxable: scanned.taxable,
       qty: '1',
     }
     setState((cur) =>
@@ -194,7 +218,7 @@ export function GrForm({
   const { saveMut, preparePostMut, postMut } = useGrMutations({
     state,
     effectiveSupplierId,
-    skus,
+    ensure,
     setState,
     setDocNo,
     setWarnings,
@@ -295,7 +319,8 @@ export function GrForm({
               <GrLineEditor
                 key={line.key}
                 line={line}
-                skus={skus}
+                sku={skuById.get(line.skuId)}
+                onPickItem={() => setStockPick({ replaceKey: line.key })}
                 preview={previewLinesByKey.get(line.key)}
                 manualAlloc={state.allocMode === 'MANUAL'}
                 canRemove={state.lines.length > 1}
@@ -319,6 +344,16 @@ export function GrForm({
             onClick={() => updateState((s) => ({ ...s, lines: [...s.lines, emptyGrLine()] }))}
           >
             {t('admin.stock.addLine')}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            className="shrink-0"
+            disabled={remainingLines <= 0}
+            leadingIcon={<Plus className="size-4" aria-hidden="true" />}
+            onClick={() => setStockPick({ replaceKey: null })}
+          >
+            {t('admin.stock.addItems')}
           </Button>
           <BarcodeScanInput id="gr-scan" className="min-w-0 flex-1" onScan={handleScan} />
         </div>
@@ -393,6 +428,16 @@ export function GrForm({
       >
         <span />
       </Dialog>
+      <StockSkuPicker
+        open={stockPick !== null}
+        onOpenChange={(open) => !open && setStockPick(null)}
+        adding={stockPick?.replaceKey == null}
+        replacingFilled={Boolean(state.lines.find((l) => l.key === stockPick?.replaceKey)?.skuId)}
+        takenSkuIds={usedSkuIds}
+        remainingLines={remainingLines}
+        outletId={state.outletId}
+        onConfirm={handlePicked}
+      />
     </section>
   )
 }

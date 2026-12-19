@@ -9,7 +9,7 @@ import { adminGuard } from '~/lib/admin-nav/guard'
 import { stockDocCopySearchSchema } from '~/lib/filters/stock-docs'
 import {
   grDetailQueryOptions,
-  stockSkuOptionsQueryOptions,
+  stockSkusByIdsQueryOptions,
   stockSuppliersQueryOptions,
 } from '~/queries/stock.queries'
 
@@ -23,13 +23,14 @@ export const Route = createFileRoute('/$tenant/admin/_authed/stock/documents/rec
   },
   loaderDeps: ({ search }) => ({ copyFrom: search.copyFrom }),
   loader: async ({ params, context, deps }) => {
-    // A copy needs the source document, the SKU list, and the suppliers before the form opens.
+    // A copy needs the source document, the suppliers, and the SKUs of its lines before the form opens.
     if (!deps.copyFrom) return
-    await Promise.all([
+    const [detail] = await Promise.all([
       loadStockDoc(context.queryClient, grDetailQueryOptions(params.tenant, deps.copyFrom)),
-      context.queryClient.ensureQueryData(stockSkuOptionsQueryOptions(params.tenant)),
       context.queryClient.ensureQueryData(stockSuppliersQueryOptions(params.tenant, true)),
     ])
+    const ids = [...new Set(detail.lines.map((l) => l.skuId))]
+    if (ids.length > 0) await context.queryClient.ensureQueryData(stockSkusByIdsQueryOptions(params.tenant, ids))
   },
   component: NewReceiptPage,
 })

@@ -98,7 +98,8 @@ test.describe('Admin URL state, typed navigation, and stock document routes', ()
 
       // Pick first SKU line, qty 2, unit cost 10000
       await page.locator('[id^="gr-sku-"]').first().click()
-      await page.getByRole('option', { name: /Kopi Hitam/i }).first().click()
+      // The item picker is a dialog with one button per SKU; clicking a row picks it and closes the dialog.
+      await page.getByRole('dialog').getByRole('button', { name: /Kopi Hitam/i }).first().click()
       const qtyInput = page.locator('[id^="gr-qty-"]').first()
       await qtyInput.fill('2')
       await qtyInput.press('Tab')

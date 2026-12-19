@@ -66,8 +66,9 @@ export const qk = {
     ['catalog', tenantSlug, 'product-modifier-groups', productId] as const,
   recipeForSku: (tenantSlug: string, menuSkuId: string) =>
     ['catalog', tenantSlug, 'recipe', menuSkuId] as const,
-  ingredientOptions: (tenantSlug: string, excludeMenuSkuId?: string) =>
-    ['catalog', tenantSlug, 'ingredient-options', excludeMenuSkuId ?? ''] as const,
+  /** Prefix of every page cached by the ingredient picker dialog; the dialog appends the search text. */
+  ingredientSearch: (tenantSlug: string, excludeMenuSkuId?: string) =>
+    ['catalog', tenantSlug, 'ingredient-search', excludeMenuSkuId ?? ''] as const,
   fnbTables: (tenantSlug: string, outletId?: string) =>
     ['fnb', tenantSlug, 'tables', outletId ?? 'ALL'] as const,
   unknownBarcodes: (tenantSlug: string, filter: { status: string; outletId?: string }) =>

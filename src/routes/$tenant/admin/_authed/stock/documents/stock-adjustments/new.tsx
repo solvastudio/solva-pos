@@ -6,7 +6,7 @@ import { stockPermsOf } from '~/components/admin/stock/stock-perms'
 import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { stockDocCopySearchSchema } from '~/lib/filters/stock-docs'
-import { adjDetailQueryOptions, stockSkuOptionsQueryOptions } from '~/queries/stock.queries'
+import { adjDetailQueryOptions, stockSkusByIdsQueryOptions } from '~/queries/stock.queries'
 
 const canonicalNewSearch = canonicalSearchGuard(stockDocCopySearchSchema.parse({}))
 
@@ -20,11 +20,11 @@ export const Route = createFileRoute('/$tenant/admin/_authed/stock/documents/sto
   loader: async ({ params, context, deps }) => {
     // The copy is built once here (it needs the server to expand menu waste) so the form opens ready.
     if (!deps.copyFrom) return { copy: null }
-    const [detail, skus] = await Promise.all([
-      loadStockDoc(context.queryClient, adjDetailQueryOptions(params.tenant, deps.copyFrom)),
-      context.queryClient.ensureQueryData(stockSkuOptionsQueryOptions(params.tenant)),
-    ])
-    return { copy: await buildAdjCopy(detail, new Set(skus.map((s) => s.skuId))) }
+    const detail = await loadStockDoc(context.queryClient, adjDetailQueryOptions(params.tenant, deps.copyFrom))
+    // Only the SKUs of the source lines (and their menu SKUs) are needed to tell which are still active.
+    const ids = [...new Set(detail.lines.flatMap((l) => [l.skuId, l.fromMenuSkuId ?? '']).filter((id) => id !== ''))]
+    const active = ids.length > 0 ? await context.queryClient.ensureQueryData(stockSkusByIdsQueryOptions(params.tenant, ids)) : []
+    return { copy: await buildAdjCopy(detail, new Set(active.map((s) => s.skuId))) }
   },
   component: NewAdjPage,
 })

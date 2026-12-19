@@ -15,7 +15,6 @@ import {
 } from '~/functions/catalog/modifier.fn'
 import {
   getRecipeForMenuSkuFn,
-  listIngredientOptionsFn,
 } from '~/functions/catalog/recipe.fn'
 import {
   qk,
@@ -101,12 +100,5 @@ export function recipeForSkuQueryOptions(tenantSlug: string, menuSkuId: string) 
   return queryOptions({
     queryKey: qk.recipeForSku(tenantSlug, menuSkuId),
     queryFn: () => getRecipeForMenuSkuFn({ data: { menuSkuId } }),
-  })
-}
-
-export function ingredientOptionsQueryOptions(tenantSlug: string, excludeMenuSkuId?: string) {
-  return queryOptions({
-    queryKey: qk.ingredientOptions(tenantSlug, excludeMenuSkuId),
-    queryFn: () => listIngredientOptionsFn({ data: { excludeMenuSkuId } }),
   })
 }

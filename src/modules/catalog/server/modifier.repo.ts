@@ -39,6 +39,7 @@ export interface ModifierIngredientDetailRow {
   ingredientSkuId: string
   ingredientSkuCode: string
   ingredientProductName: string
+  ingredientVariantLabel: string | null
   uomCode: string
   adjustType: ModifierAdjustType
   qty: string | null
@@ -355,6 +356,7 @@ export async function listModifierIngredientsByModifierIds(
         ingredientSkuId: modifierIngredient.ingredientSkuId,
         ingredientSkuCode: sku.skuCode,
         ingredientProductName: product.name,
+        ingredientVariantLabel: sku.variantLabel,
         uomCode: uom.code,
         adjustType: modifierIngredient.adjustType,
         qty: modifierIngredient.qty,

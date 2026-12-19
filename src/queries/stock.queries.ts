@@ -4,6 +4,7 @@ import {
   getGrFn,
   getGraFn,
   getGrrFn,
+  getSkuOptionsByIdsFn,
   getStocktakeFn,
   getTransferFn,
   listAdjPageFn,
@@ -12,7 +13,6 @@ import {
   listGrPageFn,
   listGraPageFn,
   listGrrPageFn,
-  listSkuOptionsFn,
   listStocktakesPageFn,
   listSuppliersFn,
   listTransfersPageFn,
@@ -29,10 +29,17 @@ export function stockSuppliersQueryOptions(slug: string, includeInactive: boolea
   })
 }
 
-export function stockSkuOptionsQueryOptions(slug: string) {
+/** Prefix of the pages the stock SKU picker caches; the picker appends the search text. */
+export function stockSkuSearchKey(slug: string, kind: 'STOCK' | 'MENU') {
+  return ['admin', slug, 'stock', 'sku-search', kind] as const
+}
+
+/** Picker rows (with units) of known SKU ids, e.g. the lines of a saved document. Order-insensitive. */
+export function stockSkusByIdsQueryOptions(slug: string, skuIds: readonly string[]) {
+  const ids = [...new Set(skuIds)].sort()
   return queryOptions({
-    queryKey: ['admin', slug, 'stock', 'skus'],
-    queryFn: () => listSkuOptionsFn(),
+    queryKey: ['admin', slug, 'stock', 'skus-by-ids', ids],
+    queryFn: () => getSkuOptionsByIdsFn({ data: { skuIds: ids } }),
   })
 }
 

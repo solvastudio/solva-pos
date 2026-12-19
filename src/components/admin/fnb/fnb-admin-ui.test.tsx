@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import axe from 'axe-core'
 import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { ToastProvider } from '~/components/ui'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { createModifierGroupFn } from '~/functions/catalog/modifier.fn'
 import { changeLocale } from '~/i18n'
+import { ModifierDialog } from './ModifierDialog'
 import { ModifierGroupsEditor } from './ModifierGroupsEditor'
 import { RecipeEditor } from './RecipeEditor'
 import { TablesTable } from './TablesTable'
@@ -79,6 +80,7 @@ vi.mock('~/functions/catalog/recipe.fn', () => ({
         ingredientSkuId: 'ffffffff-ffff-4fff-8fff-fffffffffff1',
         ingredientSkuCode: 'RAW-BERAS',
         ingredientProductName: 'Beras Putih',
+        ingredientVariantLabel: null,
         ingredientTrackStock: true,
         uomCode: 'kg',
         qty: '0.2000',
@@ -91,6 +93,7 @@ vi.mock('~/functions/catalog/recipe.fn', () => ({
         ingredientSkuId: 'ffffffff-ffff-4fff-8fff-fffffffffff2',
         ingredientSkuCode: 'NON-GARAM',
         ingredientProductName: 'Garam Dapur',
+        ingredientVariantLabel: null,
         ingredientTrackStock: false,
         uomCode: 'gr',
         qty: '2',
@@ -101,17 +104,40 @@ vi.mock('~/functions/catalog/recipe.fn', () => ({
     estimatedTotalCost: null,
     warnings: [],
   })),
-  listIngredientOptionsFn: vi.fn(async () => [
-    {
-      skuId: 'ffffffff-ffff-4fff-8fff-fffffffffff3',
-      skuCode: 'RAW-TELUR',
-      productId: '99999999-9999-4999-8999-999999999993',
-      productName: 'Telur Ayam',
-      productType: 'RETAIL',
-      trackStock: true,
-      uomCode: 'pcs',
-    },
-  ]),
+  searchIngredientOptionsFn: vi.fn(async () => ({
+    items: [
+      {
+        skuId: 'ffffffff-ffff-4fff-8fff-fffffffffff3',
+        skuCode: 'RAW-TELUR',
+        variantLabel: null,
+        productId: '99999999-9999-4999-8999-999999999993',
+        productName: 'Telur Ayam',
+        productType: 'RETAIL',
+        trackStock: true,
+        taxable: true,
+        baseUomId: '99999999-9999-4999-8999-999999999990',
+        baseUomCode: 'pcs',
+        uoms: [{ uomId: '99999999-9999-4999-8999-999999999990', uomCode: 'pcs', factor: '1', isBase: true }],
+        hasDormantRecipe: false,
+      },
+      {
+        skuId: 'ffffffff-ffff-4fff-8fff-fffffffffff1',
+        skuCode: 'RAW-BERAS',
+        variantLabel: null,
+        productId: '99999999-9999-4999-8999-999999999991',
+        productName: 'Beras Putih',
+        productType: 'RETAIL',
+        trackStock: true,
+        taxable: true,
+        baseUomId: '99999999-9999-4999-8999-999999999990',
+        baseUomCode: 'pcs',
+        uoms: [{ uomId: '99999999-9999-4999-8999-999999999990', uomCode: 'pcs', factor: '1', isBase: true }],
+        hasDormantRecipe: false,
+      },
+    ],
+    hasMore: false,
+    exactSkuId: null,
+  })),
   saveRecipeFn: vi.fn(),
 }))
 
@@ -228,6 +254,60 @@ describe('Admin F5 F&B UI components', () => {
 
     const results = await axe.run(container)
     expect(results.violations).toEqual([])
+  })
+
+  it('adds ingredients through the picker dialog and locks the ones already on the recipe', async () => {
+    await changeLocale('en-US')
+    const detail = {
+      product: {
+        id: '77777777-7777-4777-8777-777777777771',
+        name: 'Nasi Goreng',
+        productType: 'MENU_FNB',
+      },
+      skus: [{ id: 'dddddddd-dddd-4ddd-8ddd-ddddddddddd1', skuCode: 'NSG-01', deletedAt: null }],
+    } as unknown as AdminProductDetail
+
+    renderWithProviders(<RecipeEditor tenantSlug="acme" detail={detail} canEdit={true} />)
+    await waitFor(() => expect(screen.getByText('Beras Putih')).toBeTruthy())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Ingredient' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose ingredients' })
+
+    // The ingredient that is already on the recipe is locked; the other one can be ticked.
+    const beras = await within(picker).findByRole('checkbox', { name: 'Beras Putih (RAW-BERAS)' })
+    expect(beras.hasAttribute('disabled') || beras.getAttribute('data-disabled') !== null).toBe(true)
+    fireEvent.click(within(picker).getByRole('checkbox', { name: 'Telur Ayam (RAW-TELUR)' }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Add (1)' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByText('Telur Ayam')).toBeTruthy()
+  })
+
+  it('ModifierDialog adds ingredients through the picker and changes one with the single picker', async () => {
+    await changeLocale('en-US')
+    renderWithProviders(
+      <ModifierDialog
+        open
+        onOpenChange={() => undefined}
+        tenantSlug="acme"
+        productId="77777777-7777-4777-8777-777777777771"
+        groupId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1"
+        editing={null}
+      />,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Ingredient' }))
+    const addPicker = await screen.findByRole('dialog', { name: 'Choose ingredients' })
+    fireEvent.click(await within(addPicker).findByRole('checkbox', { name: 'Telur Ayam (RAW-TELUR)' }))
+    fireEvent.click(within(addPicker).getByRole('button', { name: 'Add (1)' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Choose ingredients' })).toBeNull())
+    expect(screen.getByText('Telur Ayam (RAW-TELUR) — pcs')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    const replacePicker = await screen.findByRole('dialog', { name: 'Change item' })
+    fireEvent.click(await within(replacePicker).findByText('Beras Putih'))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Change item' })).toBeNull())
+    expect(screen.getByText('Beras Putih (RAW-BERAS) — pcs')).toBeTruthy()
   })
 
   it('shows comma guidance and disables Save in RecipeEditor when typing dot-decimal under id-ID', async () => {
