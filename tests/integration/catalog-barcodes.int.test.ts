@@ -16,6 +16,7 @@ import {
   setPrimaryBarcode,
   updateProduct,
 } from '~/modules/catalog/public'
+import { buildInternalEan13 } from '~/modules/catalog/shared'
 import {
   createLegalEntity,
   createOutlet,
@@ -204,6 +205,20 @@ describe('catalog barcode service (BR-CAT-025..027)', () => {
     await addBarcode(owner, { skuUomId: baseSkuUom.id, barcode: '2000000000039' })
     const g4 = await generateBarcode(owner, { skuUomId: baseSkuUom.id })
     expect(g4.barcode).toBe('2000000000046')
+  })
+
+  it('skips a long run of taken sequence numbers in one generation and moves the sequence forward', async () => {
+    const { owner } = await setupCatalogTenant('bc-svc-run')
+    const { baseSkuUom } = await seedSingleProduct(owner, 'RUN', 'Run')
+
+    // Sequence numbers 1..45 are taken by hand: more than two scan windows.
+    for (let seq = 1; seq <= 45; seq += 1) {
+      await addBarcode(owner, { skuUomId: baseSkuUom.id, barcode: buildInternalEan13(seq) })
+    }
+    const g1 = await generateBarcode(owner, { skuUomId: baseSkuUom.id })
+    expect(g1.barcode).toBe(buildInternalEan13(46))
+    const g2 = await generateBarcode(owner, { skuUomId: baseSkuUom.id })
+    expect(g2.barcode).toBe(buildInternalEan13(47))
   })
 
   it('enforces the 50-barcode technical guard per (SKU, UOM)', async () => {

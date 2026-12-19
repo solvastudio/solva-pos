@@ -28,12 +28,13 @@ import {
   type CatalogActor,
   type CatalogServiceDeps,
 } from './auth'
-import { reserveNextBarcodeSequence } from './barcode-sequence.repo'
+import { advanceBarcodeSequence, reserveNextBarcodeSequence } from './barcode-sequence.repo'
 import {
   countActiveBarcodes,
   findActiveBarcodeById,
   findBarcodeHolderByKey,
   insertBarcodeRow,
+  listActiveBarcodesByKeys,
   listBarcodesBySkuUomIds,
   maxBarcodeSortOrder,
   setBarcodePrimaryFlag,
@@ -135,6 +136,38 @@ export async function addBarcode(
   }
 }
 
+/** Internal sequence numbers checked per query, and the most numbers one generation may skip. */
+const BARCODE_SCAN_WINDOW = 20
+const BARCODE_MAX_SKIPPED = 1000
+
+/**
+ * Next internal EAN-13 whose key no active barcode holds (BR-CAT-027), or null after BARCODE_MAX_SKIPPED taken numbers.
+ * Reserves one number and checks a window of consecutive ones with a single query; taken numbers are skipped and
+ * the sequence moves forward to the one handed out, so it never goes back.
+ */
+async function allocateFreeInternalBarcode(tx: TenantTx, tenantId: string): Promise<string | null> {
+  for (let skipped = 0; skipped < BARCODE_MAX_SKIPPED; skipped += BARCODE_SCAN_WINDOW) {
+    const first = await reserveNextBarcodeSequence(tx, tenantId)
+    const candidates: string[] = []
+    for (let i = 0; i < BARCODE_SCAN_WINDOW; i += 1) {
+      try {
+        candidates.push(buildInternalEan13(first + i))
+      } catch {
+        break // past the largest 10-digit sequence
+      }
+    }
+    if (candidates.length === 0) return null
+    const taken = new Set(
+      (await listActiveBarcodesByKeys(tx, tenantId, candidates.map(barcodeKey))).map((r) => r.barcodeKey),
+    )
+    const free = candidates.findIndex((c) => !taken.has(barcodeKey(c)))
+    const last = first + (free >= 0 ? free : candidates.length - 1)
+    if (last > first) await advanceBarcodeSequence(tx, tenantId, last)
+    if (free >= 0) return candidates[free]!
+  }
+  return null
+}
+
 export async function generateBarcode(
   actor: CatalogActor,
   rawInput: unknown,
@@ -156,21 +189,7 @@ export async function generateBarcode(
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeLimitReached')
       }
 
-      let code: string | null = null
-      for (let attempt = 0; attempt < 1000; attempt += 1) {
-        const seq = await reserveNextBarcodeSequence(tx, actor.tenantId)
-        let candidate: string
-        try {
-          candidate = buildInternalEan13(seq)
-        } catch {
-          throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeGenerateFailed')
-        }
-        const holder = await findBarcodeHolderByKey(tx, actor.tenantId, barcodeKey(candidate))
-        if (!holder) {
-          code = candidate
-          break
-        }
-      }
+      const code = await allocateFreeInternalBarcode(tx, actor.tenantId)
       if (code === null) {
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeGenerateFailed')
       }

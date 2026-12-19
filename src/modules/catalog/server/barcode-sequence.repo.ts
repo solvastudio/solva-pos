@@ -20,3 +20,14 @@ export async function reserveNextBarcodeSequence(tx: TenantTx, tenantId: string)
   }
   return Number(row.last_value)
 }
+
+/**
+ * Moves the tenant sequence forward to `value` so numbers skipped because their barcode is taken are not tried again.
+ * Only moves forward; call it in the transaction that reserved the sequence (it holds the row lock).
+ */
+export async function advanceBarcodeSequence(tx: TenantTx, tenantId: string, value: number): Promise<void> {
+  await tx.execute(sql`
+    UPDATE barcode_sequence SET last_value = ${value}, updated_at = now()
+    WHERE tenant_id = ${tenantId}::uuid AND last_value < ${value}
+  `)
+}
