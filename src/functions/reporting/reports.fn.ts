@@ -5,6 +5,7 @@ import {
   exportReportCsv,
   getDashboard,
   getOpsReport,
+  getOptionSalesReport,
   getPurchaseSummary,
   getSalesReport,
   getShiftReport,
@@ -15,6 +16,7 @@ import {
   ReportFilterSchema,
   type DashboardReportResult,
   type OpsReportResult,
+  type OptionSalesReportResult,
   type PurchaseSummaryResult,
   type ReportActionOutcome,
   type ReportCsvExportResult,
@@ -50,6 +52,13 @@ export const getSalesReportFn = createServerFn({ method: 'GET' })
     return runReportOutcome(() => getSalesReport(context.auth, data))
   })
 
+export const getOptionSalesReportFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => ReportFilterSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('report.view')])
+  .handler(async ({ data, context }): Promise<ReportActionOutcome<OptionSalesReportResult>> => {
+    return runReportOutcome(() => getOptionSalesReport(context.auth, data))
+  })
+
 export const getShiftReportFn = createServerFn({ method: 'GET' })
   .validator((raw: unknown) => ReportFilterSchema.parse(raw))
   .middleware([publicErrorMiddleware, requirePermission('report.view')])
@@ -65,7 +74,7 @@ export const getOpsReportFn = createServerFn({ method: 'GET' })
   })
 
 const exportReportCsvParamSchema = z.object({
-  kind: z.enum(['sales', 'shifts', 'operations']),
+  kind: z.enum(['sales', 'sales-options', 'shifts', 'operations']),
   filter: ReportFilterSchema,
 })
 

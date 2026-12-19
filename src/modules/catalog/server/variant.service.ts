@@ -36,6 +36,7 @@ import {
 import { tombstoneAvailabilityForSkus } from './availability.repo'
 import { filterIdsWithTransactions } from './ports'
 import { tombstonePriceEntriesForSkus } from './price.repo'
+import { assertSkusNotUsedAsIngredient } from './ingredient-guard'
 import { findProductById } from './product.repo'
 import { tombstoneBarcodesBySkuUomIds } from './sku-uom-barcode.repo'
 import { listSkuUomsBySkuIds, tombstoneSkuUomsBySkus, upsertSkuUomBatch } from './sku-uom.repo'
@@ -353,6 +354,7 @@ export async function removeAttributeValue(
     if (skusWithTransactions.size > 0) {
       throw new AppError('VALIDATION_FAILED', 'admin.catalog.variantInUse')
     }
+    await assertSkusNotUsedAsIngredient(tx, actor.tenantId, affectedSkuIds)
 
     const skuById = new Map(skus.map((s) => [s.id, s]))
     const beforeSkus = await toSkuAuditRows(
@@ -610,6 +612,9 @@ export async function updateSku(
               : 'admin.catalog.defaultSkuStatusFollowsProduct',
           )
         }
+      }
+      if (deactivates) {
+        await assertSkusNotUsedAsIngredient(tx, actor.tenantId, [existing.id])
       }
       const beforeAudit = await toSkuAuditRow(tx, actor.tenantId, existing)
 

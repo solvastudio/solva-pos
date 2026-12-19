@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { Button, Card, Chip, PencilLine, Plus, Trash2, TriangleAlert, Unlink } from '~/components/ui'
+import { Button, Card, Chip, PencilLine, Plus, Store, Trash2, TriangleAlert, Unlink } from '~/components/ui'
 import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
 
@@ -13,9 +13,11 @@ export interface ModifierGroupCardProps {
   locale: LocaleId
   onAddOption: () => void
   onEditGroup: () => void
+  onBulkLink: () => void
   onUnlink: () => void
   onDeleteGroup: () => void
   onEditOption: (mod: ModifierView) => void
+  onEditOutlets: (mod: ModifierView) => void
   onDeleteOption: (modifierId: string) => void
 }
 
@@ -28,9 +30,11 @@ export function ModifierGroupCard({
   locale,
   onAddOption,
   onEditGroup,
+  onBulkLink,
   onUnlink,
   onDeleteGroup,
   onEditOption,
+  onEditOutlets,
   onDeleteOption,
 }: ModifierGroupCardProps) {
   const { t } = useTranslation()
@@ -61,6 +65,11 @@ export function ModifierGroupCard({
               max: group.maxSelect === null ? '∞' : group.maxSelect,
             })}
           </span>
+          {group.linkedProductCount > 1 ? (
+            <span className="rounded-control bg-info-soft px-2 py-0.5 text-caption text-info-ink">
+              {t('admin.modifier.sharedBadge', { count: group.linkedProductCount })}
+            </span>
+          ) : null}
         </div>
 
         {effectiveCanEdit || canUnlinkOnly ? (
@@ -71,7 +80,7 @@ export function ModifierGroupCard({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => onAddOption}
+                  onClick={onAddOption}
                 >
                   <Plus className="size-4" aria-hidden="true" />
                   <span>{t('admin.modifier.addOptionButton')}</span>
@@ -84,6 +93,14 @@ export function ModifierGroupCard({
                 >
                   <PencilLine className="size-4" aria-hidden="true" />
                   <span>{t('admin.modifier.editGroupButton')}</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={onBulkLink}
+                >
+                  <span>{t('admin.modifier.bulkLinkButton')}</span>
                 </Button>
               </>
             ) : null}
@@ -142,6 +159,23 @@ export function ModifierGroupCard({
                         ? `+${formatMoney(toMoney(mod.priceDelta), locale)}`
                         : formatMoney(toMoney(mod.priceDelta), locale)}
                     </span>
+                    {mod.unavailableOutletIds.length > 0 ? (
+                      <span className="rounded-sm border border-warning-line bg-warning-soft px-1.5 py-0.5 text-caption text-warning-ink">
+                        {t('admin.modifier.outletUnavailableBadge', {
+                          count: mod.unavailableOutletIds.length,
+                        })}
+                      </span>
+                    ) : null}
+                    {group.selectionType === 'SINGLE' && mod.isDefault ? (
+                      <span className="rounded-sm border border-info-line bg-info-soft px-1.5 py-0.5 text-caption text-info-ink">
+                        {t('admin.modifier.defaultBadge')}
+                      </span>
+                    ) : null}
+                    {group.selectionType === 'MULTI' && mod.maxQty > 1 ? (
+                      <span className="rounded-sm border border-line bg-surface-sunken px-1.5 py-0.5 text-caption text-ink-soft">
+                        {t('admin.modifier.maxQtyBadge', { count: mod.maxQty })}
+                      </span>
+                    ) : null}
                   </div>
                   {mod.ingredients.length > 0 ? (
                     <p className="text-caption text-ink-soft">
@@ -150,6 +184,17 @@ export function ModifierGroupCard({
                           const name = ing.ingredientVariantLabel
                             ? `${ing.ingredientProductName} (${ing.ingredientVariantLabel})`
                             : ing.ingredientProductName
+                          if (ing.adjustType === 'REPLACE') {
+                            const to = ing.replacementVariantLabel
+                              ? `${ing.replacementProductName} (${ing.replacementVariantLabel})`
+                              : (ing.replacementProductName ?? '')
+                            return t('admin.modifier.replaceSummary', {
+                              from: name,
+                              qty: ing.qty === null ? '' : formatQtyText(ing.qty, locale),
+                              uom: ing.replacementUomCode ?? '',
+                              to,
+                            })
+                          }
                           return ing.adjustType === 'REMOVE'
                             ? `REMOVE ${name}`
                             : `${ing.adjustType} ${ing.qty === null ? '' : formatQtyText(ing.qty, locale)} ${ing.uomCode} ${name}`
@@ -157,10 +202,52 @@ export function ModifierGroupCard({
                         .join(' · ')}
                     </p>
                   ) : null}
+                  {(mod.reduceExceedsRecipeSkuCount ?? 0) > 0 ? (
+                    <p className="flex items-center gap-1 text-caption text-warning-ink">
+                      <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {t('admin.modifier.reduceExceedsWarning', {
+                          count: mod.reduceExceedsRecipeSkuCount ?? 0,
+                        })}
+                      </span>
+                    </p>
+                  ) : null}
+                  {group.costVisible ? (
+                    <p className="text-caption text-ink-soft">
+                      {t('admin.modifier.costLabel')}{' '}
+                      <span className="font-mono">
+                        {mod.costDelta === null || mod.costDelta === undefined
+                          ? t('admin.modifier.costUnknown')
+                          : formatMoney(toMoney(mod.costDelta), locale)}
+                      </span>
+                      {' · '}
+                      {t('admin.modifier.marginLabel')}{' '}
+                      <span className="font-mono">
+                        {mod.margin === null || mod.margin === undefined
+                          ? t('admin.modifier.costUnknown')
+                          : formatMoney(toMoney(mod.margin), locale)}
+                      </span>
+                    </p>
+                  ) : null}
+                  {group.costVisible && typeof mod.margin === 'number' && mod.margin < 0 ? (
+                    <p className="flex items-center gap-1 text-caption text-warning-ink">
+                      <TriangleAlert className="size-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('admin.modifier.marginNegativeWarning')}</span>
+                    </p>
+                  ) : null}
                 </div>
 
                 {effectiveCanEdit ? (
                 <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onEditOutlets(mod)}
+                  >
+                    <Store className="size-4" aria-hidden="true" />
+                    <span>{t('admin.modifier.outletButton')}</span>
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"

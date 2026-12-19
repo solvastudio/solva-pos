@@ -1,6 +1,7 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
+  adjustableProductionOrdersSchema,
   goodsReceiptIdSchema,
   idSchema,
   outletIdSchema,
@@ -14,17 +15,22 @@ import {
   getGrAdjustment,
   getGrOutletContext,
   getPurchaseReturn,
+  getProductionBom,
+  getProductionOrder,
   getSkuOptionsByIds,
   getStockAdjustment,
   getStockCard,
   getStocktake,
   getTransfer,
   listAdjPage,
+  listAdjustableProductionOrders,
   listBelowCost,
   listCostFills,
   listGr,
   listGrLineNetStates,
   listGrPage,
+  listProductionBoms,
+  listProductionOrderPage,
   listGraPage,
   listGrrPage,
   listStocktakesPage,
@@ -180,3 +186,27 @@ export const listCostFillsFn = createServerFn({ method: 'GET' })
 export const listBelowCostFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.view_cost')])
   .handler(async ({ context }) => listBelowCost(context.auth))
+
+export const listProductionBomsFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ context }) => listProductionBoms(context.auth))
+
+export const getProductionBomFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => idSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }) => getProductionBom(context.auth, data.id))
+
+export const listProductionOrdersPageFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => stockDocListQuerySchema.parse(raw ?? {}))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }) => listProductionOrderPage(context.auth, data))
+
+export const getProductionOrderFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => idSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }) => getProductionOrder(context.auth, data.id))
+
+export const listAdjustableProductionOrdersFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => adjustableProductionOrdersSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.stock_adjust')])
+  .handler(async ({ data, context }) => listAdjustableProductionOrders(context.auth, data.outletId))

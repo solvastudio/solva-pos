@@ -42,6 +42,7 @@ export interface AdjDraftInput {
   readonly id?: string
   readonly outletId: string
   readonly reason: StockAdjustmentReason
+  readonly productionOrderId?: string | null
   readonly note?: string | null
   readonly lines: readonly AdjLineInput[]
 }
@@ -104,6 +105,8 @@ export interface AdjDetail {
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason
+  readonly productionOrderId: string | null
+  readonly productionDocNo: string | null
   readonly note: string | null
   readonly totalValueDelta: number | null
   readonly lines: readonly AdjDetailLine[]
@@ -312,6 +315,38 @@ async function normalizeAdjLines(
   return out
 }
 
+/**
+ * Enforces the link rules of `KOREKSI_PRODUKSI` (BR-STK-057): other reasons carry no link; this reason needs a POSTED
+ * production order of the same outlet and only SKUs that appear on that order.
+ */
+async function assertProductionLink(
+  tx: TenantTx,
+  tenantId: string,
+  input: AdjDraftInput,
+  lines: readonly { skuId: string; fromMenuSkuId: string | null }[],
+): Promise<string | null> {
+  const linkId = input.productionOrderId ?? null
+  if (input.reason !== 'KOREKSI_PRODUKSI') {
+    if (linkId !== null) fail('admin.stock.err.adjProductionUnexpected')
+    return null
+  }
+  if (linkId === null) fail('admin.stock.err.adjProductionRequired')
+  const head = await tx.execute<{ outlet_id: string; status: string; output_sku_id: string }>(sql`
+    SELECT outlet_id, status, output_sku_id FROM production_order
+    WHERE tenant_id = ${tenantId}::uuid AND id = ${linkId}::uuid`)
+  const order = head.rows[0]
+  if (!order || order.status !== 'POSTED' || order.outlet_id !== input.outletId) {
+    fail('admin.stock.err.adjProductionInvalid')
+  }
+  if (lines.some((l) => l.fromMenuSkuId !== null)) fail('admin.stock.err.directionInvalid')
+  const linesRes = await tx.execute<{ sku_id: string }>(sql`
+    SELECT sku_id FROM production_order_line
+    WHERE tenant_id = ${tenantId}::uuid AND production_order_id = ${linkId}::uuid`)
+  const allowed = new Set([order.output_sku_id, ...linesRes.rows.map((r) => r.sku_id)])
+  if (lines.some((l) => !allowed.has(l.skuId))) fail('admin.stock.err.adjProductionSkuOutside')
+  return linkId
+}
+
 export async function saveAdjDraft(
   actor: IdentityAuthActor,
   input: AdjDraftInput,
@@ -322,6 +357,7 @@ export async function saveAdjDraft(
     if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const lines = await normalizeAdjLines(tx, actor.tenantId, input.reason, input.lines)
+    const productionOrderId = await assertProductionLink(tx, actor.tenantId, input, lines)
     const nowIso = new Date().toISOString()
     const bd = await outletBusinessDateNow(tx, actor.tenantId, input.outletId, nowIso)
     const note = input.note?.trim() || null
@@ -340,7 +376,7 @@ export async function saveAdjDraft(
       await tx.delete(adjLineTable).where(and(eq(adjLineTable.tenantId, actor.tenantId), eq(adjLineTable.stockAdjustmentId, id)))
       await tx
         .update(adjTable)
-        .set({ reason: input.reason, note, businessDate: bd, updatedAt: nowIso })
+        .set({ reason: input.reason, productionOrderId, note, businessDate: bd, updatedAt: nowIso })
         .where(and(eq(adjTable.tenantId, actor.tenantId), eq(adjTable.id, id)))
     } else {
       id = idGen.newId()
@@ -360,6 +396,7 @@ export async function saveAdjDraft(
         postedBy: null,
         note,
         reason: input.reason,
+        productionOrderId,
         totalValueDelta: null,
       })
     }
@@ -395,8 +432,9 @@ async function postAdjCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     status: string
     reason: StockAdjustmentReason
     total_value_delta: string | number | null
+    production_order_id: string | null
   }>(sql`
-    SELECT id, outlet_id, doc_no, status, reason, total_value_delta
+    SELECT id, outlet_id, doc_no, status, reason, total_value_delta, production_order_id
     FROM stock_adjustment WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`)
   const header = headRes.rows[0]
   if (!header) fail('admin.stock.err.docNotFound')
@@ -512,6 +550,7 @@ async function postAdjCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     afterData: {
       doc_no: docNo,
       reason: header.reason,
+      production_order_id: header.production_order_id,
       line_count: storedLines.length,
       total_value_delta: totalValueDelta,
     },
@@ -612,6 +651,7 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
         outletId: adjTable.outletId,
         businessDate: adjTable.businessDate,
         reason: adjTable.reason,
+        productionOrderId: adjTable.productionOrderId,
         note: adjTable.note,
         totalValueDelta: adjTable.totalValueDelta,
       })
@@ -642,6 +682,13 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
       WHERE l.tenant_id = ${actor.tenantId}::uuid AND l.stock_adjustment_id = ${id}::uuid
       ORDER BY l.line_no`)
     const names = await loadSkuNames(tx, actor.tenantId, linesRes.rows.map((l) => l.sku_id))
+    const productionDocNo = h.productionOrderId
+      ? ((
+          await tx.execute<{ doc_no: string }>(sql`
+            SELECT doc_no FROM production_order
+            WHERE tenant_id = ${actor.tenantId}::uuid AND id = ${h.productionOrderId}::uuid`)
+        ).rows[0]?.doc_no ?? null)
+      : null
 
     return {
       id: h.id,
@@ -651,6 +698,8 @@ export async function getStockAdjustment(actor: IdentityAuthActor, id: string): 
       outletId: h.outletId,
       businessDate: h.businessDate,
       reason: h.reason as StockAdjustmentReason,
+      productionOrderId: h.productionOrderId,
+      productionDocNo,
       note: h.note,
       totalValueDelta: canViewCost ? h.totalValueDelta : null,
       lines: linesRes.rows.map((l) => ({

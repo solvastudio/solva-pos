@@ -22,10 +22,13 @@ export async function getTableById(db: SolvaDb, tableId: string): Promise<FnbTab
 /**
  * Loads active modifier groups & options linked to a product sorted by `sort_order`.
  * Returns [] when the product is not an F&B menu (BR-CAT-043).
+ * Groups without any active option are left out.
+ * Options blocked at this outlet are left out, except the ids in keepModifierIds (options already on a bill item).
  */
 export async function listProductModifierGroupsWithOptions(
   db: SolvaDb,
   productId: string,
+  opts: { readonly keepModifierIds?: ReadonlySet<string> } = {},
 ): Promise<ProductModifierGroupWithOptions[]> {
   // Modifiers apply to F&B menus only; links kept on a RETAIL product are dormant (BR-CAT-043).
   const product = await db.product.get(productId)
@@ -36,6 +39,11 @@ export async function listProductModifierGroupsWithOptions(
   if (activeLinks.length === 0) return []
 
   const groupIds = activeLinks.map((l) => l.modifier_group_id)
+  const blockedModifierIds = new Set(
+    (await db.modifier_outlet_block.toArray())
+      .filter((b) => !b.deleted_at)
+      .map((b) => b.modifier_id),
+  )
   const [groups, allMods] = await Promise.all([
     db.modifier_group.bulkGet(groupIds),
     db.modifier.where('modifier_group_id').anyOf(groupIds).toArray(),
@@ -46,7 +54,14 @@ export async function listProductModifierGroupsWithOptions(
     if (g && !g.deleted_at && g.is_active) groupMap.set(g.id, g)
   }
 
-  const activeMods = allMods.filter((m) => !m.deleted_at && m.is_active)
+  const keep = opts.keepModifierIds
+  const activeMods = allMods.filter(
+    (m) =>
+      !m.deleted_at &&
+      m.is_active &&
+      // An option blocked at this outlet is hidden unless the bill item already carries it (BR-FNB-019).
+      (!blockedModifierIds.has(m.id) || keep?.has(m.id) === true),
+  )
   const modsByGroup = groupBy(activeMods, (m) => m.modifier_group_id)
 
   const out: ProductModifierGroupWithOptions[] = []
@@ -56,6 +71,8 @@ export async function listProductModifierGroupsWithOptions(
     const options = (modsByGroup.get(group.id) ?? []).sort(
       (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name),
     )
+    // A group with no active option offers nothing to choose and must not force a selection (BR-FNB-016).
+    if (options.length === 0) continue
     out.push({ group, options })
   }
   return out

@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
@@ -18,6 +18,7 @@ import {
   useToast,
 } from '~/components/ui'
 import { lookupStockBarcodeFn, searchStockSkusFn } from '~/functions/inventory/stock-read.fn'
+import { adjustableProductionOrdersQueryOptions } from '~/queries/stock.queries'
 import { postAdjFn, previewAdjFn, previewMenuWasteFn, saveAdjDraftFn } from '~/functions/inventory/stock-write.fn'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
@@ -168,10 +169,14 @@ export function AdjForm({
   const skuLines = state.lines.filter((l) => l.skuId !== '')
   const emptyQtyLine = skuLines.find((l) => l.qty.trim() === '')
   const badQtyLine = state.lines.find((l) => l.qty === QTY_INPUT_INVALID)
+  const fixedDir = directionForReason(state.reason)
   const needsDirection =
-    state.reason === 'LAINNYA' && skuLines.some((l) => l.direction === null && l.fromMenuSkuId === null)
-  const issues: FormIssue<'outlet' | 'lines' | 'qtyEmpty' | 'qty' | 'direction'>[] = []
+    fixedDir === null && skuLines.some((l) => l.direction === null && l.fromMenuSkuId === null)
+  const issues: FormIssue<'outlet' | 'productionOrder' | 'lines' | 'qtyEmpty' | 'qty' | 'direction'>[] = []
   if (state.outletId === '') issues.push({ field: 'outlet', focusId: 'adj-outlet' })
+  if (state.reason === 'KOREKSI_PRODUKSI' && !state.productionOrderId) {
+    issues.push({ field: 'productionOrder', focusId: 'adj-production' })
+  }
   if (draftPayload.lines.length === 0) issues.push({ field: 'lines', focusId: `adj-sku-${state.lines[0]?.key ?? ''}` })
   if (emptyQtyLine) issues.push({ field: 'qtyEmpty', focusId: `adj-qty-${emptyQtyLine.key}` })
   if (badQtyLine) issues.push({ field: 'qty', focusId: `adj-qty-${badQtyLine.key}` })
@@ -241,8 +246,10 @@ export function AdjForm({
   }
   const wasteForm = useFormIssues(wasteIssues)
 
-  const fixedDir = directionForReason(state.reason)
-  const allowWaste = businessTypeAllowsFnb(businessType) && fixedDir !== 'IN'
+  const allowWaste = businessTypeAllowsFnb(businessType) && fixedDir !== 'IN' && state.reason !== 'KOREKSI_PRODUKSI'
+  const productionOrdersQuery = useQuery(
+    adjustableProductionOrdersQueryOptions(slug, state.reason === 'KOREKSI_PRODUKSI' ? state.outletId : ''),
+  )
   const dash = t('common.dash')
 
   return (
@@ -270,7 +277,7 @@ export function AdjForm({
               ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
             ]}
             value={state.outletId}
-            onValueChange={(v) => setState((cur) => ({ ...cur, outletId: v }))}
+            onValueChange={(v) => setState((cur) => ({ ...cur, outletId: v, productionOrderId: null }))}
           />
         </Field>
         <Field label={t('admin.stock.adj.reasonLabel')} htmlFor="adj-reason" className="min-w-0">
@@ -285,6 +292,33 @@ export function AdjForm({
             onValueChange={(v) => setState((cur) => setReason(cur, v as StockAdjustmentReason))}
           />
         </Field>
+        {state.reason === 'KOREKSI_PRODUKSI' ? (
+          <Field
+            label={t('admin.stock.adj.productionOrderLabel')}
+            htmlFor="adj-production"
+            className="min-w-0 md:col-span-2"
+            error={form.has('productionOrder') ? t('admin.stock.err.adjProductionRequired') : undefined}
+          >
+            <Select
+              id="adj-production"
+              size="md"
+              invalid={form.has('productionOrder')}
+              options={[
+                { value: '', label: t('admin.stock.adj.productionOrderChoose') },
+                ...(productionOrdersQuery.data ?? []).map((o) => ({
+                  value: o.id,
+                  label: `${o.docNo} — ${o.outputName} (${o.businessDate})`,
+                })),
+              ]}
+              value={state.productionOrderId ?? ''}
+              onValueChange={(v) => setState((cur) => ({ ...cur, productionOrderId: v === '' ? null : v }))}
+            />
+            <p className="mt-1 text-caption text-ink-soft">{t('admin.stock.adj.productionHelp')}</p>
+            {state.outletId && productionOrdersQuery.isSuccess && productionOrdersQuery.data.length === 0 ? (
+              <p className="mt-1 text-caption text-ink-soft">{t('admin.stock.adj.productionOrderNone')}</p>
+            ) : null}
+          </Field>
+        ) : null}
       </div>
 
       <BarcodeScanInput id="adj-scan" onScan={handleScan} />
@@ -363,7 +397,7 @@ export function AdjForm({
                   <span className="text-label-sm font-medium text-ink-soft md:hidden">
                     {t('admin.stock.adj.colDirection')}
                   </span>
-                  {state.reason === 'LAINNYA' && !line.fromMenuSkuId ? (
+                  {fixedDir === null && !line.fromMenuSkuId ? (
                     <Segmented
                       size="sm"
                       className="w-full"

@@ -169,6 +169,12 @@ export function buildReceipt(input: BuildReceiptInput): ReceiptDoc {
       left: leftDetail,
       right: formatNumberPlain(line.line_gross, locale),
     })
+    for (const m of line.modifiers ?? []) {
+      const name = typeof m.name === 'string' ? m.name : ''
+      if (name === '') continue
+      const count = typeof m.qty === 'number' && m.qty > 1 ? `${m.qty}x ` : ''
+      nodes.push({ t: 'text', text: ` + ${count}${name}`, align: 'left' })
+    }
 
     if (line.line_discount > 0) {
       const discLabel =

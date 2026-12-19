@@ -2,9 +2,21 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { and, eq, sql } from 'drizzle-orm'
 import { formatInvoiceNo, invoicePeriod, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { calcAndSettle, type SaleCalcInput } from '~/lib/sales-calc'
-import { createModifier, createModifierGroup, saveRecipe } from '~/modules/catalog/public'
+import {
+  createModifier,
+  createModifierGroup,
+  deleteModifier,
+  linkModifierGroupProduct,
+  saveRecipe,
+  setModifierSkuOverride,
+} from '~/modules/catalog/public'
 import { applyMovements, enableOutletTracking } from '~/modules/inventory/public'
 import type { PushResultItem } from '~/lib/contracts'
+import {
+  __resetReportSlotsForTests,
+  exportReportCsv,
+  getOptionSalesReport,
+} from '~/modules/reporting/public'
 import { processPush } from '~/modules/sync/public'
 import { dataFlag } from '~/modules/sync/server/schema'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
@@ -93,7 +105,7 @@ async function seedV17Catalog(f: Awaited<ReturnType<typeof setupFnbTenant>>) {
     ingredients: [{ ingredientSkuId: created.kecap.skuId, adjustType: 'REMOVE', qty: null }],
   })
 
-  return { ...created, modExtraTelur, modTanpaKecap }
+  return { ...created, extrasGroupId: grp.id, modExtraTelur, modTanpaKecap }
 }
 
 async function seedV17Balances(
@@ -279,10 +291,6 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
   beforeEach(() => {
     resetCompositionForTests()
     composeServer()
-  })
-
-  afterAll(async () => {
-    await closePools()
   })
 
   it('V-17(a): 2 portions Nasi Goreng -> Beras 4200, Telur 3800, Minyak 560, Kecap 160 -> cost_snapshot 8720; replay idempotent; VoidSale reverses all', async () => {
@@ -614,5 +622,122 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
       expect(balBySku.get(skus.minyak.skuId)).toEqual({ qty: '8000', val: 112000 })
       expect(balBySku.get(skus.kecap.skuId)).toEqual({ qty: '5000', val: 40000 })
     })
+  })
+})
+
+describe('option overrides, REPLACE and the option sales report (BR-RCP-009, BR-RCP-010, BR-RPT-002)', () => {
+  beforeEach(() => {
+    resetCompositionForTests()
+    composeServer()
+    __resetReportSlotsForTests()
+  })
+
+  afterAll(async () => {
+    await closePools()
+  })
+
+  const soldQty = (tenantId: string, skuId: string) =>
+    withTenant(tenantId, async (tx) => {
+      const r = await tx.execute<{ qty: string }>(sql`
+        SELECT COALESCE(-SUM(qty_delta), 0)::text AS qty FROM stock_movement
+        WHERE tenant_id = ${tenantId}::uuid AND sku_id = ${skuId}::uuid AND movement_type = 'RECIPE_CONSUMPTION'`)
+      return Number(r.rows[0]!.qty)
+    })
+
+  it('consumes the SKU override and the replacement, then reports each option with cost and margin', async () => {
+    const f = await setupFnbTenant('rcp-opt')
+    const skus = await seedV17Catalog(f)
+    await seedV17Balances(f, skus)
+    const grp = await createModifierGroup(f.catalogActor, {
+      name: 'Ganti',
+      selectionType: 'MULTI',
+      minSelect: 0,
+      maxSelect: null,
+    })
+    const swap = await createModifier(f.catalogActor, {
+      modifierGroupId: grp.id,
+      name: 'Ganti Minyak',
+      priceDelta: 2000,
+      ingredients: [
+        {
+          ingredientSkuId: skus.minyak.skuId,
+          adjustType: 'REPLACE',
+          qty: '5',
+          replacementSkuId: skus.kecap.skuId,
+        },
+      ],
+    })
+    await linkModifierGroupProduct(f.catalogActor, {
+      modifierGroupId: skus.extrasGroupId,
+      productId: skus.nasgor.productId,
+    })
+    await setModifierSkuOverride(f.catalogActor, {
+      menuSkuId: skus.nasgor.skuId,
+      modifierId: skus.modExtraTelur.id,
+      ingredients: [{ ingredientSkuId: skus.telur.skuId, adjustType: 'ADD', qty: '2' }],
+    })
+
+    const { result } = await pushMenuSale({
+      f,
+      seq: 1,
+      deviceSeq: 1,
+      lines: [
+        {
+          productId: skus.nasgor.productId,
+          skuId: skus.nasgor.skuId,
+          skuCode: 'NG-V17-1',
+          itemName: 'Nasi Goreng V17',
+          qty: '1',
+          unitPrice: 35000,
+          modifiers: [
+            { modifier_id: skus.modExtraTelur.id, name: 'Extra Telur', price_delta: 5000, qty: 1 },
+            { modifier_id: swap.id, name: 'Ganti Minyak', price_delta: 2000, qty: 1 },
+          ],
+        },
+      ],
+    })
+    expect(result.outcome).toBe('ACK')
+
+    // Egg: 1 from the recipe + 2 from the override (not the option's default of 1).
+    expect(await soldQty(f.tenantId, skus.telur.skuId)).toBe(3)
+    // Oil is fully replaced; soy sauce gets its recipe 10 plus the replacement 5.
+    expect(await soldQty(f.tenantId, skus.minyak.skuId)).toBe(0)
+    expect(await soldQty(f.tenantId, skus.kecap.skuId)).toBe(15)
+
+    const filter = { outletIds: [f.outletA], from: '2026-11-24', to: '2026-11-24', groupBy: 'DAY' as const }
+    const report = await getOptionSalesReport(f.actor, filter)
+    expect(report.costVisible).toBe(true)
+    const byName = new Map(report.rows.map((r) => [r.optionName, r]))
+    // The report prices the option's default list: one egg at Rp 1.900.
+    expect(byName.get('Extra Telur')).toMatchObject({
+      optionQty: '1',
+      priceDeltaTotal: 5000,
+      costTotal: 1900,
+      marginTotal: 3100,
+    })
+    expect(byName.get('Ganti Minyak')?.priceDeltaTotal).toBe(2000)
+    expect(report.totals.priceDeltaTotal).toBe(7000)
+
+    const noCostActor = {
+      ...f.actor,
+      permissions: new Set([...f.actor.permissions].filter((p) => p !== 'inventory.view_cost')),
+    }
+    const hidden = await getOptionSalesReport(noCostActor, filter)
+    expect(hidden.costVisible).toBe(false)
+    expect(hidden.rows.every((r) => r.costTotal === null && r.marginTotal === null)).toBe(true)
+    const csv = await exportReportCsv(noCostActor, 'sales-options', filter)
+    expect(csv.filename.startsWith('solva-sales-options')).toBe(true)
+    expect(csv.csv).not.toContain('estimated_cost_total')
+
+    // A deleted option keeps its row by name, with unknown cost (EC-252).
+    await deleteModifier(f.catalogActor, skus.modExtraTelur.id)
+    const after = await getOptionSalesReport(f.actor, filter)
+    const deleted = after.rows.find((r) => r.optionName === 'Extra Telur')
+    expect(deleted).toMatchObject({ priceDeltaTotal: 5000, costTotal: null, marginTotal: null })
+    expect(after.totals.costTotal).toBeNull()
+
+    await expect(
+      getOptionSalesReport({ ...f.actor, outletIds: [f.outletB] }, filter),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 })

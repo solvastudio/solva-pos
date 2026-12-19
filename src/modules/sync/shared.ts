@@ -26,6 +26,7 @@ export const FULL_RESYNC_ENTITY_ORDER = [
   'modifier_group',
   'modifier',
   'modifier_group_product',
+  'modifier_outlet_block',
 ] as const
 
 export type FullResyncEntity = (typeof FULL_RESYNC_ENTITY_ORDER)[number]

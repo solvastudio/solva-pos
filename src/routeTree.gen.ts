@@ -101,6 +101,10 @@ import { Route as ApiPosV1PullFullPageRouteImport } from './routes/api/pos/v1/pu
 import { Route as ApiPosV1PullFullStartRouteImport } from './routes/api/pos/v1/pull.full.start'
 import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/index'
 import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/new'
+import { Route as TenantAdminAuthedStockDocumentsProductionBomsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-boms/index'
+import { Route as TenantAdminAuthedStockDocumentsProductionBomsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-boms/new'
+import { Route as TenantAdminAuthedStockDocumentsProductionOrdersIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-orders/index'
+import { Route as TenantAdminAuthedStockDocumentsProductionOrdersNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-orders/new'
 import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/index'
 import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/new'
 import { Route as TenantAdminAuthedStockDocumentsReceiptsIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/index'
@@ -115,6 +119,9 @@ import { Route as TenantAdminAuthedStockDocumentsTransfersIndexRouteImport } fro
 import { Route as TenantAdminAuthedStockDocumentsTransfersNewRouteImport } from './routes/$tenant/admin/_authed/stock/documents/transfers/new'
 import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/index'
 import { Route as TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsProductionBomsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-boms/$id/edit'
+import { Route as TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-orders/$id/index'
+import { Route as TenantAdminAuthedStockDocumentsProductionOrdersIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/production-orders/$id/edit'
 import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/$id/index'
 import { Route as TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRouteImport } from './routes/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit'
 import { Route as TenantAdminAuthedStockDocumentsReceiptsIdIndexRouteImport } from './routes/$tenant/admin/_authed/stock/documents/receipts/$id/index'
@@ -619,6 +626,30 @@ const TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute =
     path: '/gr-adjustments/new',
     getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
   } as any)
+const TenantAdminAuthedStockDocumentsProductionBomsIndexRoute =
+  TenantAdminAuthedStockDocumentsProductionBomsIndexRouteImport.update({
+    id: '/production-boms/',
+    path: '/production-boms/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionBomsNewRoute =
+  TenantAdminAuthedStockDocumentsProductionBomsNewRouteImport.update({
+    id: '/production-boms/new',
+    path: '/production-boms/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute =
+  TenantAdminAuthedStockDocumentsProductionOrdersIndexRouteImport.update({
+    id: '/production-orders/',
+    path: '/production-orders/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionOrdersNewRoute =
+  TenantAdminAuthedStockDocumentsProductionOrdersNewRouteImport.update({
+    id: '/production-orders/new',
+    path: '/production-orders/new',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
 const TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute =
   TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRouteImport.update({
     id: '/purchase-returns/',
@@ -701,6 +732,24 @@ const TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute =
   TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport.update({
     id: '/gr-adjustments/$id/edit',
     path: '/gr-adjustments/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute =
+  TenantAdminAuthedStockDocumentsProductionBomsIdEditRouteImport.update({
+    id: '/production-boms/$id/edit',
+    path: '/production-boms/$id/edit',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute =
+  TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRouteImport.update({
+    id: '/production-orders/$id/',
+    path: '/production-orders/$id/',
+    getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
+  } as any)
+const TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute =
+  TenantAdminAuthedStockDocumentsProductionOrdersIdEditRouteImport.update({
+    id: '/production-orders/$id/edit',
+    path: '/production-orders/$id/edit',
     getParentRoute: () => TenantAdminAuthedStockDocumentsRoute,
   } as any)
 const TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute =
@@ -856,6 +905,8 @@ export interface FileRoutesByFullPath {
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
   '/$tenant/admin/stock/documents/': typeof TenantAdminAuthedStockDocumentsIndexRoute
   '/$tenant/admin/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/production-boms/new': typeof TenantAdminAuthedStockDocumentsProductionBomsNewRoute
+  '/$tenant/admin/stock/documents/production-orders/new': typeof TenantAdminAuthedStockDocumentsProductionOrdersNewRoute
   '/$tenant/admin/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
   '/$tenant/admin/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
   '/$tenant/admin/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
@@ -863,6 +914,8 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
   '/$tenant/admin/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
   '/$tenant/admin/stock/documents/gr-adjustments/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/production-boms/': typeof TenantAdminAuthedStockDocumentsProductionBomsIndexRoute
+  '/$tenant/admin/stock/documents/production-orders/': typeof TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute
   '/$tenant/admin/stock/documents/purchase-returns/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
   '/$tenant/admin/stock/documents/receipts/': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
   '/$tenant/admin/stock/documents/stock-adjustments/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
@@ -870,12 +923,15 @@ export interface FileRoutesByFullPath {
   '/$tenant/admin/stock/documents/suppliers/': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
   '/$tenant/admin/stock/documents/transfers/': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
   '/$tenant/admin/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/production-boms/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute
+  '/$tenant/admin/stock/documents/production-orders/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute
   '/$tenant/admin/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
   '/$tenant/admin/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
   '/$tenant/admin/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
   '/$tenant/admin/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
   '/$tenant/admin/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
   '/$tenant/admin/stock/documents/gr-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/production-orders/$id/': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute
   '/$tenant/admin/stock/documents/purchase-returns/$id/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
   '/$tenant/admin/stock/documents/receipts/$id/': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
   '/$tenant/admin/stock/documents/stock-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
@@ -970,6 +1026,8 @@ export interface FileRoutesByTo {
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
   '/$tenant/admin/stock/documents': typeof TenantAdminAuthedStockDocumentsIndexRoute
   '/$tenant/admin/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/stock/documents/production-boms/new': typeof TenantAdminAuthedStockDocumentsProductionBomsNewRoute
+  '/$tenant/admin/stock/documents/production-orders/new': typeof TenantAdminAuthedStockDocumentsProductionOrdersNewRoute
   '/$tenant/admin/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
   '/$tenant/admin/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
   '/$tenant/admin/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
@@ -977,6 +1035,8 @@ export interface FileRoutesByTo {
   '/$tenant/admin/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
   '/$tenant/admin/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
   '/$tenant/admin/stock/documents/gr-adjustments': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/stock/documents/production-boms': typeof TenantAdminAuthedStockDocumentsProductionBomsIndexRoute
+  '/$tenant/admin/stock/documents/production-orders': typeof TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute
   '/$tenant/admin/stock/documents/purchase-returns': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
   '/$tenant/admin/stock/documents/receipts': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
   '/$tenant/admin/stock/documents/stock-adjustments': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
@@ -984,12 +1044,15 @@ export interface FileRoutesByTo {
   '/$tenant/admin/stock/documents/suppliers': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
   '/$tenant/admin/stock/documents/transfers': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
   '/$tenant/admin/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/stock/documents/production-boms/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute
+  '/$tenant/admin/stock/documents/production-orders/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute
   '/$tenant/admin/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
   '/$tenant/admin/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
   '/$tenant/admin/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
   '/$tenant/admin/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
   '/$tenant/admin/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
   '/$tenant/admin/stock/documents/gr-adjustments/$id': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/stock/documents/production-orders/$id': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute
   '/$tenant/admin/stock/documents/purchase-returns/$id': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
   '/$tenant/admin/stock/documents/receipts/$id': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
   '/$tenant/admin/stock/documents/stock-adjustments/$id': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
@@ -1089,6 +1152,8 @@ export interface FileRoutesById {
   '/api/pos/v1/pull/full/start': typeof ApiPosV1PullFullStartRoute
   '/$tenant/admin/_authed/stock/documents/': typeof TenantAdminAuthedStockDocumentsIndexRoute
   '/$tenant/admin/_authed/stock/documents/gr-adjustments/new': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  '/$tenant/admin/_authed/stock/documents/production-boms/new': typeof TenantAdminAuthedStockDocumentsProductionBomsNewRoute
+  '/$tenant/admin/_authed/stock/documents/production-orders/new': typeof TenantAdminAuthedStockDocumentsProductionOrdersNewRoute
   '/$tenant/admin/_authed/stock/documents/purchase-returns/new': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
   '/$tenant/admin/_authed/stock/documents/receipts/new': typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
   '/$tenant/admin/_authed/stock/documents/stock-adjustments/new': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
@@ -1096,6 +1161,8 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/stock/documents/suppliers/new': typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
   '/$tenant/admin/_authed/stock/documents/transfers/new': typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
   '/$tenant/admin/_authed/stock/documents/gr-adjustments/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/production-boms/': typeof TenantAdminAuthedStockDocumentsProductionBomsIndexRoute
+  '/$tenant/admin/_authed/stock/documents/production-orders/': typeof TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute
   '/$tenant/admin/_authed/stock/documents/purchase-returns/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
   '/$tenant/admin/_authed/stock/documents/receipts/': typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
   '/$tenant/admin/_authed/stock/documents/stock-adjustments/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
@@ -1103,12 +1170,15 @@ export interface FileRoutesById {
   '/$tenant/admin/_authed/stock/documents/suppliers/': typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
   '/$tenant/admin/_authed/stock/documents/transfers/': typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
   '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/production-boms/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute
+  '/$tenant/admin/_authed/stock/documents/production-orders/$id/edit': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute
   '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
   '/$tenant/admin/_authed/stock/documents/receipts/$id/edit': typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
   '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
   '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit': typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
   '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit': typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
   '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  '/$tenant/admin/_authed/stock/documents/production-orders/$id/': typeof TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute
   '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/': typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
   '/$tenant/admin/_authed/stock/documents/receipts/$id/': typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
   '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/': typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
@@ -1209,6 +1279,8 @@ export interface FileRouteTypes {
     | '/api/pos/v1/pull/full/start'
     | '/$tenant/admin/stock/documents/'
     | '/$tenant/admin/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/stock/documents/production-boms/new'
+    | '/$tenant/admin/stock/documents/production-orders/new'
     | '/$tenant/admin/stock/documents/purchase-returns/new'
     | '/$tenant/admin/stock/documents/receipts/new'
     | '/$tenant/admin/stock/documents/stock-adjustments/new'
@@ -1216,6 +1288,8 @@ export interface FileRouteTypes {
     | '/$tenant/admin/stock/documents/suppliers/new'
     | '/$tenant/admin/stock/documents/transfers/new'
     | '/$tenant/admin/stock/documents/gr-adjustments/'
+    | '/$tenant/admin/stock/documents/production-boms/'
+    | '/$tenant/admin/stock/documents/production-orders/'
     | '/$tenant/admin/stock/documents/purchase-returns/'
     | '/$tenant/admin/stock/documents/receipts/'
     | '/$tenant/admin/stock/documents/stock-adjustments/'
@@ -1223,12 +1297,15 @@ export interface FileRouteTypes {
     | '/$tenant/admin/stock/documents/suppliers/'
     | '/$tenant/admin/stock/documents/transfers/'
     | '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/production-boms/$id/edit'
+    | '/$tenant/admin/stock/documents/production-orders/$id/edit'
     | '/$tenant/admin/stock/documents/purchase-returns/$id/edit'
     | '/$tenant/admin/stock/documents/receipts/$id/edit'
     | '/$tenant/admin/stock/documents/stock-adjustments/$id/edit'
     | '/$tenant/admin/stock/documents/stocktakes/$id/edit'
     | '/$tenant/admin/stock/documents/suppliers/$id/edit'
     | '/$tenant/admin/stock/documents/gr-adjustments/$id/'
+    | '/$tenant/admin/stock/documents/production-orders/$id/'
     | '/$tenant/admin/stock/documents/purchase-returns/$id/'
     | '/$tenant/admin/stock/documents/receipts/$id/'
     | '/$tenant/admin/stock/documents/stock-adjustments/$id/'
@@ -1323,6 +1400,8 @@ export interface FileRouteTypes {
     | '/api/pos/v1/pull/full/start'
     | '/$tenant/admin/stock/documents'
     | '/$tenant/admin/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/stock/documents/production-boms/new'
+    | '/$tenant/admin/stock/documents/production-orders/new'
     | '/$tenant/admin/stock/documents/purchase-returns/new'
     | '/$tenant/admin/stock/documents/receipts/new'
     | '/$tenant/admin/stock/documents/stock-adjustments/new'
@@ -1330,6 +1409,8 @@ export interface FileRouteTypes {
     | '/$tenant/admin/stock/documents/suppliers/new'
     | '/$tenant/admin/stock/documents/transfers/new'
     | '/$tenant/admin/stock/documents/gr-adjustments'
+    | '/$tenant/admin/stock/documents/production-boms'
+    | '/$tenant/admin/stock/documents/production-orders'
     | '/$tenant/admin/stock/documents/purchase-returns'
     | '/$tenant/admin/stock/documents/receipts'
     | '/$tenant/admin/stock/documents/stock-adjustments'
@@ -1337,12 +1418,15 @@ export interface FileRouteTypes {
     | '/$tenant/admin/stock/documents/suppliers'
     | '/$tenant/admin/stock/documents/transfers'
     | '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/stock/documents/production-boms/$id/edit'
+    | '/$tenant/admin/stock/documents/production-orders/$id/edit'
     | '/$tenant/admin/stock/documents/purchase-returns/$id/edit'
     | '/$tenant/admin/stock/documents/receipts/$id/edit'
     | '/$tenant/admin/stock/documents/stock-adjustments/$id/edit'
     | '/$tenant/admin/stock/documents/stocktakes/$id/edit'
     | '/$tenant/admin/stock/documents/suppliers/$id/edit'
     | '/$tenant/admin/stock/documents/gr-adjustments/$id'
+    | '/$tenant/admin/stock/documents/production-orders/$id'
     | '/$tenant/admin/stock/documents/purchase-returns/$id'
     | '/$tenant/admin/stock/documents/receipts/$id'
     | '/$tenant/admin/stock/documents/stock-adjustments/$id'
@@ -1441,6 +1525,8 @@ export interface FileRouteTypes {
     | '/api/pos/v1/pull/full/start'
     | '/$tenant/admin/_authed/stock/documents/'
     | '/$tenant/admin/_authed/stock/documents/gr-adjustments/new'
+    | '/$tenant/admin/_authed/stock/documents/production-boms/new'
+    | '/$tenant/admin/_authed/stock/documents/production-orders/new'
     | '/$tenant/admin/_authed/stock/documents/purchase-returns/new'
     | '/$tenant/admin/_authed/stock/documents/receipts/new'
     | '/$tenant/admin/_authed/stock/documents/stock-adjustments/new'
@@ -1448,6 +1534,8 @@ export interface FileRouteTypes {
     | '/$tenant/admin/_authed/stock/documents/suppliers/new'
     | '/$tenant/admin/_authed/stock/documents/transfers/new'
     | '/$tenant/admin/_authed/stock/documents/gr-adjustments/'
+    | '/$tenant/admin/_authed/stock/documents/production-boms/'
+    | '/$tenant/admin/_authed/stock/documents/production-orders/'
     | '/$tenant/admin/_authed/stock/documents/purchase-returns/'
     | '/$tenant/admin/_authed/stock/documents/receipts/'
     | '/$tenant/admin/_authed/stock/documents/stock-adjustments/'
@@ -1455,12 +1543,15 @@ export interface FileRouteTypes {
     | '/$tenant/admin/_authed/stock/documents/suppliers/'
     | '/$tenant/admin/_authed/stock/documents/transfers/'
     | '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/production-boms/$id/edit'
+    | '/$tenant/admin/_authed/stock/documents/production-orders/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/receipts/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/stocktakes/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/suppliers/$id/edit'
     | '/$tenant/admin/_authed/stock/documents/gr-adjustments/$id/'
+    | '/$tenant/admin/_authed/stock/documents/production-orders/$id/'
     | '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/'
     | '/$tenant/admin/_authed/stock/documents/receipts/$id/'
     | '/$tenant/admin/_authed/stock/documents/stock-adjustments/$id/'
@@ -2139,6 +2230,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRouteImport
       parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
     }
+    '/$tenant/admin/_authed/stock/documents/production-boms/': {
+      id: '/$tenant/admin/_authed/stock/documents/production-boms/'
+      path: '/production-boms'
+      fullPath: '/$tenant/admin/stock/documents/production-boms/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-boms/new': {
+      id: '/$tenant/admin/_authed/stock/documents/production-boms/new'
+      path: '/production-boms/new'
+      fullPath: '/$tenant/admin/stock/documents/production-boms/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-orders/': {
+      id: '/$tenant/admin/_authed/stock/documents/production-orders/'
+      path: '/production-orders'
+      fullPath: '/$tenant/admin/stock/documents/production-orders/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-orders/new': {
+      id: '/$tenant/admin/_authed/stock/documents/production-orders/new'
+      path: '/production-orders/new'
+      fullPath: '/$tenant/admin/stock/documents/production-orders/new'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersNewRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
     '/$tenant/admin/_authed/stock/documents/purchase-returns/': {
       id: '/$tenant/admin/_authed/stock/documents/purchase-returns/'
       path: '/purchase-returns'
@@ -2235,6 +2354,27 @@ declare module '@tanstack/react-router' {
       path: '/gr-adjustments/$id/edit'
       fullPath: '/$tenant/admin/stock/documents/gr-adjustments/$id/edit'
       preLoaderRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-boms/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/production-boms/$id/edit'
+      path: '/production-boms/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/production-boms/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsIdEditRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-orders/$id/': {
+      id: '/$tenant/admin/_authed/stock/documents/production-orders/$id/'
+      path: '/production-orders/$id'
+      fullPath: '/$tenant/admin/stock/documents/production-orders/$id/'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRouteImport
+      parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
+    }
+    '/$tenant/admin/_authed/stock/documents/production-orders/$id/edit': {
+      id: '/$tenant/admin/_authed/stock/documents/production-orders/$id/edit'
+      path: '/production-orders/$id/edit'
+      fullPath: '/$tenant/admin/stock/documents/production-orders/$id/edit'
+      preLoaderRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIdEditRouteImport
       parentRoute: typeof TenantAdminAuthedStockDocumentsRoute
     }
     '/$tenant/admin/_authed/stock/documents/purchase-returns/$id/': {
@@ -2373,6 +2513,8 @@ const TenantPosRouteWithChildren = TenantPosRoute._addFileChildren(
 interface TenantAdminAuthedStockDocumentsRouteChildren {
   TenantAdminAuthedStockDocumentsIndexRoute: typeof TenantAdminAuthedStockDocumentsIndexRoute
   TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute
+  TenantAdminAuthedStockDocumentsProductionBomsNewRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsNewRoute
+  TenantAdminAuthedStockDocumentsProductionOrdersNewRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersNewRoute
   TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute
   TenantAdminAuthedStockDocumentsReceiptsNewRoute: typeof TenantAdminAuthedStockDocumentsReceiptsNewRoute
   TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsNewRoute
@@ -2380,6 +2522,8 @@ interface TenantAdminAuthedStockDocumentsRouteChildren {
   TenantAdminAuthedStockDocumentsSuppliersNewRoute: typeof TenantAdminAuthedStockDocumentsSuppliersNewRoute
   TenantAdminAuthedStockDocumentsTransfersNewRoute: typeof TenantAdminAuthedStockDocumentsTransfersNewRoute
   TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute
+  TenantAdminAuthedStockDocumentsProductionBomsIndexRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsIndexRoute
+  TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute
   TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute
   TenantAdminAuthedStockDocumentsReceiptsIndexRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIndexRoute
   TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIndexRoute
@@ -2387,12 +2531,15 @@ interface TenantAdminAuthedStockDocumentsRouteChildren {
   TenantAdminAuthedStockDocumentsSuppliersIndexRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIndexRoute
   TenantAdminAuthedStockDocumentsTransfersIndexRoute: typeof TenantAdminAuthedStockDocumentsTransfersIndexRoute
   TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute
+  TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute: typeof TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute
+  TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute
   TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute
   TenantAdminAuthedStockDocumentsReceiptsIdEditRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdEditRoute
   TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdEditRoute
   TenantAdminAuthedStockDocumentsStocktakesIdEditRoute: typeof TenantAdminAuthedStockDocumentsStocktakesIdEditRoute
   TenantAdminAuthedStockDocumentsSuppliersIdEditRoute: typeof TenantAdminAuthedStockDocumentsSuppliersIdEditRoute
   TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute
+  TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute: typeof TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute
   TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute
   TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute
   TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute: typeof TenantAdminAuthedStockDocumentsStockAdjustmentsIdIndexRoute
@@ -2406,6 +2553,10 @@ const TenantAdminAuthedStockDocumentsRouteChildren: TenantAdminAuthedStockDocume
       TenantAdminAuthedStockDocumentsIndexRoute,
     TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute:
       TenantAdminAuthedStockDocumentsGrAdjustmentsNewRoute,
+    TenantAdminAuthedStockDocumentsProductionBomsNewRoute:
+      TenantAdminAuthedStockDocumentsProductionBomsNewRoute,
+    TenantAdminAuthedStockDocumentsProductionOrdersNewRoute:
+      TenantAdminAuthedStockDocumentsProductionOrdersNewRoute,
     TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute:
       TenantAdminAuthedStockDocumentsPurchaseReturnsNewRoute,
     TenantAdminAuthedStockDocumentsReceiptsNewRoute:
@@ -2420,6 +2571,10 @@ const TenantAdminAuthedStockDocumentsRouteChildren: TenantAdminAuthedStockDocume
       TenantAdminAuthedStockDocumentsTransfersNewRoute,
     TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute:
       TenantAdminAuthedStockDocumentsGrAdjustmentsIndexRoute,
+    TenantAdminAuthedStockDocumentsProductionBomsIndexRoute:
+      TenantAdminAuthedStockDocumentsProductionBomsIndexRoute,
+    TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute:
+      TenantAdminAuthedStockDocumentsProductionOrdersIndexRoute,
     TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute:
       TenantAdminAuthedStockDocumentsPurchaseReturnsIndexRoute,
     TenantAdminAuthedStockDocumentsReceiptsIndexRoute:
@@ -2434,6 +2589,10 @@ const TenantAdminAuthedStockDocumentsRouteChildren: TenantAdminAuthedStockDocume
       TenantAdminAuthedStockDocumentsTransfersIndexRoute,
     TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute:
       TenantAdminAuthedStockDocumentsGrAdjustmentsIdEditRoute,
+    TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute:
+      TenantAdminAuthedStockDocumentsProductionBomsIdEditRoute,
+    TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute:
+      TenantAdminAuthedStockDocumentsProductionOrdersIdEditRoute,
     TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute:
       TenantAdminAuthedStockDocumentsPurchaseReturnsIdEditRoute,
     TenantAdminAuthedStockDocumentsReceiptsIdEditRoute:
@@ -2446,6 +2605,8 @@ const TenantAdminAuthedStockDocumentsRouteChildren: TenantAdminAuthedStockDocume
       TenantAdminAuthedStockDocumentsSuppliersIdEditRoute,
     TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute:
       TenantAdminAuthedStockDocumentsGrAdjustmentsIdIndexRoute,
+    TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute:
+      TenantAdminAuthedStockDocumentsProductionOrdersIdIndexRoute,
     TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute:
       TenantAdminAuthedStockDocumentsPurchaseReturnsIdIndexRoute,
     TenantAdminAuthedStockDocumentsReceiptsIdIndexRoute:

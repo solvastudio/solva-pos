@@ -28,6 +28,12 @@ export {
   type ModifierRow,
 } from './server/modifier.repo'
 export {
+  clearModifierSkuOverride,
+  listSkuModifierOptions,
+  setModifierSkuOverride,
+} from './server/modifier-override.service'
+export {
+  bulkLinkModifierGroup,
   computeGroupNegativeDeltaWarning,
   createModifier,
   createModifierGroup,
@@ -36,6 +42,7 @@ export {
   linkModifierGroupProduct,
   listModifierGroups,
   listProductModifierGroups,
+  setModifierOutletBlocks,
   unlinkModifierGroupProduct,
   updateModifier,
   updateModifierGroup,
@@ -92,6 +99,8 @@ export {
 } from './server/import/plan-cache'
 export { commitPriceImport, previewPriceImport } from './server/import/price-import'
 export { withImportSyncWarning } from './server/import/sync-warning'
+export { commitRecipeImport, previewRecipeImport } from './server/import/recipe-import'
+export { estimateOptionCostsForPairs, type OptionCostPair } from './server/option-cost-report.service'
 export { commitUomImport, previewUomImport } from './server/import/uom-import'
 export type {
   CommitImportResult,
@@ -156,6 +165,7 @@ export {
   modifierGroup,
   modifierGroupProduct,
   modifierIngredient,
+  modifierOutletBlock,
   recipeItem,
 } from './server/schema-fnb'
 export {
@@ -219,7 +229,9 @@ export {
   getEffectiveAvailabilityRow,
   getEffectiveAvailabilityRows,
   getModifierIngredients,
+  getModifierSkuOverrides,
   getProductSkuState,
+  type ModifierIngredientAdjustment,
   getProductSkuStates,
   getRecipeFor,
   getSkuProductTypes,

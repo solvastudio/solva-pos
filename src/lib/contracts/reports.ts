@@ -497,3 +497,38 @@ export interface PurchaseSummaryResult {
   readonly totals: PurchaseSummaryTotals
   readonly truncated: boolean
 }
+
+/** One row of R-06: an option aggregated over the report range. */
+export interface OptionSalesRow {
+  /** Stable row key: the modifier id, or `name:<lowercase name>` for an option deleted from the master. */
+  readonly optionKey: string
+  readonly modifierId: string | null
+  readonly optionName: string
+  /** Canonical decimal string: sum of option qty x line qty. */
+  readonly optionQty: string
+  readonly lineCount: number
+  /** Extra revenue from the option price difference, whole rupiah (half-up once per row). */
+  readonly priceDeltaTotal: number
+  /** Estimated ingredient cost; null when unknown or when the actor may not view cost. */
+  readonly costTotal: number | null
+  /** `priceDeltaTotal - costTotal`; null together with `costTotal`. */
+  readonly marginTotal: number | null
+}
+
+export interface OptionSalesTotals {
+  readonly priceDeltaTotal: number
+  /** Null when cost is hidden or any row has an unknown cost. */
+  readonly costTotal: number | null
+  readonly marginTotal: number | null
+}
+
+export interface OptionSalesReportResult {
+  readonly range: EffectiveReportRange
+  readonly rows: readonly OptionSalesRow[]
+  readonly totals: OptionSalesTotals
+  /** True when the actor holds `inventory.view_cost`: cost and margin columns are meaningful. */
+  readonly costVisible: boolean
+  readonly truncated: boolean
+  /** True when the filter matched too many option groups; narrow the date range or outlet. */
+  readonly tooBroad: boolean
+}

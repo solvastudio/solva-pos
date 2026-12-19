@@ -16,6 +16,8 @@ const CANCELED_MENU_DETAIL: AdjDetailView = {
   outletId: OUTLET_ID,
   businessDate: '2026-12-01',
   reason: 'RUSAK',
+  productionOrderId: null,
+  productionDocNo: null,
   note: 'old note',
   totalValueDelta: null,
   lines: [

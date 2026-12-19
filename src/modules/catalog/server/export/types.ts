@@ -30,6 +30,6 @@ export interface ExportContext {
 export interface ExportRowWriter {
   header(ctx: ExportContext): string[]
   rows(tx: TenantTx, ctx: ExportContext, productIds: readonly string[]): Promise<Array<Array<string | number | null>>>
-  /** Which count limits this file: one row per SKU or per SKU-UOM. */
-  rowUnit: 'sku' | 'sku_uom'
+  /** Which count limits this file: one row per SKU, per SKU-UOM, or per recipe item. */
+  rowUnit: 'sku' | 'sku_uom' | 'recipe_item'
 }

@@ -2,10 +2,19 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
-import { formatQty, parseQty, parseQtyLocale, type LocaleId, type QtyParseError } from '~/lib/kernel'
+import { formatQty, parseQty, parseQtyLocale, qtyToDecimal, type LocaleId, type QtyParseError } from '~/lib/kernel'
 
 /** Value sent to `onChange` while the typed text is not a valid quantity; `parseQty` rejects it. */
 export const QTY_INPUT_INVALID = 'invalid'
+
+/** True when `text` is a canonical quantity above zero; `QTY_INPUT_INVALID` and `''` are not. */
+export function isPositiveQty(text: string): boolean {
+  try {
+    return qtyToDecimal(parseQty(text)).gt(0)
+  } catch {
+    return false
+  }
+}
 
 export interface QtyInputProps {
   id?: string

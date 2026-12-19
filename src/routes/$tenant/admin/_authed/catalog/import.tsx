@@ -5,6 +5,7 @@ import { TenantLink } from '~/components/layout/TenantLink'
 import { Undo2 } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { adminGuard } from '~/lib/admin-nav/guard'
+import { businessTypeAllowsFnb } from '~/modules/identity/shared'
 
 export const Route = createFileRoute('/$tenant/admin/_authed/catalog/import')({
   beforeLoad: adminGuard('catalogImport'),
@@ -36,6 +37,7 @@ function CatalogImportPage() {
         tenantSlug={slug}
         canImportCatalog={session?.permissions.includes('catalog.import') ?? false}
         canExport={session?.permissions.includes('catalog.export') ?? false}
+        allowFnb={businessTypeAllowsFnb(session?.businessType ?? 'BOTH')}
       />
     </div>
   )

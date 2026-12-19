@@ -4,15 +4,20 @@ import {
   getGrFn,
   getGraFn,
   getGrrFn,
+  getProductionBomFn,
+  getProductionOrderFn,
   getSkuOptionsByIdsFn,
   getStocktakeFn,
   getTransferFn,
   listAdjPageFn,
+  listAdjustableProductionOrdersFn,
   listGrFn,
   listGrLineNetStatesFn,
   listGrPageFn,
   listGraPageFn,
   listGrrPageFn,
+  listProductionBomsFn,
+  listProductionOrdersPageFn,
   listStocktakesPageFn,
   listSuppliersFn,
   listTransfersPageFn,
@@ -139,5 +144,41 @@ export function stocktakeDetailQueryOptions(slug: string, id: string) {
   return queryOptions({
     queryKey: ['admin', slug, 'stock', 'stocktake', id],
     queryFn: () => getStocktakeFn({ data: { id } }),
+  })
+}
+
+export function productionBomsQueryOptions(slug: string) {
+  return queryOptions({
+    queryKey: ['admin', slug, 'stock', 'production-boms'],
+    queryFn: () => listProductionBomsFn(),
+  })
+}
+
+export function productionBomQueryOptions(slug: string, id: string) {
+  return queryOptions({
+    queryKey: ['admin', slug, 'stock', 'production-boms', id],
+    queryFn: () => getProductionBomFn({ data: { id } }),
+  })
+}
+
+export function productionPageQueryOptions(slug: string, query: StockDocListQuery) {
+  return queryOptions({
+    queryKey: ['admin', slug, 'stock', 'production', 'page', query],
+    queryFn: () => listProductionOrdersPageFn({ data: query }),
+  })
+}
+
+export function productionDetailQueryOptions(slug: string, id: string) {
+  return queryOptions({
+    queryKey: ['admin', slug, 'stock', 'production', id],
+    queryFn: () => getProductionOrderFn({ data: { id } }),
+  })
+}
+
+export function adjustableProductionOrdersQueryOptions(slug: string, outletId: string) {
+  return queryOptions({
+    queryKey: ['admin', slug, 'stock', 'adjustable-production-orders', outletId],
+    queryFn: () => listAdjustableProductionOrdersFn({ data: { outletId } }),
+    enabled: outletId !== '',
   })
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -74,6 +74,9 @@ vi.mock('~/functions/catalog/modifier.fn', async (importOriginal) => {
         isActive: true,
         sortOrder: 0,
         negativeDeltaWarning: false,
+        linkedProductCount: 1,
+        productSkusWithoutRecipe: 0,
+        costVisible: true,
         modifiers: [
           {
             id: 'm1',
@@ -83,6 +86,10 @@ vi.mock('~/functions/catalog/modifier.fn', async (importOriginal) => {
             sortOrder: 0,
             isActive: true,
             version: 1,
+            unavailableOutletIds: [],
+            isDefault: false,
+            maxQty: 1,
+            overrideSkuCount: 0,
             ingredients: [],
           },
         ],
@@ -331,9 +338,13 @@ describe('ProductForm type change & businessType UI', () => {
     expect(screen.queryByRole('button', { name: /New Group/i })).toBeNull()
     expect(screen.queryByRole('button', { name: /Add Option/i })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Unlink' }))
-    expect(unlinkModifierMock).toHaveBeenCalledWith({
-      data: { modifierGroupId: 'mg1', productId: 'p1' },
-    })
+    const unlinkDialog = await screen.findByRole('alertdialog')
+    await user.click(within(unlinkDialog).getByRole('button', { name: 'Unlink group' }))
+    await waitFor(() =>
+      expect(unlinkModifierMock).toHaveBeenCalledWith({
+        data: { modifierGroupId: 'mg1', productId: 'p1' },
+      }),
+    )
     modDormant.unmount()
 
     const modReadOnly = await wrap(

@@ -21,18 +21,22 @@ export const STOCK_SOURCE_TYPES = [
   'GRA_LINE',
   'GRR_LINE',
   'ADJ_LINE',
+  'PRODUCTION_LINE',
+  'PRODUCTION_OUTPUT',
   'COST_BACKFILL',
 ] as const
 export type StockSourceType = (typeof STOCK_SOURCE_TYPES)[number]
 
 /** What created a `cost_backfill` row (BR-HPP-015/017/019). */
 // SALE_LINE / CREDIT_NOTE_LINE: a void or return can bring a known cost into a balance that never had one.
+// PRODUCTION_OUTPUT: the finished item of a production document can be the first priced inbound.
 export const COST_BACKFILL_SOURCE_TYPES = [
   'GR_LINE',
   'TRANSFER_LINE',
   'GRA_LINE',
   'SALE_LINE',
   'CREDIT_NOTE_LINE',
+  'PRODUCTION_OUTPUT',
   'COST_FILL',
 ] as const
 export type CostBackfillSourceType = (typeof COST_BACKFILL_SOURCE_TYPES)[number]
@@ -62,15 +66,16 @@ export const STOCK_ADJUSTMENT_REASONS = [
   'HILANG',
   'DITEMUKAN',
   'LAINNYA',
+  'KOREKSI_PRODUKSI',
 ] as const
 export type StockAdjustmentReason = (typeof STOCK_ADJUSTMENT_REASONS)[number]
 
 export const STOCK_ADJUSTMENT_DIRECTIONS = ['IN', 'OUT'] as const
 export type StockAdjustmentDirection = (typeof STOCK_ADJUSTMENT_DIRECTIONS)[number]
 
-/** Fixed line direction per reason (BR-STK-042); `null` = chosen per line (`LAINNYA`). */
+/** Fixed line direction per reason (BR-STK-042); `null` = chosen per line (`LAINNYA`, `KOREKSI_PRODUKSI`). */
 export function directionForReason(reason: StockAdjustmentReason): StockAdjustmentDirection | null {
-  if (reason === 'LAINNYA') return null
+  if (reason === 'LAINNYA' || reason === 'KOREKSI_PRODUKSI') return null
   return reason === 'DITEMUKAN' ? 'IN' : 'OUT'
 }
 export const TRANSFER_STATUSES = ['DRAFT', 'SENT', 'RECEIVED', 'CANCELED'] as const

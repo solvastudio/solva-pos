@@ -120,6 +120,17 @@ describe('F&B Master Admin services (tables & modifiers)', () => {
     const linked = await listProductModifierGroups(f.catalogActor, f.menuProductId)
     expect(linked).toHaveLength(1)
     expect(linked[0]?.negativeDeltaWarning).toBe(true)
+    expect(linked[0]?.linkedProductCount).toBe(1)
+    await linkModifierGroupProduct(f.catalogActor, {
+      modifierGroupId: grp.id,
+      productId: f.menu2ProductId,
+    })
+    const sharedView = await listProductModifierGroups(f.catalogActor, f.menuProductId)
+    expect(sharedView[0]?.linkedProductCount).toBe(2)
+    await unlinkModifierGroupProduct(f.catalogActor, {
+      modifierGroupId: grp.id,
+      productId: f.menu2ProductId,
+    })
 
     await unlinkModifierGroupProduct(f.catalogActor, {
       modifierGroupId: grp.id,

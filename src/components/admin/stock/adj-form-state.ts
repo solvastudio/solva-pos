@@ -19,6 +19,7 @@ export interface AdjFormState {
   id: string | null
   outletId: string
   reason: StockAdjustmentReason
+  productionOrderId: string | null
   note: string
   lines: AdjFormLine[]
 }
@@ -27,6 +28,7 @@ export interface AdjDraftInputPayload {
   id?: string
   outletId: string
   reason: StockAdjustmentReason
+  productionOrderId: string | null
   note: string | null
   lines: Array<{
     skuId: string
@@ -62,6 +64,7 @@ export function emptyAdjForm(): AdjFormState {
     id: null,
     outletId: '',
     reason: 'RUSAK',
+    productionOrderId: null,
     note: '',
     lines: [emptyAdjLine()],
   }
@@ -90,6 +93,7 @@ export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
     id: detail.id,
     outletId: detail.outletId,
     reason: detail.reason,
+    productionOrderId: detail.productionOrderId,
     note: detail.note ?? '',
     lines: detail.lines.map((l) => ({
       key: nextKey(),
@@ -97,7 +101,10 @@ export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
       uomId: l.uomId,
       uomCode: l.uomCode,
       qty: l.qty,
-      direction: detail.reason === 'LAINNYA' || l.fromMenuSkuId ? l.direction : '',
+      direction:
+        detail.reason === 'LAINNYA' || detail.reason === 'KOREKSI_PRODUKSI' || l.fromMenuSkuId
+          ? l.direction
+          : '',
       fromMenuSkuId: l.fromMenuSkuId,
       fromMenuPortions: l.fromMenuPortions,
       savedSku: { skuId: l.skuId, skuCode: l.skuCode, productName: l.productName, uomCode: l.uomCode },
@@ -106,10 +113,24 @@ export function fromAdjDetail(detail: AdjDetailView): AdjFormState {
 }
 
 export function setReason(state: AdjFormState, reason: StockAdjustmentReason): AdjFormState {
-  const switching = (state.reason === 'LAINNYA') !== (reason === 'LAINNYA')
+  const isPerLine = (r: StockAdjustmentReason) => r === 'LAINNYA' || r === 'KOREKSI_PRODUKSI'
+  const switching = isPerLine(state.reason) !== isPerLine(reason)
+  const productionOrderId = reason === 'KOREKSI_PRODUKSI' ? state.productionOrderId : null
+  if (reason === 'KOREKSI_PRODUKSI') {
+    const plain = state.lines.filter((l) => !l.fromMenuSkuId)
+    return {
+      ...state,
+      reason,
+      productionOrderId,
+      lines: (plain.length > 0 ? plain : [emptyAdjLine()]).map((l) =>
+        switching ? { ...l, direction: '' } : l,
+      ),
+    }
+  }
   return {
     ...state,
     reason,
+    productionOrderId,
     lines: state.lines.map((l) =>
       l.fromMenuSkuId ? { ...l, direction: 'OUT' } : switching ? { ...l, direction: '' } : l,
     ),
@@ -150,7 +171,10 @@ export function toAdjDraftInput(
       skuId: l.skuId,
       uomId: l.uomId || baseBySku.get(l.skuId) || '',
       qty: l.qty.trim(),
-      direction: state.reason === 'LAINNYA' ? (l.direction || null) : null,
+      direction:
+        state.reason === 'LAINNYA' || state.reason === 'KOREKSI_PRODUKSI'
+          ? (l.direction || null)
+          : null,
       fromMenuSkuId: l.fromMenuSkuId,
       fromMenuPortions: l.fromMenuPortions,
     }))
@@ -158,6 +182,7 @@ export function toAdjDraftInput(
     ...(state.id ? { id: state.id } : {}),
     outletId: state.outletId,
     reason: state.reason,
+    productionOrderId: state.reason === 'KOREKSI_PRODUKSI' ? state.productionOrderId : null,
     note: state.note.trim() || null,
     lines,
   }

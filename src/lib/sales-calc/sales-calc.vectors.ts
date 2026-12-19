@@ -445,6 +445,78 @@ export const SALES_CALC_VECTORS: readonly SalesCalcVector[] = [
       taxAllocs: [2700, 1980, 0],
     },
   },
+  {
+    id: 'V-86',
+    description:
+      'Line discount and PB1 over menu price plus modifier delta: unit price 35,000 + 5,000 = 40,000, qty 2, 10% line discount',
+    input: {
+      lines: [
+        {
+          lineNo: 1,
+          skuId: 'sku-nasgor',
+          uomId: 'uom-porsi',
+          qty: parseQty('2'),
+          unitPrice: toMoney(40000),
+          taxable: true,
+          discount: { kind: 'PERCENT', percent: '10.0000' },
+        },
+      ],
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PB1',
+        taxRate: '10.0000',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: false,
+      },
+    },
+    expected: {
+      grossTotal: toMoney(80000),
+      lineDiscountTotal: toMoney(8000),
+      netSubtotal: toMoney(72000),
+      taxAmount: toMoney(7200),
+      grandTotal: toMoney(79200),
+      lineGrosses: [80000],
+      lineDiscounts: [8000],
+      taxAllocs: [7200],
+    },
+  },
+  {
+    id: 'V-87',
+    description:
+      'Option quantity: unit price 30,000 + 3,000 x 2 = 36,000, qty 2, 10% line discount, PB1 10% exclusive',
+    input: {
+      lines: [
+        {
+          lineNo: 1,
+          skuId: 'sku-nasgor',
+          uomId: 'uom-porsi',
+          qty: parseQty('2'),
+          unitPrice: toMoney(36000),
+          taxable: true,
+          discount: { kind: 'PERCENT', percent: '10.0000' },
+        },
+      ],
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'PB1',
+        taxRate: '10.0000',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: false,
+      },
+    },
+    expected: {
+      grossTotal: toMoney(72000),
+      lineDiscountTotal: toMoney(7200),
+      netSubtotal: toMoney(64800),
+      taxAmount: toMoney(6480),
+      grandTotal: toMoney(71280),
+      lineGrosses: [72000],
+      lineDiscounts: [7200],
+      taxAllocs: [6480],
+    },
+  },
 ]
 
 export const SPLIT_CALC_VECTORS: readonly SplitCalcVector[] = [

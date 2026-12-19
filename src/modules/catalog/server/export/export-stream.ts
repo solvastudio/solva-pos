@@ -1,5 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { appendAudit } from '~/modules/audit/public'
+import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { CSV_IMPORT_MAX_DATA_ROWS } from '../../domain/csv-columns'
@@ -37,6 +38,8 @@ export async function prepareCatalogExport(
   return withTenantReadOnly(
     actor.tenantId,
     async (tx) => {
+      // Recipes exist only for tenants that allow F&B (BR-CAT-060).
+      if (req.kind === 'recipe') await assertTenantAllowsFnb(tx, actor.tenantId)
       const categories = await listCategories(tx, actor.tenantId)
       const uoms = await listUoms(tx, actor.tenantId)
       const allOutlets = await listMatrixOutlets(tx, actor.tenantId)

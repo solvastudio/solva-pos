@@ -34,6 +34,7 @@ import {
   type UpdateProductInput,
   type VariantAttributeInput,
 } from '../shared'
+import { assertSkusNotUsedAsIngredient } from './ingredient-guard'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -635,8 +636,11 @@ export async function updateProduct(
       const codeChanged = parsed.code !== undefined && parsed.code !== existing.code
       const typeMayChange =
         parsed.productType !== undefined && parsed.productType !== existing.productType
+      const deactivates = parsed.isActive === false && existing.isActive
       const productSkus =
-        codeChanged || typeMayChange ? await listSkusByProduct(tx, actor.tenantId, existing.id) : []
+        codeChanged || typeMayChange || deactivates
+          ? await listSkusByProduct(tx, actor.tenantId, existing.id)
+          : []
       const skuRenames = codeChanged ? planSkuCodeRenames(existing, parsed, productSkus) : []
       const skuById = new Map(productSkus.map((s) => [s.id, s]))
       const beforeSkuAudits = new Map(
@@ -654,6 +658,13 @@ export async function updateProduct(
         parsed.productType !== undefined && parsed.productType !== existing.productType
       if (typeChanged) {
         await assertProductTypeChange(tx, actor.tenantId, existing, finalType, productSkus)
+      }
+      if (deactivates) {
+        await assertSkusNotUsedAsIngredient(
+          tx,
+          actor.tenantId,
+          productSkus.map((s) => s.id),
+        )
       }
 
       if (

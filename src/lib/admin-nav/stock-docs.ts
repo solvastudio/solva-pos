@@ -9,6 +9,8 @@ export const STOCK_DOC_TYPES = [
   { id: 'stock-adjustments', access: 'stockAdjustments', labelKey: 'admin.stock.tabStockAdjustments' },
   { id: 'transfers', access: 'stockTransfers', labelKey: 'admin.stock.tabTransfers' },
   { id: 'stocktakes', access: 'stockStocktakes', labelKey: 'admin.stock.tabStocktakes' },
+  { id: 'production-orders', access: 'stockProductionOrders', labelKey: 'admin.stock.tabProductionOrders' },
+  { id: 'production-boms', access: 'stockProductionBoms', labelKey: 'admin.stock.tabProductionBoms' },
   { id: 'suppliers', access: 'stockSuppliers', labelKey: 'admin.stock.tabSuppliers' },
 ] as const satisfies ReadonlyArray<{ id: string; access: AdminAccessId; labelKey: string }>
 

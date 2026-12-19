@@ -19,6 +19,25 @@ describe('adj-form-state', () => {
     expect(toAdjDraftInput(state, SKUS).lines[0]?.direction).toBeNull()
   })
 
+  it('keeps the production order only for KOREKSI_PRODUKSI, which drops menu lines', () => {
+    let state = addMenuLines(emptyAdjForm(), 'menu-1', '1', [{ skuId: 'ing-1', uomId: 'uom-g', uomCode: 'g', qty: '40' }])
+    state = setReason(state, 'KOREKSI_PRODUKSI')
+    expect(state.lines).toHaveLength(1)
+    expect(state.lines[0]).toMatchObject({ skuId: '', direction: '' })
+
+    state.productionOrderId = 'po-1'
+    state.lines[0]!.skuId = 'sku-1'
+    state.lines[0]!.qty = '2'
+    state.lines[0]!.direction = 'IN'
+    const input = toAdjDraftInput(state, SKUS)
+    expect(input.productionOrderId).toBe('po-1')
+    expect(input.lines[0]?.direction).toBe('IN')
+
+    state = setReason(state, 'DITEMUKAN')
+    expect(state.productionOrderId).toBeNull()
+    expect(toAdjDraftInput(state, SKUS).productionOrderId).toBeNull()
+  })
+
   it('adds menu waste lines with fromMenuSkuId and OUT direction', () => {
     const state = addMenuLines(emptyAdjForm(), 'menu-1', '2', [
       { skuId: 'ing-1', uomId: 'uom-g', uomCode: 'g', qty: '40' },
@@ -43,6 +62,8 @@ describe('adj-form-state', () => {
       outletId: 'out-1',
       businessDate: '2026-12-01',
       reason: 'RUSAK',
+      productionOrderId: null,
+      productionDocNo: null,
       note: 'catatan',
       totalValueDelta: null,
       lines: [

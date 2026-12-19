@@ -213,6 +213,27 @@ export function createContoh1Sample(): {
 }
 
 describe('pos/printing/receipt-builder', () => {
+  it('prints modifier options under their line, with a count above one', () => {
+    const sample = createContoh1Sample()
+    sample.lines[0]!.modifiers = [{ name: 'Extra Shot', qty: 2 }, { name: 'Less Sugar', qty: 1 }]
+    const text = renderReceiptDocText(
+      buildReceipt({
+        kind: 'RECEIPT',
+        sale: sample.sale,
+        lines: sample.lines,
+        payments: sample.payments,
+        outlet: sample.outlet,
+        receiptSetting: sample.receiptSetting,
+        cashierName: 'Dewi',
+        locale: 'id-ID',
+        columns: 32,
+      }),
+      32,
+    )
+    expect(text).toContain(' + 2x Extra Shot')
+    expect(text).toContain(' + Less Sugar')
+  })
+
   it('matches Contoh 1 (V-04 BR-PRN-007) golden 32-column text output exactly', () => {
     const sample = createContoh1Sample()
     const doc = buildReceipt({

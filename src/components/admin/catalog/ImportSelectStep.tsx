@@ -25,6 +25,7 @@ function formatFileSize(bytes: number): string {
 export interface ImportSelectStepProps {
   canImportCatalog: boolean
   canExport: boolean
+  allowFnb: boolean
   kind: ImportKind
   setKind: (kind: ImportKind) => void
   mode: ImportMode | null
@@ -55,6 +56,7 @@ export interface ImportSelectStepProps {
 export function ImportSelectStep({
   canImportCatalog,
   canExport,
+  allowFnb,
   kind,
   setKind,
   mode,
@@ -104,6 +106,7 @@ export function ImportSelectStep({
                     ? [
                         { value: 'catalog', label: t('admin.import.kindCatalog') },
                         { value: 'uom', label: t('admin.import.kindUom') },
+                        ...(allowFnb ? [{ value: 'recipe', label: t('admin.import.kindRecipe') }] : []),
                       ]
                     : []),
                   { value: 'price', label: t('admin.import.kindPrice') },
@@ -155,6 +158,9 @@ export function ImportSelectStep({
             {modeError ? <FieldError>{modeError}</FieldError> : null}
             {kind === 'catalog' && mode === 'add' ? (
               <p className="text-caption text-ink-soft">{t('admin.import.autoCodeGuide')}</p>
+            ) : null}
+            {kind === 'recipe' ? (
+              <p className="text-caption text-ink-soft">{t('admin.import.recipeGuide')}</p>
             ) : null}
           </div>
         ) : (

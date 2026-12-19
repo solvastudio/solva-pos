@@ -1,8 +1,9 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
-import { rangeBounds, type EffectiveReportRange } from '~/lib/contracts/report-range'
+import { rangeBounds, summarizeRanges, type EffectiveReportRange } from '~/lib/contracts/report-range'
 import { toCsv } from '~/lib/format/csv'
 import { addMoney, toMoney, ZERO } from '~/lib/kernel'
+import { estimateOptionCostsForPairs } from '~/modules/catalog/public'
 import { withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { nowIsoFrom } from '~/server/service-deps'
@@ -12,6 +13,7 @@ import {
   type DashboardDailyPoint,
   type DashboardReportResult,
   type OpsReportResult,
+  type OptionSalesReportResult,
   type PurchaseSummaryRequest,
   type PurchaseSummaryResult,
   type ReportCsvExportResult,
@@ -25,6 +27,8 @@ import { querySalesReport } from './r01-sales.repo'
 import { queryShiftReport } from './r03-shifts.repo'
 import { queryDashboardAttentionCounts, queryOpsReport } from './r04-ops.repo'
 import { queryPurchaseSummary } from './r05-purchases.repo'
+import { foldOptionSales } from './r06-options-fold'
+import { queryOptionGroups } from './r06-options.repo'
 import { resolveOutletRanges } from './report-range.service'
 import { withReportSlot } from './report-slot'
 
@@ -107,6 +111,51 @@ export async function getSalesReport(
         cashierId: filter.cashierId ?? null,
         registerId: filter.registerId ?? null,
       })
+    }),
+  )
+}
+
+export async function getOptionSalesReport(
+  actor: ReportActorContext,
+  filterInput: ReportFilterInput,
+  deps?: ReportDeps,
+): Promise<OptionSalesReportResult> {
+  const filter = parseReportFilterOrThrow(filterInput)
+  const costVisible = hasReportPermission(actor, 'inventory.view_cost')
+  return withReportSlot(actor.tenantId, () =>
+    withTenantReadOnly(actor.tenantId, async (tx) => {
+      await tx.execute(sql.raw(`SET LOCAL statement_timeout = '15s'`))
+      const outletIds = await resolveScopedOutletIds(tx, actor, filter.outletIds)
+      const ranges = await resolveOutletRanges(tx, actor.tenantId, outletIds, filter, nowIsoFrom(deps))
+      const range = summarizeRanges(ranges)
+      const { groups, tooBroad } = await queryOptionGroups(tx, {
+        tenantId: actor.tenantId,
+        outletIds,
+        ranges,
+      })
+      if (tooBroad) {
+        return {
+          range,
+          rows: [],
+          totals: { priceDeltaTotal: 0, costTotal: null, marginTotal: null },
+          costVisible,
+          truncated: false,
+          tooBroad: true,
+        }
+      }
+      const costs = costVisible
+        ? await estimateOptionCostsForPairs(
+            tx,
+            actor.tenantId,
+            groups.flatMap((g) =>
+              g.modifierId !== null && g.skuId !== null
+                ? [{ modifierId: g.modifierId, menuSkuId: g.skuId }]
+                : [],
+            ),
+          )
+        : null
+      const folded = foldOptionSales(groups, costs)
+      return { range, ...folded, costVisible, tooBroad: false }
     }),
   )
 }
@@ -294,6 +343,26 @@ export async function exportReportCsv(
         returns: (r) => r.returns,
         net_sales: (r) => r.netSales,
         void_count: (r) => r.voidCount,
+      }),
+      rowCount: res.rows.length,
+    }
+  }
+
+  if (kind === 'sales-options') {
+    const res = await getOptionSalesReport(actor, filter, deps)
+    return {
+      filename: csvFilename('solva-sales-options', res.range),
+      csv: columnsCsv(res.rows, {
+        option_name: (r) => r.optionName,
+        option_qty: (r) => r.optionQty,
+        line_count: (r) => r.lineCount,
+        price_delta_total: (r) => r.priceDeltaTotal,
+        ...(res.costVisible
+          ? {
+              estimated_cost_total: (r: (typeof res.rows)[number]) => r.costTotal,
+              estimated_margin_total: (r: (typeof res.rows)[number]) => r.marginTotal,
+            }
+          : {}),
       }),
       rowCount: res.rows.length,
     }

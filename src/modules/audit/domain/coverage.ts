@@ -22,6 +22,7 @@ export const AUDIT_COVERAGE: Readonly<Record<string, AuditCoverage>> = {
   modifier_group: { kind: 'semantic', actions: ['modifier.changed'] },
   modifier_group_product: { kind: 'semantic', actions: ['modifier.changed'] },
   modifier: { kind: 'semantic', actions: ['modifier.changed'] },
+  modifier_outlet_block: { kind: 'semantic', actions: ['modifier.changed'] },
   tenant: {
     kind: 'semantic',
     actions: [

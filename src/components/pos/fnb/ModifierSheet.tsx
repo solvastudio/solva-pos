@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import type { BillItemModifierInput } from '~/lib/contracts'
 import { Button } from '~/components/ui/Button'
+import { Minus, Plus } from '~/components/ui/icons'
 import { Dialog } from '~/components/ui/Dialog'
 import { Field } from '~/components/ui/Field'
 import { Input } from '~/components/ui/Input'
@@ -34,19 +35,44 @@ function formatDeltaLabel(delta: number, locale: 'id-ID' | 'en-US'): string {
   return delta > 0 ? `+${abs}` : `-${abs}`
 }
 
+/** Minimum number of options the cashier must pick: the rule capped by what is actually available (BR-FNB-016). */
+export function effectiveMinSelect(minSelect: number, activeOptionCount: number): number {
+  return Math.min(minSelect, activeOptionCount)
+}
+
+/** How many times the cashier may pick an option: always 1 in a SINGLE group (BR-FNB-021). */
+export function optionMaxQty(group: ModifierGroupRecord, mod: ModifierRecord): number {
+  if (group.selection_type === 'SINGLE') return 1
+  return Math.max(1, mod.max_qty ?? 1)
+}
+
+/** Sum of the selected quantities of a group's options. */
+function groupTotalQty(
+  options: readonly ModifierRecord[],
+  selectedByModId: ReadonlyMap<string, number>,
+): number {
+  let total = 0
+  for (const opt of options) total += selectedByModId.get(opt.id) ?? 0
+  return total
+}
+
 export function validateModifierSelections(
   groups: readonly ProductModifierGroupWithOptions[],
   selectedByModId: ReadonlyMap<string, number>,
 ): boolean {
   for (const { group, options } of groups) {
-    let count = 0
+    const total = groupTotalQty(options, selectedByModId)
+    // Selectable capacity: SINGLE offers one pick, MULTI the sum of the options' max quantities.
+    const capacity =
+      group.selection_type === 'SINGLE'
+        ? options.length
+        : options.reduce((sum, opt) => sum + optionMaxQty(group, opt), 0)
+    if (total < effectiveMinSelect(group.min_select, capacity)) return false
+    if (group.selection_type === 'SINGLE' && total > 1) return false
+    if (group.max_select !== null && total > group.max_select) return false
     for (const opt of options) {
-      if ((selectedByModId.get(opt.id) ?? 0) > 0) count += 1
+      if ((selectedByModId.get(opt.id) ?? 0) > optionMaxQty(group, opt)) return false
     }
-    const minReq = group.min_select
-    if (count < minReq) return false
-    if (group.selection_type === 'SINGLE' && count > 1) return false
-    if (group.max_select !== null && count > group.max_select) return false
   }
   return true
 }
@@ -78,6 +104,14 @@ export function ModifierSheet({
     const next = new Map<string, number>()
     for (const m of initialSelected) {
       next.set(m.modifier_id, m.qty)
+    }
+    // A new item starts from each SINGLE group's default option; editing keeps the saved choice (BR-FNB-020).
+    if (mode === 'ADD' && initialSelected.length === 0) {
+      for (const entry of groups) {
+        if (entry.group.selection_type !== 'SINGLE') continue
+        const def = entry.options.find((opt) => opt.is_default === true)
+        if (def) next.set(def.id, 1)
+      }
     }
     setSelected(next)
     setQtyInput(initialQty)
@@ -124,26 +158,44 @@ export function ModifierSheet({
     setSelected((prev) => {
       const next = new Map(prev)
       if (groupEntry.group.selection_type === 'SINGLE') {
+        const wasSelected = (prev.get(mod.id) ?? 0) > 0
         for (const opt of groupEntry.options) {
           next.delete(opt.id)
         }
+        // An optional single-choice group can be emptied again by tapping the chosen option (BR-FNB-014).
+        const optional =
+          effectiveMinSelect(groupEntry.group.min_select, groupEntry.options.length) === 0
+        if (wasSelected && optional) return next
         next.set(mod.id, 1)
         return next
       }
 
-      const cur = next.get(mod.id) ?? 0
-      if (cur > 0) {
+      if ((next.get(mod.id) ?? 0) > 0) {
         next.delete(mod.id)
         return next
       }
-      let currentCount = 0
-      for (const opt of groupEntry.options) {
-        if ((next.get(opt.id) ?? 0) > 0) currentCount += 1
-      }
-      if (groupEntry.group.max_select !== null && currentCount >= groupEntry.group.max_select) {
-        return next
-      }
+      const max = groupEntry.group.max_select
+      if (max !== null && groupTotalQty(groupEntry.options, next) + 1 > max) return next
       next.set(mod.id, 1)
+      return next
+    })
+  }
+
+  /** Steps the quantity of a selected MULTI option by +1/-1 within its max quantity and the group limit. */
+  function changeOptionQty(
+    groupEntry: ProductModifierGroupWithOptions,
+    mod: ModifierRecord,
+    delta: 1 | -1,
+  ) {
+    setSelected((prev) => {
+      const cur = prev.get(mod.id) ?? 0
+      if (cur <= 0) return prev
+      const target = cur + delta
+      if (target < 1 || target > optionMaxQty(groupEntry.group, mod)) return prev
+      const max = groupEntry.group.max_select
+      if (delta === 1 && max !== null && groupTotalQty(groupEntry.options, prev) + 1 > max) return prev
+      const next = new Map(prev)
+      next.set(mod.id, target)
       return next
     })
   }
@@ -164,7 +216,7 @@ export function ModifierSheet({
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         <div className="flex max-h-80 flex-col gap-4 overflow-y-auto pr-1">
           {groups.map((entry) => {
-            const minReq = entry.group.min_select
+            const minReq = effectiveMinSelect(entry.group.min_select, entry.options.length)
             return (
               <fieldset key={entry.group.id} className="flex flex-col gap-2">
                 <legend className="flex items-center gap-2 text-label font-semibold text-ink">
@@ -179,32 +231,72 @@ export function ModifierSheet({
                       {t('pos.bill.modifierMaxHint', { max: entry.group.max_select })}
                     </span>
                   ) : null}
+                  {entry.group.selection_type === 'SINGLE' && minReq === 0 ? (
+                    <span className="text-caption font-normal text-ink-soft">
+                      {t('pos.bill.modifierTapAgainHint')}
+                    </span>
+                  ) : null}
                 </legend>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {entry.options.map((mod) => {
-                    const checked = (selected.get(mod.id) ?? 0) > 0
+                    const qty = selected.get(mod.id) ?? 0
+                    const checked = qty > 0
                     const deltaTxt = formatDeltaLabel(mod.price_delta, locale)
+                    const maxQty = optionMaxQty(entry.group, mod)
+                    const isSingle = entry.group.selection_type === 'SINGLE'
                     return (
-                      <label
+                      <div
                         key={mod.id}
-                        className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-card border border-line bg-surface px-3 py-2 text-body-sm hover:border-action has-[:checked]:border-action has-[:checked]:bg-primary-50"
+                        className="flex min-h-11 items-center gap-2 rounded-card border border-line bg-surface px-3 py-2 text-body-sm hover:border-action has-[:checked]:border-action has-[:checked]:bg-primary-50"
                       >
-                        <span className="flex items-center gap-2">
-                          <input
-                            type={entry.group.selection_type === 'SINGLE' ? 'radio' : 'checkbox'}
-                            name={`mod-group-${entry.group.id}`}
-                            checked={checked}
-                            onChange={() => toggleOption(entry, mod)}
-                            className="size-4 accent-action"
-                          />
-                          <span className="font-medium text-ink">{mod.name}</span>
-                        </span>
-                        {deltaTxt ? (
-                          <span className="font-mono text-caption text-ink-soft tabular-nums">
-                            {deltaTxt}
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2">
+                          <span className="flex items-center gap-2">
+                            <input
+                              type={isSingle ? 'radio' : 'checkbox'}
+                              name={`mod-group-${entry.group.id}`}
+                              checked={checked}
+                              onChange={isSingle ? () => undefined : () => toggleOption(entry, mod)}
+                              onClick={isSingle ? () => toggleOption(entry, mod) : undefined}
+                              className="size-4 accent-action"
+                            />
+                            <span className="font-medium text-ink">{mod.name}</span>
                           </span>
+                          {deltaTxt ? (
+                            <span className="font-mono text-caption text-ink-soft tabular-nums">
+                              {deltaTxt}
+                            </span>
+                          ) : null}
+                        </label>
+                        {!isSingle && maxQty > 1 && checked ? (
+                          <div
+                            role="group"
+                            aria-label={t('pos.bill.modifierQtyGroup', { name: mod.name })}
+                            className="flex items-center gap-1"
+                          >
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-label={t('pos.bill.modifierQtyDecrease', { name: mod.name })}
+                              disabled={qty <= 1}
+                              onClick={() => changeOptionQty(entry, mod, -1)}
+                            >
+                              <Minus className="size-4" aria-hidden="true" />
+                            </Button>
+                            <span className="min-w-6 text-center font-mono tabular-nums text-ink">{qty}</span>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              aria-label={t('pos.bill.modifierQtyIncrease', { name: mod.name })}
+                              disabled={qty >= maxQty}
+                              onClick={() => changeOptionQty(entry, mod, 1)}
+                            >
+                              <Plus className="size-4" aria-hidden="true" />
+                            </Button>
+                          </div>
                         ) : null}
-                      </label>
+                      </div>
                     )
                   })}
                 </div>

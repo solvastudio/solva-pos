@@ -49,14 +49,25 @@ export function registerRecipeCostReaderPort(port: RecipeCostReaderPort | null):
   costReaderPort = port
 }
 
+/** Average unit cost per ingredient SKU; empty when no cost reader is registered (BR-HPP-022 gating is the caller's job). */
+export async function readIngredientUnitCosts(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (!costReaderPort || skuIds.length === 0) return new Map()
+  return costReaderPort(tx, tenantId, [...new Set(skuIds)])
+}
+
 async function buildMenuRecipeResult(
   tx: TenantTx,
   tenantId: string,
   menuSkuId: string,
   rows: readonly RecipeItemDetailRow[],
+  canViewCost: boolean,
 ): Promise<MenuRecipeResult> {
   const unitCosts =
-    costReaderPort && rows.length > 0
+    canViewCost && costReaderPort && rows.length > 0
       ? await costReaderPort(
           tx,
           tenantId,
@@ -64,7 +75,7 @@ async function buildMenuRecipeResult(
         )
       : new Map<string, number>()
 
-  let totalCost: number | null = rows.length > 0 ? 0 : null
+  let totalCost: number | null = canViewCost && rows.length > 0 ? 0 : null
   const warnings: MenuRecipeResult['warnings'] = []
   const items: RecipeItemView[] = rows.map((r) => {
     const unitCost = unitCosts.get(r.ingredientSkuId) ?? null
@@ -101,6 +112,7 @@ async function buildMenuRecipeResult(
     menuSkuId,
     items,
     estimatedTotalCost: totalCost,
+    costVisible: canViewCost,
     warnings,
   }
 }
@@ -120,17 +132,18 @@ export async function getRecipeForMenuSku(
       throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
     }
     const rows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [menuSkuId])
-    return buildMenuRecipeResult(tx, actor.tenantId, menuSkuId, rows)
+    return buildMenuRecipeResult(tx, actor.tenantId, menuSkuId, rows, actor.permissions.has('inventory.view_cost'))
   })
 }
 
 /** Replaces the recipe of one menu SKU and audits it, inside the caller's transaction. */
-async function replaceRecipe(
+export async function replaceRecipeInTx(
   tx: TenantTx,
   actor: CatalogActor,
   parsed: SaveRecipeInput,
   nowIso: string,
   deps?: CatalogServiceDeps,
+  audit?: { channel?: 'IMPORT' },
 ): Promise<void> {
   const menuMeta = await findMenuSkuMeta(tx, actor.tenantId, parsed.menuSkuId)
   if (!menuMeta) {
@@ -192,7 +205,7 @@ async function replaceRecipe(
 
   await appendAudit(
     tx,
-    recipeAuditEntry(actor, parsed.menuSkuId, beforeRows, normalizedToInsert, nowIso),
+    recipeAuditEntry(actor, parsed.menuSkuId, beforeRows, normalizedToInsert, nowIso, audit?.channel),
     { newId: () => newIdFrom(deps), nowIso: () => nowIso },
   )
 }
@@ -203,6 +216,7 @@ function recipeAuditEntry(
   before: readonly { ingredientSkuId: string; qty: string }[],
   after: readonly { ingredientSkuId: string; qty: string }[],
   nowIso: string,
+  channel?: 'IMPORT',
 ) {
   const snapshot = (rows: typeof before) => ({
     items: rows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
@@ -215,6 +229,7 @@ function recipeAuditEntry(
     beforeData: snapshot(before),
     afterData: snapshot(after),
     occurredAt: nowIso,
+    ...(channel ? { channel } : {}),
   }
 }
 
@@ -228,9 +243,9 @@ export async function saveRecipe(
   const nowIso = nowIsoFrom(deps)
 
   return withTenant(actor.tenantId, async (tx) => {
-    await replaceRecipe(tx, actor, parsed, nowIso, deps)
+    await replaceRecipeInTx(tx, actor, parsed, nowIso, deps)
     const afterRows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [parsed.menuSkuId])
-    return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows)
+    return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows, actor.permissions.has('inventory.view_cost'))
   })
 }
 

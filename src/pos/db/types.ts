@@ -784,6 +784,16 @@ export interface ModifierRecord extends IdRecord {
   price_delta: number
   is_active: boolean
   sort_order: number
+  /** Pre-selected option of a SINGLE group (BR-FNB-020); absent on rows pulled before v7. */
+  is_default?: boolean
+  /** Highest quantity the cashier may pick (BR-FNB-021); absent on rows pulled before v7. */
+  max_qty?: number
+  deleted_at?: string | null
+}
+
+export interface ModifierOutletBlockRecord extends IdRecord {
+  outlet_id: string
+  modifier_id: string
   deleted_at?: string | null
 }
 

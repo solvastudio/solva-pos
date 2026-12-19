@@ -24,6 +24,9 @@ export {
   type OpsReportSections,
   type OpsSelisihHitungRow,
   type OpsStaleHargaRow,
+  type OptionSalesReportResult,
+  type OptionSalesRow,
+  type OptionSalesTotals,
   type PaymentMethodBreakdownItem,
   type PurchaseSummaryGroupBy,
   type PurchaseSummaryRequest,
@@ -48,7 +51,7 @@ export {
   type OutletDateRange,
 } from '~/lib/contracts/report-range'
 
-export type ReportExportKind = 'sales' | 'shifts' | 'operations'
+export type ReportExportKind = 'sales' | 'sales-options' | 'shifts' | 'operations'
 
 export interface ReportCsvExportResult {
   readonly filename: string

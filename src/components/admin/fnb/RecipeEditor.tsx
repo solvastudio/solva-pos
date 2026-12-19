@@ -25,6 +25,7 @@ import { formatMoney, toMoney } from '~/lib/kernel'
 import type { AdminProductDetail, SkuPickerOption } from '~/modules/catalog/shared'
 import { recipeForSkuQueryOptions } from '~/queries/catalog.queries'
 import { qk } from '~/queries/keys'
+import { SkuModifierOverrides } from './SkuModifierOverrides'
 import { isRecipeDraftDirty } from './recipe-draft'
 
 interface DraftRecipeRow {
@@ -201,6 +202,7 @@ export function RecipeEditor({
     return null
   }
 
+  const costVisible = recipe?.costVisible ?? false
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -306,11 +308,13 @@ export function RecipeEditor({
                 <div className="text-body text-ink-soft md:col-span-1">
                   {meta?.uomCode ?? '—'}
                 </div>
-                <div className="text-right font-mono text-body-sm text-ink-soft md:col-span-2">
-                  {savedLine && savedLine.estimatedLineCost !== null
-                    ? formatMoney(toMoney(savedLine.estimatedLineCost), locale)
-                    : '—'}
-                </div>
+                {costVisible ? (
+                  <div className="text-right font-mono text-body-sm text-ink-soft md:col-span-2">
+                    {savedLine && savedLine.estimatedLineCost !== null
+                      ? formatMoney(toMoney(savedLine.estimatedLineCost), locale)
+                      : '—'}
+                  </div>
+                ) : null}
                 <div className="flex justify-end md:col-span-1">
                   {effectiveCanEdit ? (
                     <Button
@@ -332,14 +336,14 @@ export function RecipeEditor({
 
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
         <div className="text-body text-ink-soft">
-          {recipe && recipe.estimatedTotalCost !== null ? (
+          {costVisible && recipe && recipe.estimatedTotalCost !== null ? (
             <span className="inline-flex items-center gap-1.5">
               <span>{t('admin.recipe.estTotalCostLabel')}</span>
               <strong className="font-mono text-ink">
                 {formatMoney(toMoney(recipe.estimatedTotalCost), locale)}
               </strong>
             </span>
-          ) : recipe && recipe.items.length > 0 ? (
+          ) : costVisible && recipe && recipe.items.length > 0 ? (
             <span>{t('admin.recipe.estCostIncomplete')}</span>
           ) : null}
         </div>
@@ -364,6 +368,10 @@ export function RecipeEditor({
           </Button>
         ) : null}
       </div>
+
+      {mode !== 'dormant' && detail.product.productType === 'MENU_FNB' ? (
+        <SkuModifierOverrides tenantSlug={tenantSlug} menuSkuId={selectedSkuId} canEdit={effectiveCanEdit} />
+      ) : null}
 
       <Dialog
         open={confirmDeleteDormant}

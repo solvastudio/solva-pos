@@ -12,6 +12,7 @@ import {
 import {
   listModifierGroupsFn,
   listProductModifierGroupsFn,
+  listSkuModifierOptionsFn,
 } from '~/functions/catalog/modifier.fn'
 import {
   getRecipeForMenuSkuFn,
@@ -100,5 +101,12 @@ export function recipeForSkuQueryOptions(tenantSlug: string, menuSkuId: string) 
   return queryOptions({
     queryKey: qk.recipeForSku(tenantSlug, menuSkuId),
     queryFn: () => getRecipeForMenuSkuFn({ data: { menuSkuId } }),
+  })
+}
+
+export function skuModifierOptionsQueryOptions(tenantSlug: string, menuSkuId: string) {
+  return queryOptions({
+    queryKey: qk.skuModifierOptions(tenantSlug, menuSkuId),
+    queryFn: () => listSkuModifierOptionsFn({ data: { menuSkuId } }),
   })
 }

@@ -168,6 +168,8 @@ export interface EffectiveModifierIngredient {
   readonly ingredientSkuId: string
   readonly adjustType: ModifierAdjustType
   readonly qty: Qty | string | null
+  /** Replacement ingredient of a REPLACE adjustment (BR-RCP-009); `ingredientSkuId` is then the replaced one. */
+  readonly replacementSkuId?: string | null
   /** Number of times this modifier choice was selected per 1 unit of menu line (default 1). */
   readonly modifierQty?: number
 }
@@ -178,9 +180,12 @@ export interface EffectiveIngredient {
 }
 
 /**
- * Pure BR-RCP-004 effective ingredient computation per sale/recipe line:
- * `max(0, qty_recipe + sum(ADD) - sum(REDUCE))` (or 0 if any REMOVE exists) * portions,
- * ordered deterministically by `ingredientSkuId` ASC, omitting zero totals.
+ * Pure BR-RCP-004 effective ingredient computation per sale/recipe line.
+ * Per ingredient and per portion: with a REMOVE present the consumption is the sum of ADD amounts
+ * (the recipe amount and REDUCE are ignored); otherwise `max(0, recipe + sum(ADD) - sum(REDUCE))`.
+ * REPLACE counts as REMOVE of the replaced ingredient plus ADD of the replacement.
+ * The result is multiplied by the portions, rounded half-up to scale 4, ordered deterministically by
+ * `ingredientSkuId` ASC, and zero totals are omitted. The outcome never depends on modifier order.
  */
 export function effectiveIngredients(
   recipe: readonly RecipeBaseIngredient[],
@@ -218,6 +223,17 @@ export function effectiveIngredients(
   }
 
   for (const mod of modifiers) {
+    if (mod.adjustType === 'REPLACE') {
+      // REPLACE = REMOVE of the source + ADD of the replacement (BR-RCP-009).
+      getSlot(mod.ingredientSkuId).removed = true
+      if (mod.qty === null || !mod.replacementSkuId) continue
+      const q = typeof mod.qty === 'string' ? parseQty(mod.qty) : mod.qty
+      const mult = mod.modifierQty ?? 1
+      if (mult <= 0) continue
+      const target = getSlot(mod.replacementSkuId)
+      target.add = target.add.plus(qtyToDecimal(q).times(mult))
+      continue
+    }
     const slot = getSlot(mod.ingredientSkuId)
     if (mod.adjustType === 'REMOVE') {
       slot.removed = true
@@ -240,9 +256,9 @@ export function effectiveIngredients(
 
   for (const ingredientSkuId of sortedIds) {
     const slot = acc.get(ingredientSkuId)!
-    if (slot.removed) continue
 
-    const perPortion = slot.base.plus(slot.add).minus(slot.reduce)
+    // REMOVE drops the recipe amount (and makes REDUCE moot) but keeps additions from other options.
+    const perPortion = slot.removed ? slot.add : slot.base.plus(slot.add).minus(slot.reduce)
     if (perPortion.lte(0)) continue
 
     const total = perPortion.times(portionDec).toDecimalPlaces(4, D.ROUND_HALF_UP)

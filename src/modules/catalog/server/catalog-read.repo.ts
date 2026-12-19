@@ -7,7 +7,13 @@ import { resolvePrice, type PriceEntryLike, type PriceResolution } from '../doma
 import type { AvailabilityStatus, ProductType } from '../shared'
 import { chunkArray } from './chunk'
 import { itemOutletAvailability, priceEntry, product, sku, uom } from './schema'
-import { modifier, modifierIngredient, recipeItem } from './schema-fnb'
+import {
+  modifier,
+  modifierIngredient,
+  modifierSkuOverride,
+  modifierSkuOverrideItem,
+  recipeItem,
+} from './schema-fnb'
 
 export async function getProductSkuState(
   tx: TenantTx,
@@ -416,10 +422,25 @@ export async function getModifierIngredients(
   tx: TenantTx,
   tenantId: string,
   modifierIds: readonly string[],
-): Promise<Map<string, Array<{ ingredientSkuId: string; adjustType: ModifierAdjustType; qty: string | null }>>> {
+): Promise<
+  Map<
+    string,
+    Array<{
+      ingredientSkuId: string
+      adjustType: ModifierAdjustType
+      qty: string | null
+      replacementSkuId: string | null
+    }>
+  >
+> {
   const out = new Map<
     string,
-    Array<{ ingredientSkuId: string; adjustType: ModifierAdjustType; qty: string | null }>
+    Array<{
+      ingredientSkuId: string
+      adjustType: ModifierAdjustType
+      qty: string | null
+      replacementSkuId: string | null
+    }>
   >()
   const uniqueIds = [...new Set(modifierIds)]
   if (uniqueIds.length === 0) return out
@@ -429,6 +450,7 @@ export async function getModifierIngredients(
       ingredientSkuId: modifierIngredient.ingredientSkuId,
       adjustType: modifierIngredient.adjustType,
       qty: modifierIngredient.qty,
+      replacementSkuId: modifierIngredient.replacementSkuId,
     })
     .from(modifierIngredient)
     .where(
@@ -448,6 +470,86 @@ export async function getModifierIngredients(
       ingredientSkuId: r.ingredientSkuId,
       adjustType: r.adjustType as ModifierAdjustType,
       qty: r.qty,
+      replacementSkuId: r.replacementSkuId,
+    })
+  }
+  return out
+}
+
+export type ModifierIngredientAdjustment = {
+  ingredientSkuId: string
+  adjustType: ModifierAdjustType
+  qty: string | null
+  replacementSkuId: string | null
+}
+
+/**
+ * Per-SKU option overrides (BR-RCP-010) for the given menu SKUs and options.
+ * Result: menuSkuId -> modifierId -> ingredient list. A present key with an empty list means the SKU
+ * has an override that consumes nothing; an absent key means the SKU follows the option's default list.
+ */
+export async function getModifierSkuOverrides(
+  tx: TenantTx,
+  tenantId: string,
+  menuSkuIds: readonly string[],
+  modifierIds: readonly string[],
+): Promise<Map<string, Map<string, ModifierIngredientAdjustment[]>>> {
+  const out = new Map<string, Map<string, ModifierIngredientAdjustment[]>>()
+  const skuIds = [...new Set(menuSkuIds)]
+  const modIds = [...new Set(modifierIds)]
+  if (skuIds.length === 0 || modIds.length === 0) return out
+
+  const headers = await tx
+    .select({
+      id: modifierSkuOverride.id,
+      menuSkuId: modifierSkuOverride.menuSkuId,
+      modifierId: modifierSkuOverride.modifierId,
+    })
+    .from(modifierSkuOverride)
+    .where(
+      and(
+        eq(modifierSkuOverride.tenantId, tenantId),
+        inArray(modifierSkuOverride.menuSkuId, skuIds),
+        inArray(modifierSkuOverride.modifierId, modIds),
+        isNull(modifierSkuOverride.deletedAt),
+      ),
+    )
+  if (headers.length === 0) return out
+
+  const listById = new Map<string, ModifierIngredientAdjustment[]>()
+  for (const h of headers) {
+    const list: ModifierIngredientAdjustment[] = []
+    listById.set(h.id, list)
+    let byModifier = out.get(h.menuSkuId)
+    if (!byModifier) {
+      byModifier = new Map()
+      out.set(h.menuSkuId, byModifier)
+    }
+    byModifier.set(h.modifierId, list)
+  }
+
+  const items = await tx
+    .select({
+      overrideId: modifierSkuOverrideItem.overrideId,
+      ingredientSkuId: modifierSkuOverrideItem.ingredientSkuId,
+      adjustType: modifierSkuOverrideItem.adjustType,
+      qty: modifierSkuOverrideItem.qty,
+      replacementSkuId: modifierSkuOverrideItem.replacementSkuId,
+    })
+    .from(modifierSkuOverrideItem)
+    .where(
+      and(
+        eq(modifierSkuOverrideItem.tenantId, tenantId),
+        inArray(modifierSkuOverrideItem.overrideId, [...listById.keys()]),
+        isNull(modifierSkuOverrideItem.deletedAt),
+      ),
+    )
+  for (const it of items) {
+    listById.get(it.overrideId)?.push({
+      ingredientSkuId: it.ingredientSkuId,
+      adjustType: it.adjustType as ModifierAdjustType,
+      qty: it.qty,
+      replacementSkuId: it.replacementSkuId,
     })
   }
   return out

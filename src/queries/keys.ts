@@ -66,6 +66,8 @@ export const qk = {
     ['catalog', tenantSlug, 'product-modifier-groups', productId] as const,
   recipeForSku: (tenantSlug: string, menuSkuId: string) =>
     ['catalog', tenantSlug, 'recipe', menuSkuId] as const,
+  skuModifierOptions: (tenantSlug: string, menuSkuId: string) =>
+    ['catalog', tenantSlug, 'sku-modifier-options', menuSkuId] as const,
   /** Prefix of every page cached by the ingredient picker dialog; the dialog appends the search text. */
   ingredientSearch: (tenantSlug: string, excludeMenuSkuId?: string) =>
     ['catalog', tenantSlug, 'ingredient-search', excludeMenuSkuId ?? ''] as const,

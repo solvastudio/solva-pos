@@ -1,11 +1,19 @@
 import '@tanstack/react-start/server-only'
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { ModifierAdjustType, ModifierSelectionType } from '~/lib/contracts'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { chunkArray } from './chunk'
 import { priceEntry, product, sku, uom } from './schema'
-import { modifier, modifierGroup, modifierGroupProduct, modifierIngredient } from './schema-fnb'
+import {
+  modifier,
+  modifierGroup,
+  modifierGroupProduct,
+  modifierIngredient,
+  modifierOutletBlock,
+  recipeItem,
+} from './schema-fnb'
 
 export interface ModifierGroupRow {
   id: string
@@ -27,6 +35,8 @@ export interface ModifierRow {
   priceDelta: number
   isActive: boolean
   sortOrder: number
+  isDefault: boolean
+  maxQty: number
   version: number
   deletedAt: string | null
   createdAt: string
@@ -43,6 +53,11 @@ export interface ModifierIngredientDetailRow {
   uomCode: string
   adjustType: ModifierAdjustType
   qty: string | null
+  replacementSkuId: string | null
+  replacementSkuCode: string | null
+  replacementProductName: string | null
+  replacementVariantLabel: string | null
+  replacementUomCode: string | null
 }
 
 export interface ProductModifierGroupLinkRow {
@@ -77,6 +92,8 @@ const modifierSelect = {
   priceDelta: modifier.priceDelta,
   isActive: modifier.isActive,
   sortOrder: modifier.sortOrder,
+  isDefault: modifier.isDefault,
+  maxQty: modifier.maxQty,
   version: modifier.version,
   deletedAt: modifier.deletedAt,
   createdAt: modifier.createdAt,
@@ -203,6 +220,23 @@ export async function tombstoneModifierGroupRow(
     )
 }
 
+/** The ids among `ids` whose option still exists in the master (not deleted). */
+export async function listLiveModifierIds(
+  tx: TenantTx,
+  tenantId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const batch of chunkArray([...ids])) {
+    const rows = await tx
+      .select({ id: modifier.id })
+      .from(modifier)
+      .where(and(eq(modifier.tenantId, tenantId), inArray(modifier.id, batch), isNull(modifier.deletedAt)))
+    for (const r of rows) out.add(r.id)
+  }
+  return out
+}
+
 export async function findModifierById(
   tx: TenantTx,
   tenantId: string,
@@ -250,6 +284,8 @@ export async function insertModifierRow(
     priceDelta: number
     isActive: boolean
     sortOrder: number
+    isDefault: boolean
+    maxQty: number
     nowIso: string
   },
 ): Promise<ModifierRow> {
@@ -263,6 +299,8 @@ export async function insertModifierRow(
       priceDelta: input.priceDelta,
       isActive: input.isActive,
       sortOrder: input.sortOrder,
+      isDefault: input.isDefault,
+      maxQty: input.maxQty,
       version: w.version,
       createdAt: input.nowIso,
       updatedAt: input.nowIso,
@@ -282,6 +320,8 @@ export async function updateModifierRow(
     priceDelta: number
     isActive: boolean
     sortOrder: number
+    isDefault: boolean
+    maxQty: number
     nowIso: string
   },
 ): Promise<ModifierRow> {
@@ -292,6 +332,8 @@ export async function updateModifierRow(
       priceDelta: input.priceDelta,
       isActive: input.isActive,
       sortOrder: input.sortOrder,
+      isDefault: input.isDefault,
+      maxQty: input.maxQty,
       version: w.version,
       updatedAt: input.nowIso,
       updatedBy: w.actorUserId,
@@ -341,6 +383,10 @@ export async function tombstoneModifiersByGroupId(
     )
 }
 
+const replacementSku = alias(sku, 'replacement_sku')
+const replacementProduct = alias(product, 'replacement_product')
+const replacementUom = alias(uom, 'replacement_uom')
+
 export async function listModifierIngredientsByModifierIds(
   tx: TenantTx,
   tenantId: string,
@@ -360,6 +406,11 @@ export async function listModifierIngredientsByModifierIds(
         uomCode: uom.code,
         adjustType: modifierIngredient.adjustType,
         qty: modifierIngredient.qty,
+        replacementSkuId: modifierIngredient.replacementSkuId,
+        replacementSkuCode: replacementSku.skuCode,
+        replacementProductName: replacementProduct.name,
+        replacementVariantLabel: replacementSku.variantLabel,
+        replacementUomCode: replacementUom.code,
       })
       .from(modifierIngredient)
       .innerJoin(
@@ -373,6 +424,27 @@ export async function listModifierIngredientsByModifierIds(
       .innerJoin(
         uom,
         and(eq(uom.tenantId, product.tenantId), eq(uom.id, product.baseUomId)),
+      )
+      .leftJoin(
+        replacementSku,
+        and(
+          eq(replacementSku.tenantId, modifierIngredient.tenantId),
+          eq(replacementSku.id, modifierIngredient.replacementSkuId),
+        ),
+      )
+      .leftJoin(
+        replacementProduct,
+        and(
+          eq(replacementProduct.tenantId, replacementSku.tenantId),
+          eq(replacementProduct.id, replacementSku.productId),
+        ),
+      )
+      .leftJoin(
+        replacementUom,
+        and(
+          eq(replacementUom.tenantId, replacementProduct.tenantId),
+          eq(replacementUom.id, replacementProduct.baseUomId),
+        ),
       )
       .where(
         and(
@@ -461,6 +533,7 @@ export async function insertModifierIngredientRows(
     ingredientSkuId: string
     adjustType: ModifierAdjustType
     qty: string | null
+    replacementSkuId: string | null
   }[],
   actorUserId: string,
   nowIso: string,
@@ -472,6 +545,7 @@ export async function insertModifierIngredientRows(
       tenantId,
       modifierId,
       ingredientSkuId: r.ingredientSkuId,
+      replacementSkuId: r.replacementSkuId,
       adjustType: r.adjustType,
       qty: r.qty,
       createdAt: nowIso,
@@ -758,4 +832,342 @@ export async function countModifierGroupLinksForProduct(
       ),
     )
   return rows[0]?.n ?? 0
+}
+
+/** Number of active, non-deleted SKUs of the product that have no active recipe item (BR-RCP-007). */
+export async function countActiveSkusWithoutRecipe(
+  tx: TenantTx,
+  tenantId: string,
+  productId: string,
+): Promise<number> {
+  const skuRows = await tx
+    .select({ id: sku.id })
+    .from(sku)
+    .where(
+      and(
+        eq(sku.tenantId, tenantId),
+        eq(sku.productId, productId),
+        eq(sku.isActive, true),
+        isNull(sku.deletedAt),
+      ),
+    )
+  if (skuRows.length === 0) return 0
+  const withRecipe = new Set<string>()
+  for (const chunk of chunkArray(skuRows.map((s) => s.id))) {
+    const rows = await tx
+      .select({ menuSkuId: recipeItem.menuSkuId })
+      .from(recipeItem)
+      .where(
+        and(
+          eq(recipeItem.tenantId, tenantId),
+          inArray(recipeItem.menuSkuId, chunk),
+          isNull(recipeItem.deletedAt),
+        ),
+      )
+    for (const r of rows) withRecipe.add(r.menuSkuId)
+  }
+  return skuRows.filter((s) => !withRecipe.has(s.id)).length
+}
+
+/** Active SKUs of non-deleted MENU_FNB products that link each given group (one entry per group). */
+export async function listActiveMenuSkusByGroup(
+  tx: TenantTx,
+  tenantId: string,
+  groupIds: readonly string[],
+): Promise<Map<string, string[]>> {
+  const map = new Map<string, string[]>()
+  for (const chunk of chunkArray(groupIds)) {
+    const rows = await tx
+      .select({ groupId: modifierGroupProduct.modifierGroupId, skuId: sku.id })
+      .from(modifierGroupProduct)
+      .innerJoin(
+        product,
+        and(
+          eq(product.tenantId, modifierGroupProduct.tenantId),
+          eq(product.id, modifierGroupProduct.productId),
+          eq(product.productType, 'MENU_FNB'),
+          isNull(product.deletedAt),
+        ),
+      )
+      .innerJoin(
+        sku,
+        and(
+          eq(sku.tenantId, product.tenantId),
+          eq(sku.productId, product.id),
+          eq(sku.isActive, true),
+          isNull(sku.deletedAt),
+        ),
+      )
+      .where(
+        and(
+          eq(modifierGroupProduct.tenantId, tenantId),
+          inArray(modifierGroupProduct.modifierGroupId, chunk),
+          isNull(modifierGroupProduct.deletedAt),
+        ),
+      )
+    for (const r of rows) {
+      const list = map.get(r.groupId)
+      if (list) list.push(r.skuId)
+      else map.set(r.groupId, [r.skuId])
+    }
+  }
+  return map
+}
+
+/** Active recipes of the given menu SKUs: menu SKU -> (ingredient SKU -> canonical qty string). */
+export async function listRecipesBySku(
+  tx: TenantTx,
+  tenantId: string,
+  menuSkuIds: readonly string[],
+): Promise<Map<string, Map<string, string>>> {
+  const map = new Map<string, Map<string, string>>()
+  for (const chunk of chunkArray([...new Set(menuSkuIds)])) {
+    const rows = await tx
+      .select({
+        menuSkuId: recipeItem.menuSkuId,
+        ingredientSkuId: recipeItem.ingredientSkuId,
+        qty: recipeItem.qty,
+      })
+      .from(recipeItem)
+      .where(
+        and(
+          eq(recipeItem.tenantId, tenantId),
+          inArray(recipeItem.menuSkuId, chunk),
+          isNull(recipeItem.deletedAt),
+        ),
+      )
+    for (const r of rows) {
+      const recipe = map.get(r.menuSkuId)
+      if (recipe) recipe.set(r.ingredientSkuId, r.qty)
+      else map.set(r.menuSkuId, new Map([[r.ingredientSkuId, r.qty]]))
+    }
+  }
+  return map
+}
+
+/** Default active SKU of the product, or the first active SKU by sort order (BR-HPP-023 base recipe). */
+export async function findPrimarySkuId(
+  tx: TenantTx,
+  tenantId: string,
+  productId: string,
+): Promise<string | null> {
+  const rows = await tx
+    .select({ id: sku.id })
+    .from(sku)
+    .where(
+      and(
+        eq(sku.tenantId, tenantId),
+        eq(sku.productId, productId),
+        eq(sku.isActive, true),
+        isNull(sku.deletedAt),
+      ),
+    )
+    .orderBy(desc(sku.isDefault), asc(sku.sortOrder), asc(sku.id))
+    .limit(1)
+  return rows[0]?.id ?? null
+}
+
+/** Non-deleted MENU_FNB product ids among `productIds`. */
+export async function filterMenuProductIds(
+  tx: TenantTx,
+  tenantId: string,
+  productIds: readonly string[],
+): Promise<Set<string>> {
+  const found = new Set<string>()
+  for (const chunk of chunkArray(productIds)) {
+    const rows = await tx
+      .select({ id: product.id })
+      .from(product)
+      .where(
+        and(
+          eq(product.tenantId, tenantId),
+          inArray(product.id, chunk),
+          eq(product.productType, 'MENU_FNB'),
+          isNull(product.deletedAt),
+        ),
+      )
+    for (const r of rows) found.add(r.id)
+  }
+  return found
+}
+
+/** Non-deleted MENU_FNB product ids whose category is one of `categoryIds`. */
+export async function listMenuProductIdsInCategories(
+  tx: TenantTx,
+  tenantId: string,
+  categoryIds: readonly string[],
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: product.id })
+    .from(product)
+    .where(
+      and(
+        eq(product.tenantId, tenantId),
+        inArray(product.categoryId, [...categoryIds]),
+        eq(product.productType, 'MENU_FNB'),
+        isNull(product.deletedAt),
+      ),
+    )
+  return rows.map((r) => r.id)
+}
+
+/** Product ids (among `productIds`) that already have an active link to the group. */
+export async function listLinkedProductIds(
+  tx: TenantTx,
+  tenantId: string,
+  modifierGroupId: string,
+  productIds: readonly string[],
+): Promise<Set<string>> {
+  const linked = new Set<string>()
+  for (const chunk of chunkArray(productIds)) {
+    const rows = await tx
+      .select({ productId: modifierGroupProduct.productId })
+      .from(modifierGroupProduct)
+      .where(
+        and(
+          eq(modifierGroupProduct.tenantId, tenantId),
+          eq(modifierGroupProduct.modifierGroupId, modifierGroupId),
+          inArray(modifierGroupProduct.productId, chunk),
+          isNull(modifierGroupProduct.deletedAt),
+        ),
+      )
+    for (const r of rows) linked.add(r.productId)
+  }
+  return linked
+}
+
+/** Number of active links per product (used as the next `sort_order`). */
+export async function countActiveLinksByProduct(
+  tx: TenantTx,
+  tenantId: string,
+  productIds: readonly string[],
+): Promise<Map<string, number>> {
+  const map = new Map<string, number>()
+  for (const chunk of chunkArray(productIds)) {
+    const rows = await tx
+      .select({
+        productId: modifierGroupProduct.productId,
+        cnt: sql<number>`count(*)::int`,
+      })
+      .from(modifierGroupProduct)
+      .where(
+        and(
+          eq(modifierGroupProduct.tenantId, tenantId),
+          inArray(modifierGroupProduct.productId, chunk),
+          isNull(modifierGroupProduct.deletedAt),
+        ),
+      )
+      .groupBy(modifierGroupProduct.productId)
+    for (const r of rows) map.set(r.productId, Number(r.cnt))
+  }
+  return map
+}
+
+export interface ModifierOutletBlockRow {
+  id: string
+  outletId: string
+  modifierId: string
+}
+
+/** Active "unavailable at outlet" rows for the given options. */
+export async function listActiveBlocksByModifierIds(
+  tx: TenantTx,
+  tenantId: string,
+  modifierIds: readonly string[],
+): Promise<ModifierOutletBlockRow[]> {
+  if (modifierIds.length === 0) return []
+  const out: ModifierOutletBlockRow[] = []
+  for (const batch of chunkArray(modifierIds)) {
+    const rows = await tx
+      .select({
+        id: modifierOutletBlock.id,
+        outletId: modifierOutletBlock.outletId,
+        modifierId: modifierOutletBlock.modifierId,
+      })
+      .from(modifierOutletBlock)
+      .where(
+        and(
+          eq(modifierOutletBlock.tenantId, tenantId),
+          inArray(modifierOutletBlock.modifierId, batch),
+          isNull(modifierOutletBlock.deletedAt),
+        ),
+      )
+    out.push(...rows)
+  }
+  return out
+}
+
+/** Inserts or revives the block row of (outlet, option). */
+export async function upsertModifierOutletBlockRow(
+  tx: TenantTx,
+  w: MasterWriter,
+  input: { id: string; outletId: string; modifierId: string; nowIso: string },
+): Promise<{ id: string }> {
+  const rows = await tx
+    .insert(modifierOutletBlock)
+    .values({
+      id: input.id,
+      tenantId: w.tenantId,
+      outletId: input.outletId,
+      modifierId: input.modifierId,
+      version: w.version,
+      createdAt: input.nowIso,
+      updatedAt: input.nowIso,
+      createdBy: w.actorUserId,
+      updatedBy: w.actorUserId,
+    })
+    .onConflictDoUpdate({
+      target: [modifierOutletBlock.outletId, modifierOutletBlock.modifierId],
+      set: {
+        deletedAt: null,
+        version: w.version,
+        updatedAt: input.nowIso,
+        updatedBy: w.actorUserId,
+      },
+    })
+    .returning({ id: modifierOutletBlock.id })
+  return rows[0]!
+}
+
+/** Tombstones the given block rows (the option becomes available again at those outlets). */
+export async function tombstoneModifierOutletBlockRows(
+  tx: TenantTx,
+  w: MasterWriter,
+  ids: readonly string[],
+  nowIso: string,
+): Promise<void> {
+  if (ids.length === 0) return
+  await tx
+    .update(modifierOutletBlock)
+    .set({ deletedAt: nowIso, version: w.version, updatedAt: nowIso, updatedBy: w.actorUserId })
+    .where(
+      and(eq(modifierOutletBlock.tenantId, w.tenantId), inArray(modifierOutletBlock.id, [...ids])),
+    )
+}
+
+/**
+ * Clears `is_default` on every other active option of the group (BR-FNB-020).
+ * Returns the ids that were cleared so the caller can audit them.
+ */
+export async function clearOtherDefaultModifiers(
+  tx: TenantTx,
+  w: MasterWriter,
+  groupId: string,
+  exceptModifierId: string,
+  nowIso: string,
+): Promise<string[]> {
+  const rows = await tx
+    .update(modifier)
+    .set({ isDefault: false, version: w.version, updatedAt: nowIso, updatedBy: w.actorUserId })
+    .where(
+      and(
+        eq(modifier.tenantId, w.tenantId),
+        eq(modifier.modifierGroupId, groupId),
+        isNull(modifier.deletedAt),
+        eq(modifier.isDefault, true),
+        sql`${modifier.id} <> ${exceptModifierId}`,
+      ),
+    )
+    .returning({ id: modifier.id })
+  return rows.map((r) => r.id)
 }
