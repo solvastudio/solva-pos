@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import type { GrFormState, previewGrCosts } from './gr-form-state'
 
 export interface GrSummaryBoxProps {
@@ -21,7 +22,7 @@ export function GrSummaryBox({
   manualChargeRemain,
 }: GrSummaryBoxProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
+  const translate = useTranslate()
   const dash = t('common.dash')
 
   return (

@@ -329,6 +329,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             pendingOutboxCount={pendingOutboxCount}
             isWaiter={device?.register_type === 'WAITER'}
             canPayBill={canPayBill}
+            taxUnavailable={configState?.ok === false}
             handoverCheck={handoverCheck}
             busyAction={busyAction}
             onOpenCustomer={() => setCustomerOpen(true)}

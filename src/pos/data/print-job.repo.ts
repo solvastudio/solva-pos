@@ -19,13 +19,6 @@ export async function addPrintJob(
   })
 }
 
-export async function enqueueReprintJob(
-  db: SolvaDb,
-  job: PrintJobRecord,
-): Promise<void> {
-  await addPrintJob(db, job)
-}
-
 export async function getPrintJobById(
   db: SolvaDb,
   id: string,
@@ -51,13 +44,6 @@ export function observePrintJobForEntity(
   entityId: string,
 ): Observable<PrintJobRecord | null> {
   return liveQuery(() => getPrintJobForEntity(db, entityId))
-}
-
-export async function listQueuedPrintJobs(db: SolvaDb): Promise<PrintJobRecord[]> {
-  return db.print_job
-    .where('[status+created_at]')
-    .between(['QUEUED', Dexie.minKey], ['QUEUED', Dexie.maxKey])
-    .toArray()
 }
 
 export async function listFailedPrintJobs(db: SolvaDb): Promise<PrintJobRecord[]> {

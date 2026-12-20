@@ -300,13 +300,6 @@ export async function commitAtomicSaleTransaction(
   )
 }
 
-export async function listSaleOutboxCommands(
-  db: SolvaDb,
-  saleId: string,
-): Promise<OutboxCommandRow[]> {
-  return db.outbox_command.where('dependency_key').equals(`sale:${saleId}`).toArray()
-}
-
 export async function listLocalSales(db: SolvaDb): Promise<SaleRecord[]> {
   const rows = await db.sale.toArray()
   return rows.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at))

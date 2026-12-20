@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Checkbox, Dialog, useToast } from '~/components/ui'
 import { setModifierOutletBlocksFn } from '~/functions/catalog/modifier.fn'
 import type { ModifierView } from '~/modules/catalog/shared'
@@ -28,7 +29,7 @@ export function ModifierOutletDialog({
   linkedProductCount,
 }: ModifierOutletDialogProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { data: outlets = [] } = useQuery({ ...outletOptionsQueryOptions(tenantSlug), enabled: open })

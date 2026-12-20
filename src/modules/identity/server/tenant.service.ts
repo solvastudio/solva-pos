@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { isUuid, validateSlug } from '~/lib/kernel'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster } from '~/modules/sync/public'
-import { withNoTenant, withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
+import { withNoTenant, withTenant, type TenantTx } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { identityIdGen, type IdentityServiceDeps } from './code-crypto'
 import {
@@ -431,14 +431,4 @@ export async function listTenants(
   _op: PlatformOperatorActor,
 ): Promise<PlatformTenantSummaryRow[]> {
   return withNoTenant((tx) => listTenantsViaDefiner(tx))
-}
-
-export async function getTenantDetail(
-  _op: PlatformOperatorActor,
-  tenantId: string,
-): Promise<TenantDetailRow | null> {
-  if (!isUuid(tenantId)) {
-    return null
-  }
-  return withTenantReadOnly(tenantId, (tx) => findTenantDetailRow(tx, tenantId))
 }

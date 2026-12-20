@@ -643,49 +643,58 @@ export async function findActiveModifierGroupProduct(
   return rows[0] ?? null
 }
 
+export async function upsertModifierGroupProductRows(
+  tx: TenantTx,
+  w: MasterWriter,
+  inputs: readonly { id: string; modifierGroupId: string; productId: string; sortOrder: number }[],
+  nowIso: string,
+): Promise<{ id: string; modifierGroupId: string; productId: string; sortOrder: number; version: number }[]> {
+  const out: Awaited<ReturnType<typeof upsertModifierGroupProductRows>> = []
+  for (const chunk of chunkArray(inputs)) {
+    const rows = await tx
+      .insert(modifierGroupProduct)
+      .values(
+        chunk.map((input) => ({
+          id: input.id,
+          tenantId: w.tenantId,
+          modifierGroupId: input.modifierGroupId,
+          productId: input.productId,
+          sortOrder: input.sortOrder,
+          version: w.version,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdBy: w.actorUserId,
+          updatedBy: w.actorUserId,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [modifierGroupProduct.modifierGroupId, modifierGroupProduct.productId],
+        set: {
+          deletedAt: null,
+          sortOrder: sql`excluded.sort_order`,
+          version: w.version,
+          updatedAt: nowIso,
+          updatedBy: w.actorUserId,
+        },
+      })
+      .returning({
+        id: modifierGroupProduct.id,
+        modifierGroupId: modifierGroupProduct.modifierGroupId,
+        productId: modifierGroupProduct.productId,
+        sortOrder: modifierGroupProduct.sortOrder,
+        version: modifierGroupProduct.version,
+      })
+    out.push(...rows)
+  }
+  return out
+}
+
 export async function upsertModifierGroupProductRow(
   tx: TenantTx,
   w: MasterWriter,
-  input: {
-    id: string
-    modifierGroupId: string
-    productId: string
-    sortOrder: number
-    nowIso: string
-  },
+  input: { id: string; modifierGroupId: string; productId: string; sortOrder: number; nowIso: string },
 ): Promise<{ id: string; modifierGroupId: string; productId: string; sortOrder: number; version: number }> {
-  const rows = await tx
-    .insert(modifierGroupProduct)
-    .values({
-      id: input.id,
-      tenantId: w.tenantId,
-      modifierGroupId: input.modifierGroupId,
-      productId: input.productId,
-      sortOrder: input.sortOrder,
-      version: w.version,
-      createdAt: input.nowIso,
-      updatedAt: input.nowIso,
-      createdBy: w.actorUserId,
-      updatedBy: w.actorUserId,
-    })
-    .onConflictDoUpdate({
-      target: [modifierGroupProduct.modifierGroupId, modifierGroupProduct.productId],
-      set: {
-        deletedAt: null,
-        sortOrder: input.sortOrder,
-        version: w.version,
-        updatedAt: input.nowIso,
-        updatedBy: w.actorUserId,
-      },
-    })
-    .returning({
-      id: modifierGroupProduct.id,
-      modifierGroupId: modifierGroupProduct.modifierGroupId,
-      productId: modifierGroupProduct.productId,
-      sortOrder: modifierGroupProduct.sortOrder,
-      version: modifierGroupProduct.version,
-    })
-  return rows[0]!
+  return (await upsertModifierGroupProductRows(tx, w, [input], input.nowIso))[0]!
 }
 
 export async function tombstoneModifierGroupProductRow(

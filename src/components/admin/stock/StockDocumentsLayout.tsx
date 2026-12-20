@@ -6,6 +6,7 @@ import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Button, EmptyState, Inbox } from '~/components/ui'
 import { buttonVariants } from '~/components/ui/Button'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useTranslate } from '~/hooks/use-translate'
 import {
   parseStockDocPath,
   stockDocListPath,
@@ -25,7 +26,7 @@ export interface StockDocumentsLayoutProps {
 
 export function StockDocumentsLayout({ permissions }: StockDocumentsLayoutProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const [blockDocNo, setBlockDocNo] = useState<string | null>(null)

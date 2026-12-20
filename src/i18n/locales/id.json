@@ -1007,6 +1007,7 @@
       "voidSubmit": "Void item",
       "prebillButton": "Pra-bill",
       "prebillSent": "Pra-bill dicetak — meja menandai menunggu bayar.",
+      "taxUnavailable": "Tarif pajak outlet belum ada di perangkat ini. Sinkronkan atau hubungi admin sebelum mencetak pra-bill.",
       "payButton": "Bayar",
       "handoverButton": "Serahkan ke kasir",
       "cancelHandoverButton": "Batalkan serah-terima",

@@ -12,8 +12,6 @@ import {
   findTenantAuthMetaById,
   listMembershipBindings,
   listPermissionsForRoles,
-  revokeAllUserSessions,
-  revokeTenantUserSessions,
   updateAppUserPreferredLocaleRow,
 } from './membership.repo'
 import { callResolveTenantBySlug } from './tenant-resolver.repo'
@@ -204,21 +202,6 @@ export async function loadMembership(
       discountLimitPct: maxDiscount,
     }
   })
-}
-
-export async function revokeUserSessionsAcrossAllTenants(authUserId: string): Promise<number> {
-  return withNoTenant((tx) => revokeAllUserSessions(tx, authUserId))
-}
-
-export async function revokeUserSessionsForTenant(
-  tenantId: string,
-  authUserId: string,
-): Promise<number> {
-  const meta = await getTenantAuthMetadataById(tenantId)
-  if (!meta) {
-    return 0
-  }
-  return withNoTenant((tx) => revokeTenantUserSessions(tx, meta.authOrgId, authUserId))
 }
 
 export async function setAppUserPreferredLocale(

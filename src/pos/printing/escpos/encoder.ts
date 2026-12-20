@@ -1,4 +1,4 @@
-import { alignLine, rowLeftRight, separatorLine, wrapText } from '../layout'
+import { rowLeftRight, separatorLine, wrapText } from '../layout'
 import type { PrinterProfile } from '../printer-profiles'
 import type { RasterAsset, ReceiptAlign, ReceiptDoc } from '../receipt-doc'
 import { transliterateToAscii } from '../transliterate'
@@ -194,11 +194,4 @@ export function encodeCashDrawerPulse(
   }
   const [m, t1, t2] = pulse ?? profile.drawerPulse
   return new Uint8Array([ESC, 0x40, ESC, 0x70, m & 0xff, t1 & 0xff, t2 & 0xff])
-}
-
-/**
- * Helper to format centered header preview strings exactly matching alignment rules.
- */
-export function formatAlignedHeaderLine(line: string, columns: number): string {
-  return alignLine(transliterateToAscii(line), columns, 'center')
 }

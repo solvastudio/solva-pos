@@ -17,16 +17,14 @@ import {
   Trash2,
   useToast,
 } from '~/components/ui'
-import { lookupStockBarcodeFn, searchStockSkusFn } from '~/functions/inventory/stock-read.fn'
+import { lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { adjustableProductionOrdersQueryOptions } from '~/queries/stock.queries'
-import { postAdjFn, previewAdjFn, previewMenuWasteFn, saveAdjDraftFn } from '~/functions/inventory/stock-write.fn'
+import { postAdjFn, previewAdjFn, saveAdjDraftFn } from '~/functions/inventory/stock-write.fn'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { useDirtyTracker } from '~/hooks/use-dirty-tracker'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { StockSkuPicker } from './StockSkuPicker'
-import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
 import type { SkuPickerOption } from '~/modules/catalog/shared'
-import { stockSkuSearchKey } from '~/queries/stock.queries'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import { businessTypeAllowsFnb, type BusinessType } from '~/modules/identity/shared'
 import {
@@ -46,6 +44,7 @@ import {
   type AdjFormLine,
   type AdjFormState,
 } from './adj-form-state'
+import { AdjWasteDialog } from './AdjWasteDialog'
 import { BarcodeScanInput } from './BarcodeScanInput'
 import { SkuPickButton } from '~/components/admin/SkuPickButton'
 import { StockDocFooter } from './StockDocFooter'
@@ -87,7 +86,6 @@ export function AdjForm({
 }: AdjFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
@@ -103,13 +101,9 @@ export function AdjForm({
   const remainingLines = ADJ_MAX_LINES - state.lines.filter((l) => l.skuId !== '').length
   /** `replaceKey` set = change the item of that line; null = add items. */
   const [stockPick, setStockPick] = useState<{ replaceKey: string | null } | null>(null)
-  const [wastePickOpen, setWastePickOpen] = useState(false)
   const [previewResult, setPreviewResult] = useState<AdjPostResultView | null>(null)
 
   const [wasteOpen, setWasteOpen] = useState(false)
-  const [wasteMenuSkuId, setWasteMenuSkuId] = useState('')
-  const [wastePortions, setWastePortions] = useState('1')
-  const [wasteError, setWasteError] = useState<string | null>(null)
   const [docNo, setDocNo] = useState<string | null>(draftDocNo)
 
   const updateLine = (key: string, patch: Partial<AdjFormLine>) =>
@@ -224,27 +218,6 @@ export function AdjForm({
       showStockError(err)
     },
   })
-
-  const wasteMut = useMutation({
-    mutationFn: async () => previewMenuWasteFn({ data: { menuSkuId: wasteMenuSkuId, portions: wastePortions.trim() } }),
-    onSuccess: (res) => {
-      if (!res.ok) {
-        setWasteError(translate(res.errorKey, res.errorParams))
-        return
-      }
-      setState((cur) => addMenuLines(cur, wasteMenuSkuId, wastePortions.trim(), res.data))
-      setWasteOpen(false)
-      setWasteError(null)
-    },
-    onError: showStockError,
-  })
-
-  const wasteIssues: FormIssue<'menu' | 'portions'>[] = []
-  if (!wasteMenuSkuId) wasteIssues.push({ field: 'menu', focusId: 'adj-waste-menu' })
-  if (!wastePortions.trim() || wastePortions === QTY_INPUT_INVALID) {
-    wasteIssues.push({ field: 'portions', focusId: 'adj-waste-portions' })
-  }
-  const wasteForm = useFormIssues(wasteIssues)
 
   const allowWaste = businessTypeAllowsFnb(businessType) && fixedDir !== 'IN' && state.reason !== 'KOREKSI_PRODUKSI'
   const productionOrdersQuery = useQuery(
@@ -462,13 +435,7 @@ export function AdjForm({
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => {
-                setWasteMenuSkuId('')
-                setWastePortions('1')
-                setWasteError(null)
-                wasteForm.reset()
-                setWasteOpen(true)
-              }}
+              onClick={() => setWasteOpen(true)}
             >
               {t('admin.stock.adj.wasteMenu')}
             </Button>
@@ -500,65 +467,14 @@ export function AdjForm({
         onCanceled={onCanceled}
       />
 
-      <Dialog
-        open={wasteOpen}
-        onOpenChange={(open) => !open && setWasteOpen(false)}
-        title={t('admin.stock.adj.wasteTitle')}
-        size="sm"
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="md" onClick={() => setWasteOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              loading={wasteMut.isPending}
-              onClick={() => wasteForm.guard() && wasteMut.mutate()}
-            >
-              {t('admin.stock.adj.wasteAdd')}
-            </Button>
-          </div>
-        }
-      >
-        <div className="flex flex-col gap-3">
-          <Field
-            label={t('admin.stock.adj.wasteMenuLabel')}
-            htmlFor="adj-waste-menu"
-            error={wasteForm.has('menu') ? t('validation.selectRequired', { field: t('admin.stock.adj.wasteMenuLabel') }) : undefined}
-          >
-            <SkuPickButton
-              id="adj-waste-menu"
-              ariaLabel={t('admin.stock.adj.wasteMenuLabel')}
-              label={wasteMenuSkuId ? lineSkuLabel(skuById, { skuId: wasteMenuSkuId }) : null}
-              placeholder={t('admin.skuPicker.pickMenu')}
-              invalid={wasteForm.has('menu')}
-              onClick={() => setWastePickOpen(true)}
-            />
-          </Field>
-          <Field
-            label={t('admin.stock.adj.wastePortions')}
-            htmlFor="adj-waste-portions"
-            error={
-              wasteForm.has('portions') && wastePortions !== QTY_INPUT_INVALID
-                ? t('validation.fieldRequired', { field: t('admin.stock.adj.wastePortions') })
-                : undefined
-            }
-          >
-            <QtyInput
-              id="adj-waste-portions"
-              invalid={wasteForm.has('portions')}
-              value={wastePortions}
-              onChange={setWastePortions}
-            />
-          </Field>
-          {wasteError ? (
-            <p role="alert" className="text-body-sm text-danger-ink">
-              {wasteError}
-            </p>
-          ) : null}
-        </div>
-      </Dialog>
+      {wasteOpen ? (
+        <AdjWasteDialog
+          onClose={() => setWasteOpen(false)}
+          labelOf={(skuId) => lineSkuLabel(skuById, { skuId })}
+          onMenuPicked={remember}
+          onAdd={(menuSkuId, portions, lines) => setState((cur) => addMenuLines(cur, menuSkuId, portions, lines))}
+        />
+      ) : null}
 
       <Dialog
         open={previewResult !== null}
@@ -604,20 +520,6 @@ export function AdjForm({
         onConfirm={handlePicked}
       />
 
-      <SkuPickerDialog
-        open={wastePickOpen}
-        onOpenChange={setWastePickOpen}
-        title={t('admin.skuPicker.titleMenu')}
-        mode="single"
-        queryKey={stockSkuSearchKey(slug, 'MENU')}
-        fetchPage={({ search, offset }) => searchStockSkusFn({ data: { kind: 'MENU', search, offset } })}
-        onConfirm={(picked) => {
-          const menu = picked[0]
-          if (!menu) return
-          remember(picked)
-          setWasteMenuSkuId(menu.skuId)
-        }}
-      />
     </section>
   )
 }

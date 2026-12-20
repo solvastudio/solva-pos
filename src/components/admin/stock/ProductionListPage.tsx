@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
 import { useCurrentBack } from '~/hooks/use-current-back'
+import { useTranslate } from '~/hooks/use-translate'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import { useLang } from '~/hooks/use-lang'
@@ -31,7 +32,7 @@ export interface ProductionListPageProps {
 export function ProductionListPage({ search, onSearchChange }: ProductionListPageProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
   const back = useCurrentBack()

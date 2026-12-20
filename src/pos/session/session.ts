@@ -35,15 +35,6 @@ export function getSessionState(): PosRuntimeSessionState {
   return currentState
 }
 
-export function subscribeSessionState(
-  listener: (next: PosRuntimeSessionState) => void,
-): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 /**
  * Starts an in-memory POS staff session from local Dexie master tables (`app_user`,
  * `user_outlet`, `role`, `role_permission`). Never persisted across page reloads (BR-AUT-003).

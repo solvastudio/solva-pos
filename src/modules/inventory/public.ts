@@ -35,7 +35,6 @@ export {
   applyRevaluation,
   averageCostForDisplay,
   emptyBalance,
-  referenceUnit,
   type CostResult,
   type StockBalance,
   type ValueCostResult,

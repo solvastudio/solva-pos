@@ -18,7 +18,7 @@ import {
   type UpdateModifierGroupInput,
   type UpdateModifierInput,
 } from '~/lib/contracts'
-import { appendAudit } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
@@ -80,6 +80,7 @@ import {
   updateModifierGroupRow,
   updateModifierRow,
   upsertModifierGroupProductRow,
+  upsertModifierGroupProductRows,
   type ModifierGroupRow,
   type ModifierRow,
 } from './modifier.repo'
@@ -985,31 +986,33 @@ export async function bulkLinkModifierGroup(
 
     const sortBase = await countActiveLinksByProduct(tx, actor.tenantId, toLink)
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-      for (const productId of toLink) {
-        const linkedRow = await upsertModifierGroupProductRow(tx, w, {
+      const linkedRows = await upsertModifierGroupProductRows(
+        tx,
+        w,
+        toLink.map((productId) => ({
           id: newIdFrom(deps),
           modifierGroupId: group.id,
           productId,
           sortOrder: sortBase.get(productId) ?? 0,
-          nowIso,
-        })
-        await appendAudit(
-          tx,
-          {
-            actorUserId: actor.appUserId,
-            action: 'modifier.changed',
-            entityType: 'modifier_group_product',
-            entityId: linkedRow.id,
-            afterData: {
-              modifierGroupId: linkedRow.modifierGroupId,
-              productId: linkedRow.productId,
-              sortOrder: linkedRow.sortOrder,
-            },
-            occurredAt: nowIso,
+        })),
+        nowIso,
+      )
+      await appendAuditBatch(
+        tx,
+        linkedRows.map((row) => ({
+          actorUserId: actor.appUserId,
+          action: 'modifier.changed',
+          entityType: 'modifier_group_product',
+          entityId: row.id,
+          afterData: {
+            modifierGroupId: row.modifierGroupId,
+            productId: row.productId,
+            sortOrder: row.sortOrder,
           },
-          auditDeps(deps, nowIso),
-        )
-      }
+          occurredAt: nowIso,
+        })),
+        auditDeps(deps, nowIso),
+      )
     })
     return { linked: toLink.length, skipped: requestedCount - toLink.length }
   })

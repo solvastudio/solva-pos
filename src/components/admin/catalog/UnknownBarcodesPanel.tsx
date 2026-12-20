@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
 import {
   Button,
@@ -34,7 +35,7 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
   const isClient = useIsClient()
   const { locale } = useLang()
   const filterId = useId()
-  const translate = t as (k: string, p?: Record<string, string>) => string
+  const translate = useTranslate()
 
   const [status, setStatus] = useState<UnknownBarcodeStatus>('OPEN')
   const [outletId, setOutletId] = useState('')

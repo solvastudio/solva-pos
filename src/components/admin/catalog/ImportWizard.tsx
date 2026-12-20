@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Stepper, useToast } from '~/components/ui'
 import { commitImportFn, previewImportFn } from '~/functions/catalog/catalog-import.fn'
 import {
@@ -48,7 +49,7 @@ export function ImportWizard({
   allowFnb = false,
 }: ImportWizardProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string>) => string
+  const translate = useTranslate()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()

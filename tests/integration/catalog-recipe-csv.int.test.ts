@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   __clearImportPlansForTests,
@@ -9,7 +10,7 @@ import {
 } from '~/modules/catalog/public'
 import { setTenantBusinessType } from '~/modules/identity/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
-import { closePools } from '~/server/db'
+import { closePools, withTenant } from '~/server/db'
 import { collectCsv } from '../helpers/collect-stream'
 import { setupFnbTenant, type FnbTestFixture } from './helpers/fnb'
 import { setupInventoryTenant } from './helpers/inventory'
@@ -87,6 +88,28 @@ describe('recipe CSV export and import (BR-CAT-060)', () => {
     expect(bad.valid).toBe(false)
     expect(bad.token).toBeUndefined()
     expect(bad.errorFile).toBeDefined()
+  })
+
+  it('imports several menus at once, each with its own recipe and audit entry', async () => {
+    const f = await setupFnbTenant('rcsv-multi')
+    const preview = await previewRecipeImport(
+      f.catalogActor,
+      csv('NASGOR-01,BERAS-01,150', 'AYAMBK-01,GARAM-01,2', 'AYAMBK-01,BERAS-01,10'),
+      'r.csv',
+      'add',
+    )
+    expect(preview.errors).toEqual([])
+    await commitRecipeImport(f.catalogActor, preview.token!)
+
+    expect(await storedRecipe(f)).toEqual([[f.ingTrackedSkuId, 150]])
+    const second = await getRecipeForMenuSku(f.catalogActor, f.menu2SkuId)
+    expect(second.items.map((i) => Number(i.qty)).sort((a, b) => a - b)).toEqual([2, 10])
+    const audited = await withTenant(f.tenantId, (tx) =>
+      tx.execute<{ entity_id: string }>(
+        sql`SELECT entity_id FROM audit_log WHERE tenant_id = ${f.tenantId}::uuid AND action = 'recipe.changed'`,
+      ),
+    )
+    expect(audited.rows.map((r) => r.entity_id).sort()).toEqual([f.menuSkuId, f.menu2SkuId].sort())
   })
 
   it('aborts when the recipe changed after the preview', async () => {

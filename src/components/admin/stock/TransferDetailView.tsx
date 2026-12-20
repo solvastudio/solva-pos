@@ -6,6 +6,7 @@ import { Button, Chip, useToast } from '~/components/ui'
 import { buttonVariants } from '~/components/ui/Button'
 import { sendTransferFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentBack } from '~/hooks/use-current-back'
+import { useTranslate } from '~/hooks/use-translate'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { useLang } from '~/hooks/use-lang'
 import { stockDocListPath, stockDocNewPath } from '~/lib/admin-nav/stock-docs'
@@ -35,7 +36,7 @@ export interface TransferDetailViewProps {
 export function TransferDetailView({ id, back }: TransferDetailViewProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()

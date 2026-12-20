@@ -6,14 +6,12 @@ export {
   type AvailabilityRow,
 } from './server/availability.repo'
 export {
-  bulkSetAvailability,
   clearSkuOverride,
   listEffectiveVisibleSkusForOutlet,
   listOutletAvailabilityRows,
   saveAvailabilityAcrossOutlets,
   setProductAvailability,
   setSkuOverride,
-  type BulkSetAvailabilityInput,
   type ClearSkuOverrideInput,
   type SaveAvailabilityAcrossOutletsInput,
   type SetProductAvailabilityInput,
@@ -65,7 +63,6 @@ export {
   deleteCategory,
   getDualTaxState,
   listCategories,
-  listCategoriesWithoutTax,
   updateCategory,
 } from './server/category.service'
 export { listUntaxedCategoryNames } from './server/category.repo'
@@ -142,7 +139,6 @@ export { findProductsByName, suggestProductCode } from './server/product-code.se
 export { type ProductRow } from './server/product.repo'
 export {
   createProduct,
-  getProductById,
   listProducts,
   previewProductCodeChange,
   updateProduct,

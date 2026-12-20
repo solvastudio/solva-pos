@@ -17,7 +17,6 @@ import {
 import { SystemPage } from './SystemPage'
 
 export const BOOTFAIL_WINDOW_MS = DEFAULT_BOOT_FAIL_WINDOW_MS
-export const BOOTFAIL_THRESHOLD = 2
 
 export type BootCrashStorage = BootFailureStorage
 

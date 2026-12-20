@@ -11,7 +11,6 @@ import {
   getTransferFn,
   listAdjPageFn,
   listAdjustableProductionOrdersFn,
-  listGrFn,
   listGrLineNetStatesFn,
   listGrPageFn,
   listGraPageFn,
@@ -81,13 +80,6 @@ export function grLineNetStatesQueryOptions(slug: string, goodsReceiptId: string
   return queryOptions({
     queryKey: ['admin', slug, 'stock', 'gr-line-states', goodsReceiptId],
     queryFn: () => listGrLineNetStatesFn({ data: { goodsReceiptId } }),
-  })
-}
-
-export function stockGrPostedOptionsQueryOptions(slug: string) {
-  return queryOptions({
-    queryKey: ['admin', slug, 'stock', 'gr'],
-    queryFn: () => listGrFn({ data: {} }),
   })
 }
 

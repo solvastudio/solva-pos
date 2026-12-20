@@ -36,15 +36,9 @@ export interface BootPosDeps {
   createLock?: (tenantId: string, deviceId: string) => InstanceLockHandle
   tenantStorage?: (tenantId: string) => TenantStorage
   nowMs?: () => number
-  perfNow?: () => number
 }
 
 const DEFAULT_LOCK_DEVICE_KEY = 'pos-tab'
-let lastBootDurationMs: number | null = null
-
-export function getLastBootDurationMs(): number | null {
-  return lastBootDurationMs
-}
 
 function isClientVersionBelowMin(minSupported: MetaValueMap['min_supported']): boolean {
   if (!minSupported) return false
@@ -66,11 +60,7 @@ function isClientVersionBelowMin(minSupported: MetaValueMap['min_supported']): b
  * 5. Computes `DeviceState` and resolves UI locale completely offline (zero network calls).
  */
 export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<BootResult> {
-  const perfNow =
-    deps.perfNow ??
-    (() => (typeof performance !== 'undefined' ? performance.now() : Date.now()))
   const nowMsFn = deps.nowMs ?? (() => Date.now())
-  const t0 = perfNow()
 
   const findSlug = deps.registry?.findTenantIdBySlug ?? findTenantIdBySlug
   const openDb = deps.openDb ?? openTenantDb
@@ -82,7 +72,6 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
 
   const tenantId = await findSlug(slug)
   if (!tenantId) {
-    lastBootDurationMs = perfNow() - t0
     return { kind: 'NEEDS_PAIRING', reason: 'UNKNOWN_SLUG' }
   }
 
@@ -92,7 +81,6 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
   const lockRole = await lockHandle.acquire()
 
   if (lockRole === 'passive') {
-    lastBootDurationMs = perfNow() - t0
     return {
       kind: 'PASSIVE_DUPLICATE',
       releaseLock: () => lockHandle.release(),
@@ -114,7 +102,6 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
       stack: err instanceof Error ? err.stack ?? err.message : String(err),
       ctx: { tenantId, stage: 'openTenantDb' },
     })
-    lastBootDurationMs = perfNow() - t0
     return { kind: 'LOCAL_DB_FAILED', ref }
   }
 
@@ -134,7 +121,6 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
 
   if (!meta.device) {
     lockHandle.release()
-    lastBootDurationMs = perfNow() - t0
     return { kind: 'NEEDS_PAIRING', reason: 'UNPAIRED_DB' }
   }
 
@@ -169,7 +155,6 @@ export async function bootPos(slug: string, deps: BootPosDeps = {}): Promise<Boo
     tenant: meta.tenant?.default_locale ?? null,
   })
 
-  lastBootDurationMs = perfNow() - t0
   return {
     kind: 'READY',
     db,

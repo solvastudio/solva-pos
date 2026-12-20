@@ -21,6 +21,7 @@ import { parseOpeningCsvFn, postOpeningFn, previewOpeningFn } from '~/functions/
 import { StockSkuPicker } from './StockSkuPicker'
 import type { SkuPickerOption } from '~/modules/catalog/shared'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { toCsv } from '~/lib/format/csv'
 import { cmpQty, formatMoney, formatQtyText, parseQty, proRate } from '~/lib/kernel'
 import { runtimeIdGenerator } from '~/lib/runtime-id'
@@ -75,7 +76,7 @@ export function addPickedOpeningLines(
 export function OpeningBalanceForm() {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
+  const translate = useTranslate()
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()

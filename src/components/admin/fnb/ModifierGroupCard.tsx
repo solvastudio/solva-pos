@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Card, Chip, PencilLine, Plus, Store, Trash2, TriangleAlert, Unlink } from '~/components/ui'
 import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
 import type { ModifierView, ProductModifierGroupView } from '~/modules/catalog/shared'
@@ -38,7 +39,7 @@ export function ModifierGroupCard({
   onDeleteOption,
 }: ModifierGroupCardProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   return (
     <Card className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">

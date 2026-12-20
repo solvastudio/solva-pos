@@ -36,48 +36,48 @@ export interface RecipeItemDetailRow {
   qty: string
 }
 
+/** Meta of each menu SKU that exists; missing and deleted SKUs are absent from the map. */
+export async function findMenuSkuMetas(
+  tx: TenantTx,
+  tenantId: string,
+  menuSkuIds: readonly string[],
+): Promise<Map<string, MenuSkuMetaRow>> {
+  const map = new Map<string, MenuSkuMetaRow>()
+  for (const chunk of chunkArray([...new Set(menuSkuIds)])) {
+    const rows = await tx
+      .select({
+        skuId: sku.id,
+        productId: product.id,
+        productType: product.productType,
+        trackStock: product.trackStock,
+      })
+      .from(sku)
+      .innerJoin(
+        product,
+        and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId), isNull(product.deletedAt)),
+      )
+      .where(and(eq(sku.tenantId, tenantId), inArray(sku.id, chunk), isNull(sku.deletedAt)))
+
+    const used = await listSkuIdsUsedAsIngredient(tx, tenantId, chunk)
+    for (const row of rows) {
+      map.set(row.skuId, {
+        skuId: row.skuId,
+        productId: row.productId,
+        productType: row.productType as ProductType,
+        trackStock: row.trackStock,
+        usedAsIngredient: used.has(row.skuId),
+      })
+    }
+  }
+  return map
+}
+
 export async function findMenuSkuMeta(
   tx: TenantTx,
   tenantId: string,
   menuSkuId: string,
 ): Promise<MenuSkuMetaRow | null> {
-  const rows = await tx
-    .select({
-      skuId: sku.id,
-      productId: product.id,
-      productType: product.productType,
-      trackStock: product.trackStock,
-    })
-    .from(sku)
-    .innerJoin(
-      product,
-      and(eq(product.tenantId, sku.tenantId), eq(product.id, sku.productId), isNull(product.deletedAt)),
-    )
-    .where(and(eq(sku.tenantId, tenantId), eq(sku.id, menuSkuId), isNull(sku.deletedAt)))
-    .limit(1)
-
-  const row = rows[0]
-  if (!row) return null
-
-  const usedRows = await tx
-    .select({ id: recipeItem.id })
-    .from(recipeItem)
-    .where(
-      and(
-        eq(recipeItem.tenantId, tenantId),
-        eq(recipeItem.ingredientSkuId, menuSkuId),
-        isNull(recipeItem.deletedAt),
-      ),
-    )
-    .limit(1)
-
-  return {
-    skuId: row.skuId,
-    productId: row.productId,
-    productType: row.productType as ProductType,
-    trackStock: row.trackStock,
-    usedAsIngredient: usedRows.length > 0,
-  }
+  return (await findMenuSkuMetas(tx, tenantId, [menuSkuId])).get(menuSkuId) ?? null
 }
 
 export async function findIngredientSkusMeta(
@@ -222,25 +222,25 @@ export async function softDeleteRecipeRowsForMenuSkus(
 export async function insertRecipeRows(
   tx: TenantTx,
   tenantId: string,
-  menuSkuId: string,
-  items: readonly { id: string; ingredientSkuId: string; qty: string }[],
+  rows: readonly { id: string; menuSkuId: string; ingredientSkuId: string; qty: string }[],
   actorUserId: string,
   nowIso: string,
 ): Promise<void> {
-  if (items.length === 0) return
-  await tx.insert(recipeItem).values(
-    items.map((item) => ({
-      id: item.id,
-      tenantId,
-      menuSkuId,
-      ingredientSkuId: item.ingredientSkuId,
-      qty: item.qty,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-      createdBy: actorUserId,
-      updatedBy: actorUserId,
-    })),
-  )
+  for (const chunk of chunkArray(rows)) {
+    await tx.insert(recipeItem).values(
+      chunk.map((row) => ({
+        id: row.id,
+        tenantId,
+        menuSkuId: row.menuSkuId,
+        ingredientSkuId: row.ingredientSkuId,
+        qty: row.qty,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        createdBy: actorUserId,
+        updatedBy: actorUserId,
+      })),
+    )
+  }
 }
 
 /** Names of non-deleted menu products whose recipe uses one of the SKUs as an ingredient, sorted. */

@@ -4,7 +4,7 @@ import type { Locale } from '~/i18n/resolve-locale'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { NoTenantTx, TenantTx } from '~/server/db'
 import type { PermissionCode } from '../domain/permissions'
-import { member, session } from './auth-schema'
+import { member } from './auth-schema'
 import { appUser, role, rolePermission, tenant, userOutlet } from './schema'
 
 export interface TenantAuthMetaRow {
@@ -85,26 +85,6 @@ export async function findMemberByOrgAndUser(
     .limit(1)
 
   return rows[0] ?? null
-}
-
-export async function revokeAllUserSessions(tx: NoTenantTx, userId: string): Promise<number> {
-  const deleted = await tx
-    .delete(session)
-    .where(eq(session.userId, userId))
-    .returning({ id: session.id })
-  return deleted.length
-}
-
-export async function revokeTenantUserSessions(
-  tx: NoTenantTx,
-  authOrgId: string,
-  userId: string,
-): Promise<number> {
-  const deleted = await tx
-    .delete(session)
-    .where(and(eq(session.userId, userId), eq(session.activeOrganizationId, authOrgId)))
-    .returning({ id: session.id })
-  return deleted.length
 }
 
 export async function findAppUserByAuthUserId(

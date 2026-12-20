@@ -4,14 +4,9 @@ import { randomBytes } from 'node:crypto'
 const REF_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789'
 
 export const REF_ID_PATTERN = /^\d{8}-\d{6}-[a-hj-km-np-z2-9]{5}$/
-export const LOG_ID_PATTERN = /^(?:job-)?\d{8}-\d{6}-[a-hj-km-np-z2-9]{5}$/
 
 function pad2(n: number): string {
   return String(n).padStart(2, '0')
-}
-
-export function formatUtcIso(date: Date): string {
-  return date.toISOString()
 }
 
 export function todayUtc(date: Date = new Date()): string {

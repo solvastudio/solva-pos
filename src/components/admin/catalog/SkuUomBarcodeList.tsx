@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Chip, IconButton, Input, Trash2, useToast } from '~/components/ui'
 import { checkBarcodeFn } from '~/functions/catalog/catalog-read.fn'
 import { saveBarcodesFn } from '~/functions/catalog/catalog-write.fn'
@@ -34,6 +35,7 @@ export function SkuUomBarcodeList({
   canEditMaster,
 }: SkuUomBarcodeListProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
   const [draft, setDraft] = useState('')
@@ -49,7 +51,6 @@ export function SkuUomBarcodeList({
     mutationFn: saveBarcodesFn,
     onSuccess: (res) => {
       if (!res.ok) {
-        const translate = t as (k: string, p?: Record<string, string>) => string
         setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }

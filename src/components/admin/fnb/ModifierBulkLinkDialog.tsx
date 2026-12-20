@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Checkbox, Dialog, Field, FieldError, Input, Select, useToast } from '~/components/ui'
 import { bulkLinkModifierGroupFn } from '~/functions/catalog/modifier.fn'
 import { BULK_LINK_PRODUCT_LIMIT } from '~/lib/contracts'
@@ -26,7 +27,7 @@ export function ModifierBulkLinkDialog({
   groupName,
 }: ModifierBulkLinkDialogProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
 

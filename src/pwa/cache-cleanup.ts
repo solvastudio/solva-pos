@@ -1,4 +1,3 @@
-export const PRECACHE_NAME = 'solva-precache'
 export const MANIFEST_CACHE_NAME = 'solva-manifests'
 export const META_CACHE_NAME = 'solva-meta'
 

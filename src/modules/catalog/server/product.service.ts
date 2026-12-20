@@ -86,8 +86,6 @@ import {
 } from './variant.repo'
 
 const log = createLogger('catalog.product')
-const uuidSchema = z.string().uuid()
-
 export interface CreateProductResult {
   product: ProductRow
   skus: SkuRow[]
@@ -137,15 +135,6 @@ export async function previewProductCodeChange(
 export async function listProducts(actor: CatalogActor): Promise<ProductRow[]> {
   requireCatalogView(actor)
   return withTenantReadOnly(actor.tenantId, (tx) => listProductRows(tx, actor.tenantId))
-}
-
-export async function getProductById(actor: CatalogActor, rawId: string): Promise<ProductRow | null> {
-  requireCatalogView(actor)
-  const idRes = uuidSchema.safeParse(rawId)
-  if (!idRes.success) {
-    throw new AppError('VALIDATION_FAILED', 'Invalid product id')
-  }
-  return withTenantReadOnly(actor.tenantId, (tx) => findProductById(tx, actor.tenantId, idRes.data))
 }
 
 type ParsedCreateProduct = z.output<typeof createProductSchema>

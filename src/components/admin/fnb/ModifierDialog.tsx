@@ -20,6 +20,7 @@ import {
 import { ModifierIngredientsEditor } from './ModifierIngredientsEditor'
 import { createModifierFn, updateModifierFn } from '~/functions/catalog/modifier.fn'
 import { useFormIssues, type FormIssue } from '~/hooks/use-form-issues'
+import { useTranslate } from '~/hooks/use-translate'
 import type { ModifierView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 
@@ -68,6 +69,7 @@ export function ModifierDialog({
   groupName = '',
 }: ModifierDialogProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
 
@@ -174,7 +176,7 @@ export function ModifierDialog({
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg((t as (k: string, p?: Record<string, string>) => string)(res.errorKey, res.errorParams))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       queryClient.invalidateQueries({ queryKey: qk.productModifierGroups(tenantSlug, productId) })

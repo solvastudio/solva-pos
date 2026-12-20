@@ -21,23 +21,8 @@ export async function getBillSnapshotById(
   return (await db.bill_snapshot.get(billId)) ?? null
 }
 
-export async function listIncomingBillSnapshots(
-  db: SolvaDb,
-  registerId: string,
-): Promise<BillSnapshotRecord[]> {
-  const rows = await db.bill_snapshot.where('handover_target_register_id').equals(registerId).toArray()
-  return rows.filter((r) => r.status === 'OPEN' && r.handover_status === 'PENDING')
-}
-
 export function observeBillSnapshots(db: SolvaDb): Observable<BillSnapshotRecord[]> {
   return liveQuery(() => db.bill_snapshot.toArray())
-}
-
-export function observeIncomingBillSnapshots(
-  db: SolvaDb,
-  registerId: string,
-): Observable<BillSnapshotRecord[]> {
-  return liveQuery(() => listIncomingBillSnapshots(db, registerId))
 }
 
 /**

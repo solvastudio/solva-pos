@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { useReportDirty } from '~/hooks/use-report-dirty'
 import {
   Button,
@@ -58,7 +59,7 @@ export function RecipeEditor({
   onDirtyChange,
 }: RecipeEditorProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   const { locale } = useLang()
   const toast = useToast()
   const queryClient = useQueryClient()

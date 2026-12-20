@@ -64,22 +64,9 @@ const clearSkuOverrideSchema = z.object({
   reasonText: z.string().trim().max(200).nullable().optional(),
 })
 
-const bulkAvailabilityItemSchema = z.object({
-  productId: z.string().uuid(),
-  skuId: z.string().uuid().nullable().optional(),
-  status: z.enum(AVAILABILITY_STATUSES),
-})
-
-const bulkSetAvailabilitySchema = z.object({
-  outletId: z.string().uuid(),
-  items: z.array(bulkAvailabilityItemSchema).min(1).max(2000),
-  reasonText: z.string().trim().max(200).nullable().optional(),
-})
-
 export type SetProductAvailabilityInput = z.input<typeof setProductAvailabilitySchema>
 export type SetSkuOverrideInput = z.input<typeof setSkuOverrideSchema>
 export type ClearSkuOverrideInput = z.input<typeof clearSkuOverrideSchema>
-export type BulkSetAvailabilityInput = z.input<typeof bulkSetAvailabilitySchema>
 
 export function availSnapshot(row: AvailabilityRow | null): Record<string, unknown> | null {
   if (!row || row.deletedAt !== null) return null
@@ -501,65 +488,6 @@ async function buildAvailabilityBulkAuditEntries(
   }
 
   return entries
-}
-
-export async function bulkSetAvailability(
-  actor: CatalogActor,
-  rawInput: BulkSetAvailabilityInput,
-  deps?: CatalogServiceDeps,
-): Promise<{ rows: AvailabilityRow[]; version: number }> {
-  const parsed = parseOrThrow(bulkSetAvailabilitySchema, rawInput, 'Invalid bulk availability input')
-  requireCatalogPermission(actor, { outletId: parsed.outletId })
-  const reasonText = parsed.reasonText?.trim() || null
-  const nowIso = nowIsoFrom(deps)
-
-  return withTenant(actor.tenantId, async (tx) => {
-    const requested: AvailabilityPlanItem[] = parsed.items.map((item) => ({
-      productId: item.productId,
-      skuId: item.skuId ?? null,
-      status: item.status,
-    }))
-    await assertAvailabilityTargets(tx, actor.tenantId, requested)
-    const plan = dedupeAvailabilityItems(requested)
-    const productIds = plan.map((i) => i.productId)
-    const before = await loadActiveAvailabilityByKey(tx, actor.tenantId, parsed.outletId, productIds)
-
-    const { version, result } = await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
-      await upsertAvailabilityBatch(
-        tx,
-        w,
-        plan.map((item) => ({
-          id: newIdFrom(deps),
-          outletId: parsed.outletId,
-          productId: item.productId,
-          skuId: item.skuId,
-          status: item.status,
-          nowIso,
-        })),
-      )
-      const saved = await loadActiveAvailabilityByKey(tx, actor.tenantId, parsed.outletId, productIds)
-      return plan.map((item) => saved.get(availabilityKey(item.productId, item.skuId))!)
-    })
-
-    const batchId = newIdFrom(deps)
-    const cache: AvailabilityLabelCache = { sku: new Map(), product: new Map() }
-    const entries = await buildAvailabilityBulkAuditEntries(tx, actor, {
-      outletId: parsed.outletId,
-      reasonText,
-      nowIso,
-      batchId,
-      saved: result,
-      beforeData: plan.map((item) =>
-        availSnapshot(before.get(availabilityKey(item.productId, item.skuId)) ?? null),
-      ),
-      cache,
-    })
-    if (entries.length > 0) {
-      await appendAuditBatch(tx, entries, auditDepsFrom(deps, nowIso))
-    }
-
-    return { rows: result, version }
-  })
 }
 
 const saveAvailabilityAcrossOutletsSchema = z.object({

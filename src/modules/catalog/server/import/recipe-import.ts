@@ -21,7 +21,7 @@ import {
   listRecipeRowsForMenuSkus,
   listSkuIdsUsedAsIngredient,
 } from '../recipe.repo'
-import { replaceRecipeInTx } from '../recipe.service'
+import { replaceRecipesInTx } from '../recipe.service'
 import { listSkusByCodes } from '../variant.repo'
 import { createErrorCollector } from './catalog-csv'
 import { invalidImportReport, rethrowCsvImportError } from './import-report'
@@ -187,16 +187,14 @@ export async function commitRecipeImport(
           change.before.every((b) => stored.get(b.ingredientSkuId) === b.qty)
         if (!same) throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
       }
-      for (const change of plan.changes) {
-        await replaceRecipeInTx(
-          tx,
-          actor,
-          { menuSkuId: change.menuSkuId, items: change.after },
-          nowIso,
-          deps,
-          { channel: 'IMPORT' },
-        )
-      }
+      await replaceRecipesInTx(
+        tx,
+        actor,
+        plan.changes.map((c) => ({ menuSkuId: c.menuSkuId, items: c.after })),
+        nowIso,
+        deps,
+        { channel: 'IMPORT' },
+      )
       log.info(
         {
           tenantId: actor.tenantId,

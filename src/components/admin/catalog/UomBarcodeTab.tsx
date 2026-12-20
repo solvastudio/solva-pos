@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { useReportDirty } from '~/hooks/use-report-dirty'
 import { Button, Chip, Field, Input, Plus, Select, Trash2, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
@@ -29,6 +30,7 @@ export function UomBarcodeTab({
   onDirtyChange,
 }: UomBarcodeTabProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const { locale } = useLang()
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -51,7 +53,6 @@ export function UomBarcodeTab({
     mutationFn: saveSkuUomsFn,
     onSuccess: (res) => {
       if (!res.ok) {
-        const translate = t as (k: string, p?: Record<string, string>) => string
         setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }

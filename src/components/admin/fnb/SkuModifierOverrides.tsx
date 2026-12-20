@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Card, Chip, Dialog, useToast } from '~/components/ui'
 import { clearModifierSkuOverrideFn } from '~/functions/catalog/modifier.fn'
 import type { SkuModifierOptionView } from '~/modules/catalog/shared'
@@ -16,7 +17,7 @@ export interface SkuModifierOverridesProps {
 
 export function SkuModifierOverrides({ tenantSlug, menuSkuId, canEdit }: SkuModifierOverridesProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
   const { data: options } = useQuery(skuModifierOptionsQueryOptions(tenantSlug, menuSkuId))

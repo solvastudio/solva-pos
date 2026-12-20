@@ -1007,6 +1007,7 @@
       "voidSubmit": "Void item",
       "prebillButton": "Pre-bill",
       "prebillSent": "Pre-bill queued — table marked awaiting payment.",
+      "taxUnavailable": "This outlet has no tax rate on this device. Sync or ask an admin before printing a pre-bill.",
       "payButton": "Pay",
       "handoverButton": "Hand over to cashier",
       "cancelHandoverButton": "Cancel handover",

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, Dialog, useToast } from '~/components/ui'
 import { setModifierSkuOverrideFn } from '~/functions/catalog/modifier.fn'
 import { useFormIssues } from '~/hooks/use-form-issues'
+import { useTranslate } from '~/hooks/use-translate'
 import type { SkuModifierOptionView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import {
@@ -30,6 +31,7 @@ export function ModifierSkuOverrideDialog({
   option,
 }: ModifierSkuOverrideDialogProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
 
@@ -57,7 +59,7 @@ export function ModifierSkuOverrideDialog({
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg((t as (k: string, p?: Record<string, string>) => string)(res.errorKey, res.errorParams))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       queryClient.invalidateQueries({ queryKey: qk.skuModifierOptions(tenantSlug, menuSkuId) })
