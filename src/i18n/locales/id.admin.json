@@ -2477,6 +2477,7 @@
         "returnExceedsLine": "Qty retur {{item}} melebihi sisa baris GR ({{max}}).",
         "directionInvalid": "Arah baris tidak sesuai alasan penyesuaian.",
         "menuNoRecipe": "Menu ini belum punya resep.",
+        "menuNoTrackedIngredient": "Semua bahan menu ini tidak melacak stok, jadi tidak ada yang dibuang.",
         "menuRecipeChanged": "Resep menu berubah. Hapus baris menu itu, lalu tambahkan lagi.",
         "cancelReasonRequired": "Isi alasan pembatalan (maks. 200 karakter)."
       }

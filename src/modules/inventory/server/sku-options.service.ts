@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { D } from '~/lib/kernel'
 import {
   getSkuPickerOptionsByIds,
+  getSkuProductTypes,
   recordBackOfficeUnknownBarcode,
   searchSkuPickerRows,
 } from '~/modules/catalog/public'
@@ -47,8 +48,19 @@ export async function getSkuOptionsByIds(actor: IdentityAuthActor, rawInput: unk
   return withTenantReadOnly(actor.tenantId, (tx) => getSkuPickerOptionsByIds(tx, actor.tenantId, input.skuIds))
 }
 
+/** SKUs whose product has stock tracking off: a recipe neither moves nor costs them (BR-STK-004). */
+export async function listUntrackedSkuIds(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const types = await getSkuProductTypes(tx, tenantId, skuIds)
+  return new Set([...types].filter(([, meta]) => !meta.trackStock).map(([skuId]) => skuId))
+}
+
 /**
  * Estimates per-SKU weighted average cost across positive stock balances in the tenant.
+ * Untracked SKUs cost 0, matching what a sale charges for them.
  */
 export async function readTenantSkuAverageCosts(
   tx: TenantTx,
@@ -85,6 +97,7 @@ export async function readTenantSkuAverageCosts(
       out.set(skuId, t.value.div(t.qty).round().toNumber())
     }
   }
+  for (const skuId of await listUntrackedSkuIds(tx, tenantId, skuIds)) out.set(skuId, 0)
   return out
 }
 

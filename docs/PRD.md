@@ -1891,7 +1891,7 @@ Qty turun **ditolak** bila saldo outlet tidak cukup. Retur barang ke pemasok mem
 
 **BR-RCP-004 — Modifier (`DISEPAKATI`).** Modifier dapat **menambah** bahan, **mengganti** bahan, atau **mengurangi/menghapus** bahan. `konsumsi = (resep + Σ penyesuaian modifier) × qty_porsi`.
 
-**BR-RCP-005 (`DISEPAKATI`).** Konsumsi resep terjadi **saat bill dibayar** (BR-STK-003) sebagai movement `RECIPE_CONSUMPTION` per bahan.
+**BR-RCP-005 (`DISEPAKATI`).** Konsumsi resep terjadi **saat bill dibayar** (BR-STK-003) sebagai movement `RECIPE_CONSUMPTION` per bahan. Bahan yang produknya tidak melacak stok (`track_stock` = tidak) dilewati: tidak ada movement, tidak menambah HPP, dan perkiraan biayanya Rp0; aturan yang sama berlaku untuk bahan dari opsi modifier dan pembuangan menu (BR-STK-004). Yang dipakai adalah nilai `track_stock` bahan saat server memproses, bukan snapshot (keputusan user 2026-12-20).
 
 **BR-RCP-006 (`DIUSULKAN`).** Menu tanpa resep tidak menghasilkan konsumsi/HPP dan diberi flag "tanpa resep" di laporan. Perubahan resep berlaku ke depan; penjualan offline telat memakai resep yang berlaku saat server memproses. Flag disimpan sebagai `TANPA_RESEP` dan tampil sebagai seksi "Penjualan menu tanpa resep" di R-04. Penentuan "menu" memakai snapshot tipe baris (BR-CAT-044); resep produk yang sedang "tidur" (BR-CAT-043) tetap dipakai untuk penjualan bersnapshot Menu F&B.
 
