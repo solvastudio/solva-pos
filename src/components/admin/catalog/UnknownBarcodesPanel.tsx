@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import { useLang } from '~/hooks/use-lang'
 import { useTranslate } from '~/hooks/use-translate'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
@@ -45,10 +47,11 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
   const [pickerOpen, setPickerOpen] = useState(false)
 
   const filter = { status, ...(outletId ? { outletId } : {}) }
-  const { data: rows = [], isLoading } = useQuery({
+  const { query: list, busy } = useKeepPreviousQuery({
     queryKey: qk.unknownBarcodes(tenantSlug, filter),
     queryFn: () => listUnknownBarcodesFn({ data: filter }),
   })
+  const rows = list.data ?? []
   const { data: outlets = [] } = useQuery(outletOptionsQueryOptions(tenantSlug))
 
   const outletCodeById = useMemo(
@@ -91,14 +94,14 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
   function renderActions(row: UnknownBarcodeView) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" onClick={() => openRegister(row)}>
+        <Button type="button" size="sm" disabled={busy} onClick={() => openRegister(row)}>
           {t('admin.unknownBarcodes.register')}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="secondary"
-          disabled={actionMutation.isPending}
+          disabled={busy || actionMutation.isPending}
           onClick={() => {
             setErrorMsg(null)
             actionMutation.mutate({ data: { action: 'ignore', id: row.id } })
@@ -181,17 +184,19 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
         </p>
       ) : null}
 
-      <DataTable
-        caption={t('admin.unknownBarcodes.title')}
-        columns={columns}
-        rows={rows}
-        getRowKey={(r) => r.id}
-        loading={isLoading}
-        pageSize={rows.length > 0 ? rows.length : 50}
-        emptyTitle={t('admin.unknownBarcodes.empty')}
-        mobileTitle={(r) => <span className="font-mono text-ink">{r.barcode}</span>}
-        mobileActions={status === 'OPEN' ? renderActions : undefined}
-      />
+      <BusyRegion busy={busy}>
+        <DataTable
+          caption={t('admin.unknownBarcodes.title')}
+          columns={columns}
+          rows={rows}
+          getRowKey={(r) => r.id}
+          loading={list.isLoading}
+          pageSize={rows.length > 0 ? rows.length : 50}
+          emptyTitle={t('admin.unknownBarcodes.empty')}
+          mobileTitle={(r) => <span className="font-mono text-ink">{r.barcode}</span>}
+          mobileActions={status === 'OPEN' ? renderActions : undefined}
+        />
+      </BusyRegion>
 
       <Dialog
         open={registerTarget !== null}

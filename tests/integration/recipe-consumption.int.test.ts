@@ -6,11 +6,12 @@ import {
   createModifier,
   createModifierGroup,
   deleteModifier,
+  getRecipeForMenuSku,
   linkModifierGroupProduct,
   saveRecipe,
   setModifierSkuOverride,
 } from '~/modules/catalog/public'
-import { applyMovements, enableOutletTracking } from '~/modules/inventory/public'
+import { applyMovements, enableOutletTracking, previewMenuWaste } from '~/modules/inventory/public'
 import type { PushResultItem } from '~/lib/contracts'
 import {
   __resetReportSlotsForTests,
@@ -291,6 +292,51 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
   beforeEach(() => {
     resetCompositionForTests()
     composeServer()
+  })
+
+  it('leaves ingredients without stock tracking alone, in sales, menu waste and cost estimates (BR-STK-004)', async () => {
+    const f = await setupFnbTenant('rcp-untracked')
+    const skus = await seedV17Catalog(f)
+    await seedV17Balances(f, skus)
+    await masterTx(f.tenantId, async (c, v) => {
+      await c.query(`UPDATE product SET track_stock = false, version = $2 WHERE id = ANY($1::uuid[])`, [
+        [skus.beras.productId, skus.telur.productId],
+        v,
+      ])
+    })
+
+    // Telur is both a base ingredient and the ingredient the option adds.
+    const { lineIds, result } = await pushMenuSale({
+      f,
+      seq: 1,
+      deviceSeq: 1,
+      lines: [
+        {
+          productId: skus.nasgor.productId,
+          skuId: skus.nasgor.skuId,
+          skuCode: 'NG-V17-1',
+          itemName: 'Nasi Goreng V17',
+          qty: '1',
+          unitPrice: 40000,
+          modifiers: [{ modifier_id: skus.modExtraTelur.id, name: 'Extra Telur', price_delta: 5000, qty: 1 }],
+        },
+      ],
+    })
+    expect(result).toMatchObject({ outcome: 'ACK', result: { cost_total: 360 } })
+
+    await withTenant(f.tenantId, async (tx) => {
+      const movs = await tx.execute<{ sku_id: string }>(sql`
+        SELECT sku_id FROM stock_movement
+        WHERE tenant_id = ${f.tenantId}::uuid AND source_id = ${lineIds[0]!}::uuid
+      `)
+      expect(movs.rows.map((r) => r.sku_id).sort()).toEqual([skus.minyak.skuId, skus.kecap.skuId].sort())
+    })
+
+    const waste = await previewMenuWaste(f.actor, { menuSkuId: skus.nasgor.skuId, portions: '2' })
+    expect(waste.map((l) => l.skuId).sort()).toEqual([skus.minyak.skuId, skus.kecap.skuId].sort())
+
+    const recipe = await getRecipeForMenuSku(f.catalogActor, skus.nasgor.skuId)
+    expect(recipe.estimatedTotalCost).toBe(360)
   })
 
   it('V-17(a): 2 portions Nasi Goreng -> Beras 4200, Telur 3800, Minyak 560, Kecap 160 -> cost_snapshot 8720; replay idempotent; VoidSale reverses all', async () => {

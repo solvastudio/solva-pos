@@ -2477,6 +2477,7 @@
         "returnExceedsLine": "Return quantity for {{item}} exceeds what's left on the receipt line ({{max}}).",
         "directionInvalid": "The line direction doesn't match the adjustment reason.",
         "menuNoRecipe": "This menu item has no recipe.",
+        "menuNoTrackedIngredient": "No ingredient of this menu item tracks stock, so there is nothing to discard.",
         "menuRecipeChanged": "The menu recipe has changed. Remove that menu's lines and add them again.",
         "cancelReasonRequired": "Enter a reason for canceling (max. 200 characters)."
       }

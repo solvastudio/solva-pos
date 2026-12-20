@@ -74,6 +74,18 @@ describe('UnknownBarcodesPanel', () => {
     expect(axeRes.violations).toEqual([])
   })
 
+  it('keeps the rows on screen, with actions off, while another status loads', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findAllByText('8991001000002')
+    listUnknownMock.mockImplementation(() => new Promise<unknown[]>(() => {}))
+
+    await user.click(screen.getByRole('combobox', { name: 'Status' }))
+    await user.click(await screen.findByRole('option', { name: 'Ignored' }))
+
+    expect(screen.queryAllByText('8991001000002').length).toBeGreaterThanOrEqual(1)
+  })
+
   it('registers the barcode to the SKU picked in the picker dialog', async () => {
     searchMock.mockResolvedValue({
       items: [

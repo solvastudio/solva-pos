@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import { useTranslate } from '~/hooks/use-translate'
 import { Button, Checkbox, Dialog, Field, FieldError, Input, Select, useToast } from '~/components/ui'
 import { bulkLinkModifierGroupFn } from '~/functions/catalog/modifier.fn'
@@ -65,7 +67,7 @@ export function ModifierBulkLinkDialog({
     ]
   }, [categories, t])
 
-  const { data: listData } = useQuery({
+  const { query: list, busy } = useKeepPreviousQuery({
     ...productsListQueryOptions(tenantSlug, {
       type: 'MENU_FNB',
       search: search.trim() || undefined,
@@ -77,8 +79,8 @@ export function ModifierBulkLinkDialog({
     enabled: open,
   })
   const tooMany = selected.size > BULK_LINK_PRODUCT_LIMIT
-  const items = listData?.items ?? []
-  const total = listData?.total ?? 0
+  const items = list.data?.items ?? []
+  const total = list.data?.total ?? 0
   const hasPrev = page > 1
   const hasNext = page * 50 < total
 
@@ -182,30 +184,32 @@ export function ModifierBulkLinkDialog({
           </p>
         ) : null}
 
-        <div className="max-h-64 overflow-y-auto rounded-sm border border-line p-2">
-          {items.length === 0 ? (
-            <p className="p-2 text-body-sm text-ink-soft">{t('admin.modifier.bulkEmpty')}</p>
-          ) : (
-            <div className="flex flex-col gap-1">
-              {items.map((item) => (
-                <Checkbox
-                  key={item.id}
-                  label={`${item.name} (${item.code})`}
-                  checked={selected.has(item.id)}
-                  onCheckedChange={(checked) => {
-                    setNoneSelectedError(false)
-                    setSelected((prev) => {
-                      const next = new Set(prev)
-                      if (checked) next.add(item.id)
-                      else next.delete(item.id)
-                      return next
-                    })
-                  }}
-                />
-              ))}
-            </div>
-          )}
-        </div>
+        <BusyRegion busy={busy}>
+          <div className="max-h-64 overflow-y-auto rounded-sm border border-line p-2">
+            {list.isPending ? null : items.length === 0 ? (
+              <p className="p-2 text-body-sm text-ink-soft">{t('admin.modifier.bulkEmpty')}</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {items.map((item) => (
+                  <Checkbox
+                    key={item.id}
+                    label={`${item.name} (${item.code})`}
+                    checked={selected.has(item.id)}
+                    onCheckedChange={(checked) => {
+                      setNoneSelectedError(false)
+                      setSelected((prev) => {
+                        const next = new Set(prev)
+                        if (checked) next.add(item.id)
+                        else next.delete(item.id)
+                        return next
+                      })
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        </BusyRegion>
 
         {noneSelectedError ? <FieldError>{t('admin.modifier.bulkNoneSelected')}</FieldError> : null}
         {tooMany ? (

@@ -7,6 +7,7 @@ import { createLogger } from '~/server/log'
 import { ZERO_QTY } from '../domain/costing'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { buildRecipeIntents } from './recipe-consumption.service'
+import { listUntrackedSkuIds } from './sku-options.service'
 import {
   findAllSaleMovements,
   findSaleMovementIds,
@@ -134,7 +135,13 @@ export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promi
     overridesByMenuSku,
   })
 
-  const intents: MovementIntent[] = [...retailIntents, ...recipeBuilt.intents]
+  // The line snapshot covers the sold item; ingredients follow their product's setting at processing time.
+  const untracked = await listUntrackedSkuIds(
+    tx,
+    input.tenantId,
+    recipeBuilt.intents.map((i) => i.skuId),
+  )
+  const intents: MovementIntent[] = [...retailIntents, ...recipeBuilt.intents.filter((i) => !untracked.has(i.skuId))]
   const recipeMenuSet = new Set(recipeBuilt.recipeMenuLineIds)
 
   if (intents.length === 0) {

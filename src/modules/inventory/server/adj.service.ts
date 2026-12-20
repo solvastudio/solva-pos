@@ -23,6 +23,7 @@ import { outletBusinessDateNow } from './gr-context.repo'
 import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
+import { listUntrackedSkuIds } from './sku-options.service'
 import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { stockAdjustment as adjTable, stockAdjustmentLine as adjLineTable } from './schema'
 import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
@@ -146,15 +147,20 @@ async function expandMenus(
   const menuSkuIds = [...new Set(menus.map((m) => m.menuSkuId))]
   const types = await getSkuProductTypes(tx, tenantId, menuSkuIds)
   const recipes = await getRecipeFor(tx, tenantId, menuSkuIds)
+  const untracked = await listUntrackedSkuIds(
+    tx,
+    tenantId,
+    [...recipes.values()].flat().map((r) => r.ingredientSkuId),
+  )
 
   const expanded = menus.map(({ menuSkuId, portions }) => {
     if (types.get(menuSkuId)?.productType !== 'MENU_FNB') fail('admin.stock.err.skuInvalid')
     const recipe = recipes.get(menuSkuId) ?? []
     if (recipe.length === 0) fail('admin.stock.err.menuNoRecipe')
     const effective = effectiveIngredients(recipe, [], portions).filter(
-      (e) => cmpQty(parseQty(e.qty), ZERO_QTY) > 0,
+      (e) => cmpQty(parseQty(e.qty), ZERO_QTY) > 0 && !untracked.has(e.ingredientSkuId),
     )
-    if (effective.length === 0) fail('admin.stock.err.menuNoRecipe')
+    if (effective.length === 0) fail('admin.stock.err.menuNoTrackedIngredient')
     return effective
   })
 

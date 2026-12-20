@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { BusyRegion } from '~/components/admin/BusyRegion'
+import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import {
   Button,
   Chip,
@@ -49,11 +51,12 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
     ...(debouncedSearch ? { search: debouncedSearch } : {}),
   }
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { query: list, busy } = useKeepPreviousQuery({
     queryKey: qk.labelRows(tenantSlug, filter),
     queryFn: () => listLabelRowsFn({ data: filter }),
     enabled: Boolean(effectiveOutletId),
   })
+  const rows = useMemo(() => list.data ?? [], [list.data])
 
   const [qtyById, setQtyById] = useState<Record<string, number>>({})
   const [selectionOrder, setSelectionOrder] = useState<string[]>([])
@@ -140,7 +143,7 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
           type="number"
           min={0}
           max={LABEL_MAX_PER_ROW}
-          disabled={r.barcode === null}
+          disabled={busy || r.barcode === null}
           aria-label={`${t('admin.labels.colQty')} ${r.skuCode} ${r.uomCode}`}
           value={String(qtyById[r.skuUomId] ?? 0)}
           onChange={(e) => handleQtyChange(r, e.target.value)}
@@ -178,18 +181,20 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
         </Field>
       </div>
 
-      <DataTable
-        caption={t('admin.labels.title')}
-        columns={columns}
-        rows={rows}
-        getRowKey={(r) => r.skuUomId}
-        loading={isLoading}
-        pageSize={rows.length > 0 ? rows.length : 50}
-        emptyTitle={t('admin.labels.empty')}
-        mobileTitle={(r) =>
-          r.variantLabel ? `${r.productName} — ${r.variantLabel}` : r.productName
-        }
-      />
+      <BusyRegion busy={busy}>
+        <DataTable
+          caption={t('admin.labels.title')}
+          columns={columns}
+          rows={rows}
+          getRowKey={(r) => r.skuUomId}
+          loading={list.isLoading}
+          pageSize={rows.length > 0 ? rows.length : 50}
+          emptyTitle={t('admin.labels.empty')}
+          mobileTitle={(r) =>
+            r.variantLabel ? `${r.productName} — ${r.variantLabel}` : r.productName
+          }
+        />
+      </BusyRegion>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface p-4">
         <div className="flex flex-col gap-1">
