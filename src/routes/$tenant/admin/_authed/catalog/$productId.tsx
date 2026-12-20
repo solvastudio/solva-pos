@@ -111,6 +111,7 @@ function EditProductPage() {
       <ProductForm
         key={`${productId}:${detail.product.hasVariants ? 'variants' : 'single'}:${detail.product.productType}`}
         tenantSlug={slug}
+        back={back}
         detail={detail}
         categories={categories}
         uoms={uoms}

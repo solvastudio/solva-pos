@@ -75,6 +75,8 @@ export function ProductInfoFields({
 
   const catMap = new Map(categories.map((c) => [c.id, c]))
   const inherited = resolveCategoryTax(categoryId || null, toCategoryTaxMap(categories))
+  // A stored F&B menu on a Retail tenant still needs the choice, to be changed to Retail.
+  const canPickType = businessTypeAllowsFnb(businessType) || prod?.productType === 'MENU_FNB'
   const categoryOptions = categories.map((c) => {
     const parent = c.parentId ? catMap.get(c.parentId) : null
     return {
@@ -160,29 +162,29 @@ export function ProductInfoFields({
         </Field>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        {/* A <label htmlFor> cannot target a radiogroup div; use aria-labelledby instead. */}
-        <span id={`${idPrefix}-type-label`} className="text-label font-medium text-ink">
-          {t('admin.catalog.typeLabel')}
-        </span>
-        <Segmented
-          value={productType}
-          onChange={(v) => setProductType(v as ProductType)}
-          ariaLabel={t('admin.catalog.typeLabel')}
-          ariaLabelledBy={`${idPrefix}-type-label`}
-          ariaDescribedBy={`${idPrefix}-type-hint`}
-          disabled={disabled}
-          options={[
-            { value: 'RETAIL', label: t('admin.catalog.typeRETAIL') },
-            ...(businessTypeAllowsFnb(businessType) || prod?.productType === 'MENU_FNB'
-              ? [{ value: 'MENU_FNB', label: t('admin.catalog.typeMENU_FNB') }]
-              : []),
-          ]}
-        />
-        <p id={`${idPrefix}-type-hint`} className="text-caption text-ink-muted">
-          {t('admin.catalog.typeHint')}
-        </p>
-      </div>
+      {canPickType ? (
+        <div className="flex flex-col gap-1.5">
+          {/* A <label htmlFor> cannot target a radiogroup div; use aria-labelledby instead. */}
+          <span id={`${idPrefix}-type-label`} className="text-label font-medium text-ink">
+            {t('admin.catalog.typeLabel')}
+          </span>
+          <Segmented
+            value={productType}
+            onChange={(v) => setProductType(v as ProductType)}
+            ariaLabel={t('admin.catalog.typeLabel')}
+            ariaLabelledBy={`${idPrefix}-type-label`}
+            ariaDescribedBy={`${idPrefix}-type-hint`}
+            disabled={disabled}
+            options={[
+              { value: 'RETAIL', label: t('admin.catalog.typeRETAIL') },
+              { value: 'MENU_FNB', label: t('admin.catalog.typeMENU_FNB') },
+            ]}
+          />
+          <p id={`${idPrefix}-type-hint`} className="text-caption text-ink-muted">
+            {t('admin.catalog.typeHint')}
+          </p>
+        </div>
+      ) : null}
 
       {!prod && !hasVariants ? (
         <Field label={t('admin.catalog.barcodeLabel')} htmlFor={`${idPrefix}-barcode`}>
@@ -195,7 +197,7 @@ export function ProductInfoFields({
         </Field>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
         <Switch
           label={t('admin.catalog.trackStockLabel')}
           checked={trackStock}
