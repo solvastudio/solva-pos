@@ -21,6 +21,13 @@ import {
 import { closePools, withTenant } from '~/server/db'
 import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
 
+/** Calendar date `d` days before today (UTC). Lists default to the last 30 days, so fixed dates expire. */
+function daysAgo(d: number): string {
+  const dt = new Date()
+  dt.setUTCDate(dt.getUTCDate() - d)
+  return dt.toISOString().slice(0, 10)
+}
+
 describe('stock document list search, filters, and pagination (BR-STK-046)', () => {
   afterAll(async () => {
     await closePools()
@@ -31,12 +38,6 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
     await enableOutletInventory(t.tenantId, t.outletA, '2026-10-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
-    const now = new Date()
-    const daysAgo = (d: number) => {
-      const dt = new Date(now)
-      dt.setUTCDate(dt.getUTCDate() - d)
-      return dt.toISOString().slice(0, 10)
-    }
     const oldDate = daysAgo(40)
     const cutoffDate = daysAgo(30)
 
@@ -143,12 +144,12 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
     const trf = await saveTransferDraft(t.actor, {
       fromOutletId: t.outletA,
       toOutletId: t.outletB,
-      businessDate: '2026-11-20',
+      businessDate: daysAgo(1),
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qtyInput: '1' }],
     })
     const sto = await createStocktake(t.actor, {
       outletId: t.outletA,
-      businessDate: '2026-11-20',
+      businessDate: daysAgo(1),
       scope: 'SELECTED',
       skuIds: [t.skuA],
     })
