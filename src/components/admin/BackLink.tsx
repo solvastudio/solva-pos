@@ -11,10 +11,17 @@ export interface BackLinkProps {
   fallback: AdminPath
   /** Overrides the default "Back" text. */
   children?: string
+  /** Overrides the text-link look, for example with `buttonVariants()` for a Cancel button. */
+  className?: string
 }
 
 /** "Back" link of a detail page: returns to the page the member came from, or to `fallback`. */
-export function BackLink({ back, fallback, children }: BackLinkProps) {
+export function BackLink({
+  back,
+  fallback,
+  children,
+  className = 'text-body font-medium text-action hover:underline',
+}: BackLinkProps) {
   const { t } = useTranslation()
   const { slug } = useCurrentTenant()
   const target = parseBack(back, slug)
@@ -22,7 +29,7 @@ export function BackLink({ back, fallback, children }: BackLinkProps) {
     <TenantPathLink
       path={target?.path ?? fallback}
       search={target?.search}
-      className="text-body font-medium text-action hover:underline"
+      className={className}
     >
       {children ?? t('common.back')}
     </TenantPathLink>

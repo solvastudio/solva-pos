@@ -1,8 +1,10 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTranslate } from '~/hooks/use-translate'
+import { BackLink } from '~/components/admin/BackLink'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { Button } from '~/components/ui'
+import { buttonVariants } from '~/components/ui/Button'
 import {
   generateSkus,
   VariantLimitError,
@@ -40,6 +42,8 @@ export interface ProductFormProps {
   historyEnabled?: boolean
   canViewAuditSensitive?: boolean
   businessType?: BusinessType
+  /** The page's validated `?back=` value; Cancel returns there instead of the product list. */
+  back?: string
   /** Controlled active tab (the detail page keeps it in the URL). Omit to let the form keep it in state. */
   activeTab?: string
   /** Called with the tab id when the member picks another tab. */
@@ -59,6 +63,7 @@ export function ProductForm({
   historyEnabled = false,
   canViewAuditSensitive = false,
   businessType = 'BOTH',
+  back,
   activeTab: controlledTab,
   onTabChange,
 }: ProductFormProps) {
@@ -192,6 +197,14 @@ export function ProductForm({
 
         {canEditMaster ? (
           <div className="flex flex-wrap items-center gap-3">
+            {/* Unsaved changes are confirmed by DirtyBlocker. */}
+            <BackLink
+              back={back}
+              fallback="/admin/catalog"
+              className={buttonVariants({ variant: 'secondary' })}
+            >
+              {t('common.cancel')}
+            </BackLink>
             <Button type="submit" loading={flow.saving}>
               {t('admin.catalog.saveProduct')}
             </Button>

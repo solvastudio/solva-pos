@@ -245,7 +245,40 @@ describe('ProductForm type change & businessType UI', () => {
     )
   })
 
-  it('hides MENU_FNB option on RETAIL tenant for RETAIL products, but keeps it on existing MENU_FNB products', async () => {
+  it('links Cancel back to the page the member came from, or to the product list', async () => {
+    const fromList = await wrap(
+      <ProductForm
+        tenantSlug="acme"
+        detail={makeDetail()}
+        back="/acme/admin/catalog?q=kopi"
+        categories={CATEGORIES}
+        uoms={UOMS}
+        canEditMaster={true}
+        canManageTenantWide={true}
+        scopedOutletIds={null}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(
+      '/acme/admin/catalog?q=kopi',
+    )
+    fromList.unmount()
+
+    await wrap(
+      <ProductForm
+        tenantSlug="acme"
+        categories={CATEGORIES}
+        uoms={UOMS}
+        canEditMaster={true}
+        canManageTenantWide={true}
+        scopedOutletIds={null}
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'Cancel' }).getAttribute('href')).toBe(
+      '/acme/admin/catalog',
+    )
+  })
+
+  it('hides the type choice on RETAIL tenant for RETAIL products, but keeps it on existing MENU_FNB products', async () => {
     const retailView = await wrap(
       <ProductForm
         tenantSlug="acme"
@@ -258,7 +291,7 @@ describe('ProductForm type change & businessType UI', () => {
         scopedOutletIds={null}
       />,
     )
-    expect(screen.getByRole('radio', { name: 'Retail' })).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: 'Retail' })).toBeNull()
     expect(screen.queryByRole('radio', { name: 'Menu F&B' })).toBeNull()
     retailView.unmount()
 
