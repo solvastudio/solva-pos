@@ -35,7 +35,6 @@ export {
   applyRevaluation,
   averageCostForDisplay,
   emptyBalance,
-  referenceUnit,
   type CostResult,
   type StockBalance,
   type ValueCostResult,
@@ -194,3 +193,29 @@ export {
   type UnknownCostRow,
 } from './server/cost-fill.service'
 export { listBelowCost, type BelowCostRow } from './server/below-cost.service'
+export {
+  deleteProductionBom,
+  getProductionBom,
+  listProductionBoms,
+  saveProductionBom,
+  type ProductionBomDetail,
+  type ProductionBomInput,
+  type ProductionBomItemView,
+  type ProductionBomListRow,
+} from './server/production-bom.service'
+export {
+  getProductionOrder,
+  listAdjustableProductionOrders,
+  listProductionOrderPage,
+  postProductionOrder,
+  previewProductionOrder,
+  saveProductionDraft,
+  type AdjustableProductionOrder,
+  type ProductionDetail,
+  type ProductionDetailLine,
+  type ProductionDraftInput,
+  type ProductionLineInput,
+  type ProductionListRow,
+  type ProductionPostLineResult,
+  type ProductionPostResult,
+} from './server/production.service'

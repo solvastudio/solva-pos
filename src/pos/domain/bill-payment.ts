@@ -252,7 +252,3 @@ export function buildCartFromBill(input: {
     billRef: bill.bill_ref,
   }
 }
-
-export function extractZeroMoney() {
-  return ZERO
-}

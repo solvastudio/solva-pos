@@ -4,7 +4,8 @@ import { uuidList, parseSafeBigint, type TenantTx } from '~/server/db'
 import type { ProductType } from '../shared'
 import { chunkArray } from './chunk'
 import { parseCatalogSearch } from '../domain/search-input'
-import { sku, skuUom } from './schema'
+import { product, sku, skuUom } from './schema'
+import { recipeItem } from './schema-fnb'
 import { productSearchSql, skuUomSearchSql } from './search-condition'
 
 export interface OutletSummary {
@@ -497,7 +498,7 @@ export async function queryExportProductIds(
   tx: TenantTx,
   params: {
     tenantId: string
-    rowUnit: 'sku' | 'sku_uom'
+    rowUnit: 'sku' | 'sku_uom' | 'recipe_item'
     search?: string
     categoryIds?: readonly string[] | null
     productType?: ProductType
@@ -537,6 +538,41 @@ export async function queryExportProductIds(
           and(
             eq(sku.tenantId, params.tenantId),
             isNull(sku.deletedAt),
+            inArray(sku.productId, prodBatch),
+          ),
+        )
+      rowTotal += Number(c?.cnt ?? 0)
+    }
+    return { productIds, rowTotal }
+  }
+
+  if (params.rowUnit === 'recipe_item') {
+    // Only Menu F&B products are exported (BR-CAT-060), so dormant recipes of retail products are not counted.
+    let rowTotal = 0
+    for (const prodBatch of chunkArray(productIds, 5000)) {
+      const [c] = await tx
+        .select({ cnt: count() })
+        .from(recipeItem)
+        .innerJoin(
+          sku,
+          and(
+            eq(sku.tenantId, recipeItem.tenantId),
+            eq(sku.id, recipeItem.menuSkuId),
+            isNull(sku.deletedAt),
+          ),
+        )
+        .innerJoin(
+          product,
+          and(
+            eq(product.tenantId, sku.tenantId),
+            eq(product.id, sku.productId),
+            eq(product.productType, 'MENU_FNB'),
+          ),
+        )
+        .where(
+          and(
+            eq(recipeItem.tenantId, params.tenantId),
+            isNull(recipeItem.deletedAt),
             inArray(sku.productId, prodBatch),
           ),
         )

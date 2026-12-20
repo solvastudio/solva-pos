@@ -1,8 +1,9 @@
 import '@tanstack/react-start/server-only'
 import { z } from 'zod'
 import { clearRecipesSchema, saveRecipeSchema, type SaveRecipeInput } from '~/lib/contracts'
+import { groupBy } from '~/lib/group-by'
 import { D, normalizeQty } from '~/lib/kernel'
-import { appendAudit, appendAuditBatch } from '~/modules/audit/public'
+import { appendAuditBatch } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
@@ -24,6 +25,8 @@ import {
 import {
   findIngredientSkusMeta,
   findMenuSkuMeta,
+  findMenuSkuMetas,
+  type MenuSkuMetaRow,
   insertRecipeRows,
   listRecipeRowsForMenuSkus,
   softDeleteRecipeRowsForMenuSkus,
@@ -49,14 +52,25 @@ export function registerRecipeCostReaderPort(port: RecipeCostReaderPort | null):
   costReaderPort = port
 }
 
+/** Average unit cost per ingredient SKU; empty when no cost reader is registered (BR-HPP-022 gating is the caller's job). */
+export async function readIngredientUnitCosts(
+  tx: TenantTx,
+  tenantId: string,
+  skuIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (!costReaderPort || skuIds.length === 0) return new Map()
+  return costReaderPort(tx, tenantId, [...new Set(skuIds)])
+}
+
 async function buildMenuRecipeResult(
   tx: TenantTx,
   tenantId: string,
   menuSkuId: string,
   rows: readonly RecipeItemDetailRow[],
+  canViewCost: boolean,
 ): Promise<MenuRecipeResult> {
   const unitCosts =
-    costReaderPort && rows.length > 0
+    canViewCost && costReaderPort && rows.length > 0
       ? await costReaderPort(
           tx,
           tenantId,
@@ -64,7 +78,7 @@ async function buildMenuRecipeResult(
         )
       : new Map<string, number>()
 
-  let totalCost: number | null = rows.length > 0 ? 0 : null
+  let totalCost: number | null = canViewCost && rows.length > 0 ? 0 : null
   const warnings: MenuRecipeResult['warnings'] = []
   const items: RecipeItemView[] = rows.map((r) => {
     const unitCost = unitCosts.get(r.ingredientSkuId) ?? null
@@ -101,6 +115,7 @@ async function buildMenuRecipeResult(
     menuSkuId,
     items,
     estimatedTotalCost: totalCost,
+    costVisible: canViewCost,
     warnings,
   }
 }
@@ -120,81 +135,91 @@ export async function getRecipeForMenuSku(
       throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
     }
     const rows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [menuSkuId])
-    return buildMenuRecipeResult(tx, actor.tenantId, menuSkuId, rows)
+    return buildMenuRecipeResult(tx, actor.tenantId, menuSkuId, rows, actor.permissions.has('inventory.view_cost'))
   })
 }
 
 /** Replaces the recipe of one menu SKU and audits it, inside the caller's transaction. */
-async function replaceRecipe(
+/**
+ * Replaces the recipes of many menu SKUs with a fixed number of queries. Each menu SKU may appear once,
+ * and the caller guarantees that no change in the list makes another one multi-level.
+ */
+export async function replaceRecipesInTx(
   tx: TenantTx,
   actor: CatalogActor,
-  parsed: SaveRecipeInput,
+  changes: readonly SaveRecipeInput[],
   nowIso: string,
   deps?: CatalogServiceDeps,
+  audit?: { channel?: 'IMPORT' },
 ): Promise<void> {
-  const menuMeta = await findMenuSkuMeta(tx, actor.tenantId, parsed.menuSkuId)
-  if (!menuMeta) {
-    throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
-  }
-  if (parsed.items.length > 0) {
+  const menuIds = changes.map((c) => c.menuSkuId)
+  const menus = await findMenuSkuMetas(tx, actor.tenantId, menuIds)
+  if (changes.some((c) => c.items.length > 0)) {
     await assertTenantAllowsFnb(tx, actor.tenantId)
   }
-
   const ingredientsMeta = await findIngredientSkusMeta(
     tx,
     actor.tenantId,
-    parsed.items.map((i) => i.ingredientSkuId),
+    changes.flatMap((c) => c.items.map((i) => i.ingredientSkuId)),
   )
 
-  const validation = validateRecipe(parsed.menuSkuId, parsed.items, {
+  const replacements = changes.map((change) => {
+    const menuMeta = menus.get(change.menuSkuId)
+    if (!menuMeta) {
+      throw new AppError('VALIDATION_FAILED', 'Menu SKU not found')
+    }
+    const items = validatedRecipeItems(change, menuMeta, ingredientsMeta)
+    return {
+      menuSkuId: change.menuSkuId,
+      rows: items.map((item) => ({
+        id: newIdFrom(deps),
+        menuSkuId: change.menuSkuId,
+        ingredientSkuId: item.ingredientSkuId,
+        qty: normalizeQty(item.qty),
+      })),
+    }
+  })
+
+  const beforeByMenu = groupBy(
+    await listRecipeRowsForMenuSkus(tx, actor.tenantId, menuIds),
+    (row) => row.menuSkuId,
+  )
+  await softDeleteRecipeRowsForMenuSkus(tx, actor.tenantId, menuIds, actor.appUserId, nowIso)
+  await insertRecipeRows(tx, actor.tenantId, replacements.flatMap((r) => r.rows), actor.appUserId, nowIso)
+
+  await appendAuditBatch(
+    tx,
+    replacements.map((r) =>
+      recipeAuditEntry(actor, r.menuSkuId, beforeByMenu.get(r.menuSkuId) ?? [], r.rows, nowIso, audit?.channel),
+    ),
+    { newId: () => newIdFrom(deps), nowIso: () => nowIso },
+  )
+}
+
+function validatedRecipeItems(
+  change: SaveRecipeInput,
+  menuMeta: MenuSkuMetaRow,
+  ingredientsMeta: Awaited<ReturnType<typeof findIngredientSkusMeta>>,
+) {
+  const validation = validateRecipe(change.menuSkuId, change.items, {
     menuProductType: menuMeta.productType,
     menuUsedAsIngredient: menuMeta.usedAsIngredient,
     ingredientsBySkuId: ingredientsMeta,
   })
+  if (validation.ok) return validation.normalizedItems
 
-  if (!validation.ok) {
-    const firstErr = validation.errors[0]
-    const ingredientMeta = firstErr?.ingredientSkuId
-      ? ingredientsMeta.get(firstErr.ingredientSkuId)
-      : undefined
-    // A RETAIL ingredient that still stores a recipe from its F&B days (BR-RCP-001, BR-CAT-043).
-    if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
-      throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
-    }
-    if (firstErr?.code === 'MULTI_LEVEL_RECIPE') {
-      throw new AppError('VALIDATION_FAILED', 'admin.recipe.multiLevel')
-    }
-    throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
+  const firstErr = validation.errors[0]
+  const ingredientMeta = firstErr?.ingredientSkuId
+    ? ingredientsMeta.get(firstErr.ingredientSkuId)
+    : undefined
+  // A RETAIL ingredient that still stores a recipe from its F&B days (BR-RCP-001, BR-CAT-043).
+  if (firstErr?.code === 'MULTI_LEVEL_RECIPE' && ingredientMeta?.productType === 'RETAIL') {
+    throw new AppError('VALIDATION_FAILED', 'admin.recipe.ingredientHasDormantRecipe')
   }
-
-  const beforeRows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [parsed.menuSkuId])
-  const normalizedToInsert = validation.normalizedItems.map((item) => ({
-    id: newIdFrom(deps),
-    ingredientSkuId: item.ingredientSkuId,
-    qty: normalizeQty(item.qty),
-  }))
-
-  await softDeleteRecipeRowsForMenuSkus(
-    tx,
-    actor.tenantId,
-    [parsed.menuSkuId],
-    actor.appUserId,
-    nowIso,
-  )
-  await insertRecipeRows(
-    tx,
-    actor.tenantId,
-    parsed.menuSkuId,
-    normalizedToInsert,
-    actor.appUserId,
-    nowIso,
-  )
-
-  await appendAudit(
-    tx,
-    recipeAuditEntry(actor, parsed.menuSkuId, beforeRows, normalizedToInsert, nowIso),
-    { newId: () => newIdFrom(deps), nowIso: () => nowIso },
-  )
+  if (firstErr?.code === 'MULTI_LEVEL_RECIPE') {
+    throw new AppError('VALIDATION_FAILED', 'admin.recipe.multiLevel')
+  }
+  throw new AppError('VALIDATION_FAILED', firstErr?.message ?? 'Invalid recipe')
 }
 
 function recipeAuditEntry(
@@ -203,6 +228,7 @@ function recipeAuditEntry(
   before: readonly { ingredientSkuId: string; qty: string }[],
   after: readonly { ingredientSkuId: string; qty: string }[],
   nowIso: string,
+  channel?: 'IMPORT',
 ) {
   const snapshot = (rows: typeof before) => ({
     items: rows.map((r) => ({ ingredientSkuId: r.ingredientSkuId, qty: r.qty })),
@@ -215,6 +241,7 @@ function recipeAuditEntry(
     beforeData: snapshot(before),
     afterData: snapshot(after),
     occurredAt: nowIso,
+    ...(channel ? { channel } : {}),
   }
 }
 
@@ -228,9 +255,9 @@ export async function saveRecipe(
   const nowIso = nowIsoFrom(deps)
 
   return withTenant(actor.tenantId, async (tx) => {
-    await replaceRecipe(tx, actor, parsed, nowIso, deps)
+    await replaceRecipesInTx(tx, actor, [parsed], nowIso, deps)
     const afterRows = await listRecipeRowsForMenuSkus(tx, actor.tenantId, [parsed.menuSkuId])
-    return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows)
+    return buildMenuRecipeResult(tx, actor.tenantId, parsed.menuSkuId, afterRows, actor.permissions.has('inventory.view_cost'))
   })
 }
 

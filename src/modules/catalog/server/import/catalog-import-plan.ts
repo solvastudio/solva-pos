@@ -113,6 +113,8 @@ export interface CatalogImportPlan {
     skuIds: string[]
   }>
   taxChangedProductIds: string[]
+  /** Existing SKUs the file turns inactive; they must not still be an ingredient (BR-CAT-059). */
+  deactivatedSkus: Array<{ rowNumber: number; skuId: string }>
   summary: Record<string, EntityDiffCounts>
 }
 
@@ -435,6 +437,7 @@ interface PlanAccumulator {
   autoCodeGroups: AutoCodePlanGroup[]
   typeChanges: CatalogImportPlan['typeChanges']
   taxChangedProductIds: string[]
+  deactivatedSkus: CatalogImportPlan['deactivatedSkus']
   /** Products whose inherited tax follows a category move; only matters when an outlet is PPN_PB1. */
   categoryTaxMoveProductIds: string[]
 }
@@ -520,6 +523,7 @@ function createPlanAccumulator(): PlanAccumulator {
     autoCodeGroups: [],
     typeChanges: [],
     taxChangedProductIds: [],
+    deactivatedSkus: [],
     categoryTaxMoveProductIds: [],
   }
 }
@@ -594,6 +598,13 @@ function planProductRecord(
       : (first.isSellable ?? existingProd?.isSellable ?? true)
   // An empty cell keeps the stored override (BR-CAT-052).
   const taxCode = first.taxCode ?? existingProd?.taxCode ?? null
+
+  // Turning the product off takes all of its active SKUs out of use, listed in the file or not.
+  if (existingProd?.isActive && !prodIsActive) {
+    for (const s of existingProdSkuList) {
+      if (s.isActive) acc.deactivatedSkus.push({ rowNumber: first.rowNumber, skuId: s.id })
+    }
+  }
 
   if (!existingProd) {
     summary.product!.create += 1
@@ -773,6 +784,7 @@ function planSkuRow(
 
   // On an inactive product the N says nothing about the SKU itself, so its stored flag stays.
   const nextSkuActive = prodIsActive ? row.isActive : existingSku.isActive
+  if (existingSku.isActive && !nextSkuActive) acc.deactivatedSkus.push({ rowNumber: row.rowNumber, skuId })
   const sameSku =
     existingSku.variantLabel === (hasVariants ? row.variantLabel : null) &&
     existingSku.isActive === nextSkuActive

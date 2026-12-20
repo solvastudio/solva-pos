@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Dialog, Field, Input, useToast } from '~/components/ui'
 import { previewAttributeValueRenameFn } from '~/functions/catalog/catalog-read.fn'
 import { saveVariantsFn } from '~/functions/catalog/catalog-write.fn'
@@ -30,7 +31,7 @@ export function RenameAttributeValueDialog({
   const [preview, setPreview] = useState<AttributeValueRenamePreview | null>(null)
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const translate = t as (k: string, p?: Record<string, string>) => string
+  const translate = useTranslate()
 
   const saveMutation = useMutation({
     retry: 0,

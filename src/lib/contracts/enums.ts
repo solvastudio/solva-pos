@@ -33,7 +33,7 @@ export type ItemAvailabilityStatus = (typeof ITEM_AVAILABILITY_STATUS)[number]
 export const MODIFIER_SELECTION_TYPE = ['SINGLE', 'MULTI'] as const
 export type ModifierSelectionType = (typeof MODIFIER_SELECTION_TYPE)[number]
 
-export const MODIFIER_ADJUST_TYPE = ['ADD', 'REDUCE', 'REMOVE'] as const
+export const MODIFIER_ADJUST_TYPE = ['ADD', 'REDUCE', 'REMOVE', 'REPLACE'] as const
 export type ModifierAdjustType = (typeof MODIFIER_ADJUST_TYPE)[number]
 
 export const SALE_STATUS = ['PAID', 'VOID'] as const
@@ -181,6 +181,8 @@ export const STOCK_MOVEMENT_KIND = [
   'GR_ADJUSTMENT',
   'PURCHASE_RETURN',
   'STOCK_ADJUSTMENT',
+  'PRODUCTION_CONSUME',
+  'PRODUCTION_OUTPUT',
 ] as const
 export type StockMovementKind = (typeof STOCK_MOVEMENT_KIND)[number]
 

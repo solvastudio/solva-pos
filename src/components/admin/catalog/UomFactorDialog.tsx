@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Dialog, Field, MoneyInput, QTY_INPUT_INVALID, QtyInput, useToast } from '~/components/ui'
 import { saveSkuUomsFn } from '~/functions/catalog/catalog-write.fn'
 import { cmpQty, formatMoney, parseQty, toMoney, type LocaleId } from '~/lib/kernel'
@@ -47,6 +48,7 @@ export function UomFactorDialog({
   canEditDefaultPrice,
 }: UomFactorDialogProps) {
   const { t, i18n } = useTranslation()
+  const translate = useTranslate()
   const locale: LocaleId = i18n.language === 'en' ? 'en-US' : 'id-ID'
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -122,7 +124,6 @@ export function UomFactorDialog({
     mutationFn: saveSkuUomsFn,
     onSuccess: (res) => {
       if (!res.ok) {
-        const translate = t as (k: string, p?: Record<string, string>) => string
         setServerError(translate(res.errorKey, res.errorParams))
         return
       }

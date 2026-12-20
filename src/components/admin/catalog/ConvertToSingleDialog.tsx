@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Dialog, useToast } from '~/components/ui'
 import { previewConvertToSingleFn } from '~/functions/catalog/catalog-read.fn'
 import { convertToSingleFn } from '~/functions/catalog/catalog-write.fn'
@@ -38,7 +39,7 @@ export function ConvertToSingleDialog({
   const toast = useToast()
   const queryClient = useQueryClient()
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
 
   const preview = useQuery({
     queryKey: ['convertToSinglePreview', tenantSlug, productId],

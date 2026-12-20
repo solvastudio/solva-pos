@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { appendAudit } from '~/modules/audit/public'
 import { assertTenantNotInOperation, tenantHasDualTaxOutlet } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
+import { groupBy } from '~/lib/group-by'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError, isPgUniqueViolation } from '~/server/error-classify'
 import { createLogger } from '~/server/log'
@@ -19,7 +20,9 @@ import { upsertCategoryBatch } from '../category.repo'
 import { upsertPriceEntryBatch } from '../price.repo'
 import { listProductsByCodes, upsertProductBatch } from '../product.repo'
 import { getSkuProductTypes } from '../catalog-read.repo'
+import { assertSkusNotUsedAsIngredient } from '../ingredient-guard'
 import { findTypeChangeBlocks } from '../product-type-change.service'
+import { listActiveIngredientUsages } from '../recipe.repo'
 import {
   insertBarcodeRowsBatch,
   listActiveBarcodesByKeys,
@@ -141,6 +144,7 @@ export async function previewCatalogImport(
     autoCodeGroups,
     typeChanges,
     taxChangedProductIds,
+    deactivatedSkus,
     categoryTaxMoveProductIds,
   } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps, mode })
 
@@ -152,6 +156,23 @@ export async function previewCatalogImport(
     )
     for (const { change, block } of blocked) {
       col.push(change.rowNumber, 'type', 'TYPE_CHANGE_BLOCKED', importKeyForTypeChangeBlock(block.key))
+    }
+  }
+
+  if (deactivatedSkus.length > 0) {
+    const usages = await withTenantReadOnly(
+      actor.tenantId,
+      (tx) => listActiveIngredientUsages(tx, actor.tenantId, deactivatedSkus.map((d) => d.skuId)),
+      IMPORT_TX_OPTIONS,
+    )
+    const usagesBySkuId = groupBy(usages, (u) => u.ingredientSkuId)
+    for (const { rowNumber, skuId } of deactivatedSkus) {
+      const labels = [...new Set((usagesBySkuId.get(skuId) ?? []).map((u) => u.label))]
+      if (labels.length === 0) continue
+      col.push(rowNumber, 'active', 'INGREDIENT_IN_USE', 'import.error.ingredientInUse', {
+        count: String(labels.length),
+        names: labels.slice(0, 5).join(', '),
+      })
     }
   }
 
@@ -232,6 +253,7 @@ export async function previewCatalogImport(
     autoCodeGroups,
     typeChanges,
     taxChangedProductIds,
+    deactivatedSkus,
     summary,
   }
 
@@ -344,6 +366,8 @@ export async function commitCatalogImport(
     if (blocked.length > 0) {
       throw new AppError('VALIDATION_FAILED', 'admin.import.dataChanged')
     }
+    // A recipe or option may have started using a SKU since the preview.
+    await assertSkusNotUsedAsIngredient(tx, actor.tenantId, plan.deactivatedSkus.map((d) => d.skuId))
 
     const { version: nextVersion } = await writeMaster(
       tx,

@@ -1,6 +1,5 @@
 import type { Transaction } from 'dexie'
 import { parseBusinessType } from '~/lib/business-type'
-import { buildSearchTokens } from '~/modules/catalog/shared'
 import { SolvaDb } from '../db/solva-db'
 import { MASTER_STORE_NAMES, type MasterStoreName } from '../db/schema-v1'
 import type {
@@ -12,9 +11,7 @@ import type {
   OutletRecord,
   PaymentMethodRecord,
   RegisterInvoicePrefixRecord,
-  RolePermissionRecord,
   RoleRecord,
-  StaffPinRecord,
   TaxRateHistoryRecord,
   UomRecord,
 } from '../db/types'
@@ -28,10 +25,6 @@ export interface PullMasterRow {
   op: 'upsert' | 'delete'
   id: string
   payload?: Record<string, unknown>
-}
-
-export function buildProductSearchTokens(name: string, code?: string | null): string[] {
-  return buildSearchTokens(name, code ?? '')
 }
 
 function enrichMasterPayload(
@@ -145,21 +138,6 @@ export async function listRegisters(db: SolvaDb, outletId?: string): Promise<Cas
 export async function listActiveStaff(db: SolvaDb): Promise<AppUserRecord[]> {
   const rows = await db.app_user.toArray()
   return rows.filter((r) => r.is_active && !r.deleted_at)
-}
-
-export async function getStaffPinForUser(
-  db: SolvaDb,
-  userId: string,
-): Promise<StaffPinRecord | null> {
-  const row = await db.staff_pin.where('user_id').equals(userId).first()
-  return row && !row.deleted_at ? row : null
-}
-
-export async function getRolePermissions(
-  db: SolvaDb,
-  roleId: string,
-): Promise<RolePermissionRecord[]> {
-  return db.role_permission.where('role_id').equals(roleId).toArray()
 }
 
 export async function listTaxRateHistory(db: SolvaDb): Promise<TaxRateHistoryRecord[]> {

@@ -15,6 +15,8 @@ const EXPECTED_FILES: Record<StockDocTypeId, readonly string[]> = {
   'stock-adjustments': ['index.tsx', 'new.tsx', '$id/index.tsx', '$id/edit.tsx'],
   transfers: ['index.tsx', 'new.tsx', '$id/index.tsx'],
   stocktakes: ['index.tsx', 'new.tsx', '$id/index.tsx', '$id/edit.tsx'],
+  'production-orders': ['index.tsx', 'new.tsx', '$id/index.tsx', '$id/edit.tsx'],
+  'production-boms': ['index.tsx', 'new.tsx', '$id/edit.tsx'],
   suppliers: ['index.tsx', 'new.tsx', '$id/edit.tsx'],
 }
 

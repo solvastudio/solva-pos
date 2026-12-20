@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Card, Check, Chip, Dialog, Download } from '~/components/ui'
 import type { ImportReport } from '~/modules/catalog/shared'
 import { buildErrorFileCsv } from './import-error-file'
@@ -29,7 +30,7 @@ export function ImportPreviewStep({
 }: ImportPreviewStepProps) {
   const { t } = useTranslation()
   // The server sends keys and placeholder values, so the typed `t` signature does not fit.
-  const translate = t as (key: string, options?: Record<string, string>) => string
+  const translate = useTranslate()
   const totalAffected = report
     ? Object.values(report.summary).reduce(
         (acc, c) => acc + c.create + c.update + (c.deactivate ?? 0),

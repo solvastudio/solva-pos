@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Stepper, useToast } from '~/components/ui'
 import { commitImportFn, previewImportFn } from '~/functions/catalog/catalog-import.fn'
 import {
@@ -37,15 +38,18 @@ export interface ImportWizardProps {
   canImportCatalog: boolean
   /** Holds `catalog.export`: enables dynamic templates for UOM, price, and availability. */
   canExport?: boolean
+  /** The tenant allows F&B features: the "recipe" CSV kind is offered. */
+  allowFnb?: boolean
 }
 
 export function ImportWizard({
   tenantSlug,
   canImportCatalog,
   canExport = true,
+  allowFnb = false,
 }: ImportWizardProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string>) => string
+  const translate = useTranslate()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const toast = useToast()
   const queryClient = useQueryClient()
@@ -110,6 +114,7 @@ export function ImportWizard({
       queryClient.invalidateQueries({ queryKey: qk.uoms(tenantSlug) })
       queryClient.invalidateQueries({ queryKey: qk.priceMatrix(tenantSlug) })
       queryClient.invalidateQueries({ queryKey: qk.availabilityMatrix(tenantSlug) })
+      queryClient.invalidateQueries({ queryKey: ['catalog', tenantSlug, 'recipe'] })
       toast.show({ tone: 'success', message: t('admin.import.doneTitle') })
     },
     onError: (err) => {
@@ -197,6 +202,7 @@ export function ImportWizard({
         <ImportSelectStep
           canImportCatalog={canImportCatalog}
           canExport={canExport}
+          allowFnb={allowFnb}
           kind={kind}
           setKind={setKind}
           mode={mode}

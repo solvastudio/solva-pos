@@ -24,6 +24,7 @@ export const MASTER_STORE_NAMES = [
   'modifier_group',
   'modifier_group_product',
   'modifier',
+  'modifier_outlet_block',
   'fnb_table',
 ] as const
 

@@ -10,6 +10,7 @@ import { CategoryManager } from '~/components/admin/catalog/CategoryManager'
 import { ProductTable } from '~/components/admin/catalog/ProductTable'
 import { UomManager } from '~/components/admin/catalog/UomManager'
 import { TenantLink } from '~/components/layout/TenantLink'
+import { businessTypeAllowsFnb } from '~/modules/identity/shared'
 import {
   Button,
   Dialog,
@@ -300,6 +301,7 @@ function CatalogListPage() {
         open={exportOpen}
         onOpenChange={setExportOpen}
         tenantSlug={slug}
+        allowFnb={businessTypeAllowsFnb(session?.businessType ?? 'BOTH')}
         filter={{
           q: search.q,
           categoryId: search.categoryId,

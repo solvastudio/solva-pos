@@ -14,3 +14,4 @@ export {
   type StockAdjustmentReason,
 } from './domain/movement-types'
 export { effectiveCostOf, remainingOfGrLine, splitFifoSemu, type GrLineNetState } from './domain/fifo-semu'
+export { productionUnitCost, scaleBomQty } from './domain/production'

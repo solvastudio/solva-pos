@@ -27,7 +27,25 @@ export interface BuildRecipeIntentsInput {
   readonly recipesByMenuSku: ReadonlyMap<string, readonly { readonly ingredientSkuId: string; readonly qty: string }[]>
   readonly modifierIngredientsByModifier: ReadonlyMap<
     string,
-    readonly { readonly ingredientSkuId: string; readonly adjustType: ModifierAdjustType; readonly qty: string | null }[]
+    readonly {
+      readonly ingredientSkuId: string
+      readonly adjustType: ModifierAdjustType
+      readonly qty: string | null
+      readonly replacementSkuId?: string | null
+    }[]
+  >
+  /** Per-SKU option overrides: menuSkuId -> modifierId -> list; a present key replaces the option's default list (BR-RCP-010). */
+  readonly overridesByMenuSku?: ReadonlyMap<
+    string,
+    ReadonlyMap<
+      string,
+      readonly {
+        readonly ingredientSkuId: string
+        readonly adjustType: ModifierAdjustType
+        readonly qty: string | null
+        readonly replacementSkuId?: string | null
+      }[]
+    >
   >
 }
 
@@ -63,13 +81,17 @@ export function buildRecipeIntents(input: BuildRecipeIntentsInput): BuildRecipeI
     const modAdjustments: EffectiveModifierIngredient[] = []
     for (const mod of line.modifiers ?? []) {
       if (!mod.modifierId) continue
-      const ingList = input.modifierIngredientsByModifier.get(mod.modifierId)
+      // A per-SKU override (even an empty one) replaces the option's default ingredient list.
+      const ingList =
+        input.overridesByMenuSku?.get(line.skuId)?.get(mod.modifierId) ??
+        input.modifierIngredientsByModifier.get(mod.modifierId)
       if (!ingList) continue
       for (const ing of ingList) {
         modAdjustments.push({
           ingredientSkuId: ing.ingredientSkuId,
           adjustType: ing.adjustType,
           qty: ing.qty,
+          replacementSkuId: ing.replacementSkuId ?? null,
           modifierQty: mod.qty,
         })
       }

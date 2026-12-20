@@ -5,12 +5,14 @@ import {
   commitAvailabilityImport,
   commitCatalogImport,
   commitPriceImport,
+  commitRecipeImport,
   commitUomImport,
   createUom,
   openCatalogExport,
   previewAvailabilityImport,
   previewCatalogImport,
   previewPriceImport,
+  previewRecipeImport,
   previewUomImport,
 } from '~/modules/catalog/public'
 import type {
@@ -126,6 +128,8 @@ export async function previewCsvByKind(
       return previewPriceImport(actor, csvText, `${kind}.csv`)
     case 'availability':
       return previewAvailabilityImport(actor, csvText, `${kind}.csv`)
+    case 'recipe':
+      return previewRecipeImport(actor, csvText, `${kind}.csv`, mode)
   }
 }
 
@@ -143,6 +147,8 @@ export async function commitCsvByKind(
       return commitPriceImport(actor, token)
     case 'availability':
       return commitAvailabilityImport(actor, token)
+    case 'recipe':
+      return commitRecipeImport(actor, token)
   }
 }
 

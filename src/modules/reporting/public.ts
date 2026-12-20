@@ -12,11 +12,9 @@ export {
   type ReleaseReportSlot,
 } from './server/report-slot'
 export {
-  exportCsv,
-  exportPurchaseSummaryCsv,
-  exportReportCsv,
   getDashboard,
   getOpsReport,
+  getOptionSalesReport,
   getPurchaseSummary,
   getSalesReport,
   getShiftReport,
@@ -24,3 +22,4 @@ export {
   type ReportActorContext,
   type ReportDeps,
 } from './server/report.service'
+export { exportPurchaseSummaryCsv, exportReportCsv } from './server/report-export.service'

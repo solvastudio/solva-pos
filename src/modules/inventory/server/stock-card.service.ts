@@ -98,6 +98,9 @@ const DOC_LOOKUP: Partial<Record<StockSourceType, { line: string; doc: string; f
   GRA_LINE: { line: 'gr_adjustment_line', doc: 'gr_adjustment', fk: 'gr_adjustment_id', docNo: 'doc_no' },
   GRR_LINE: { line: 'purchase_return_line', doc: 'purchase_return', fk: 'purchase_return_id', docNo: 'doc_no' },
   ADJ_LINE: { line: 'stock_adjustment_line', doc: 'stock_adjustment', fk: 'stock_adjustment_id', docNo: 'doc_no' },
+  PRODUCTION_LINE: { line: 'production_order_line', doc: 'production_order', fk: 'production_order_id', docNo: 'doc_no' },
+  // The output movement's source is the document itself, so the "line" is the document.
+  PRODUCTION_OUTPUT: { line: 'production_order', doc: 'production_order', fk: 'id', docNo: 'doc_no' },
 }
 
 async function queryCardRows(

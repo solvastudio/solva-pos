@@ -11,11 +11,13 @@ import {
   commitAvailabilityImport,
   commitCatalogImport,
   commitPriceImport,
+  commitRecipeImport,
   commitUomImport,
   getIdempotentImportResult,
   previewAvailabilityImport,
   previewCatalogImport,
   previewPriceImport,
+  previewRecipeImport,
   previewUomImport,
   storeIdempotentImportResult,
   withImportSyncWarning,
@@ -59,6 +61,10 @@ export const previewImportFn = createServerFn({ method: 'POST' })
           if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
           report = await previewUomImport(context.auth, data.csvText, data.fileName, data.mode)
           break
+        case 'recipe':
+          if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
+          report = await previewRecipeImport(context.auth, data.csvText, data.fileName, data.mode)
+          break
         case 'price':
           report = await previewPriceImport(context.auth, data.csvText, data.fileName)
           break
@@ -94,6 +100,9 @@ export const commitImportFn = createServerFn({ method: 'POST' })
           break
         case 'uom':
           res = await commitUomImport(context.auth, data.token)
+          break
+        case 'recipe':
+          res = await commitRecipeImport(context.auth, data.token)
           break
         case 'price':
           res = await commitPriceImport(context.auth, data.token)

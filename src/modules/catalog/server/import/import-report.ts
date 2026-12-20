@@ -88,12 +88,13 @@ export function createDuplicateRowChecker(col: ErrorCollector): (key: string, ro
 
 /** Message keys of rows that fail only because the data already exists (add) or does not exist yet (update). */
 const MODE_MISMATCH_KEYS: Readonly<Record<ImportMode, ReadonlySet<string>>> = {
-  add: new Set(['import.error.productExists', 'import.error.skuUomExists']),
+  add: new Set(['import.error.productExists', 'import.error.skuUomExists', 'import.error.recipeItemExists']),
   update: new Set([
     'import.error.unknownProduct',
     'import.error.unknownSku',
     'import.error.unknownCategory',
     'import.error.newUomNotAllowed',
+    'import.error.recipeItemMissing',
   ]),
 }
 

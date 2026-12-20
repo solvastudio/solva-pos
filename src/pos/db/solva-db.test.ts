@@ -41,10 +41,10 @@ describe('pos/db/solva-db & schema-v1', () => {
     const db1b = await openTenantDb(T1)
     expect(db1a).toBe(db1b)
     expect(db1a.name).toBe(`solva-pos:${T1}`)
-    expect(db1a.verno).toBe(5)
+    expect(db1a.verno).toBe(7)
 
     const ver = await db1a.meta.get('dexie_version')
-    expect(ver?.value).toBe(5)
+    expect(ver?.value).toBe(7)
 
     const db2 = await openTenantDb(T2)
     expect(db2).not.toBe(db1a)
@@ -71,8 +71,8 @@ describe('pos/db/solva-db & schema-v1', () => {
     v1.close()
 
     const db = await openTenantDb(T1)
-    expect(db.verno).toBe(5)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
+    expect(db.verno).toBe(7)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(7)
     expect((await db.sku_uom.get('su-1'))?.barcode).toBe('8991001000002')
   })
 
@@ -99,8 +99,8 @@ describe('pos/db/solva-db & schema-v1', () => {
     v2.close()
 
     const db = await openTenantDb(T1)
-    expect(db.verno).toBe(5)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
+    expect(db.verno).toBe(7)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(7)
     expect((await db.meta.get('cursor'))?.value).toBeNull()
     expect(await db.sku_uom.get('su-1')).toBeDefined()
     expect(await db.sku_uom_barcode.count()).toBe(0)
@@ -121,8 +121,8 @@ describe('pos/db/solva-db & schema-v1', () => {
     v4.close()
 
     const db = await openTenantDb(T2)
-    expect(db.verno).toBe(5)
-    expect((await db.meta.get('dexie_version'))?.value).toBe(5)
+    expect(db.verno).toBe(7)
+    expect((await db.meta.get('dexie_version'))?.value).toBe(7)
     expect((await db.meta.get('cursor'))?.value).toBeNull()
     expect(await db.pull_stage.count()).toBe(0)
   })

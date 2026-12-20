@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Dialog, FieldError, Plus } from '~/components/ui'
 import { getGrOutletContextFn, listSuppliersFn, lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -59,7 +60,7 @@ export function GrForm({
 }: GrFormProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
   const suppliersQuery = useQuery({

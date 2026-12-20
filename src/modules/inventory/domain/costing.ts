@@ -325,11 +325,6 @@ export function applyAdjustment(b: StockBalance, delta: Qty): ValueCostResult {
   return addWithValue(b, delta, valueIn, 'REFERENCE')
 }
 
-/** Last reference cost (ref_value / ref_qty) used for calculation; not stored as a fraction. */
-export function referenceUnit(b: StockBalance): { value: Money; qty: Qty } {
-  return { value: b.refValue, qty: b.refQty }
-}
-
 /** Average cost for DISPLAY only: value ÷ qty to 2 decimals (half-up). `null` when balance ≤ 0 or the cost is unknown. */
 export function averageCostForDisplay(b: StockBalance): string | null {
   if (b.costUnknown || cmpQty(b.qty, ZERO_QTY) <= 0) return null

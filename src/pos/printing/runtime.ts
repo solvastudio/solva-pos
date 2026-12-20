@@ -68,10 +68,6 @@ export function setActivePrinterAdapter(adapter: PrinterAdapter | null): void {
   notifyPrinterStateListeners()
 }
 
-export function getActivePrintWorker(): PrintQueueWorker | null {
-  return activeWorker
-}
-
 export async function kickActivePrintQueue(): Promise<void> {
   if (activeWorker) {
     await activeWorker.kick()

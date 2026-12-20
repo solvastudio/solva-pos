@@ -82,6 +82,8 @@ export const modifierIngredientInputSchema = z
     ingredientSkuId: zUuid,
     adjustType: z.enum(MODIFIER_ADJUST_TYPE),
     qty: zQtyPositive.nullable(),
+    /** Replacement ingredient; required for REPLACE and forbidden otherwise (BR-RCP-009). */
+    replacementSkuId: zUuid.nullable().optional(),
   })
   .superRefine((v, ctx) => {
     if (v.adjustType === 'REMOVE' && v.qty !== null) {
@@ -95,7 +97,28 @@ export const modifierIngredientInputSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['qty'],
-        message: 'ADD and REDUCE adjustments require positive qty',
+        message: 'ADD, REDUCE and REPLACE adjustments require positive qty',
+      })
+    }
+    if (v.adjustType === 'REPLACE') {
+      if (!v.replacementSkuId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['replacementSkuId'],
+          message: 'REPLACE adjustment requires a replacement ingredient',
+        })
+      } else if (v.replacementSkuId === v.ingredientSkuId) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['replacementSkuId'],
+          message: 'Replacement ingredient must differ from the replaced one',
+        })
+      }
+    } else if (v.replacementSkuId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['replacementSkuId'],
+        message: 'Only REPLACE adjustments take a replacement ingredient',
       })
     }
   })
@@ -106,6 +129,8 @@ export const createModifierSchema = z.object({
   priceDelta: zMoney.default(0),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
+  isDefault: z.boolean().default(false),
+  maxQty: z.number().int().min(1).max(99).default(1),
   ingredients: z.array(modifierIngredientInputSchema).optional(),
 })
 
@@ -115,8 +140,25 @@ export const updateModifierSchema = z.object({
   priceDelta: zMoney.optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().optional(),
+  isDefault: z.boolean().optional(),
+  maxQty: z.number().int().min(1).max(99).optional(),
   ingredients: z.array(modifierIngredientInputSchema).optional(),
 })
+
+export const setModifierSkuOverrideSchema = z.object({
+  menuSkuId: zUuid,
+  modifierId: zUuid,
+  /** Full replacement list; may be empty (the option then consumes nothing for this SKU). */
+  ingredients: z.array(modifierIngredientInputSchema).max(50),
+})
+
+export const clearModifierSkuOverrideSchema = z.object({
+  menuSkuId: zUuid,
+  modifierId: zUuid,
+})
+
+export type SetModifierSkuOverrideInput = z.infer<typeof setModifierSkuOverrideSchema>
+export type ClearModifierSkuOverrideInput = z.infer<typeof clearModifierSkuOverrideSchema>
 
 export const linkModifierGroupProductSchema = z.object({
   modifierGroupId: zUuid,
@@ -128,6 +170,31 @@ export const unlinkModifierGroupProductSchema = z.object({
   modifierGroupId: zUuid,
   productId: zUuid,
 })
+
+export const setModifierOutletBlocksSchema = z.object({
+  modifierId: zUuid,
+  /**
+   * Per-outlet changes only; outlets not listed keep their current state. Sending just the changed
+   * outlets lets a Manager edit their own outlets without touching outlets outside their scope.
+   */
+  changes: z
+    .array(z.object({ outletId: zUuid, available: z.boolean() }))
+    .min(1)
+    .max(200),
+})
+export type SetModifierOutletBlocksInput = z.infer<typeof setModifierOutletBlocksSchema>
+
+export const BULK_LINK_PRODUCT_LIMIT = 200
+
+export const bulkLinkModifierGroupSchema = z
+  .object({
+    modifierGroupId: zUuid,
+    productIds: z.array(zUuid).max(BULK_LINK_PRODUCT_LIMIT).optional(),
+    categoryId: zUuid.optional(),
+  })
+  .refine((v) => (v.productIds !== undefined && v.productIds.length > 0) !== (v.categoryId !== undefined), {
+    message: 'Provide either productIds or categoryId',
+  })
 
 export const recipeItemInputSchema = z.object({
   ingredientSkuId: zUuid,
@@ -171,4 +238,5 @@ export type ModifierIngredientInput = z.input<typeof modifierIngredientInputSche
 export type CreateModifierInput = z.input<typeof createModifierSchema>
 export type UpdateModifierInput = z.input<typeof updateModifierSchema>
 export type LinkModifierGroupProductInput = z.input<typeof linkModifierGroupProductSchema>
+export type BulkLinkModifierGroupInput = z.input<typeof bulkLinkModifierGroupSchema>
 export type SaveRecipeInput = z.input<typeof saveRecipeSchema>

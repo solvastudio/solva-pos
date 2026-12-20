@@ -86,7 +86,7 @@ export const goodsReceiptIdSchema = z.object({ goodsReceiptId: uuid })
 
 export const idSchema = z.object({ id: uuid })
 
-export const STOCK_DOC_KINDS = ['GR', 'GRA', 'GRR', 'ADJ', 'TRANSFER', 'STOCKTAKE'] as const
+export const STOCK_DOC_KINDS = ['GR', 'GRA', 'GRR', 'ADJ', 'TRANSFER', 'STOCKTAKE', 'PRODUCTION'] as const
 export type StockDocKind = (typeof STOCK_DOC_KINDS)[number]
 
 export const cancelStockDocSchema = z.object({
@@ -179,7 +179,16 @@ export const grrDraftSchema = z.object({
   lines: z.array(grrLineSchema).min(1).max(200),
 })
 
-const adjReason = z.enum(['RUSAK', 'KEDALUWARSA', 'KONSUMSI_INTERNAL', 'SAMPEL_PROMO', 'HILANG', 'DITEMUKAN', 'LAINNYA'])
+const adjReason = z.enum([
+  'RUSAK',
+  'KEDALUWARSA',
+  'KONSUMSI_INTERNAL',
+  'SAMPEL_PROMO',
+  'HILANG',
+  'DITEMUKAN',
+  'LAINNYA',
+  'KOREKSI_PRODUKSI',
+])
 
 export const adjLineSchema = z.object({
   skuId: uuid,
@@ -195,9 +204,12 @@ export const adjDraftSchema = z.object({
   id: uuid.optional(),
   outletId: uuid,
   reason: adjReason,
+  productionOrderId: uuid.nullable().optional(),
   note: z.string().trim().max(500).nullable().optional(),
   lines: z.array(adjLineSchema).min(1).max(500),
 })
+
+export const adjustableProductionOrdersSchema = z.object({ outletId: uuid })
 
 export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString })
 
@@ -265,4 +277,40 @@ export const costFillCorrectionSchema = z.object({
   unitPrice: moneyInt.nullable(),
   isFree: z.boolean(),
   reason: z.string().trim().min(1, 'validation.required').max(200),
+})
+
+export const productionBomItemSchema = z.object({
+  ingredientSkuId: uuid,
+  /** Base-unit quantity. */
+  qty: qtyString,
+})
+
+export const productionBomSchema = z.object({
+  id: uuid.optional(),
+  outputSkuId: uuid,
+  /** Standard yield in the base unit of the output SKU. */
+  stdYieldQty: qtyString,
+  note: z.string().trim().max(200).nullable().optional(),
+  items: z.array(productionBomItemSchema).min(1).max(100),
+})
+
+export const productionLineSchema = z.object({
+  skuId: uuid,
+  /** Base-unit quantity actually used. */
+  qty: qtyString,
+  /** Snapshot of the BOM quantity (informational), base unit. */
+  stdQty: qtyString.nullable().optional(),
+})
+
+export const productionDraftSchema = z.object({
+  id: uuid.optional(),
+  outletId: uuid,
+  bomId: uuid.nullable().optional(),
+  outputSkuId: uuid,
+  /** Actual yield in the base unit of the output SKU. */
+  outputQty: qtyString,
+  /** Snapshot of the BOM standard yield (informational). */
+  stdYieldQty: qtyString.nullable().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+  lines: z.array(productionLineSchema).min(1).max(100),
 })

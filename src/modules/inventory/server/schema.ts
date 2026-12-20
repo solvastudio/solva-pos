@@ -507,6 +507,7 @@ export const stockAdjustment = pgTable(
     outletTimezone: text('outlet_timezone').notNull(),
     reason: text('reason').notNull(),
     totalValueDelta: moneyBigint('total_value_delta'),
+    productionOrderId: uuidId('production_order_id'),
   },
   (t) => [
     unique('uq_stock_adjustment__doc_no').on(t.tenantId, t.docNo),
@@ -518,6 +519,10 @@ export const stockAdjustment = pgTable(
       sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
     ),
     check('ck_stock_adjustment__reason', sql`${t.reason} IN (${sql.raw(sqlInList(STOCK_ADJUSTMENT_REASONS))})`),
+    check(
+      'ck_stock_adjustment__production_link',
+      sql`(${t.reason} = 'KOREKSI_PRODUKSI') = (${t.productionOrderId} IS NOT NULL)`,
+    ),
     check(
       'ck_stock_adjustment__outlet_timezone',
       sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
@@ -556,6 +561,95 @@ export const stockAdjustmentLine = pgTable(
       'ck_stock_adjustment_line__value_sign',
       sql`${t.valueDelta} IS NULL OR (${t.direction} = 'OUT' AND ${t.valueDelta} <= 0) OR (${t.direction} = 'IN' AND ${t.valueDelta} >= 0)`,
     ),
+  ],
+)
+
+/** Server-only production recipe (BOM) of one finished/semi-finished SKU (class S, SCHEMA §4.3.x). */
+export const productionBom = pgTable(
+  'production_bom',
+  {
+    ...stdSColumns(),
+    outputSkuId: uuidId('output_sku_id').notNull(),
+    stdYieldQty: qtyNumeric('std_yield_qty').notNull(),
+    note: text('note'),
+  },
+  (t) => [
+    unique('uq_production_bom__tenant_id_id').on(t.tenantId, t.id),
+    uniqueIndex('uq_production_bom__output_sku')
+      .on(t.tenantId, t.outputSkuId)
+      .where(sql`${t.deletedAt} IS NULL`),
+    check('ck_production_bom__yield', sql`${t.stdYieldQty} > 0`),
+    check('ck_production_bom__note_len', sql`${t.note} IS NULL OR char_length(${t.note}) <= 200`),
+  ],
+)
+
+export const productionBomItem = pgTable(
+  'production_bom_item',
+  {
+    ...stdSColumns(),
+    bomId: uuidId('bom_id').notNull(),
+    ingredientSkuId: uuidId('ingredient_sku_id').notNull(),
+    qty: qtyNumeric('qty').notNull(),
+  },
+  (t) => [
+    unique('uq_production_bom_item__tenant_id_id').on(t.tenantId, t.id),
+    unique('uq_production_bom_item__bom_ingredient').on(t.bomId, t.ingredientSkuId),
+    check('ck_production_bom_item__qty', sql`${t.qty} > 0`),
+  ],
+)
+
+/** Production document (class D): turns ingredient stock into stock of one output SKU (BR-STK-054). */
+export const productionOrder = pgTable(
+  'production_order',
+  {
+    ...stdDColumns(),
+    /** Snapshot of the outlet time zone when the document was created (BR-TIM-007). */
+    outletTimezone: text('outlet_timezone').notNull(),
+    bomId: uuidId('bom_id'),
+    outputSkuId: uuidId('output_sku_id').notNull(),
+    stdYieldQty: qtyNumeric('std_yield_qty'),
+    outputQty: qtyNumeric('output_qty').notNull(),
+    totalInputValue: moneyBigint('total_input_value'),
+  },
+  (t) => [
+    unique('uq_production_order__doc_no').on(t.tenantId, t.docNo),
+    unique('uq_production_order__tenant_id_id').on(t.tenantId, t.id),
+    index('ix_production_order__outlet_date').on(t.tenantId, t.outletId, t.businessDate),
+    check('ck_production_order__status', sql`${t.status} IN (${sql.raw(sqlInList(GOODS_RECEIPT_STATUSES))})`),
+    check('ck_production_order__cancel_reason', sql`${t.cancelReason} IS NULL OR char_length(${t.cancelReason}) BETWEEN 1 AND 200`),
+    check(
+      'ck_production_order__canceled',
+      sql`${t.status} <> 'CANCELED' OR (${t.cancelReason} IS NOT NULL AND ${t.canceledAt} IS NOT NULL AND ${t.canceledBy} IS NOT NULL)`,
+    ),
+    check('ck_production_order__output_qty', sql`${t.outputQty} > 0`),
+    check('ck_production_order__std_yield', sql`${t.stdYieldQty} IS NULL OR ${t.stdYieldQty} > 0`),
+    check(
+      'ck_production_order__outlet_timezone',
+      sql`${t.outletTimezone} IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')`,
+    ),
+  ],
+)
+
+export const productionOrderLine = pgTable(
+  'production_order_line',
+  {
+    id: uuidId('id').primaryKey(),
+    tenantId: uuidId('tenant_id').notNull(),
+    productionOrderId: uuidId('production_order_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    skuId: uuidId('sku_id').notNull(),
+    stdQty: qtyNumeric('std_qty'),
+    qty: qtyNumeric('qty').notNull(),
+    valueDelta: moneyBigint('value_delta'),
+  },
+  (t) => [
+    unique('uq_production_order_line__tenant_id_id').on(t.tenantId, t.id),
+    unique('uq_production_order_line__line_no').on(t.productionOrderId, t.lineNo),
+    unique('uq_production_order_line__sku').on(t.productionOrderId, t.skuId),
+    check('ck_production_order_line__line_no', sql`${t.lineNo} > 0`),
+    check('ck_production_order_line__qty', sql`${t.qty} > 0`),
+    check('ck_production_order_line__std_qty', sql`${t.stdQty} IS NULL OR ${t.stdQty} > 0`),
+    check('ck_production_order_line__value_sign', sql`${t.valueDelta} IS NULL OR ${t.valueDelta} <= 0`),
   ],
 )
 
@@ -689,5 +783,9 @@ export const INVENTORY_TABLE_NAMES = [
   'transfer_line',
   'stocktake',
   'stocktake_line',
+  'production_bom',
+  'production_bom_item',
+  'production_order',
+  'production_order_line',
 ] as const
 

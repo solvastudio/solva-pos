@@ -638,6 +638,76 @@
       "when": 1797573853529,
       "tag": "0090_catalog_search_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 91,
+      "version": "7",
+      "when": 1797658353906,
+      "tag": "0091_modifier_outlet_block",
+      "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1797658358690,
+      "tag": "0092_modifier_outlet_block_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 93,
+      "version": "7",
+      "when": 1797658439392,
+      "tag": "0093_modifier_default_max_qty",
+      "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797658512505,
+      "tag": "0094_modifier_ingredient_replace",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797658619610,
+      "tag": "0095_modifier_sku_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797658621679,
+      "tag": "0096_modifier_sku_override_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797658913077,
+      "tag": "0097_production_bom_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797658915026,
+      "tag": "0098_production_constraints_rls",
+      "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797660283614,
+      "tag": "0099_modifier_outlet_block_delete_grant",
+      "breakpoints": true
+    },
+    {
+      "idx": 100,
+      "version": "7",
+      "when": 1797664212791,
+      "tag": "0100_production_backfill_source",
+      "breakpoints": true
     }
   ]
 }

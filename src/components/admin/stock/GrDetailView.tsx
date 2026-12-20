@@ -6,6 +6,7 @@ import { Button, Checkbox, Chip, DateInput, Dialog, Field, Input, Select, useToa
 import { buttonVariants } from '~/components/ui/Button'
 import { updateGrHeaderFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentBack } from '~/hooks/use-current-back'
+import { useTranslate } from '~/hooks/use-translate'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { useLang } from '~/hooks/use-lang'
 import { stockDocEditPath, stockDocListPath, stockDocNewPath } from '~/lib/admin-nav/stock-docs'
@@ -35,7 +36,7 @@ export interface GrDetailViewProps {
 export function GrDetailView({ id, canViewCost, canCostAdjust, back }: GrDetailViewProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()

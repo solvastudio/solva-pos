@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import {
   Button,
   Dialog,
@@ -46,6 +47,7 @@ export function ConvertToVariantsDialog({
   existingSkuCode,
 }: ConvertToVariantsDialogProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
   const idPrefix = useId()
@@ -59,7 +61,6 @@ export function ConvertToVariantsDialog({
     mutationFn: convertToVariantsFn,
     onSuccess: (res) => {
       if (!res.ok) {
-        const translate = t as (k: string, p?: Record<string, string>) => string
         setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }

@@ -259,6 +259,8 @@ export interface AdjDetailView {
   readonly outletId: string
   readonly businessDate: string
   readonly reason: StockAdjustmentReason
+  readonly productionOrderId: string | null
+  readonly productionDocNo: string | null
   readonly note: string | null
   readonly totalValueDelta: number | null
   readonly lines: readonly AdjDetailLineView[]
@@ -285,4 +287,86 @@ export interface StockFormCallbacks {
   readonly onClose: () => void
   /** The saved draft was canceled with a reason. */
   readonly onCanceled: () => void
+}
+
+export interface ProductionBomListView {
+  readonly id: string
+  readonly outputSkuId: string
+  readonly outputSkuCode: string
+  readonly outputName: string
+  readonly baseUomCode: string
+  readonly stdYieldQty: string
+  readonly itemCount: number
+}
+
+export interface ProductionBomDetailView {
+  readonly id: string
+  readonly outputSkuId: string
+  readonly outputSkuCode: string
+  readonly outputName: string
+  readonly baseUomCode: string
+  readonly stdYieldQty: string
+  readonly note: string | null
+  readonly items: readonly {
+    readonly ingredientSkuId: string
+    readonly skuCode: string
+    readonly productName: string
+    readonly baseUomCode: string
+    readonly qty: string
+  }[]
+}
+
+export interface ProductionListRowView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly outletId: string
+  readonly businessDate: string
+  readonly outputSkuCode: string
+  readonly outputName: string
+  readonly baseUomCode: string
+  readonly outputQty: string
+  readonly lineCount: number
+}
+
+export interface ProductionDetailLineView {
+  readonly id: string
+  readonly lineNo: number
+  readonly skuId: string
+  readonly skuCode: string
+  readonly productName: string
+  readonly baseUomCode: string
+  readonly qty: string
+  readonly stdQty: string | null
+  /** Current recipe quantity of this ingredient per standard yield; null when the recipe no longer has it. */
+  readonly recipeQty: string | null
+  readonly valueDelta: number | null
+}
+
+export interface ProductionDetailView {
+  readonly id: string
+  readonly docNo: string
+  readonly status: 'DRAFT' | 'POSTED' | 'CANCELED'
+  readonly cancelReason: string | null
+  readonly outletId: string
+  readonly businessDate: string
+  readonly bomId: string | null
+  readonly outputSkuId: string
+  readonly outputSkuCode: string
+  readonly outputName: string
+  readonly baseUomCode: string
+  readonly outputQty: string
+  readonly stdYieldQty: string | null
+  readonly note: string | null
+  readonly totalInputValue: number | null
+  readonly unitCost: number | null
+  readonly lines: readonly ProductionDetailLineView[]
+}
+
+export interface ProductionPostResultView {
+  readonly id: string
+  readonly docNo: string
+  readonly totalInputValue: number | null
+  readonly unitCost: number | null
+  readonly applied: boolean
 }

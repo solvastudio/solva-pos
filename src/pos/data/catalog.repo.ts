@@ -331,11 +331,6 @@ export function createCatalogScanDeps(db: SolvaDb): ScanLookupDeps {
   }
 }
 
-export async function listSkuUomsForSku(db: SolvaDb, skuId: string): Promise<SkuUomRecord[]> {
-  const rows = await db.sku_uom.where('sku_id').equals(skuId).toArray()
-  return rows.filter((r) => !r.deleted_at)
-}
-
 export async function listAllSkuUoms(db: SolvaDb): Promise<SkuUomRecord[]> {
   const rows = await db.sku_uom.toArray()
   return rows.filter((r) => !r.deleted_at)

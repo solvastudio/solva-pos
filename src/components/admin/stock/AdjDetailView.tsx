@@ -75,6 +75,12 @@ export function AdjDetailView({ id, canViewCost, back }: AdjDetailViewProps) {
               <dt className="text-caption text-ink-soft">{t('admin.stock.adj.reasonLabel')}</dt>
               <dd>{t(`admin.stock.adj.reason.${d.reason}`)}</dd>
             </div>
+            {d.productionDocNo ? (
+              <div>
+                <dt className="text-caption text-ink-soft">{t('admin.stock.adj.productionLinkLabel')}</dt>
+                <dd className="font-mono">{d.productionDocNo}</dd>
+              </div>
+            ) : null}
             <div>
               <dt className="text-caption text-ink-soft">{t('admin.stock.gr.note')}</dt>
               <dd>{d.note ?? dash}</dd>

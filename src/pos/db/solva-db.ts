@@ -7,6 +7,8 @@ import { STORES_V2 } from './schema-v2'
 import { STORES_V3 } from './schema-v3'
 import { STORES_V4 } from './schema-v4'
 import { STORES_V5 } from './schema-v5'
+import { STORES_V6 } from './schema-v6'
+import { STORES_V7 } from './schema-v7'
 import type {
   AssetCacheRecord,
   AppUserRecord,
@@ -33,6 +35,7 @@ import type {
   ModifierGroupProductRecord,
   ModifierGroupRecord,
   ModifierRecord,
+  ModifierOutletBlockRecord,
   OutboxCommandRow,
   OutletReceiptSettingRecord,
   OutletRecord,
@@ -97,6 +100,7 @@ export class SolvaDb extends Dexie {
   modifier_group!: Table<ModifierGroupRecord, string>
   modifier_group_product!: Table<ModifierGroupProductRecord, string>
   modifier!: Table<ModifierRecord, string>
+  modifier_outlet_block!: Table<ModifierOutletBlockRecord, string>
   fnb_table!: Table<FnbTableRecord, string>
 
   // Transaction stores
@@ -175,6 +179,18 @@ export class SolvaDb extends Dexie {
       .stores(STORES_V5)
       .upgrade(async (tx) => {
         await this.runUpgrade(tx, 4, 5)
+        await resetMasterPullCursor(tx)
+      })
+    this.version(6)
+      .stores(STORES_V6)
+      .upgrade(async (tx) => {
+        await this.runUpgrade(tx, 5, 6)
+        await resetMasterPullCursor(tx)
+      })
+    this.version(7)
+      .stores(STORES_V7)
+      .upgrade(async (tx) => {
+        await this.runUpgrade(tx, 6, 7)
         await resetMasterPullCursor(tx)
       })
   }

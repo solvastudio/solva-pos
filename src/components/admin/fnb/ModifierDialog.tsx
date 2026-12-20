@@ -1,34 +1,49 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Button,
   Dialog,
   Field,
   Input,
-  Plus,
-  QTY_INPUT_INVALID,
-  QtyInput,
-  Select,
   Switch,
-  Trash2,
   useToast,
 } from '~/components/ui'
-import { SkuPickerDialog } from '~/components/admin/SkuPickerDialog'
+import { ModifierConfirmDialog } from './ModifierConfirmDialog'
+import {
+  ingredientIssues,
+  toIngredientDrafts,
+  toIngredientInputs,
+  type IngredientDraft,
+  type IngredientIssueField,
+} from './modifier-ingredient-draft'
+import { ModifierIngredientsEditor } from './ModifierIngredientsEditor'
 import { createModifierFn, updateModifierFn } from '~/functions/catalog/modifier.fn'
-import { searchIngredientOptionsFn } from '~/functions/catalog/recipe.fn'
-import type { ModifierAdjustType } from '~/lib/contracts'
-import type { ModifierView, SkuPickerOption } from '~/modules/catalog/shared'
+import { useFormIssues, type FormIssue } from '~/hooks/use-form-issues'
+import { useTranslate } from '~/hooks/use-translate'
+import type { ModifierView } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 
-interface DraftIngredient {
-  ingredientSkuId: string
-  adjustType: ModifierAdjustType
-  qty: string
+/** A form field that failed validation; ingredient quantity rows are keyed by their index. */
+type OptionIssueField =
+  | 'name'
+  | 'priceDelta'
+  | 'sortOrder'
+  | 'maxQty'
+  | IngredientIssueField
+
+const INTEGER_PATTERN = /^-?\d+$/
+
+function isSafeIntegerText(text: string): boolean {
+  return INTEGER_PATTERN.test(text) && Number.isSafeInteger(Number(text))
 }
 
-/** Which picker is open: adding rows, or replacing the ingredient of one row. */
-type PickerTarget = { kind: 'add' } | { kind: 'replace'; index: number }
+/** True for a plain whole number within [min, max]. */
+function isIntegerInRange(text: string, min: number, max: number): boolean {
+  if (!/^\d+$/.test(text.trim())) return false
+  const n = Number(text)
+  return n >= min && n <= max
+}
 
 export interface ModifierDialogProps {
   open: boolean
@@ -37,6 +52,9 @@ export interface ModifierDialogProps {
   productId: string
   groupId: string
   editing: ModifierView | null
+  selectionType: 'SINGLE' | 'MULTI'
+  sharedProductCount?: number
+  groupName?: string
 }
 
 export function ModifierDialog({
@@ -46,8 +64,12 @@ export function ModifierDialog({
   productId,
   groupId,
   editing,
+  selectionType,
+  sharedProductCount = 0,
+  groupName = '',
 }: ModifierDialogProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const toast = useToast()
   const queryClient = useQueryClient()
 
@@ -55,11 +77,39 @@ export function ModifierDialog({
   const [priceDeltaStr, setPriceDeltaStr] = useState('0')
   const [sortOrderStr, setSortOrderStr] = useState('0')
   const [isActive, setIsActive] = useState(true)
-  const [ingredients, setIngredients] = useState<DraftIngredient[]>([])
+  const [isDefault, setIsDefault] = useState(false)
+  const [maxQtyStr, setMaxQtyStr] = useState('1')
+  const [ingredients, setIngredients] = useState<IngredientDraft[]>([])
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [picker, setPicker] = useState<PickerTarget | null>(null)
-  // Display data of ingredients picked in this session (saved ones come from `editing`).
-  const [pickedMeta, setPickedMeta] = useState<Map<string, SkuPickerOption>>(() => new Map())
+  const [confirmShared, setConfirmShared] = useState(false)
+
+  const priceText = priceDeltaStr.trim()
+  const sortText = sortOrderStr.trim()
+  const issues: FormIssue<OptionIssueField>[] = []
+  if (!name.trim()) issues.push({ field: 'name', focusId: 'mod-opt-name' })
+  if (priceText === '' || !isSafeIntegerText(priceText)) {
+    issues.push({ field: 'priceDelta', focusId: 'mod-opt-delta' })
+  }
+  if (sortText !== '' && !isSafeIntegerText(sortText)) {
+    issues.push({ field: 'sortOrder', focusId: 'mod-opt-sort' })
+  }
+  if (selectionType === 'MULTI' && !isIntegerInRange(maxQtyStr, 1, 99)) {
+    issues.push({ field: 'maxQty', focusId: 'mod-opt-maxqty' })
+  }
+  issues.push(...ingredientIssues(ingredients, 'mod-opt'))
+  const form = useFormIssues(issues)
+  const resetIssues = useEffectEvent(() => form.reset())
+
+  const nameError = form.has('name')
+    ? t('validation.fieldRequired', { field: t('admin.modifier.optionNameLabel') })
+    : undefined
+  const priceDeltaError = form.has('priceDelta')
+    ? priceText === ''
+      ? t('validation.fieldRequired', { field: t('admin.modifier.priceDeltaLabel') })
+      : t('admin.modifier.priceDeltaInvalid')
+    : undefined
+  const sortOrderError = form.has('sortOrder') ? t('admin.modifier.sortOrderInvalid') : undefined
+  const maxQtyError = form.has('maxQty') ? t('admin.modifier.maxQtyInvalid') : undefined
 
   useEffect(() => {
     if (!open) return
@@ -68,82 +118,36 @@ export function ModifierDialog({
       setPriceDeltaStr(String(editing.priceDelta))
       setSortOrderStr(String(editing.sortOrder))
       setIsActive(editing.isActive)
-      setIngredients(
-        editing.ingredients.map((i) => ({
-          ingredientSkuId: i.ingredientSkuId,
-          adjustType: i.adjustType,
-          qty: i.qty ?? '',
-        })),
-      )
+      setIsDefault(editing.isDefault)
+      setMaxQtyStr(String(editing.maxQty))
+      setIngredients(toIngredientDrafts(editing.ingredients))
     } else {
       setName('')
       setPriceDeltaStr('0')
       setSortOrderStr('0')
       setIsActive(true)
+      setIsDefault(false)
+      setMaxQtyStr('1')
       setIngredients([])
     }
     setErrorMsg(null)
-    setPicker(null)
-    setPickedMeta(new Map())
+    setConfirmShared(false)
+    resetIssues()
   }, [open, editing])
-
-  const metaBySkuId = useMemo(() => {
-    const map = new Map<string, { label: string }>()
-    for (const i of editing?.ingredients ?? []) {
-      map.set(i.ingredientSkuId, {
-        label: `${i.ingredientVariantLabel ? `${i.ingredientProductName} — ${i.ingredientVariantLabel}` : i.ingredientProductName} (${i.ingredientSkuCode}) — ${i.uomCode}`,
-      })
-    }
-    for (const p of pickedMeta.values()) {
-      const name = p.variantLabel ? `${p.productName} — ${p.variantLabel}` : p.productName
-      map.set(p.skuId, { label: `${name} (${p.skuCode}) — ${p.baseUomCode}` })
-    }
-    return map
-  }, [editing, pickedMeta])
-
-  const usedSkuIds = useMemo(() => new Set(ingredients.map((i) => i.ingredientSkuId)), [ingredients])
-
-  function applyPicked(picked: SkuPickerOption[]) {
-    if (!picker || picked.length === 0) return
-    setPickedMeta((prev) => {
-      const next = new Map(prev)
-      for (const p of picked) next.set(p.skuId, p)
-      return next
-    })
-    if (picker.kind === 'replace') {
-      const skuId = picked[0]!.skuId
-      setIngredients((prev) => prev.map((item, i) => (i === picker.index ? { ...item, ingredientSkuId: skuId } : item)))
-      return
-    }
-    setIngredients((prev) => {
-      const used = new Set(prev.map((i) => i.ingredientSkuId))
-      return [
-        ...prev,
-        ...picked
-          .filter((p) => !used.has(p.skuId))
-          .map((p) => ({ ingredientSkuId: p.skuId, adjustType: 'ADD' as ModifierAdjustType, qty: '1' })),
-      ]
-    })
-  }
 
   const saveMut = useMutation({
     retry: 0,
     mutationFn: async () => {
-      const priceDelta = Number.parseInt(priceDeltaStr || '0', 10)
-      const sortOrder = Number.parseInt(sortOrderStr || '0', 10)
-      if (!Number.isSafeInteger(priceDelta)) {
-        throw new Error('Price delta must be an integer')
-      }
-      if (!Number.isInteger(sortOrder)) {
-        throw new Error('Sort order must be an integer')
-      }
-      const mappedIngredients = ingredients
-        .filter((i) => i.ingredientSkuId.length > 0)
-        .map((i) => ({
-          ingredientSkuId: i.ingredientSkuId,
-          adjustType: i.adjustType,
-          qty: i.adjustType === 'REMOVE' ? null : i.qty.trim(),
-        }))
+      // `form.guard()` has already rejected anything that is not a whole number.
+      const priceDelta = Number(priceText)
+      const sortOrder = sortText === '' ? 0 : Number(sortText)
+      const mappedIngredients = toIngredientInputs(ingredients)
+
+      // Send only what the group type allows; the other value is left as stored (BR-FNB-020/021).
+      const typeFields =
+        selectionType === 'SINGLE'
+          ? { isDefault: isActive && isDefault }
+          : { maxQty: Number.parseInt(maxQtyStr, 10) }
 
       if (editing) {
         return updateModifierFn({
@@ -153,6 +157,7 @@ export function ModifierDialog({
             priceDelta,
             sortOrder,
             isActive,
+            ...typeFields,
             ingredients: mappedIngredients,
           },
         })
@@ -164,13 +169,14 @@ export function ModifierDialog({
           priceDelta,
           sortOrder,
           isActive,
+          ...typeFields,
           ingredients: mappedIngredients,
         },
       })
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
+        setErrorMsg(translate(res.errorKey, res.errorParams))
         return
       }
       queryClient.invalidateQueries({ queryKey: qk.productModifierGroups(tenantSlug, productId) })
@@ -179,10 +185,10 @@ export function ModifierDialog({
       onOpenChange(false)
     },
     onError: (err) => setErrorMsg(err.message),
+    onSettled: () => setConfirmShared(false),
   })
 
   return (
-    <>
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
@@ -190,9 +196,15 @@ export function ModifierDialog({
       size="lg"
     >
       <form
+        noValidate
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
+          if (!form.guard()) return
+          if (sharedProductCount > 1) {
+            setConfirmShared(true)
+            return
+          }
           saveMut.mutate()
         }}
       >
@@ -202,13 +214,14 @@ export function ModifierDialog({
           </p>
         ) : null}
 
-        <Field label={t('admin.modifier.optionNameLabel')} htmlFor="mod-opt-name">
+        <Field label={t('admin.modifier.optionNameLabel')} htmlFor="mod-opt-name" error={nameError}>
           <Input
             id="mod-opt-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={60}
-            required
+            aria-required
+            invalid={Boolean(nameError)}
           />
         </Field>
 
@@ -217,6 +230,7 @@ export function ModifierDialog({
             label={t('admin.modifier.priceDeltaLabel')}
             htmlFor="mod-opt-delta"
             hint={t('admin.modifier.priceDeltaHint')}
+            error={priceDeltaError}
           >
             <Input
               id="mod-opt-delta"
@@ -224,15 +238,17 @@ export function ModifierDialog({
               step={100}
               value={priceDeltaStr}
               onChange={(e) => setPriceDeltaStr(e.target.value)}
-              required
+              aria-required
+              invalid={Boolean(priceDeltaError)}
             />
           </Field>
-          <Field label={t('admin.modifier.sortOrderLabel')} htmlFor="mod-opt-sort">
+          <Field label={t('admin.modifier.sortOrderLabel')} htmlFor="mod-opt-sort" error={sortOrderError}>
             <Input
               id="mod-opt-sort"
               type="number"
               value={sortOrderStr}
               onChange={(e) => setSortOrderStr(e.target.value)}
+              invalid={Boolean(sortOrderError)}
             />
           </Field>
         </div>
@@ -241,115 +257,76 @@ export function ModifierDialog({
           id="mod-opt-active"
           label={t('admin.modifier.activeLabel')}
           checked={isActive}
-          onCheckedChange={setIsActive}
+          onCheckedChange={(next) => {
+            setIsActive(next)
+            if (!next) setIsDefault(false)
+          }}
         />
 
-        <div className="flex flex-col gap-3 rounded-sm border border-line bg-surface-sunken p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-body font-medium text-ink">
-              {t('admin.modifier.ingredientsTitle')}
-            </span>
-            <Button type="button" variant="secondary" size="sm" onClick={() => setPicker({ kind: 'add' })}>
-              <Plus className="size-4" aria-hidden="true" />
-              <span>{t('admin.modifier.addIngredientButton')}</span>
-            </Button>
+        {selectionType === 'SINGLE' ? (
+          <div className="flex flex-col gap-1">
+            <Switch
+              id="mod-opt-default"
+              label={t('admin.modifier.defaultLabel')}
+              checked={isActive && isDefault}
+              disabled={!isActive}
+              onCheckedChange={setIsDefault}
+            />
+            <p className="text-caption text-ink-soft">{t('admin.modifier.defaultHint')}</p>
           </div>
+        ) : (
+          <Field
+            label={t('admin.modifier.maxQtyLabel')}
+            htmlFor="mod-opt-maxqty"
+            hint={t('admin.modifier.maxQtyHint')}
+            error={maxQtyError}
+          >
+            <Input
+              id="mod-opt-maxqty"
+              inputMode="numeric"
+              value={maxQtyStr}
+              invalid={form.has('maxQty')}
+              onChange={(e) => setMaxQtyStr(e.target.value)}
+            />
+          </Field>
+        )}
 
-          {ingredients.map((row, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-12 md:items-center">
-              <div className="flex flex-wrap items-center gap-2 md:col-span-5">
-                <span className="min-w-0 break-words text-body text-ink">
-                  {metaBySkuId.get(row.ingredientSkuId)?.label ?? row.ingredientSkuId}
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setPicker({ kind: 'replace', index: idx })}
-                >
-                  {t('admin.skuPicker.changeItem')}
-                </Button>
-              </div>
-              <div className="md:col-span-4">
-                <Select
-                  size="md"
-                  ariaLabel={t('admin.modifier.adjustTypeLabel')}
-                  value={row.adjustType}
-                  onValueChange={(val) =>
-                    setIngredients((prev) =>
-                      prev.map((item, i) =>
-                        i === idx
-                          ? {
-                              ...item,
-                              adjustType: val as ModifierAdjustType,
-                              qty: val === 'REMOVE' ? '' : item.qty || '1',
-                            }
-                          : item,
-                      ),
-                    )
-                  }
-                  options={[
-                    { value: 'ADD', label: t('admin.modifier.adjustADD') },
-                    { value: 'REDUCE', label: t('admin.modifier.adjustREDUCE') },
-                    { value: 'REMOVE', label: t('admin.modifier.adjustREMOVE') },
-                  ]}
-                />
-              </div>
-              <div className="md:col-span-2">
-                <QtyInput
-                  ariaLabel={t('admin.modifier.qtyLabel')}
-                  disabled={row.adjustType === 'REMOVE'}
-                  value={row.adjustType === 'REMOVE' ? '' : row.qty}
-                  onChange={(next) =>
-                    setIngredients((prev) =>
-                      prev.map((item, i) => (i === idx ? { ...item, qty: next } : item)),
-                    )
-                  }
-                />
-              </div>
-              <div className="flex justify-end md:col-span-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  aria-label={t('admin.recipe.removeRow')}
-                  onClick={() => setIngredients((prev) => prev.filter((_, i) => i !== idx))}
-                >
-                  <Trash2 className="size-4" aria-hidden="true" />
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
+        <ModifierIngredientsEditor
+          tenantSlug={tenantSlug}
+          idPrefix="mod-opt"
+          rows={ingredients}
+          onRowsChange={setIngredients}
+          saved={editing?.ingredients ?? []}
+          hasIssue={form.has}
+          note={
+            editing && editing.overrideSkuCount > 0 ? (
+              <p role="status" className="text-body-sm text-ink-soft">
+                {t('admin.modifier.overrideUsedByNote', { count: editing.overrideSkuCount })}
+              </p>
+            ) : null
+          }
+        />
 
         <div className="mt-2 flex justify-end gap-2">
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button
-            type="submit"
-            disabled={saveMut.isPending || ingredients.some((i) => i.adjustType !== 'REMOVE' && i.qty === QTY_INPUT_INVALID)}
-            loading={saveMut.isPending}
-          >
+          <Button type="submit" loading={saveMut.isPending}>
             {t('common.save')}
           </Button>
         </div>
       </form>
+      <ModifierConfirmDialog
+        open={confirmShared}
+        title={t('admin.modifier.confirmSharedSaveTitle', { count: sharedProductCount })}
+        description={t('admin.modifier.confirmSharedSaveBody', { name: groupName, count: sharedProductCount })}
+        confirmLabel={t('admin.modifier.confirmSharedSaveAction')}
+        loading={saveMut.isPending}
+        onCancel={() => setConfirmShared(false)}
+        onConfirm={() => saveMut.mutate()}
+      />
     </Dialog>
 
-      <SkuPickerDialog
-        open={picker !== null}
-        onOpenChange={(next) => {
-          if (!next) setPicker(null)
-        }}
-        title={picker?.kind === 'replace' ? t('admin.skuPicker.titleReplace') : t('admin.skuPicker.titleIngredient')}
-        mode={picker?.kind === 'replace' ? 'single' : 'multi'}
-        queryKey={qk.ingredientSearch(tenantSlug)}
-        fetchPage={({ search, offset }) => searchIngredientOptionsFn({ data: { search, offset } })}
-        takenSkuIds={usedSkuIds}
-        lockTaken
-        onConfirm={applyPicked}
-      />
-    </>
+
   )
 }

@@ -1,4 +1,3 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -12,13 +11,11 @@ import {
   MoneyInput,
   Percent,
   Select,
-  StickyFooter,
   Tag,
-  useToast,
 } from '~/components/ui'
-import { savePricesFn } from '~/functions/catalog/catalog-write.fn'
 import { increasePricePercent, type PriceMatrixResult } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
+import { PriceGridTable, PriceSaveFooter, usePriceDrafts } from './price-grid'
 
 export interface PriceMatrixProps {
   tenantSlug: string
@@ -28,10 +25,9 @@ export interface PriceMatrixProps {
 export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
   const { t } = useTranslation()
   const idPrefix = useId()
-  const toast = useToast()
-  const queryClient = useQueryClient()
-
-  const [drafts, setDrafts] = useState<Record<string, number>>({})
+  const prices = usePriceDrafts(qk.priceMatrix(tenantSlug))
+  const { drafts, setDrafts, errorMsg, setErrorMsg, setCell, saveMut } = prices
+  const cellVal = prices.cellValue
   const [copyOpen, setCopyOpen] = useState(false)
   const [copyFrom, setCopyFrom] = useState<string>('DEFAULT')
   const [copyTo, setCopyTo] = useState<string>(data.outlets[0]?.id ?? '')
@@ -43,45 +39,6 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
   const [mobileOutletId, setMobileOutletId] = useState<string>(
     data.canEditDefault ? 'DEFAULT' : (data.outlets[0]?.id ?? ''),
   )
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-
-  const cellVal = (skuId: string, uomId: string, colKey: string, initial: number | null) => {
-    const k = `${skuId}:${uomId}:${colKey}`
-    return Object.hasOwn(drafts, k) ? drafts[k]! : initial
-  }
-
-  const setCell = (skuId: string, uomId: string, colKey: string, value: number | null) => {
-    if (value === null) return
-    setDrafts((prev) => ({ ...prev, [`${skuId}:${uomId}:${colKey}`]: value }))
-  }
-
-  const saveMut = useMutation({
-    retry: 0,
-    mutationFn: async () => {
-      const entries = Object.entries(drafts).map(([k, price]) => {
-        const [skuId, uomId, colKey] = k.split(':')
-        return {
-          skuId: skuId!,
-          uomId: uomId!,
-          outletId: colKey === 'DEFAULT' ? null : colKey!,
-          price,
-        }
-      })
-      return savePricesFn({ data: { entries } })
-    },
-    onSuccess: (res) => {
-      if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never))
-        return
-      }
-      setErrorMsg(null)
-      setDrafts({})
-      queryClient.invalidateQueries({ queryKey: qk.priceMatrix(tenantSlug) })
-      toast.show({ tone: 'success', message: t('admin.prices.saved') })
-    },
-    onError: (err) => setErrorMsg(err.message),
-  })
-
   function applyCopy() {
     if (!copyTo || copyTo === copyFrom) {
       setCopyOpen(false)
@@ -125,7 +82,6 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
     setIncOpen(false)
   }
 
-  const dirtyCount = Object.keys(drafts).length
   const targetOptions = [
     ...(data.canEditDefault
       ? [{ value: 'DEFAULT', label: t('admin.prices.copyDefaultSource') }]
@@ -210,100 +166,33 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
       </div>
 
       {/* Desktop matrix */}
-      <div className="hidden overflow-x-auto rounded-md border border-line bg-surface md:block">
-        <table className="w-full text-left text-body">
-          <thead className="border-b border-line bg-surface-sunken text-caption font-semibold text-ink-soft">
-            <tr>
-              <th className="sticky left-0 bg-surface-sunken px-4 py-3">{t('admin.prices.colItem')}</th>
-              <th className="px-4 py-3">{t('admin.prices.colUom')}</th>
-              <th className="px-4 py-3">{t('admin.prices.colDefault')}</th>
-              {data.outlets.map((o) => (
-                <th key={o.id} className="px-4 py-3">
-                  {o.name}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-line">
-            {data.rows.map((r) => {
-              const defVal = cellVal(r.skuId, r.uomId, 'DEFAULT', r.defaultPrice)
-              const defDirty = Object.hasOwn(drafts, `${r.skuId}:${r.uomId}:DEFAULT`)
-              return (
-                <tr key={`${r.skuId}:${r.uomId}`} className="align-top">
-                  <td className="sticky left-0 bg-surface px-4 py-2">
-                    <p className="font-medium text-ink">{r.productName}</p>
-                    <p className="font-mono text-caption text-ink-soft">
-                      {r.skuCode}
-                      {r.variantLabel ? ` · ${r.variantLabel}` : ''}
-                    </p>
-                  </td>
-                  <td className="px-4 py-2 font-mono text-ink-soft">{r.uomCode}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex flex-col gap-1">
-                      <MoneyInput
-                        value={defVal}
-                        dirty={defDirty}
-                        disabled={!data.canEditDefault || saveMut.isPending}
-                        ariaLabel={`${t('admin.prices.colDefault')} ${r.skuCode} ${r.uomCode}`}
-                        onChange={(v) => setCell(r.skuId, r.uomId, 'DEFAULT', v)}
-                      />
-                      {defVal === null && !r.isOpenPrice ? (
-                        <Chip
-                          status="stock_estimate_low"
-                          size="sm"
-                          label={t('admin.prices.unsetChip')}
-                          className="self-start"
-                        />
-                      ) : null}
-                    </div>
-                  </td>
-                  {data.outlets.map((o) => {
-                    const oVal = cellVal(
-                      r.skuId,
-                      r.uomId,
-                      o.id,
-                      r.outletPrices[o.id] ?? null,
-                    )
-                    const oDirty = Object.hasOwn(drafts, `${r.skuId}:${r.uomId}:${o.id}`)
-                    return (
-                      <td key={o.id} className="px-4 py-2">
-                        <MoneyInput
-                          value={oVal}
-                          dirty={oDirty}
-                          disabled={saveMut.isPending}
-                          ariaLabel={`${o.name} ${r.skuCode} ${r.uomCode}`}
-                          onChange={(v) => setCell(r.skuId, r.uomId, o.id, v)}
-                        />
-                      </td>
-                    )
-                  })}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {dirtyCount > 0 ? (
-        <StickyFooter
-          message={t('admin.prices.dirtySummary', { count: dirtyCount })}
-          actions={
+      <PriceGridTable
+        rows={data.rows.map((r) => ({
+          skuId: r.skuId,
+          uomId: r.uomId,
+          uomCode: r.uomCode,
+          item: (
             <>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={saveMut.isPending}
-                onClick={() => setDrafts({})}
-              >
-                {t('admin.prices.discard')}
-              </Button>
-              <Button type="button" loading={saveMut.isPending} onClick={() => saveMut.mutate()}>
-                {t('admin.prices.saveAll')}
-              </Button>
+              <p className="font-medium text-ink">{r.productName}</p>
+              <p className="font-mono text-caption text-ink-soft">
+                {r.skuCode}
+                {r.variantLabel ? ` · ${r.variantLabel}` : ''}
+              </p>
             </>
-          }
-        />
-      ) : null}
+          ),
+          ariaName: r.skuCode,
+          defaultPrice: r.defaultPrice,
+          outletPrices: r.outletPrices,
+          isOpenPrice: r.isOpenPrice,
+        }))}
+        outlets={data.outlets}
+        prices={prices}
+        canEditDefault={data.canEditDefault}
+        canEditOutlet={() => true}
+        className="hidden overflow-x-auto rounded-md border border-line bg-surface md:block"
+      />
+
+      <PriceSaveFooter prices={prices} />
 
       <Dialog open={copyOpen} onOpenChange={setCopyOpen} title={t('admin.prices.copyDialogTitle')}>
         <div className="flex flex-col gap-3">

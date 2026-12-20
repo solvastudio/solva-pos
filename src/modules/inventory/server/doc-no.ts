@@ -10,7 +10,7 @@ import type { TenantTx } from '~/server/db'
  * parallel postings receive different numbers. Gaps are allowed. Above 9999 the sequence widens to 5 digits.
  */
 
-export type DocKind = 'GR' | 'TRF' | 'OPN' | 'GRA' | 'GRR' | 'ADJ'
+export type DocKind = 'GR' | 'TRF' | 'OPN' | 'GRA' | 'GRR' | 'ADJ' | 'PRD'
 
 const DOC_TABLE: Record<DocKind, string> = {
   GR: 'goods_receipt',
@@ -19,6 +19,7 @@ const DOC_TABLE: Record<DocKind, string> = {
   GRA: 'gr_adjustment',
   GRR: 'purchase_return',
   ADJ: 'stock_adjustment',
+  PRD: 'production_order',
 }
 
 export function draftDocNo(): string {

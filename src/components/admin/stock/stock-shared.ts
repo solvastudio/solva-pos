@@ -6,6 +6,7 @@ import { addQty, parseQty } from '~/lib/kernel'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
 import { listTransferDestinationsFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useTranslate } from '~/hooks/use-translate'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import type { SkuPickerOption } from '~/modules/catalog/shared'
 import { stockSkusByIdsQueryOptions } from '~/queries/stock.queries'
@@ -35,7 +36,7 @@ export function useStockErrorToast(): (err: unknown) => void {
   const { t } = useTranslation()
   const toast = useToast()
   const nav = useStockDocsNav()
-  const translate = t as (k: string, p?: Record<string, string>) => string
+  const translate = useTranslate()
   return (err: unknown) => {
     if (err instanceof StockActionError && err.errorKey === 'admin.stock.err.blockedByStocktake' && err.errorParams?.docNo && nav) {
       nav.showStocktakeBlock(err.errorParams.docNo)

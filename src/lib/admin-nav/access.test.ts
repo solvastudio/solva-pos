@@ -157,6 +157,8 @@ describe('lib/admin-nav/access', () => {
       'stockCard',
       'stockGrAdjustments',
       'stockOpening',
+      'stockProductionBoms',
+      'stockProductionOrders',
       'stockPurchaseReturns',
       'stockReceipts',
       'stockStocktakes',

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { Button, Card, EmptyState, Field, Input, Layers, Switch, useToast } from '~/components/ui'
 import { clearFeatureFlagFn, setFeatureFlagFn } from '~/functions/catalog/catalog-write.fn'
 import { FEATURE_FLAGS, resolveIntParam, type FeatureFlagDefinition } from '~/lib/feature-flags'
@@ -21,7 +22,7 @@ export function FeatureFlagsPanel({
   registry = FEATURE_FLAGS,
 }: FeatureFlagsPanelProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Readonly<Record<string, string>>) => string
+  const translate = useTranslate()
   const idPrefix = useId()
   const toast = useToast()
   const queryClient = useQueryClient()

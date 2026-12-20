@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Chip } from '~/components/ui'
 import { useLang } from '~/hooks/use-lang'
+import { useTranslate } from '~/hooks/use-translate'
 import { formatBusinessDate } from '~/lib/kernel'
 import { stockDocStatusChip, stockDocStatusLabel } from './stock-shared'
 
@@ -20,7 +21,7 @@ export function StockDocSummary({
 }) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">

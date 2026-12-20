@@ -435,12 +435,18 @@ export type ImportRowErrorCode =
   | 'FACTOR_CHANGE_NOT_ALLOWED'
   | 'ITEM_INACTIVE'
   | 'TYPE_CHANGE_BLOCKED'
+  | 'INGREDIENT_IN_USE'
   | 'FNB_NOT_ALLOWED'
   | 'SELLABLE_RETAIL_ONLY'
   | 'CATEGORY_TAX_REQUIRED'
   | 'PRODUCT_EXISTS'
   | 'SKU_UOM_EXISTS'
   | 'PRODUCT_NAME_EXISTS'
+  | 'RECIPE_ITEM_EXISTS'
+  | 'RECIPE_ITEM_MISSING'
+  | 'MENU_NOT_FNB'
+  | 'MULTI_LEVEL_RECIPE'
+  | 'SELF_INGREDIENT'
 
 /** Values for the placeholders of a row error message, e.g. the unit or category name. */
 export type ImportErrorParams = Record<string, string>
@@ -556,8 +562,13 @@ export interface ModifierIngredientView {
   ingredientProductName: string
   ingredientVariantLabel: string | null
   uomCode: string
-  adjustType: 'ADD' | 'REDUCE' | 'REMOVE'
+  adjustType: 'ADD' | 'REDUCE' | 'REMOVE' | 'REPLACE'
   qty: string | null
+  replacementSkuId: string | null
+  replacementSkuCode: string | null
+  replacementProductName: string | null
+  replacementVariantLabel: string | null
+  replacementUomCode: string | null
 }
 
 export interface ModifierView {
@@ -570,6 +581,33 @@ export interface ModifierView {
   version: number
   deletedAt: string | null
   ingredients: ModifierIngredientView[]
+  /** Number of menu SKUs whose recipe cannot absorb this option's REDUCE rows (BR-RCP-008); set on product views only. */
+  reduceExceedsRecipeSkuCount?: number
+  /** Extra ingredient cost per portion; null when unknown or hidden. Set on product views only (BR-HPP-023). */
+  costDelta?: number | null
+  /** `priceDelta - costDelta`; null when unknown or hidden. */
+  margin?: number | null
+  /** Outlets where this option is not offered (BR-FNB-019); empty = available everywhere. */
+  unavailableOutletIds: string[]
+  /** Pre-selected option of a SINGLE group (BR-FNB-020). */
+  isDefault: boolean
+  /** Highest quantity a cashier may pick (BR-FNB-021); 1 for SINGLE groups. */
+  maxQty: number
+  /** Active SKUs that override this option's ingredients (BR-RCP-010). */
+  overrideSkuCount: number
+}
+
+/** One option of a menu product with its default and per-SKU override ingredients (BR-RCP-010). */
+export interface SkuModifierOptionView {
+  modifierId: string
+  modifierGroupId: string
+  groupName: string
+  modifierName: string
+  isActive: boolean
+  /** Ingredients defined on the option itself. */
+  defaultIngredients: ModifierIngredientView[]
+  /** `null` = the SKU follows the default list; an array (possibly empty) = the SKU has an override. */
+  overrideIngredients: ModifierIngredientView[] | null
 }
 
 export interface ModifierGroupView {
@@ -605,6 +643,12 @@ export interface ProductModifierGroupView {
   sortOrder: number
   modifiers: ModifierView[]
   negativeDeltaWarning: boolean
+  /** Active, non-deleted products that link this group (includes the product being viewed). */
+  linkedProductCount: number
+  /** Active SKUs of the viewed product that have no recipe; same value on every group of the product. */
+  productSkusWithoutRecipe: number
+  /** False when the actor lacks `inventory.view_cost`: option cost and margin fields are hidden (BR-HPP-022). */
+  costVisible: boolean
 }
 
 export interface RecipeItemView {
@@ -681,6 +725,8 @@ export interface MenuRecipeResult {
   menuSkuId: string
   items: RecipeItemView[]
   estimatedTotalCost: number | null
+  /** False when the actor lacks `inventory.view_cost`: every cost field is then null (BR-HPP-022). */
+  costVisible: boolean
   warnings: { code: 'INGREDIENT_NOT_TRACKED'; ingredientSkuId: string; message: string }[]
 }
 

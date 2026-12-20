@@ -74,5 +74,19 @@ describe('pos/data/table.repo', () => {
 
     expect(await listProductModifierGroupsWithOptions(db, 'p-retail')).toEqual([])
     expect(await listProductModifierGroupsWithOptions(db, 'p-unknown')).toEqual([])
+
+    // An option blocked at this outlet is hidden, unless the bill item already carries it (BR-FNB-019).
+    await db.modifier_outlet_block.put({ id: 'blk1', outlet_id: 'out-1', modifier_id: 'm1' })
+    expect(await listProductModifierGroupsWithOptions(db, 'p-menu')).toEqual([])
+    const kept = await listProductModifierGroupsWithOptions(db, 'p-menu', { keepModifierIds: new Set(['m1']) })
+    expect(kept[0]?.options.map((o) => o.id)).toEqual(['m1'])
+
+    await db.modifier_outlet_block.put({
+      id: 'blk1',
+      outlet_id: 'out-1',
+      modifier_id: 'm1',
+      deleted_at: '2026-12-01T00:00:00.000Z',
+    })
+    expect(await listProductModifierGroupsWithOptions(db, 'p-menu')).toHaveLength(1)
   })
 })

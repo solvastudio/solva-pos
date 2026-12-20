@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import type { ProductType } from '~/lib/contracts'
 import { absQty, addMoney, addQty, cmpQty, normalizeQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
-import { getModifierIngredients, getRecipeFor } from '~/modules/catalog/public'
+import { getModifierIngredients, getModifierSkuOverrides, getRecipeFor } from '~/modules/catalog/public'
 import type { TenantTx } from '~/server/db'
 import { createLogger } from '~/server/log'
 import { ZERO_QTY } from '../domain/costing'
@@ -118,6 +118,10 @@ export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promi
     menuSkuIds.length > 0 ? await getRecipeFor(tx, input.tenantId, menuSkuIds) : new Map()
   const modifierIngredientsByModifier =
     modifierIds.length > 0 ? await getModifierIngredients(tx, input.tenantId, modifierIds) : new Map()
+  const overridesByMenuSku =
+    menuSkuIds.length > 0 && modifierIds.length > 0
+      ? await getModifierSkuOverrides(tx, input.tenantId, menuSkuIds, modifierIds)
+      : new Map()
 
   const recipeBuilt = buildRecipeIntents({
     outletId: input.outletId,
@@ -127,6 +131,7 @@ export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promi
     lineTypes,
     recipesByMenuSku,
     modifierIngredientsByModifier,
+    overridesByMenuSku,
   })
 
   const intents: MovementIntent[] = [...retailIntents, ...recipeBuilt.intents]

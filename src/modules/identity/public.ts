@@ -12,8 +12,6 @@ export {
   getTenantAuthMetadataBySlug,
   loadMembership,
   resolveLoginAuditSubject,
-  revokeUserSessionsAcrossAllTenants,
-  revokeUserSessionsForTenant,
   setAppUserPreferredLocale,
   type LoadedMembership,
   type LoginAuditSubject,
@@ -49,7 +47,6 @@ export {
 export {
   BusinessTypeChangeBlockedError,
   createTenant,
-  getTenantDetail,
   listTenants,
   renameTenant,
   setTenantBusinessType,

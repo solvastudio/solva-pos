@@ -86,6 +86,8 @@ export const modifier = pgTable(
     priceDelta: moneyBigint('price_delta').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
+    isDefault: boolean('is_default').notNull().default(false),
+    maxQty: integer('max_qty').notNull().default(1),
   },
   (t) => [
     unique('uq_modifier__tenant_id_id').on(t.tenantId, t.id),
@@ -100,6 +102,31 @@ export const modifier = pgTable(
     }),
     check('ck_modifier__version', sql`${t.version} > 0`),
     check('ck_modifier__name_len', sql`char_length(${t.name}) BETWEEN 1 AND 60`),
+    check('ck_modifier__max_qty', sql`${t.maxQty} BETWEEN 1 AND 99`),
+  ],
+)
+
+/**
+ * Modifier options that are NOT offered at an outlet (Class M, outlet-scoped feed). SCHEMA §4.2.9.
+ * An active row means "unavailable"; the default is available everywhere (BR-FNB-019).
+ */
+export const modifierOutletBlock = pgTable(
+  'modifier_outlet_block',
+  {
+    ...stdMColumns(),
+    outletId: uuidId('outlet_id').notNull(),
+    modifierId: uuidId('modifier_id').notNull(),
+  },
+  (t) => [
+    unique('uq_modifier_outlet_block__tenant_id_id').on(t.tenantId, t.id),
+    unique('uq_modifier_outlet_block__pair').on(t.outletId, t.modifierId),
+    index('ix_modifier_outlet_block__feed').on(t.tenantId, t.outletId, t.version, t.id),
+    foreignKey({
+      columns: [t.tenantId, t.modifierId],
+      foreignColumns: [modifier.tenantId, modifier.id],
+      name: 'fk_mod_outlet_block__modifier',
+    }),
+    check('ck_modifier_outlet_block__version', sql`${t.version} > 0`),
   ],
 )
 
@@ -112,6 +139,7 @@ export const modifierIngredient = pgTable(
     ...stdSColumns(),
     modifierId: uuidId('modifier_id').notNull(),
     ingredientSkuId: uuidId('ingredient_sku_id').notNull(),
+    replacementSkuId: uuidId('replacement_sku_id'),
     adjustType: text('adjust_type').notNull(),
     qty: qtyNumeric('qty'),
   },
@@ -130,13 +158,22 @@ export const modifierIngredient = pgTable(
       foreignColumns: [sku.tenantId, sku.id],
       name: 'fk_modifier_ingredient__ingredient_sku',
     }),
+    foreignKey({
+      columns: [t.tenantId, t.replacementSkuId],
+      foreignColumns: [sku.tenantId, sku.id],
+      name: 'fk_modifier_ingredient__replacement_sku',
+    }),
     check(
       'ck_modifier_ingredient__adjust_type',
       sql.raw(`adjust_type IN (${sqlInList(MODIFIER_ADJUST_TYPE)})`),
     ),
     check(
       'ck_modifier_ingredient__adjust_qty',
-      sql`(${t.adjustType} = 'REMOVE' AND ${t.qty} IS NULL) OR (${t.adjustType} IN ('ADD', 'REDUCE') AND ${t.qty} IS NOT NULL AND ${t.qty} > 0)`,
+      sql`(${t.adjustType} = 'REMOVE' AND ${t.qty} IS NULL) OR (${t.adjustType} IN ('ADD', 'REDUCE', 'REPLACE') AND ${t.qty} IS NOT NULL AND ${t.qty} > 0)`,
+    ),
+    check(
+      'ck_modifier_ingredient__replacement',
+      sql`(${t.adjustType} = 'REPLACE' AND ${t.replacementSkuId} IS NOT NULL AND ${t.replacementSkuId} <> ${t.ingredientSkuId}) OR (${t.adjustType} <> 'REPLACE' AND ${t.replacementSkuId} IS NULL)`,
     ),
   ],
 )
@@ -169,5 +206,80 @@ export const recipeItem = pgTable(
     }),
     check('ck_recipe_item__qty_pos', sql`${t.qty} > 0`),
     check('ck_recipe_item__distinct_skus', sql`${t.menuSkuId} <> ${t.ingredientSkuId}`),
+  ],
+)
+
+/**
+ * Server-only per-SKU override header for a modifier option (Class S). SCHEMA §4.2.11a.
+ * An active row means the SKU uses its own ingredient list (possibly empty) for that option.
+ */
+export const modifierSkuOverride = pgTable(
+  'modifier_sku_override',
+  {
+    ...stdSColumns(),
+    menuSkuId: uuidId('menu_sku_id').notNull(),
+    modifierId: uuidId('modifier_id').notNull(),
+  },
+  (t) => [
+    unique('uq_modifier_sku_override__tenant_id_id').on(t.tenantId, t.id),
+    uniqueIndex('uq_modifier_sku_override__sku_modifier')
+      .on(t.menuSkuId, t.modifierId)
+      .where(sql`${t.deletedAt} IS NULL`),
+    foreignKey({
+      columns: [t.tenantId, t.menuSkuId],
+      foreignColumns: [sku.tenantId, sku.id],
+      name: 'fk_modifier_sku_override__menu_sku',
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.modifierId],
+      foreignColumns: [modifier.tenantId, modifier.id],
+      name: 'fk_modifier_sku_override__modifier',
+    }),
+  ],
+)
+
+/** Ingredient rows of one per-SKU override (Class S). SCHEMA §4.2.11b. */
+export const modifierSkuOverrideItem = pgTable(
+  'modifier_sku_override_item',
+  {
+    ...stdSColumns(),
+    overrideId: uuidId('override_id').notNull(),
+    ingredientSkuId: uuidId('ingredient_sku_id').notNull(),
+    replacementSkuId: uuidId('replacement_sku_id'),
+    adjustType: text('adjust_type').notNull(),
+    qty: qtyNumeric('qty'),
+  },
+  (t) => [
+    unique('uq_modifier_sku_override_item__tenant_id_id').on(t.tenantId, t.id),
+    uniqueIndex('uq_modifier_sku_override_item__ingredient')
+      .on(t.overrideId, t.ingredientSkuId)
+      .where(sql`${t.deletedAt} IS NULL`),
+    foreignKey({
+      columns: [t.tenantId, t.overrideId],
+      foreignColumns: [modifierSkuOverride.tenantId, modifierSkuOverride.id],
+      name: 'fk_modifier_sku_override_item__override',
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.ingredientSkuId],
+      foreignColumns: [sku.tenantId, sku.id],
+      name: 'fk_modifier_sku_override_item__ingredient_sku',
+    }),
+    foreignKey({
+      columns: [t.tenantId, t.replacementSkuId],
+      foreignColumns: [sku.tenantId, sku.id],
+      name: 'fk_modifier_sku_override_item__replacement_sku',
+    }),
+    check(
+      'ck_modifier_sku_override_item__adjust_type',
+      sql.raw(`adjust_type IN (${sqlInList(MODIFIER_ADJUST_TYPE)})`),
+    ),
+    check(
+      'ck_modifier_sku_override_item__adjust_qty',
+      sql`(${t.adjustType} = 'REMOVE' AND ${t.qty} IS NULL) OR (${t.adjustType} IN ('ADD', 'REDUCE', 'REPLACE') AND ${t.qty} IS NOT NULL AND ${t.qty} > 0)`,
+    ),
+    check(
+      'ck_modifier_sku_override_item__replacement',
+      sql`(${t.adjustType} = 'REPLACE' AND ${t.replacementSkuId} IS NOT NULL AND ${t.replacementSkuId} <> ${t.ingredientSkuId}) OR (${t.adjustType} <> 'REPLACE' AND ${t.replacementSkuId} IS NULL)`,
+    ),
   ],
 )

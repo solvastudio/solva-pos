@@ -217,6 +217,71 @@ describe('components/pos/fnb (accessibility & behavior)', () => {
     await expectZeroAxeViolations(screen.getByRole('dialog'))
   })
 
+  it('ModifierSheet lets an optional SINGLE group be cleared by tapping the chosen option', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    render(
+      <ModifierSheet
+        open={true}
+        mode="ADD"
+        itemName="Es Teh"
+        baseUnitPrice={10000}
+        groups={[
+          {
+            group: { id: 'g1', name: 'Gula', selection_type: 'SINGLE', min_select: 0, max_select: 1, is_active: true },
+            options: [
+              { id: 'm1', modifier_group_id: 'g1', name: 'Less Sugar', price_delta: 0, is_active: true, sort_order: 1 },
+              { id: 'm2', modifier_group_id: 'g1', name: 'No Sugar', price_delta: 0, is_active: true, sort_order: 2 },
+            ],
+          },
+        ]}
+        onOpenChange={() => {}}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    const less = screen.getByRole('radio', { name: 'Less Sugar' }) as HTMLInputElement
+    await user.click(less)
+    expect(less.checked).toBe(true)
+    await user.click(less)
+    expect(less.checked).toBe(false)
+
+    await user.click(less)
+    await user.click(screen.getByRole('radio', { name: 'No Sugar' }))
+    expect(less.checked).toBe(false)
+    expect((screen.getByRole('radio', { name: 'No Sugar' }) as HTMLInputElement).checked).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Tambah ke bill' }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onSubmit.mock.calls[0]![0].modifiers.map((m: { modifier_id: string }) => m.modifier_id)).toEqual(['m2'])
+  })
+
+  it('ModifierSheet keeps a required SINGLE group selected when the chosen option is tapped again', async () => {
+    const user = userEvent.setup()
+    render(
+      <ModifierSheet
+        open={true}
+        mode="ADD"
+        itemName="Ayam Bakar"
+        baseUnitPrice={42500}
+        groups={[
+          {
+            group: { id: 'g1', name: 'Sambal', selection_type: 'SINGLE', min_select: 1, max_select: 1, is_active: true },
+            options: [
+              { id: 'm1', modifier_group_id: 'g1', name: 'Extra Sambal', price_delta: 2000, is_active: true, sort_order: 1 },
+            ],
+          },
+        ]}
+        onOpenChange={() => {}}
+        onSubmit={() => {}}
+      />,
+    )
+    const radio = screen.getByRole('radio', { name: /Extra Sambal/ }) as HTMLInputElement
+    await user.click(radio)
+    await user.click(radio)
+    expect(radio.checked).toBe(true)
+  })
+
   it('ChildBillList renders split sibling badges cleanly', () => {
     render(
       <ChildBillList
@@ -342,5 +407,57 @@ describe('components/pos/fnb (accessibility & behavior)', () => {
     expect(screen.getByText('PB1 10%')).toBeTruthy()
     expect(screen.getByText('PPN 11%')).toBeTruthy()
     expect(screen.queryByText(/PPN_PB1/)).toBeNull()
+  })
+})
+
+describe('ModifierSheet defaults and quantities (BR-FNB-020, BR-FNB-021)', () => {
+  it('preselects the default of a SINGLE group and steps a MULTI option up to its maximum', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn()
+    const option = (id: string, groupId: string, name: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      modifier_group_id: groupId,
+      name,
+      price_delta: 1000,
+      is_active: true,
+      sort_order: 1,
+      ...extra,
+    })
+    render(
+      <ModifierSheet
+        open={true}
+        mode="ADD"
+        itemName="Es Teh"
+        baseUnitPrice={10000}
+        groups={[
+          {
+            group: { id: 'g1', name: 'Ukuran', selection_type: 'SINGLE', min_select: 1, max_select: 1, is_active: true },
+            options: [option('m1', 'g1', 'Regular', { is_default: true }), option('m2', 'g1', 'Large')],
+          },
+          {
+            group: { id: 'g2', name: 'Topping', selection_type: 'MULTI', min_select: 0, max_select: null, is_active: true },
+            options: [option('m3', 'g2', 'Boba', { max_qty: 2 })],
+          },
+        ]}
+        onOpenChange={() => {}}
+        onSubmit={onSubmit}
+      />,
+    )
+
+    expect((screen.getByRole('radio', { name: /Regular/ }) as HTMLInputElement).checked).toBe(true)
+    await user.click(screen.getByRole('checkbox', { name: /Boba/ }))
+    const stepper = screen.getByRole('group', { name: /Boba/ })
+    const [decrease, increase] = Array.from(stepper.querySelectorAll('button'))
+    expect(decrease!.disabled).toBe(true)
+    await user.click(increase!)
+    expect(increase!.disabled).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Tambah ke bill' }))
+    expect(
+      onSubmit.mock.calls[0]![0].modifiers.map((m: { modifier_id: string; qty: number }) => [m.modifier_id, m.qty]),
+    ).toEqual([
+      ['m1', 1],
+      ['m3', 2],
+    ])
   })
 })

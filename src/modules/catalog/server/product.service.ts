@@ -34,6 +34,7 @@ import {
   type UpdateProductInput,
   type VariantAttributeInput,
 } from '../shared'
+import { assertSkusNotUsedAsIngredient } from './ingredient-guard'
 import {
   newIdFrom,
   nowIsoFrom,
@@ -85,8 +86,6 @@ import {
 } from './variant.repo'
 
 const log = createLogger('catalog.product')
-const uuidSchema = z.string().uuid()
-
 export interface CreateProductResult {
   product: ProductRow
   skus: SkuRow[]
@@ -136,15 +135,6 @@ export async function previewProductCodeChange(
 export async function listProducts(actor: CatalogActor): Promise<ProductRow[]> {
   requireCatalogView(actor)
   return withTenantReadOnly(actor.tenantId, (tx) => listProductRows(tx, actor.tenantId))
-}
-
-export async function getProductById(actor: CatalogActor, rawId: string): Promise<ProductRow | null> {
-  requireCatalogView(actor)
-  const idRes = uuidSchema.safeParse(rawId)
-  if (!idRes.success) {
-    throw new AppError('VALIDATION_FAILED', 'Invalid product id')
-  }
-  return withTenantReadOnly(actor.tenantId, (tx) => findProductById(tx, actor.tenantId, idRes.data))
 }
 
 type ParsedCreateProduct = z.output<typeof createProductSchema>
@@ -635,8 +625,11 @@ export async function updateProduct(
       const codeChanged = parsed.code !== undefined && parsed.code !== existing.code
       const typeMayChange =
         parsed.productType !== undefined && parsed.productType !== existing.productType
+      const deactivates = parsed.isActive === false && existing.isActive
       const productSkus =
-        codeChanged || typeMayChange ? await listSkusByProduct(tx, actor.tenantId, existing.id) : []
+        codeChanged || typeMayChange || deactivates
+          ? await listSkusByProduct(tx, actor.tenantId, existing.id)
+          : []
       const skuRenames = codeChanged ? planSkuCodeRenames(existing, parsed, productSkus) : []
       const skuById = new Map(productSkus.map((s) => [s.id, s]))
       const beforeSkuAudits = new Map(
@@ -654,6 +647,13 @@ export async function updateProduct(
         parsed.productType !== undefined && parsed.productType !== existing.productType
       if (typeChanged) {
         await assertProductTypeChange(tx, actor.tenantId, existing, finalType, productSkus)
+      }
+      if (deactivates) {
+        await assertSkusNotUsedAsIngredient(
+          tx,
+          actor.tenantId,
+          productSkus.map((s) => s.id),
+        )
       }
 
       if (

@@ -6,14 +6,12 @@ export {
   type AvailabilityRow,
 } from './server/availability.repo'
 export {
-  bulkSetAvailability,
   clearSkuOverride,
   listEffectiveVisibleSkusForOutlet,
   listOutletAvailabilityRows,
   saveAvailabilityAcrossOutlets,
   setProductAvailability,
   setSkuOverride,
-  type BulkSetAvailabilityInput,
   type ClearSkuOverrideInput,
   type SaveAvailabilityAcrossOutletsInput,
   type SetProductAvailabilityInput,
@@ -28,6 +26,12 @@ export {
   type ModifierRow,
 } from './server/modifier.repo'
 export {
+  clearModifierSkuOverride,
+  listSkuModifierOptions,
+  setModifierSkuOverride,
+} from './server/modifier-override.service'
+export {
+  bulkLinkModifierGroup,
   computeGroupNegativeDeltaWarning,
   createModifier,
   createModifierGroup,
@@ -36,6 +40,7 @@ export {
   linkModifierGroupProduct,
   listModifierGroups,
   listProductModifierGroups,
+  setModifierOutletBlocks,
   unlinkModifierGroupProduct,
   updateModifier,
   updateModifierGroup,
@@ -58,7 +63,6 @@ export {
   deleteCategory,
   getDualTaxState,
   listCategories,
-  listCategoriesWithoutTax,
   updateCategory,
 } from './server/category.service'
 export { listUntaxedCategoryNames } from './server/category.repo'
@@ -92,6 +96,8 @@ export {
 } from './server/import/plan-cache'
 export { commitPriceImport, previewPriceImport } from './server/import/price-import'
 export { withImportSyncWarning } from './server/import/sync-warning'
+export { commitRecipeImport, previewRecipeImport } from './server/import/recipe-import'
+export { estimateOptionCostsForPairs, type OptionCostPair } from './server/option-cost-report.service'
 export { commitUomImport, previewUomImport } from './server/import/uom-import'
 export type {
   CommitImportResult,
@@ -133,7 +139,6 @@ export { findProductsByName, suggestProductCode } from './server/product-code.se
 export { type ProductRow } from './server/product.repo'
 export {
   createProduct,
-  getProductById,
   listProducts,
   previewProductCodeChange,
   updateProduct,
@@ -156,6 +161,7 @@ export {
   modifierGroup,
   modifierGroupProduct,
   modifierIngredient,
+  modifierOutletBlock,
   recipeItem,
 } from './server/schema-fnb'
 export {
@@ -219,7 +225,9 @@ export {
   getEffectiveAvailabilityRow,
   getEffectiveAvailabilityRows,
   getModifierIngredients,
+  getModifierSkuOverrides,
   getProductSkuState,
+  type ModifierIngredientAdjustment,
   getProductSkuStates,
   getRecipeFor,
   getSkuProductTypes,

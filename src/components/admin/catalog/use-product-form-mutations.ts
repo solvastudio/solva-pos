@@ -7,6 +7,7 @@ import {
   updateProductFn,
 } from '~/functions/catalog/catalog-write.fn'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
+import { useTranslate } from '~/hooks/use-translate'
 import type { AdminProductDetail } from '~/modules/catalog/shared'
 import { qk } from '~/queries/keys'
 import { parseDraftAttributes, type useProductFormFields } from './use-product-form-fields'
@@ -33,7 +34,7 @@ export function useProductFormMutations({
   setConfirmDeactivate,
 }: UseProductFormMutationsArgs) {
   const { t } = useTranslation()
-  const translate = t as (k: string, p?: Record<string, string | number>) => string
+  const translate = useTranslate()
   const toast = useToast()
   const navigate = useTenantNavigate()
   const queryClient = useQueryClient()

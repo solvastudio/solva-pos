@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useTranslate } from '~/hooks/use-translate'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { Button } from '~/components/ui'
 import {
@@ -62,6 +63,7 @@ export function ProductForm({
   onTabChange,
 }: ProductFormProps) {
   const { t } = useTranslation()
+  const translate = useTranslate()
   const idPrefix = useId()
   const isEditing = Boolean(detail)
   const prod = detail?.product ?? null
@@ -116,7 +118,6 @@ export function ProductForm({
       return { specs: res.create, problem: null }
     } catch (err) {
       if (!(err instanceof VariantLimitError)) throw err
-      const translate = t as (k: string, p?: Record<string, string>) => string
       const problem: VariantProblem = {
         message: translate(err.message, err.params),
         input: err.code === 'DUPLICATE_ATTRIBUTE_NAME' ? 'name' : 'values',
@@ -124,7 +125,7 @@ export function ProductForm({
       }
       return { specs: [], problem }
     }
-  }, [isEditing, hasVariants, draftAttrs, code, t])
+  }, [isEditing, hasVariants, draftAttrs, code, translate])
   const incomplete = !isEditing && hasVariants ? findIncompleteDraft(draftAttrs) : null
   const variantProblem =
     variantPreview.problem ??

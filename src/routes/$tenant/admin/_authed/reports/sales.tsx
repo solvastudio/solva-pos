@@ -7,6 +7,7 @@ import { BusyRegion } from '~/components/admin/BusyRegion'
 import { BarChartSvg } from '~/components/admin/reports/BarChartSvg'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { KpiCard } from '~/components/admin/reports/KpiCard'
+import { OptionSalesSection } from '~/components/admin/reports/OptionSalesSection'
 import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportFilters } from '~/components/admin/reports/ReportFilters'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
@@ -21,6 +22,7 @@ import { canonicalSearchGuard } from '~/lib/admin-nav/canonical-search'
 import { adminGuard } from '~/lib/admin-nav/guard'
 import { salesReportSearchSchema } from '~/lib/filters/reports'
 import { formatMoney, toMoney } from '~/lib/kernel'
+import { businessTypeAllowsFnb } from '~/modules/identity/shared'
 import type {
   CashierSalesBreakdownItem,
   PaymentMethodBreakdownItem,
@@ -48,6 +50,8 @@ function AdminSalesReportPage() {
   const toast = useToast()
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
+  const { session } = Route.useRouteContext()
+  const fnbEnabled = businessTypeAllowsFnb(session?.businessType ?? 'BOTH')
   const [selectedOutletId, setSelectedOutletId] = useState('')
 
   const range = useReportRangeDraft({
@@ -422,6 +426,7 @@ function AdminSalesReportPage() {
               />
             </section>
           </div>
+          {fnbEnabled ? <OptionSalesSection tenantSlug={slug} filter={filter} /> : null}
         </BusyRegion>
       ) : null}
     </div>

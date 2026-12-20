@@ -1,0 +1,2 @@
+ALTER TABLE "cost_backfill" DROP CONSTRAINT "ck_cost_backfill__source_type";--> statement-breakpoint
+ALTER TABLE "cost_backfill" ADD CONSTRAINT "ck_cost_backfill__source_type" CHECK ("cost_backfill"."source_type" IN ('GR_LINE', 'TRANSFER_LINE', 'GRA_LINE', 'SALE_LINE', 'CREDIT_NOTE_LINE', 'PRODUCTION_OUTPUT', 'COST_FILL'));

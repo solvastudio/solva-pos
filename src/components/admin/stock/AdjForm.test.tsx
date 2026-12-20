@@ -172,6 +172,8 @@ describe('AdjForm', () => {
       outletId: OUTLET_A.id,
       businessDate: '2026-12-01',
       reason: 'RUSAK' as const,
+      productionOrderId: null,
+      productionDocNo: null,
       note: null,
       totalValueDelta: null,
       lines: [
@@ -256,6 +258,8 @@ describe('AdjForm', () => {
       outletId: OUTLET_A.id,
       businessDate: '2026-12-01',
       reason: 'RUSAK' as const,
+      productionOrderId: null,
+      productionDocNo: null,
       note: null,
       totalValueDelta: null,
       lines: [

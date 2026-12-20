@@ -14,6 +14,9 @@ export interface InventoryAuditEvent {
     | 'purchase_return.canceled'
     | 'stock_adjustment.posted'
     | 'stock_adjustment.canceled'
+    | 'production_bom.changed'
+    | 'production_order.posted'
+    | 'production_order.canceled'
     | 'transfer.sent'
     | 'transfer.received'
     | 'transfer.canceled'
@@ -26,7 +29,7 @@ export interface InventoryAuditEvent {
   entityType: string
   entityId: string
   entityLabel?: string | null
-  outletId: string
+  outletId: string | null
   actorUserId: string
   reasonText?: string | null
   beforeData?: unknown

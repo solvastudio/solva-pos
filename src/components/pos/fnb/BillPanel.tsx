@@ -44,6 +44,8 @@ export interface BillPanelProps {
   pendingOutboxCount: number
   isWaiter: boolean
   canPayBill: boolean
+  /** The outlet has a tax profile but no rate on this device: the total is unknown. */
+  taxUnavailable?: boolean
   handoverCheck: HandoverCheck
   busyAction?: boolean
   onOpenCustomer: () => void
@@ -88,6 +90,7 @@ export function BillPanel({
   pendingOutboxCount,
   isWaiter,
   canPayBill,
+  taxUnavailable = false,
   handoverCheck,
   busyAction = false,
   onOpenCustomer,
@@ -313,16 +316,21 @@ export function BillPanel({
           <div className="flex justify-between border-t border-line pt-1.5 text-h3 font-bold text-ink">
             <span>{t('receipt.total')}</span>
             <span className="font-mono tabular-nums">
-              {formatMoney(totals.calc.grandTotal, locale)}
+              {taxUnavailable ? '—' : formatMoney(totals.calc.grandTotal, locale)}
             </span>
           </div>
+          {taxUnavailable ? (
+            <p role="alert" className="text-body-sm text-danger-ink">
+              {t('pos.bill.taxUnavailable')}
+            </p>
+          ) : null}
         </div>
 
         {editable ? (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
               <PrebillButton
-                disabled={(activeItems.length === 0 && !shareBadge) || busyAction}
+                disabled={(activeItems.length === 0 && !shareBadge) || busyAction || taxUnavailable}
                 onClick={onPrintPrebill}
               />
 

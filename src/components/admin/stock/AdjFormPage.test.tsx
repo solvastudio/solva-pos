@@ -22,6 +22,8 @@ const DRAFT_DETAIL: AdjDetailView = {
   outletId: OUTLET_A.id,
   businessDate: '2026-12-01',
   reason: 'RUSAK',
+  productionOrderId: null,
+  productionDocNo: null,
   note: null,
   totalValueDelta: null,
   lines: [

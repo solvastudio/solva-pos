@@ -13,6 +13,7 @@ type CancelAction =
   | 'stock_adjustment.canceled'
   | 'transfer.canceled'
   | 'stocktake.canceled'
+  | 'production_order.canceled'
 
 const CANCEL_CONFIG: Record<
   StockDocKind,
@@ -24,6 +25,7 @@ const CANCEL_CONFIG: Record<
   ADJ: { table: 'stock_adjustment', permission: 'inventory.stock_adjust', action: 'stock_adjustment.canceled' },
   TRANSFER: { table: 'transfer', permission: 'inventory.manage', action: 'transfer.canceled' },
   STOCKTAKE: { table: 'stocktake', permission: 'inventory.manage', action: 'stocktake.canceled' },
+  PRODUCTION: { table: 'production_order', permission: 'inventory.manage', action: 'production_order.canceled' },
 }
 
 /** Cancels a stock document draft with a required reason (BR-STK-045). Only DRAFT can be canceled. */

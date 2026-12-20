@@ -1,14 +1,20 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
 import {
+  bulkLinkModifierGroupSchema,
+  clearModifierSkuOverrideSchema,
   createModifierGroupSchema,
   createModifierSchema,
   linkModifierGroupProductSchema,
+  setModifierOutletBlocksSchema,
+  setModifierSkuOverrideSchema,
   unlinkModifierGroupProductSchema,
   updateModifierGroupSchema,
   updateModifierSchema,
 } from '~/lib/contracts'
 import {
+  bulkLinkModifierGroup,
+  clearModifierSkuOverride,
   createModifier,
   createModifierGroup,
   deleteModifier,
@@ -16,6 +22,9 @@ import {
   linkModifierGroupProduct,
   listModifierGroups,
   listProductModifierGroups,
+  listSkuModifierOptions,
+  setModifierOutletBlocks,
+  setModifierSkuOverride,
   unlinkModifierGroupProduct,
   updateModifier,
   updateModifierGroup,
@@ -25,6 +34,7 @@ import type {
   ModifierGroupView,
   ModifierView,
   ProductModifierGroupView,
+  SkuModifierOptionView,
 } from '~/modules/catalog/shared'
 import type { MutationActionResult } from '~/modules/identity/shared'
 import { requirePermission } from '~/server/auth/auth-middleware'
@@ -122,4 +132,43 @@ export const unlinkModifierGroupProductFn = createServerFn({ method: 'POST' })
       await unlinkModifierGroupProduct(context.auth, data)
       return { unlinked: true as const }
     })
+  })
+
+export const bulkLinkModifierGroupFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => bulkLinkModifierGroupSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ linked: number; skipped: number }>> => {
+    return runValidatedAction(() => bulkLinkModifierGroup(context.auth, data))
+  })
+
+export const setModifierOutletBlocksFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => setModifierOutletBlocksSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(
+    async ({ data, context }): Promise<MutationActionResult<{ unavailableOutletIds: string[] }>> => {
+      return runValidatedAction(() => setModifierOutletBlocks(context.auth, data))
+    },
+  )
+
+const menuSkuIdInputSchema = z.object({ menuSkuId: z.string().uuid() })
+
+export const listSkuModifierOptionsFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => menuSkuIdInputSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<SkuModifierOptionView[]> => {
+    return listSkuModifierOptions(context.auth, data.menuSkuId)
+  })
+
+export const setModifierSkuOverrideFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => setModifierSkuOverrideSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<SkuModifierOptionView[]>> => {
+    return runValidatedAction(() => setModifierSkuOverride(context.auth, data))
+  })
+
+export const clearModifierSkuOverrideFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => clearModifierSkuOverrideSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<SkuModifierOptionView[]>> => {
+    return runValidatedAction(() => clearModifierSkuOverride(context.auth, data))
   })

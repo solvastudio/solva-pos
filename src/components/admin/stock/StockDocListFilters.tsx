@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, DateInput, Field, Input, Select } from '~/components/ui'
 import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
+import { useTranslate } from '~/hooks/use-translate'
 import type { StockDocListSearch, StockDocSearchPatch, StockDocStatus } from '~/lib/filters/stock-docs'
 import { stockDocStatusLabel, useOutletOptions } from './stock-shared'
 
@@ -32,7 +33,7 @@ export function StockDocListFilters({
   suppliers,
 }: StockDocListFiltersProps) {
   const { t } = useTranslation()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const outlets = useOutletOptions()
 
   const [qDraft, setQDraft] = useState(search.q ?? '')

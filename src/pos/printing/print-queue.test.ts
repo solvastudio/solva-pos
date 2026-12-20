@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { toMoney } from '~/lib/kernel'
+import { addBillItem, openBill } from '../data/bill.repo'
 import { setMeta } from '../data/meta.repo'
 import { addPrintJob, getPrintJobById } from '../data/print-job.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
@@ -17,6 +18,7 @@ const DEV = '0192a000-0000-7000-8000-00000000e104'
 const STAFF = '0192a000-0000-7000-8000-00000000e105'
 const LE = '0192a000-0000-7000-8000-00000000e106'
 const PM_CASH = '0192a000-0000-7000-8000-00000000e107'
+const TABLE = '0192a000-0000-7000-8000-00000000e110'
 
 afterEach(async () => {
   await deleteTenantDbForTests(T1)
@@ -79,6 +81,76 @@ async function seedPrintDb() {
 }
 
 describe('pos/printing/print-queue', () => {
+  it('prints a pre-bill with its tax, and refuses one while the tax rate is missing', async () => {
+    const db = await seedPrintDb()
+    await db.outlet.update(OUT, { tax_profile: 'PB1' })
+    await db.fnb_table.put({
+      id: TABLE,
+      outlet_id: OUT,
+      area: null,
+      code: 'M01',
+      capacity: 2,
+      is_active: true,
+      sort_order: 0,
+      deleted_at: null,
+    })
+    const opened = await openBill(db, { tableId: TABLE, staffId: STAFF })
+    await addBillItem(db, {
+      billId: opened.bill.id,
+      staffId: STAFF,
+      item: {
+        skuId: '0192a000-0000-7000-8000-00000000e111',
+        productId: '0192a000-0000-7000-8000-00000000e112',
+        uomId: '0192a000-0000-7000-8000-00000000e113',
+        skuCode: 'NASGOR',
+        itemName: 'Nasi Goreng',
+        uomCode: 'pcs',
+        conversionFactor: '1',
+        taxable: true,
+        productType: 'MENU_FNB',
+        trackStock: false,
+        allowFraction: false,
+        price: { kind: 'PRICE', price: toMoney(10_000), source: 'DEFAULT' },
+      },
+      isAvailable: true,
+    })
+    const adapter = new VirtualPrinterAdapter()
+    const worker = new PrintQueueWorker({ db, getAdapter: () => adapter, retryDelaysMs: [] })
+    const prebillJob = (id: string) =>
+      addPrintJob(db, {
+        id,
+        kind: 'PREBILL',
+        status: 'QUEUED',
+        entity_id: opened.bill.id,
+        entity_type: 'BILL',
+        receipt_locale: 'id-ID',
+        attempts: 0,
+        last_error: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+
+    await prebillJob('job-no-rate')
+    await worker.kick()
+    const refused = await getPrintJobById(db, 'job-no-rate')
+    expect(refused?.status).toBe('FAILED')
+    expect(refused?.last_error).toContain('TAX_RATE_NOT_CONFIGURED')
+
+    await db.tax_rate_history.put({
+      id: 'rate-pb1',
+      outlet_key: OUT,
+      tax_code: 'PB1',
+      outlet_id: OUT,
+      rate: '10',
+      effective_from: '2020-01-01',
+      deleted_at: null,
+    })
+    await prebillJob('job-with-rate')
+    await worker.kick()
+    expect((await getPrintJobById(db, 'job-with-rate'))?.status).toBe('DONE')
+    expect(new TextDecoder('latin1').decode(adapter.printedBatches.at(-1))).toContain('11.000')
+  })
+
   it('prints the shift recap from the shift stored on the device', async () => {
     const db = await seedPrintDb()
     const now = () => Date.parse('2026-11-20T07:05:00.000Z')

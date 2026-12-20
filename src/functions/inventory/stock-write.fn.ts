@@ -3,6 +3,7 @@ import {
   cancelStockDocDraft,
   correctCostFill,
   createStocktake,
+  deleteProductionBom,
   deleteSupplier,
   enableOutletTracking,
   fillCost,
@@ -11,12 +12,14 @@ import {
   postGrAdjustment,
   parseOpeningCsv,
   postOpeningBalance,
+  postProductionOrder,
   postPurchaseReturn,
   postStockAdjustment,
   postStocktake,
   previewGrAdjustment,
   previewMenuWaste,
   previewOpeningBalance,
+  previewProductionOrder,
   previewPurchaseReturn,
   previewStockAdjustment,
   receiveTransfer,
@@ -24,6 +27,8 @@ import {
   saveGrDraft,
   saveGraDraft,
   saveGrrDraft,
+  saveProductionBom,
+  saveProductionDraft,
   saveStocktakeCounts,
   saveSupplier,
   saveTransferDraft,
@@ -39,6 +44,7 @@ import {
   type OpeningPostResult,
   type OpeningPreview,
   type ParsedOpeningCsv,
+  type ProductionPostResult,
 } from '~/modules/inventory/public'
 import {
   adjDraftSchema,
@@ -54,6 +60,8 @@ import {
   menuWasteSchema,
   openingBalanceSchema,
   outletIdSchema,
+  productionBomSchema,
+  productionDraftSchema,
   stocktakeCountsSchema,
   stocktakeCreateSchema,
   supplierSchema,
@@ -273,4 +281,39 @@ export const importCostFillCsvFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.cost_adjust')])
   .handler(async ({ data, context }): Promise<MutationActionResult<CostFillCsvResult>> =>
     runValidatedAction(() => importCostFillCsv(context.auth, data)),
+  )
+
+export const saveProductionBomFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => productionBomSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ id: string }>> =>
+    runValidatedAction(() => saveProductionBom(context.auth, data)),
+  )
+
+export const deleteProductionBomFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => idSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ id: string }>> =>
+    runValidatedAction(() => deleteProductionBom(context.auth, data.id)),
+  )
+
+export const saveProductionDraftFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => productionDraftSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ id: string; docNo: string }>> =>
+    runValidatedAction(() => saveProductionDraft(context.auth, data)),
+  )
+
+export const postProductionFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => idSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<ProductionPostResult>> =>
+    runValidatedAction(() => postProductionOrder(context.auth, data.id)),
+  )
+
+export const previewProductionFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => idSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<ProductionPostResult>> =>
+    runValidatedAction(() => previewProductionOrder(context.auth, data.id)),
   )

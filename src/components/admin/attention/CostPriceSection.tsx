@@ -9,6 +9,7 @@ import { Button, FieldError, useToast, type DataTableColumn } from '~/components
 import { listCostFillsFn, listUnknownCostsFn } from '~/functions/inventory/stock-read.fn'
 import { importCostFillCsvFn } from '~/functions/inventory/stock-write.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import { useTranslate } from '~/hooks/use-translate'
 import { useLang } from '~/hooks/use-lang'
 import { toCsv } from '~/lib/format/csv'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
@@ -19,7 +20,7 @@ import { CostPriceDialog, type CostPriceTarget } from './CostPriceDialog'
 export function CostPriceSection() {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = t as (k: string) => string
+  const translate = useTranslate()
   const { slug } = useCurrentTenant()
   const toast = useToast()
   const showStockError = useStockErrorToast()

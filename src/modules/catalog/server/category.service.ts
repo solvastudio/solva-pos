@@ -23,7 +23,6 @@ import {
   type CatalogServiceDeps,
 } from './auth'
 import {
-  findCategoriesWithoutEffectiveTax,
   findCategoryById,
   hasActiveChildCategories,
   hasActiveProductsInCategory,
@@ -47,14 +46,6 @@ export async function getDualTaxState(actor: CatalogActor): Promise<{ hasDualTax
   return withTenantReadOnly(actor.tenantId, async (tx) => ({
     hasDualTaxOutlet: await tenantHasDualTaxOutlet(tx, actor.tenantId),
   }))
-}
-
-/** Categories that still lack an effective tax (BR-TAX-016); used by the outlet tax form. */
-export async function listCategoriesWithoutTax(actor: CatalogActor): Promise<CategoryRow[]> {
-  requireCatalogView(actor)
-  return withTenantReadOnly(actor.tenantId, async (tx) =>
-    findCategoriesWithoutEffectiveTax(await listCategoryRows(tx, actor.tenantId)),
-  )
 }
 
 export async function createCategory(

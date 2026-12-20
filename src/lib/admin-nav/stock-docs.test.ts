@@ -41,6 +41,8 @@ describe('stock document types', () => {
       'stock-adjustments',
       'transfers',
       'stocktakes',
+      'production-orders',
+      'production-boms',
       'suppliers',
     ])
   })

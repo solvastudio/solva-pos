@@ -206,7 +206,9 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     if (!db || activeSource?.kind !== 'local') return
     const localIt = activeSource.data.items.find((i) => i.id === item.id)
     if (!localIt?.product_id) return
-    const groups = await listProductModifierGroupsWithOptions(db, localIt.product_id)
+    const groups = await listProductModifierGroupsWithOptions(db, localIt.product_id, {
+      keepModifierIds: new Set(localIt.modifiers.map((m) => m.modifier_id)),
+    })
     if (groups.length === 0) return
     const oldDelta = localIt.modifiers.reduce((s, m) => s + m.price_delta * m.qty, 0)
     setModModal({
@@ -327,6 +329,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             pendingOutboxCount={pendingOutboxCount}
             isWaiter={device?.register_type === 'WAITER'}
             canPayBill={canPayBill}
+            taxUnavailable={configState?.ok === false}
             handoverCheck={handoverCheck}
             busyAction={busyAction}
             onOpenCustomer={() => setCustomerOpen(true)}

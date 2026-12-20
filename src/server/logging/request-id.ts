@@ -1,4 +1,4 @@
-import { LOG_ID_PATTERN, newRefId } from './log-time'
+import { newRefId } from './log-time'
 
 const SAFE_HEADER_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/
 
@@ -7,10 +7,6 @@ export function resolveRequestId(headerValue: string | null | undefined, nowMs?:
     return headerValue
   }
   return newRefId(nowMs)
-}
-
-export function isLogId(value: string): boolean {
-  return LOG_ID_PATTERN.test(value)
 }
 
 export function dayOfLogId(id: string): string | null {

@@ -1,0 +1,7 @@
+ALTER TABLE "modifier_ingredient" DROP CONSTRAINT "ck_modifier_ingredient__adjust_type";--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" DROP CONSTRAINT "ck_modifier_ingredient__adjust_qty";--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" ADD COLUMN "replacement_sku_id" uuid;--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" ADD CONSTRAINT "fk_modifier_ingredient__replacement_sku" FOREIGN KEY ("tenant_id","replacement_sku_id") REFERENCES "public"."sku"("tenant_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" ADD CONSTRAINT "ck_modifier_ingredient__replacement" CHECK (("modifier_ingredient"."adjust_type" = 'REPLACE' AND "modifier_ingredient"."replacement_sku_id" IS NOT NULL AND "modifier_ingredient"."replacement_sku_id" <> "modifier_ingredient"."ingredient_sku_id") OR ("modifier_ingredient"."adjust_type" <> 'REPLACE' AND "modifier_ingredient"."replacement_sku_id" IS NULL));--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" ADD CONSTRAINT "ck_modifier_ingredient__adjust_type" CHECK (adjust_type IN ('ADD', 'REDUCE', 'REMOVE', 'REPLACE'));--> statement-breakpoint
+ALTER TABLE "modifier_ingredient" ADD CONSTRAINT "ck_modifier_ingredient__adjust_qty" CHECK (("modifier_ingredient"."adjust_type" = 'REMOVE' AND "modifier_ingredient"."qty" IS NULL) OR ("modifier_ingredient"."adjust_type" IN ('ADD', 'REDUCE', 'REPLACE') AND "modifier_ingredient"."qty" IS NOT NULL AND "modifier_ingredient"."qty" > 0));

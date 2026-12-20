@@ -14,16 +14,19 @@ export async function loadSkuNames(
   tx: TenantTx,
   tenantId: string,
   skuIds: readonly string[],
-): Promise<Map<string, { skuCode: string; productName: string }>> {
-  const out = new Map<string, { skuCode: string; productName: string }>()
+): Promise<Map<string, { skuCode: string; productName: string; baseUomCode: string }>> {
+  const out = new Map<string, { skuCode: string; productName: string; baseUomCode: string }>()
   const unique = [...new Set(skuIds)]
   if (unique.length === 0) return out
-  const res = await tx.execute<{ sku_id: string; sku_code: string; product_name: string }>(sql`
-    SELECT s.id AS sku_id, s.sku_code, p.name AS product_name
+  const res = await tx.execute<{ sku_id: string; sku_code: string; product_name: string; base_uom_code: string }>(sql`
+    SELECT s.id AS sku_id, s.sku_code, p.name AS product_name, u.code AS base_uom_code
     FROM sku s JOIN product p ON p.tenant_id = s.tenant_id AND p.id = s.product_id
+    JOIN uom u ON u.tenant_id = p.tenant_id AND u.id = p.base_uom_id
     WHERE s.tenant_id = ${tenantId}::uuid
       AND s.id IN (${uuidList(unique)})`)
-  for (const r of res.rows) out.set(r.sku_id, { skuCode: r.sku_code, productName: r.product_name })
+  for (const r of res.rows) {
+    out.set(r.sku_id, { skuCode: r.sku_code, productName: r.product_name, baseUomCode: r.base_uom_code })
+  }
   return out
 }
 

@@ -30,13 +30,6 @@ export async function setMeta<K extends MetaKey>(
   await resolveMetaTable(dbOrTx).put({ key, value: parsed })
 }
 
-export async function deleteMeta(
-  dbOrTx: SolvaDb | Transaction,
-  key: MetaKey,
-): Promise<void> {
-  await resolveMetaTable(dbOrTx).delete(key)
-}
-
 /**
  * Loads multiple metadata keys in a single IndexedDB `bulkGet` batch (§3.1 step 5).
  */

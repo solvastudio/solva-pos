@@ -14,6 +14,7 @@ export interface CatalogExportDialogProps {
   onOpenChange: (open: boolean) => void
   tenantSlug: string
   filter: CatalogExportFilterParams
+  allowFnb?: boolean
 }
 
 export function CatalogExportDialog({
@@ -21,6 +22,7 @@ export function CatalogExportDialog({
   onOpenChange,
   tenantSlug,
   filter,
+  allowFnb = false,
 }: CatalogExportDialogProps) {
   const { t } = useTranslation()
   const toast = useToast()
@@ -85,6 +87,7 @@ export function CatalogExportDialog({
           { value: 'uom', label: t('admin.catalog.export.kind.uom') },
           { value: 'price', label: t('admin.catalog.export.kind.price') },
           { value: 'availability', label: t('admin.catalog.export.kind.availability') },
+          ...(allowFnb ? [{ value: 'recipe', label: t('admin.catalog.export.kind.recipe') }] : []),
         ]}
       />
     </Dialog>
