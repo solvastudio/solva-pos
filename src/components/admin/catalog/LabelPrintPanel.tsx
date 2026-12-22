@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
@@ -13,22 +13,28 @@ import {
   type DataTableColumn,
 } from '~/components/ui'
 import { listLabelRowsFn } from '~/functions/catalog/catalog-read.fn'
+import type { LabelSearch } from '~/lib/filters/catalog'
 import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
 import {
   LABELS_PER_PAGE,
   LABEL_MAX_PER_ROW,
   LABEL_MAX_TOTAL,
   type LabelRowView,
+  type ListLabelRowsInput,
 } from '~/modules/catalog/shared'
 import { outletOptionsQueryOptions } from '~/queries/identity.queries'
 import { qk } from '~/queries/keys'
+import { LabelFillBar } from './LabelFillBar'
+import { LabelFilterBar } from './LabelFilterBar'
 import { LabelSheet, type PrintableLabel } from './LabelSheet'
 
 export interface LabelPrintPanelProps {
   tenantSlug: string
+  filters: LabelSearch
+  onFiltersChange: (patch: Partial<LabelSearch>) => void
 }
 
-export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
+export function LabelPrintPanel({ tenantSlug, filters, onFiltersChange }: LabelPrintPanelProps) {
   const { t, i18n } = useTranslation()
   const locale: LocaleId =
     i18n.language === 'en' || i18n.language === 'en-US' ? 'en-US' : 'id-ID'
@@ -38,18 +44,21 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
   const [selectedOutletId, setSelectedOutletId] = useState('')
   const effectiveOutletId = selectedOutletId || outlets[0]?.id || ''
 
-  const [searchInput, setSearchInput] = useState('')
-  const [debouncedSearch, setDebouncedSearch] = useState('')
-
+  const [searchDraft, setSearchDraft] = useState(filters.q ?? '')
+  // Keep the box in step with the URL when `?q=` changes from outside (menu link, Back).
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchInput.trim()), 300)
-    return () => clearTimeout(timer)
-  }, [searchInput])
+    setSearchDraft(filters.q ?? '')
+  }, [filters.q])
+  const draftQ = searchDraft.trim() || undefined
 
-  const filter = {
+  const toFilter = (q: string | undefined): ListLabelRowsInput => ({
     outletId: effectiveOutletId,
-    ...(debouncedSearch ? { search: debouncedSearch } : {}),
-  }
+    ...(q ? { search: q } : {}),
+    ...(filters.categoryId ? { categoryId: filters.categoryId } : {}),
+    ...(filters.type !== 'ALL' ? { type: filters.type } : {}),
+    ...(filters.sellable !== 'ALL' ? { sellable: filters.sellable } : {}),
+  })
+  const filter = toFilter(filters.q)
 
   const { query: list, busy } = useKeepPreviousQuery({
     queryKey: qk.labelRows(tenantSlug, filter),
@@ -61,6 +70,14 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
   const [qtyById, setQtyById] = useState<Record<string, number>>({})
   const [selectionOrder, setSelectionOrder] = useState<string[]>([])
   const [rowCache, setRowCache] = useState<Record<string, LabelRowView>>({})
+  // A running fill carries prices of the current outlet, so the outlet is locked meanwhile.
+  const [filling, setFilling] = useState(false)
+
+  function clearSelection() {
+    setQtyById({})
+    setSelectionOrder([])
+    setRowCache({})
+  }
 
   function handleQtyChange(row: LabelRowView, rawValue: string) {
     const parsed = Math.max(0, Math.min(LABEL_MAX_PER_ROW, Math.floor(Number(rawValue) || 0)))
@@ -69,6 +86,21 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
     if (parsed > 0) {
       setSelectionOrder((prev) => (prev.includes(row.skuUomId) ? prev : [...prev, row.skuUomId]))
     }
+  }
+
+  function handleBulkFill(filled: LabelRowView[], perRow: number) {
+    setQtyById((prev) => ({
+      ...prev,
+      ...Object.fromEntries(filled.map((r) => [r.skuUomId, perRow])),
+    }))
+    setRowCache((prev) => ({
+      ...prev,
+      ...Object.fromEntries(filled.map((r) => [r.skuUomId, r])),
+    }))
+    setSelectionOrder((prev) => {
+      const seen = new Set(prev)
+      return [...prev, ...filled.map((r) => r.skuUomId).filter((id) => !seen.has(id))]
+    })
   }
 
   const { printableLabels, totalLabels } = useMemo(() => {
@@ -97,6 +129,9 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
     }
     return { printableLabels: list, totalLabels: total }
   }, [locale, qtyById, rowCache, rows, selectionOrder])
+
+  // The sheet can hold 2400 labels; draw it after the keystroke, and hold printing until it catches up.
+  const sheetLabels = useDeferredValue(printableLabels)
 
   const columns: DataTableColumn<LabelRowView>[] = [
     {
@@ -162,24 +197,34 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
           <Select
             id={`${fieldId}-outlet`}
             value={effectiveOutletId}
+            disabled={filling}
             onValueChange={(nextOutlet) => {
               setSelectedOutletId(nextOutlet)
-              setQtyById({})
-              setSelectionOrder([])
-              setRowCache({})
+              clearSelection()
             }}
             options={outlets.map((o) => ({ value: o.id, label: `${o.code} — ${o.name}` }))}
           />
         </Field>
-        <Field label={t('admin.labels.searchLabel')} htmlFor={`${fieldId}-search`}>
-          <Input
-            id={`${fieldId}-search`}
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-          />
-        </Field>
       </div>
+
+      <LabelFilterBar
+        tenantSlug={tenantSlug}
+        filters={filters}
+        searchDraft={searchDraft}
+        onSearchDraftChange={setSearchDraft}
+        onChange={onFiltersChange}
+      />
+
+      <LabelFillBar
+        filter={toFilter(draftQ)}
+        onApplyFilter={() => {
+          if (draftQ !== filters.q) onFiltersChange({ q: draftQ })
+        }}
+        qtyById={qtyById}
+        onFill={handleBulkFill}
+        onClear={clearSelection}
+        onPendingChange={setFilling}
+      />
 
       <BusyRegion busy={busy}>
         <DataTable
@@ -209,14 +254,14 @@ export function LabelPrintPanel({ tenantSlug }: LabelPrintPanelProps) {
         </div>
         <Button
           type="button"
-          disabled={totalLabels === 0 || exceedsMax}
+          disabled={totalLabels === 0 || exceedsMax || sheetLabels !== printableLabels}
           onClick={() => window.print()}
         >
           {t('admin.labels.printButton')}
         </Button>
       </div>
 
-      {totalLabels > 0 ? <LabelSheet labels={printableLabels} /> : null}
+      {totalLabels > 0 ? <LabelSheet labels={sheetLabels} /> : null}
     </div>
   )
 }

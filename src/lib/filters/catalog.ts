@@ -37,6 +37,13 @@ export const productListSearchSchema = z.object({
   page: z.preprocess(cleanPage, z.number().int().min(1)).default(1),
 })
 
+export const labelSearchSchema = productListSearchSchema.pick({
+  q: true,
+  categoryId: true,
+  type: true,
+  sellable: true,
+})
+
 export const priceMatrixSearchSchema = z.object({
   q: z.preprocess(cleanOptionalString, z.string().max(100).optional()),
   categoryId: z.preprocess(cleanOptionalString, z.string().uuid().optional()),
@@ -52,5 +59,6 @@ export const availabilityMatrixSearchSchema = z.object({
 })
 
 export type ProductListSearch = z.infer<typeof productListSearchSchema>
+export type LabelSearch = z.infer<typeof labelSearchSchema>
 export type PriceMatrixSearch = z.infer<typeof priceMatrixSearchSchema>
 export type AvailabilityMatrixSearch = z.infer<typeof availabilityMatrixSearchSchema>

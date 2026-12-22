@@ -69,7 +69,7 @@ export interface AdminProductDetail {
   modifierGroupLinkCount: number
 }
 
-function buildCategoryPathHelpers(categories: readonly CategoryRow[]) {
+export function buildCategoryPathHelpers(categories: readonly CategoryRow[]) {
   const catById = new Map(categories.map((c) => [c.id, c]))
   const childrenByParent = new Map<string, string[]>()
   for (const c of categories) {

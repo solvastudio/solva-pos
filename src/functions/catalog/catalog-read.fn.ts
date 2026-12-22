@@ -10,6 +10,7 @@ import {
   listAdminProducts,
   listCategories,
   listLabelRows,
+  listPrintableLabelRows,
   listUnknownBarcodes,
   listUoms,
   previewAttributeValueRename,
@@ -38,6 +39,7 @@ import {
   type FeatureFlagJson,
   type FeatureFlagView,
   type LabelRowView,
+  type PrintableLabelRows,
   type ProductCodeChangePreview,
   type ProductCodeSuggestion,
   type ProductNameMatches,
@@ -183,6 +185,13 @@ export const listLabelRowsFn = createServerFn({ method: 'GET' })
   .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
   .handler(async ({ data, context }): Promise<LabelRowView[]> => {
     return listLabelRows(context.auth, data)
+  })
+
+export const listPrintableLabelRowsFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => listLabelRowsSchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('catalog.manage')])
+  .handler(async ({ data, context }): Promise<PrintableLabelRows> => {
+    return listPrintableLabelRows(context.auth, data)
   })
 
 export const listFeatureFlagsFn = createServerFn({ method: 'GET' })

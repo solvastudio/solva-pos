@@ -1,6 +1,6 @@
 import '@tanstack/react-start/server-only'
 import { normalizeQty, parseQty } from '~/lib/kernel'
-import { barcodeKey } from '../../domain/barcode'
+import { barcodeKey, canAutoBarcode } from '../../domain/barcode'
 import type { ImportMode, UomCsvColumn } from '../../domain/csv-columns'
 import { normalizePositiveFactor } from '../../domain/uom-factor'
 import type { ParseCsvResult } from '../csv/parse-csv'
@@ -45,6 +45,10 @@ export interface UomImportPlan {
   barcodesToRemove: string[]
   barcodePrimaryOn: string[]
   barcodePrimaryOff: string[]
+  /** Units that get an internal barcode, numbered at commit (BR-CAT-062). */
+  barcodesToGenerate: Array<{ skuUomKey: string; existingSkuUomId: string | null }>
+  /** SKUs left without one because they are F&B menu items or inactive. */
+  barcodeSkippedSkuCount: number
   /** sku_uom ids whose barcode list changes (for the audit "before" read at commit). */
   touchedSkuUomIds: string[]
   affectedSkuIds: string[]
@@ -301,6 +305,7 @@ export function planUomRows(
   mode: ImportMode,
   col: ErrorCollector,
   newId: () => string,
+  generateBarcodes = false,
 ): { changes: Omit<UomImportPlan, 'kind' | 'fileName'>; warnings: string[] } {
   const skuByCode = new Map(data.skus.map((s) => [s.skuCode.toLowerCase(), s]))
   const prodById = new Map(data.products.map((p) => [p.id, p]))
@@ -327,6 +332,8 @@ export function planUomRows(
     baseBarcodeIgnored: 0,
   }
   let isBaseIgnored = 0
+  const barcodesToGenerate: UomImportPlan['barcodesToGenerate'] = []
+  const skippedSkuIds = new Set<string>()
 
   for (const row of rows) {
     const skuRow = skuByCode.get(row.skuCode.toLowerCase())
@@ -361,6 +368,22 @@ export function planUomRows(
     } else {
       planNewUomRow(state, row, { skuId: skuRow.id, uomId: uomRow.id }, mode, holderByKey)
     }
+
+    // Empty cell and no stored barcode; a base unit without a stored row has nothing to attach a barcode to.
+    const needsBarcode = row.barcodes === null && existingList.length === 0 && (existingSu !== undefined || !isBase)
+    if (generateBarcodes && needsBarcode) {
+      const product = prodById.get(skuRow.productId)
+      if (product && canAutoBarcode(product, skuRow.isActive)) {
+        barcodesToGenerate.push({
+          skuUomKey: `${skuRow.id}:${uomRow.id}`,
+          existingSkuUomId: existingSu?.id ?? null,
+        })
+        state.summary.sku_uom_barcode!.create += 1
+        state.affectedSkuIds.add(skuRow.id)
+      } else {
+        skippedSkuIds.add(skuRow.id)
+      }
+    }
   }
 
   const warnings: string[] = []
@@ -380,6 +403,8 @@ export function planUomRows(
       barcodesToRemove: state.barcodesToRemove,
       barcodePrimaryOn: state.barcodePrimaryOn,
       barcodePrimaryOff: state.barcodePrimaryOff,
+      barcodesToGenerate,
+      barcodeSkippedSkuCount: skippedSkuIds.size,
       touchedSkuUomIds: Array.from(state.touchedSkuUomIds),
       affectedSkuIds: Array.from(state.affectedSkuIds),
       summary: state.summary,

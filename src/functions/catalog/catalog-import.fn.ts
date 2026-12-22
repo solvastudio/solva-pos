@@ -38,6 +38,7 @@ const previewImportInputSchema = z.object({
     }),
   fileName: z.string().trim().min(1).max(160),
   mode: z.enum(IMPORT_MODES).optional(),
+  generateBarcodes: z.boolean().optional(),
 })
 
 const commitImportInputSchema = z.object({
@@ -55,11 +56,15 @@ export const previewImportFn = createServerFn({ method: 'POST' })
       switch (data.kind) {
         case 'catalog':
           if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
-          report = await previewCatalogImport(context.auth, data.csvText, data.fileName, data.mode)
+          report = await previewCatalogImport(context.auth, data.csvText, data.fileName, data.mode, undefined, {
+            generateBarcodes: data.generateBarcodes,
+          })
           break
         case 'uom':
           if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')
-          report = await previewUomImport(context.auth, data.csvText, data.fileName, data.mode)
+          report = await previewUomImport(context.auth, data.csvText, data.fileName, data.mode, undefined, {
+            generateBarcodes: data.generateBarcodes,
+          })
           break
         case 'recipe':
           if (!data.mode) throw new AppError('VALIDATION_FAILED', 'Import mode is required')

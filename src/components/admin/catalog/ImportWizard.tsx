@@ -58,6 +58,8 @@ export function ImportWizard({
   // No default mode: the user must choose one before the preview (BR-CAT-037 item 2).
   const [mode, setMode] = useState<ImportMode | null>(null)
   const [modeError, setModeError] = useState<string | null>(null)
+  // Always off by default (BR-CAT-062).
+  const [generateBarcodes, setGenerateBarcodes] = useState(false)
   const modeGroupRef = useRef<HTMLDivElement | null>(null)
   const [fileName, setFileName] = useState('import.csv')
   const [selectedFile, setSelectedFile] = useState<{ name: string; size: number } | null>(null)
@@ -72,12 +74,19 @@ export function ImportWizard({
 
   const stepIndex = commitResult ? 2 : report ? 1 : 0
   const supportsMode = KINDS_WITH_IMPORT_MODE.includes(kind)
+  const supportsBarcodes = kind === 'catalog' || kind === 'uom'
 
   const previewMut = useMutation({
     retry: 0,
     mutationFn: () =>
       previewImportFn({
-        data: { kind, csvText, fileName, ...(supportsMode && mode ? { mode } : {}) },
+        data: {
+          kind,
+          csvText,
+          fileName,
+          ...(supportsMode && mode ? { mode } : {}),
+          ...(supportsBarcodes && generateBarcodes ? { generateBarcodes: true } : {}),
+        },
       }),
     onSuccess: (res) => {
       if (!res.ok) {
@@ -208,6 +217,9 @@ export function ImportWizard({
           mode={mode}
           setMode={setMode}
           supportsMode={supportsMode}
+          supportsBarcodes={supportsBarcodes}
+          generateBarcodes={generateBarcodes}
+          setGenerateBarcodes={setGenerateBarcodes}
           modeError={modeError}
           setModeError={setModeError}
           setErrorMsg={setErrorMsg}
@@ -249,6 +261,7 @@ export function ImportWizard({
             setCommitResult(null)
             setReport(null)
             setModeError(null)
+            setGenerateBarcodes(false)
             clearSelectedFile()
           }}
         />

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { LABELS_PER_PAGE } from '~/modules/catalog/shared'
 import { LabelBarcode } from './LabelBarcode'
 
@@ -12,7 +13,8 @@ export interface LabelSheetProps {
   labels: readonly PrintableLabel[]
 }
 
-export function LabelSheet({ labels }: LabelSheetProps) {
+// Memoized so a deferred `labels` value really does skip the sheet on the urgent render.
+export const LabelSheet = memo(function LabelSheet({ labels }: LabelSheetProps) {
   const pages: Array<readonly PrintableLabel[]> = []
   for (let i = 0; i < labels.length; i += LABELS_PER_PAGE) {
     pages.push(labels.slice(i, i + LABELS_PER_PAGE))
@@ -32,4 +34,4 @@ export function LabelSheet({ labels }: LabelSheetProps) {
       ))}
     </div>
   )
-}
+})

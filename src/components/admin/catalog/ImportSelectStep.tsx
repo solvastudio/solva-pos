@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   Check,
+  Checkbox,
   Download,
   Field,
   FieldError,
@@ -31,6 +32,9 @@ export interface ImportSelectStepProps {
   mode: ImportMode | null
   setMode: (mode: ImportMode) => void
   supportsMode: boolean
+  supportsBarcodes: boolean
+  generateBarcodes: boolean
+  setGenerateBarcodes: (checked: boolean) => void
   modeError: string | null
   setModeError: (message: string | null) => void
   setErrorMsg: (message: string | null) => void
@@ -62,6 +66,9 @@ export function ImportSelectStep({
   mode,
   setMode,
   supportsMode,
+  supportsBarcodes,
+  generateBarcodes,
+  setGenerateBarcodes,
   modeError,
   setModeError,
   setErrorMsg,
@@ -161,6 +168,16 @@ export function ImportSelectStep({
             ) : null}
             {kind === 'recipe' ? (
               <p className="text-caption text-ink-soft">{t('admin.import.recipeGuide')}</p>
+            ) : null}
+            {supportsBarcodes ? (
+              <div className="flex flex-col gap-1 border-t border-line pt-3">
+                <Checkbox
+                  label={t('admin.import.generateBarcodesLabel')}
+                  checked={generateBarcodes}
+                  onCheckedChange={setGenerateBarcodes}
+                />
+                <p className="text-caption text-ink-soft">{t('admin.import.generateBarcodesGuide')}</p>
+              </div>
             ) : null}
           </div>
         ) : (

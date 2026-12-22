@@ -96,6 +96,14 @@ export function isScaleReservedPrefix(raw: string): boolean {
   return prefix >= 21 && prefix <= 29
 }
 
+/** Auto barcodes are for shelf goods: never for F&B menu items or inactive products and SKUs (BR-CAT-062). */
+export function canAutoBarcode(
+  product: { productType: string; isActive: boolean },
+  skuIsActive: boolean,
+): boolean {
+  return product.productType !== 'MENU_FNB' && product.isActive && skuIsActive
+}
+
 /** Builds the internal EAN-13 for a sequence number: '20' + 10-digit sequence + check digit. */
 export function buildInternalEan13(sequence: number): string {
   if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > INTERNAL_BARCODE_MAX_SEQUENCE) {
