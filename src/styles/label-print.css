@@ -8,6 +8,14 @@
   break-after: page;
 }
 
+/* The on-screen preview can hold 100 pages; skip layout and paint of the ones out of view. Screen only. */
+@media screen {
+  .solva-label-page {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 280mm;
+  }
+}
+
 .solva-label-page:last-child {
   break-after: auto;
 }

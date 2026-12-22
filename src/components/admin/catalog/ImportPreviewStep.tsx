@@ -54,6 +54,14 @@ export function ImportPreviewStep({
           {t('admin.import.autoCodeCount', { count: report.autoCodeCount })}
         </p>
       ) : null}
+      {report.valid && report.generatedBarcodeCount !== undefined ? (
+        <div role="status" className="flex flex-col gap-1 text-body text-ink">
+          <p>{t('admin.import.generatedBarcodeCount', { count: report.generatedBarcodeCount })}</p>
+          {report.barcodeSkippedSkuCount ? (
+            <p>{t('admin.import.barcodeSkippedSkus', { count: report.barcodeSkippedSkuCount })}</p>
+          ) : null}
+        </div>
+      ) : null}
       {report.warnings.length > 0 ? (
         <div className="rounded-sm border border-warning-line bg-warning-soft p-3">
           <p className="text-caption font-semibold text-ink">

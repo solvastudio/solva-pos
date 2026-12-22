@@ -1,4 +1,4 @@
-import type { ProductType } from '~/modules/catalog/shared'
+import type { ListLabelRowsInput, ProductType } from '~/modules/catalog/shared'
 
 export interface MembersQueryFilter {
   search?: string
@@ -75,6 +75,6 @@ export const qk = {
     ['fnb', tenantSlug, 'tables', outletId ?? 'ALL'] as const,
   unknownBarcodes: (tenantSlug: string, filter: { status: string; outletId?: string }) =>
     ['catalog', tenantSlug, 'unknown-barcodes', filter] as const,
-  labelRows: (tenantSlug: string, filter: { outletId: string; search?: string }) =>
+  labelRows: (tenantSlug: string, filter: ListLabelRowsInput) =>
     ['catalog', tenantSlug, 'label-rows', filter] as const,
 }

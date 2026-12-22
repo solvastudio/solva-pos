@@ -1,7 +1,9 @@
+import { memo } from 'react'
 import { encodeEanPattern } from '~/modules/catalog/shared'
 
 /** Bars as SVG rects for EAN/UPC; plain text for any other barcode (BR-CAT-033). */
-export function LabelBarcode({ barcode }: { barcode: string }) {
+// Memoized: a sheet can hold 2400 labels and re-renders on every quantity keystroke.
+export const LabelBarcode = memo(function LabelBarcode({ barcode }: { barcode: string }) {
   const pattern = encodeEanPattern(barcode)
   if (!pattern) {
     return <div className="solva-label-digits">{barcode}</div>
@@ -36,4 +38,4 @@ export function LabelBarcode({ barcode }: { barcode: string }) {
       <div className="solva-label-digits">{barcode}</div>
     </div>
   )
-}
+})

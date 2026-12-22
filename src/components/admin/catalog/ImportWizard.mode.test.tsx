@@ -231,3 +231,67 @@ describe('ImportWizard mode choice and auto-code UI (BR-CAT-037, BR-CAT-051)', (
     expect(screen.getAllByText(/does not exist yet/)).toHaveLength(50)
   })
 })
+
+describe('ImportWizard auto barcode option (BR-CAT-062)', () => {
+  beforeEach(async () => {
+    await changeLocale('en-US')
+    previewMock.mockReset()
+  })
+
+  afterEach(() => {
+    cleanup()
+  })
+
+  it('is unchecked by default and sends nothing extra', async () => {
+    previewMock.mockResolvedValue({ ok: false, errorKey: 'admin.import.previewExpired' })
+    const user = userEvent.setup()
+    renderWizard()
+
+    const box = screen.getByRole('checkbox', {
+      name: 'Create internal barcodes for items without a barcode',
+    })
+    expect(box.getAttribute('aria-checked')).toBe('false')
+
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
+    await pasteCsv(user, 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+
+    expect(previewMock).toHaveBeenCalledTimes(1)
+    const [{ data }] = previewMock.mock.calls[0] as [{ data: Record<string, unknown> }]
+    expect(data.generateBarcodes).toBeUndefined()
+  })
+
+  it('sends the option and shows how many barcodes will be created', async () => {
+    previewMock.mockResolvedValue({
+      ok: true,
+      data: {
+        valid: true,
+        token: 'token-1',
+        warnings: [],
+        errors: [],
+        totalErrors: 0,
+        summary: {},
+        generatedBarcodeCount: 3,
+        barcodeSkippedSkuCount: 1,
+      },
+    })
+    const user = userEvent.setup()
+    renderWizard()
+
+    await user.click(screen.getByRole('radio', { name: 'Add (new data)' }))
+    await user.click(
+      screen.getByRole('checkbox', { name: 'Create internal barcodes for items without a barcode' }),
+    )
+    await pasteCsv(user, 'product_code\nKP-1')
+    await user.click(screen.getByRole('button', { name: 'Validate & preview' }))
+
+    expect(
+      await screen.findByText('3 internal barcodes will be created when the import is applied.'),
+    ).toBeTruthy()
+    expect(
+      screen.getByText('1 SKU skipped because it is an F&B menu item or inactive.'),
+    ).toBeTruthy()
+    const [{ data }] = previewMock.mock.calls[0] as [{ data: Record<string, unknown> }]
+    expect(data.generateBarcodes).toBe(true)
+  })
+})

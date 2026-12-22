@@ -7,6 +7,7 @@ import {
   createProduct,
   createUom,
   listLabelRows,
+  listPrintableLabelRows,
   listSkuUoms,
   setPrice,
   updateProduct,
@@ -175,5 +176,49 @@ describe('catalog label printing query (BR-CAT-033)', () => {
     await expect(listLabelRows(scopedActor, { outletId: env.outB.id })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     })
+  })
+
+  it('filters by category subtree, type and sellable, and returns every printable row (BR-CAT-063)', async () => {
+    const env = await setupEnv('labels-filter')
+    const kopi = await createCategory(env.owner, { name: 'Kopi', parentId: env.cat.id })
+    const snack = await createCategory(env.owner, { name: 'Snack' })
+    await createProduct(env.owner, {
+      categoryId: kopi.id,
+      code: 'ARABIKA',
+      name: 'Arabika',
+      baseUomId: env.pcs.id,
+      barcode: '8991001000002',
+    })
+    await createProduct(env.owner, {
+      categoryId: snack.id,
+      code: 'KERIPIK',
+      name: 'Keripik',
+      baseUomId: env.pcs.id,
+      barcode: '8991001000019',
+      isSellable: false,
+    })
+    await createProduct(env.owner, {
+      categoryId: env.cat.id,
+      code: 'AIR',
+      name: 'Air',
+      baseUomId: env.pcs.id,
+    })
+    const outletId = env.outA.id
+    const codes = (rows: Array<{ skuCode: string }>) => rows.map((r) => r.skuCode)
+
+    expect(codes(await listLabelRows(env.owner, { outletId, categoryId: env.cat.id }))).toEqual([
+      'AIR',
+      'ARABIKA',
+    ])
+    expect(codes(await listLabelRows(env.owner, { outletId, sellable: 'NO' }))).toEqual(['KERIPIK'])
+    expect(await listLabelRows(env.owner, { outletId, type: 'MENU_FNB' })).toEqual([])
+
+    const all = await listPrintableLabelRows(env.owner, { outletId })
+    expect(all.total).toBe(2)
+    expect(codes(all.rows)).toEqual(['ARABIKA', 'KERIPIK'])
+
+    const inCategory = await listPrintableLabelRows(env.owner, { outletId, categoryId: env.cat.id })
+    expect(inCategory.total).toBe(1)
+    expect(codes(inCategory.rows)).toEqual(['ARABIKA'])
   })
 })

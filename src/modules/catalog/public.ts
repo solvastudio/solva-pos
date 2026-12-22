@@ -211,7 +211,7 @@ export {
 } from './server/variant.service'
 export { convertToSingle, convertToVariants, previewConvertToSingle } from './server/variant-convert.service'
 export { reportUnknownBarcodesCommandHandler } from './server/report-unknown-barcodes.command'
-export { listLabelRows } from './server/label.service'
+export { listLabelRows, listPrintableLabelRows } from './server/label.service'
 export {
   applyUnknownBarcodeAction,
   listUnknownBarcodes,

@@ -141,17 +141,28 @@ const BARCODE_SCAN_WINDOW = 20
 const BARCODE_MAX_SKIPPED = 1000
 
 /**
- * Next internal EAN-13 whose key no active barcode holds (BR-CAT-027), or null after BARCODE_MAX_SKIPPED taken numbers.
- * Reserves one number and checks a window of consecutive ones with a single query; taken numbers are skipped and
- * the sequence moves forward to the one handed out, so it never goes back.
+ * The next `count` internal EAN-13 codes whose keys no active barcode holds and that are not in `reservedKeys`
+ * (BR-CAT-027), or null after more than BARCODE_MAX_SKIPPED taken numbers in a row.
+ * Reserves one number (which locks the tenant sequence), checks consecutive candidates window by window, then
+ * moves the sequence forward to the last one handed out, so it never goes back.
  */
-async function allocateFreeInternalBarcode(tx: TenantTx, tenantId: string): Promise<string | null> {
-  for (let skipped = 0; skipped < BARCODE_MAX_SKIPPED; skipped += BARCODE_SCAN_WINDOW) {
-    const first = await reserveNextBarcodeSequence(tx, tenantId)
+export async function allocateFreeInternalBarcodes(
+  tx: TenantTx,
+  tenantId: string,
+  count: number,
+  reservedKeys: ReadonlySet<string> = new Set(),
+): Promise<string[] | null> {
+  const out: string[] = []
+  if (count <= 0) return out
+  let next = await reserveNextBarcodeSequence(tx, tenantId)
+  let last = next
+  let skipped = 0
+  while (out.length < count) {
+    const size = Math.max(BARCODE_SCAN_WINDOW, count - out.length)
     const candidates: string[] = []
-    for (let i = 0; i < BARCODE_SCAN_WINDOW; i += 1) {
+    for (let i = 0; i < size; i += 1) {
       try {
-        candidates.push(buildInternalEan13(first + i))
+        candidates.push(buildInternalEan13(next + i))
       } catch {
         break // past the largest 10-digit sequence
       }
@@ -160,12 +171,22 @@ async function allocateFreeInternalBarcode(tx: TenantTx, tenantId: string): Prom
     const taken = new Set(
       (await listActiveBarcodesByKeys(tx, tenantId, candidates.map(barcodeKey))).map((r) => r.barcodeKey),
     )
-    const free = candidates.findIndex((c) => !taken.has(barcodeKey(c)))
-    const last = first + (free >= 0 ? free : candidates.length - 1)
-    if (last > first) await advanceBarcodeSequence(tx, tenantId, last)
-    if (free >= 0) return candidates[free]!
+    for (let i = 0; i < candidates.length && out.length < count; i += 1) {
+      const code = candidates[i]!
+      const key = barcodeKey(code)
+      if (taken.has(key) || reservedKeys.has(key)) {
+        skipped += 1
+        if (skipped > BARCODE_MAX_SKIPPED) return null
+        continue
+      }
+      skipped = 0
+      out.push(code)
+      last = next + i
+    }
+    next += candidates.length
   }
-  return null
+  await advanceBarcodeSequence(tx, tenantId, last)
+  return out
 }
 
 export async function generateBarcode(
@@ -189,7 +210,7 @@ export async function generateBarcode(
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeLimitReached')
       }
 
-      const code = await allocateFreeInternalBarcode(tx, actor.tenantId)
+      const code = (await allocateFreeInternalBarcodes(tx, actor.tenantId, 1))?.[0] ?? null
       if (code === null) {
         throw new AppError('VALIDATION_FAILED', 'admin.catalog.barcodeGenerateFailed')
       }

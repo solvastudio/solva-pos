@@ -73,6 +73,23 @@ export async function listSkuUomsBySkuIds(
   return out
 }
 
+/** How many of these units still exist (not deleted). */
+export async function countLiveSkuUoms(
+  tx: TenantTx,
+  tenantId: string,
+  ids: readonly string[],
+): Promise<number> {
+  let total = 0
+  for (const batch of chunkArray(ids)) {
+    const rows = await tx
+      .select({ id: skuUom.id })
+      .from(skuUom)
+      .where(and(eq(skuUom.tenantId, tenantId), inArray(skuUom.id, batch), isNull(skuUom.deletedAt)))
+    total += rows.length
+  }
+  return total
+}
+
 export async function hasNonBaseActiveSkuUomForProductAndUom(
   tx: TenantTx,
   tenantId: string,

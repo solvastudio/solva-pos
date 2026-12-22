@@ -526,6 +526,10 @@ export interface ImportReport {
   modeMismatch?: ImportModeMismatch
   /** Number of products that will get an automatic code at commit (BR-CAT-051); absent when none. */
   autoCodeCount?: number
+  /** Internal barcodes that commit will create (BR-CAT-062); present only when the option was ticked. */
+  generatedBarcodeCount?: number
+  /** SKUs that needed a barcode but were skipped (F&B menu or inactive); present only when ticked. */
+  barcodeSkippedSkuCount?: number
 }
 
 export interface CommitImportResult {
@@ -755,7 +759,10 @@ export type UnknownBarcodeActionInput = z.input<typeof unknownBarcodeActionSchem
 
 export const listLabelRowsSchema = z.object({
   outletId: z.string().uuid(),
-  search: z.string().trim().max(80).optional(),
+  search: z.string().trim().max(100).optional(),
+  categoryId: z.string().uuid().optional(),
+  type: z.enum(PRODUCT_TYPES).optional(),
+  sellable: z.enum(['YES', 'NO']).optional(),
 })
 
 export type ListLabelRowsInput = z.input<typeof listLabelRowsSchema>
@@ -770,6 +777,13 @@ export interface LabelRowView {
   barcode: string | null
   /** Effective outlet price; null when no price is set or the product uses open price. */
   price: number | null
+}
+
+export interface PrintableLabelRows {
+  /** Matching rows that have a barcode. */
+  total: number
+  /** Empty when `total` exceeds LABEL_MAX_TOTAL: that many can never be printed at once. */
+  rows: LabelRowView[]
 }
 
 /** Max rows returned for one search; owners narrow the search to find more. */

@@ -3,7 +3,7 @@ import { businessTypeAllowsFnb } from '~/lib/business-type'
 import { findTenantBusinessType } from '~/modules/identity/public'
 import { withTenantReadOnly } from '~/server/db'
 import { IMPORT_TX_OPTIONS } from './tx-options'
-import { barcodeKey } from '../../domain/barcode'
+import { barcodeKey, canAutoBarcode } from '../../domain/barcode'
 import type { ProductType } from '../../shared'
 import type { ImportMode } from '../../domain/csv-columns'
 import { newIdFrom, type CatalogActor, type CatalogServiceDeps } from '../auth'
@@ -90,6 +90,8 @@ export interface CatalogImportPlan {
   barcodePrimaryOn: string[]
   barcodePrimaryOff: string[]
   barcodeRemovals: ImportBarcodeRemoval[]
+  /** Units that get an internal barcode, numbered at commit (BR-CAT-062). */
+  barcodesToGenerate: Array<{ skuUomId: string; isNewUnit: boolean }>
   pricesToWrite: Array<{
     id: string
     skuId: string
@@ -218,10 +220,10 @@ export async function loadImportSnapshot(
       existingAttrs.map((a) => a.id),
     )
     const existingSkuUoms = await listSkuUomsBySkuIds(tx, actor.tenantId, allKnownSkuIds)
-    const existingBaseBarcodes = await listBarcodesBySkuUomIds(
+    const existingBarcodes = await listBarcodesBySkuUomIds(
       tx,
       actor.tenantId,
-      existingSkuUoms.filter((u) => u.isBase).map((u) => u.id),
+      existingSkuUoms.map((u) => u.id),
     )
     const existingPrices = await listActivePriceEntriesBySkuIds(tx, actor.tenantId, allKnownSkuIds)
 
@@ -275,7 +277,7 @@ export async function loadImportSnapshot(
       existingAttrs,
       existingAttrValues,
       barcodeHoldersByKey,
-      existingBaseBarcodes,
+      existingBarcodes,
       existingSkuUoms,
       existingPrices,
       activeOutletIds,
@@ -393,6 +395,7 @@ interface ImportPlanningInput {
   resolvedCatIdByRow: Map<number, string>
   deps?: CatalogServiceDeps
   mode: ImportMode
+  generateBarcodes: boolean
 }
 
 type SnapshotProduct = CatalogImportSnapshot['existingProducts'][number]
@@ -411,7 +414,8 @@ interface PlanLookups {
   existingBaseSkuUomBySkuId: Map<string, SnapshotSkuUom>
   existingDefaultPriceBySkuUom: Map<string, SnapshotPrice>
   barcodeHolderByKey: Map<string, SnapshotBarcodeHolder>
-  existingBaseBarcodesBySkuUomId: Map<string, ExistingBarcodeForPlan[]>
+  existingBarcodesBySkuUomId: Map<string, ExistingBarcodeForPlan[]>
+  existingSkuUomsBySkuId: Map<string, SnapshotSkuUom[]>
   existingAttrByProdId: Map<string, SnapshotAttribute>
   existingAttrValsByAttrId: Map<string, Map<string, string>>
   fnbAllowed: boolean
@@ -430,6 +434,8 @@ interface PlanAccumulator {
   barcodePrimaryOn: string[]
   barcodePrimaryOff: string[]
   barcodeRemovals: ImportBarcodeRemoval[]
+  barcodesToGenerate: CatalogImportPlan['barcodesToGenerate']
+  barcodeSkippedSkuCount: number
   pricesToWrite: CatalogImportPlan['pricesToWrite']
   newProductIds: string[]
   expectedNewProductCodes: string[]
@@ -447,6 +453,7 @@ interface PlanContext {
   summary: Record<string, EntityDiffCounts>
   deps?: CatalogServiceDeps
   mode: ImportMode
+  generateBarcodes: boolean
   lookups: PlanLookups
   acc: PlanAccumulator
   /** Auto-coded products by product id, so SKU rows can register how their code is derived. */
@@ -473,7 +480,7 @@ interface VariantAttrState {
 
 function buildPlanLookups(dbSnapshot: CatalogImportSnapshot): PlanLookups {
   const existingSkusByProdId = groupBy(dbSnapshot.existingProductSkus, (s) => s.productId)
-  const existingBaseBarcodesBySkuUomId = groupBy(dbSnapshot.existingBaseBarcodes, (b) => b.skuUomId)
+  const existingBarcodesBySkuUomId = groupBy(dbSnapshot.existingBarcodes, (b) => b.skuUomId)
   const existingAttrValsByAttrId = new Map<string, Map<string, string>>()
   for (const av of dbSnapshot.existingAttrValues) {
     let m = existingAttrValsByAttrId.get(av.attributeId)
@@ -496,7 +503,8 @@ function buildPlanLookups(dbSnapshot: CatalogImportSnapshot): PlanLookups {
         .map((p) => [`${p.skuId}:${p.uomId}`, p]),
     ),
     barcodeHolderByKey: new Map(dbSnapshot.barcodeHoldersByKey.map((b) => [b.barcodeKey, b])),
-    existingBaseBarcodesBySkuUomId,
+    existingBarcodesBySkuUomId,
+    existingSkuUomsBySkuId: groupBy(dbSnapshot.existingSkuUoms, (u) => u.skuId),
     existingAttrByProdId: new Map(dbSnapshot.existingAttrs.map((a) => [a.productId, a])),
     existingAttrValsByAttrId,
     fnbAllowed: dbSnapshot.businessType === null || businessTypeAllowsFnb(dbSnapshot.businessType),
@@ -516,6 +524,8 @@ function createPlanAccumulator(): PlanAccumulator {
     barcodePrimaryOn: [],
     barcodePrimaryOff: [],
     barcodeRemovals: [],
+    barcodesToGenerate: [],
+    barcodeSkippedSkuCount: 0,
     pricesToWrite: [],
     newProductIds: [],
     expectedNewProductCodes: [],
@@ -863,7 +873,7 @@ function planBaseBarcodes(
   if (conflict) return
 
   const existingList = existingBaseUom
-    ? (lookups.existingBaseBarcodesBySkuUomId.get(existingBaseUom.id) ?? [])
+    ? (lookups.existingBarcodesBySkuUomId.get(existingBaseUom.id) ?? [])
     : []
   const bp = planBarcodeReplace(existingList, row.barcodes)
   for (const add of bp.toAdd) {
@@ -885,6 +895,35 @@ function planBaseBarcodes(
   s.update += (bp.primaryOn === null ? 0 : 1) + bp.primaryOff.length
   s.unchanged += bp.unchanged
   s.deactivate = (s.deactivate ?? 0) + bp.toRemove.length
+}
+
+/** Marks every unit of the row's SKU that would stay without a barcode; numbers are assigned at commit (BR-CAT-062). */
+function planGeneratedBarcodes(
+  ctx: PlanContext,
+  plan: ProductPlan,
+  row: ValidatedCatalogCsvRow,
+  skuId: string,
+  base: { baseSkuUomId: string; existingBaseUom: SnapshotSkuUom | undefined },
+): void {
+  if (!ctx.generateBarcodes) return
+  const { summary, lookups, acc } = ctx
+  const derivedIds = (lookups.existingSkuUomsBySkuId.get(skuId) ?? [])
+    .filter((u) => !u.isBase)
+    .map((u) => u.id)
+  // A filled barcode cell writes the base unit's list, so only an empty cell leaves the base unit to us.
+  const baseIds = row.barcodes === null ? [base.baseSkuUomId] : []
+  const targets = [...baseIds, ...derivedIds].filter((id) => !lookups.existingBarcodesBySkuUomId.has(id))
+  if (targets.length === 0) return
+  const product = { productType: plan.first.productType, isActive: plan.prodIsActive }
+  if (!canAutoBarcode(product, row.isActive)) {
+    acc.barcodeSkippedSkuCount += 1
+    return
+  }
+  for (const skuUomId of targets) {
+    const isNewUnit = skuUomId === base.baseSkuUomId && !base.existingBaseUom
+    acc.barcodesToGenerate.push({ skuUomId, isNewUnit })
+  }
+  summary.sku_uom_barcode!.create += targets.length
 }
 
 /** Default (all-outlet) price of the base UOM; a null price keeps the stored one. */
@@ -929,6 +968,7 @@ export function planProductWrites(input: ImportPlanningInput): PlanAccumulator {
     summary,
     deps: input.deps,
     mode: input.mode,
+    generateBarcodes: input.generateBarcodes,
     lookups: buildPlanLookups(dbSnapshot),
     acc: createPlanAccumulator(),
     autoGroups: new Map(),
@@ -956,6 +996,7 @@ export function planProductWrites(input: ImportPlanningInput): PlanAccumulator {
       if (sku.isNew) newSkuCountForProd += 1
       const base = planBaseSkuUom(ctx, plan.uomId, sku.skuId)
       planBaseBarcodes(ctx, row, base)
+      planGeneratedBarcodes(ctx, plan, row, sku.skuId, base)
       planDefaultPrice(ctx, row, sku.skuId, plan.uomId)
     }
 

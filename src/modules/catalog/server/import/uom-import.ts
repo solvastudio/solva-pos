@@ -38,7 +38,12 @@ import { createErrorCollector } from './catalog-csv'
 import { invalidImportReport, rethrowCsvImportError } from './import-report'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { IMPORT_TX_OPTIONS } from './tx-options'
-import type { CommitImportResult, ImportReport } from './types'
+import type { CommitImportResult, ImportPreviewOptions, ImportReport } from './types'
+import {
+  assertImportBarcodeTargets,
+  generatedBarcodeRow,
+  reserveImportBarcodes,
+} from './generate-barcodes'
 import {
   parseUomRows,
   planUomRows,
@@ -89,6 +94,7 @@ export async function previewUomImport(
   fileName: string,
   mode: ImportMode,
   deps?: CatalogServiceDeps,
+  options: ImportPreviewOptions = {},
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
   requireCatalogImport(actor)
@@ -106,7 +112,14 @@ export async function previewUomImport(
   const col = createErrorCollector()
   const rows = parseUomRows(parsed.rows, col)
   const data = await loadUomImportData(actor.tenantId, rows)
-  const planned = planUomRows(rows, data, mode, col, () => newIdFrom(deps))
+  const planned = planUomRows(
+    rows,
+    data,
+    mode,
+    col,
+    () => newIdFrom(deps),
+    options.generateBarcodes === true,
+  )
   const warnings = [...parsed.warnings, ...planned.warnings]
   const { summary } = planned.changes
 
@@ -138,6 +151,12 @@ export async function previewUomImport(
     errors: [],
     totalErrors: 0,
     summary,
+    ...(options.generateBarcodes
+      ? {
+          generatedBarcodeCount: planned.changes.barcodesToGenerate.length,
+          barcodeSkippedSkuCount: planned.changes.barcodeSkippedSkuCount,
+        }
+      : {}),
   }
 }
 
@@ -173,6 +192,7 @@ export async function commitUomImport(
   )
 
   const totalMutations =
+    plan.barcodesToGenerate.length +
     plan.skuUomsToCreate.length +
     plan.barcodesToAdd.length +
     plan.barcodesToRemove.length +
@@ -213,10 +233,22 @@ export async function commitUomImport(
         sortOrder: number
       }> = []
 
+      // Reserved before writeMaster: same lock order as the single "generate barcode" action.
+      const generatedCodes = await reserveImportBarcodes(tx, actor.tenantId, {
+        count: plan.barcodesToGenerate.length,
+        reservedKeys: new Set(plan.barcodesToAdd.map((b) => b.barcodeKey)),
+      })
+
       const { version: nextVersion } = await writeMaster(
         tx,
         { actorUserId: actor.appUserId },
         async (w) => {
+          await assertImportBarcodeTargets(
+            tx,
+            actor.tenantId,
+            plan.barcodesToGenerate.flatMap((t) => (t.existingSkuUomId ? [t.existingSkuUomId] : [])),
+          )
+
           if (plan.skuUomsToCreate.length > 0) {
             await upsertSkuUomBatch(
               tx,
@@ -256,6 +288,18 @@ export async function commitUomImport(
               })
             }
             await insertBarcodeRowsBatch(tx, w, insertedBarcodeRows, nowIso)
+          }
+
+          if (generatedCodes.length > 0) {
+            const generatedRows = plan.barcodesToGenerate.map((t, i) => {
+              const skuUomId = suIdByKey.get(t.skuUomKey)
+              if (!skuUomId) {
+                throw new AppError('VALIDATION_FAILED', 'Missing SKU-UOM row for barcode insert')
+              }
+              return generatedBarcodeRow(newIdFrom(deps), skuUomId, generatedCodes[i]!)
+            })
+            await insertBarcodeRowsBatch(tx, w, generatedRows, nowIso)
+            insertedBarcodeRows.push(...generatedRows)
           }
 
           return true

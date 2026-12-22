@@ -41,7 +41,17 @@ import type { ImportMode } from '../../domain/csv-columns'
 import { consumeImportPlan, storeImportPlan } from './plan-cache'
 import { invalidImportReport } from './import-report'
 import { IMPORT_TX_OPTIONS } from './tx-options'
-import { type CommitImportResult, type EntityDiffCounts, type ImportReport } from './types'
+import {
+  type CommitImportResult,
+  type EntityDiffCounts,
+  type ImportPreviewOptions,
+  type ImportReport,
+} from './types'
+import {
+  assertImportBarcodeTargets,
+  generatedBarcodeRow,
+  reserveImportBarcodes,
+} from './generate-barcodes'
 import { createErrorCollector, parseAndValidateCatalogCsvRows } from './catalog-csv'
 import { assignAutoCodes, findProductNamesTaken } from './auto-code-db'
 import { applyAutoCodes, resolveRowCodes } from './catalog-auto-code'
@@ -68,6 +78,7 @@ export async function previewCatalogImport(
   fileName: string,
   mode: ImportMode,
   deps?: CatalogServiceDeps,
+  options: ImportPreviewOptions = {},
 ): Promise<ImportReport> {
   requireCatalogPermission(actor)
   requireCatalogImport(actor)
@@ -146,7 +157,18 @@ export async function previewCatalogImport(
     taxChangedProductIds,
     deactivatedSkus,
     categoryTaxMoveProductIds,
-  } = planProductWrites({ col, rowsByProduct, summary, dbSnapshot, resolvedCatIdByRow, deps, mode })
+    barcodesToGenerate,
+    barcodeSkippedSkuCount,
+  } = planProductWrites({
+    col,
+    rowsByProduct,
+    summary,
+    dbSnapshot,
+    resolvedCatIdByRow,
+    deps,
+    mode,
+    generateBarcodes: options.generateBarcodes === true,
+  })
 
   if (typeChanges.length > 0) {
     const blocked = await withTenantReadOnly(
@@ -245,6 +267,7 @@ export async function previewCatalogImport(
     barcodePrimaryOn,
     barcodePrimaryOff,
     barcodeRemovals,
+    barcodesToGenerate,
     pricesToWrite,
     newProductIds,
     activeOutletIds: dbSnapshot.activeOutletIds,
@@ -275,6 +298,9 @@ export async function previewCatalogImport(
     summary,
     barcodeRemovals,
     ...(autoCodeGroups.length > 0 ? { autoCodeCount: autoCodeGroups.length } : {}),
+    ...(options.generateBarcodes
+      ? { generatedBarcodeCount: barcodesToGenerate.length, barcodeSkippedSkuCount }
+      : {}),
   }
 }
 
@@ -314,6 +340,7 @@ export async function commitCatalogImport(
     consumed.productsToWrite.length +
     consumed.skusToWrite.length +
     consumed.skuUomsToWrite.length +
+    consumed.barcodesToGenerate.length +
     consumed.barcodesToAdd.length +
     consumed.barcodesToRemove.length +
     consumed.barcodePrimaryOn.length +
@@ -369,10 +396,22 @@ export async function commitCatalogImport(
     // A recipe or option may have started using a SKU since the preview.
     await assertSkusNotUsedAsIngredient(tx, actor.tenantId, plan.deactivatedSkus.map((d) => d.skuId))
 
+    // Reserved before writeMaster: same lock order as the single "generate barcode" action.
+    const generatedCodes = await reserveImportBarcodes(tx, actor.tenantId, {
+      count: plan.barcodesToGenerate.length,
+      reservedKeys: new Set(plan.barcodesToAdd.map((b) => b.barcodeKey)),
+    })
+
     const { version: nextVersion } = await writeMaster(
       tx,
       { actorUserId: actor.appUserId },
       async (w) => {
+        await assertImportBarcodeTargets(
+          tx,
+          actor.tenantId,
+          plan.barcodesToGenerate.filter((t) => !t.isNewUnit).map((t) => t.skuUomId),
+        )
+
         const rootCats = plan.categoriesToWrite.filter((c) => c.parentId === null)
         const childCats = plan.categoriesToWrite.filter((c) => c.parentId !== null)
         if (rootCats.length > 0) {
@@ -460,6 +499,16 @@ export async function commitCatalogImport(
         }
         if (plan.barcodesToAdd.length > 0) {
           await insertBarcodeRowsBatch(tx, w, plan.barcodesToAdd, nowIso)
+        }
+        if (generatedCodes.length > 0) {
+          await insertBarcodeRowsBatch(
+            tx,
+            w,
+            plan.barcodesToGenerate.map((t, i) =>
+              generatedBarcodeRow(newIdFrom(deps), t.skuUomId, generatedCodes[i]!),
+            ),
+            nowIso,
+          )
         }
 
         if (plan.pricesToWrite.length > 0) {
