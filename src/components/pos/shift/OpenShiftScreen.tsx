@@ -6,6 +6,7 @@ import { OpenShiftForm } from '~/components/pos/shift/OpenShiftForm'
 import type { BootResult } from '~/pos/boot/boot'
 import { getOutlet, listRegisters } from '~/pos/data/master.repo'
 import { openShift } from '~/pos/usecases/shift/open-shift'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface OpenShiftScreenProps {
   tenant: string
@@ -37,6 +38,9 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
       const reg = regs.find((r) => r.id === device.register_id)
       if (reg) setRegisterName(reg.name || reg.code)
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

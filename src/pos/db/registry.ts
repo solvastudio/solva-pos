@@ -93,17 +93,7 @@ export async function findTenantIdBySlug(slug: string): Promise<string | null> {
   return row ? row.tenant_id : null
 }
 
-export async function touchTenant(tenantId: string, nowIso: string): Promise<void> {
-  const db = getRegistryDb()
-  await db.tenant_directory.update(tenantId, { last_opened_at: nowIso })
-}
-
 export async function listTenants(): Promise<TenantDirectoryRow[]> {
   const db = getRegistryDb()
   return db.tenant_directory.toArray()
-}
-
-export async function forgetTenantFromRegistry(tenantId: string): Promise<void> {
-  const db = getRegistryDb()
-  await db.tenant_directory.delete(tenantId)
 }

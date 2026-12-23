@@ -13,6 +13,7 @@ import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { clearSession, getSessionState } from '~/pos/session/session'
 import { reprintSale } from '~/pos/usecases/print/reprint'
 import { SaleDone } from './SaleDone'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface DoneRouteScreenProps {
   tenant: string
@@ -59,8 +60,12 @@ export function DoneRouteScreen({ tenant, saleId, bootResult }: DoneRouteScreenP
       const reg = regs.find((r) => r.id === device.register_id)
       if (outlet && reg) setOutletLabel(formatPosOutletLabel(outlet, reg))
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
 
     const sub = observePrintJobForEntity(db, saleId).subscribe({
+      error: reportLoadFailure,
       next(job) {
         if (!cancelled) setPrintJob(job)
       },

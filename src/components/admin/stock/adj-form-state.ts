@@ -1,5 +1,6 @@
 import type { StockAdjustmentDirection, StockAdjustmentReason } from '~/modules/inventory/shared'
 import { fillOrAppendLines } from './fill-or-append-lines'
+import { addOneScanQty, scanMatchesUnit } from './stock-shared'
 import type { AdjDetailView, MenuWasteLineView, SavedSku } from './stock-doc-types'
 
 export interface AdjFormLine {
@@ -209,5 +210,40 @@ export function copyAdjToDraft(
     state: { ...base, id: null, note: '', lines: kept.length > 0 ? kept : [emptyAdjLine()] },
     skippedLines: plain.length - kept.length,
     menuGroups: [...groups.values()],
+  }
+}
+
+/** Puts one scan into the lines: one more of a matching line, else the first empty one or a new one. */
+export function addScannedLine(
+  state: AdjFormState,
+  match: { skuId: string; uomId: string; uomCode: string; isBase: boolean },
+): AdjFormState | 'QTY_INVALID' {
+  const matchIdx = state.lines.findIndex(
+    (l) => !l.fromMenuSkuId && l.skuId === match.skuId && scanMatchesUnit(l.uomId, match),
+  )
+  if (matchIdx !== -1) {
+    const qty = addOneScanQty(state.lines[matchIdx]!.qty)
+    if (!qty) return 'QTY_INVALID'
+    return {
+      ...state,
+      lines: state.lines.map((l, i) =>
+        i === matchIdx ? { ...l, uomId: match.uomId, uomCode: match.uomCode, qty } : l,
+      ),
+    }
+  }
+  const emptyIdx = state.lines.findIndex((l) => !l.skuId && !l.qty)
+  const nextLine: AdjFormLine = {
+    ...emptyAdjLine(),
+    skuId: match.skuId,
+    uomId: match.uomId,
+    uomCode: match.uomCode,
+    qty: '1',
+  }
+  return {
+    ...state,
+    lines:
+      emptyIdx !== -1
+        ? state.lines.map((l, i) => (i === emptyIdx ? nextLine : l))
+        : [...state.lines, nextLine],
   }
 }

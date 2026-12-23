@@ -2,24 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import {
-  Button,
-  Chip,
-  DataTable,
-  IconButton,
-  Info,
-  Input,
-  KeyRound,
-  Lock,
-  Plus,
-  Search,
-  Select,
-  Tooltip,
-  Trash2,
-  Users,
-  useToast,
-  type DataTableColumn,
-} from '~/components/ui'
+import { DataTable, Info, Users, useToast } from '~/components/ui'
 import { cancelInviteFn, reissueInviteFn } from '~/functions/identity/members.fn'
 import { formatDateTime } from '~/lib/kernel'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
@@ -36,12 +19,12 @@ import { EditMemberAccessDialog } from './EditMemberAccessDialog'
 import { InviteMemberDialog } from './InviteMemberDialog'
 import { MemberRemoveDialog } from './MemberRemoveDialog'
 import { MemberResetDialog } from './MemberResetDialog'
-import { OneTimeCodeDialog } from './OneTimeCodeDialog'
+import { IssuedCodeDialog, type IssuedCode } from './IssuedCodeDialog'
+import { memberColumns } from './member-columns'
+import { FILTER_ALL, MemberFilterBar } from './MemberFilterBar'
+import { MemberRowActions, type MemberActionKind } from './MemberRowActions'
 import { PendingInvitesSection } from './PendingInvitesSection'
 import { PinDialog } from './PinDialog'
-import { AuditHistoryButton } from '../audit/AuditHistoryButton'
-
-const FILTER_ALL = '__ALL__'
 
 export interface UsersTabProps {
   tenantSlug: string
@@ -107,22 +90,16 @@ export function UsersTab({
     [roles],
   )
 
-  const [codeModal, setCodeModal] = useState<{
-    kind: 'invite' | 'reset'
-    title: string
-    code: string
-    url: string
-    expiryNotice: string
-  } | null>(null)
+  const [codeModal, setCodeModal] = useState<IssuedCode | null>(null)
 
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteSession, setInviteSession] = useState(0)
 
-  const [editingMember, setEditingMember] = useState<MemberDirectoryView | null>(null)
-
-  const [resetTarget, setResetTarget] = useState<MemberDirectoryView | null>(null)
-  const [removeTarget, setRemoveTarget] = useState<MemberDirectoryView | null>(null)
-  const [pinTarget, setPinTarget] = useState<MemberDirectoryView | null>(null)
+  const [action, setAction] = useState<{
+    kind: MemberActionKind
+    member: MemberDirectoryView
+  } | null>(null)
+  const closeAction = () => setAction(null)
 
   const originPrefix = typeof window !== 'undefined' ? window.location.origin : ''
   const { locale: localeForDate } = useLang()
@@ -188,234 +165,34 @@ export function UsersTab({
     showCode('invite', t('admin.users.invite.codeTitle'), '/join', res)
   }
 
-  const roleOptions = [
-    { value: FILTER_ALL, label: t('admin.users.filterRoleAll') },
-    ...roles.map((r) => ({ value: r.id, label: r.name })),
-  ]
-
-  const outletFilterOptions = [
-    { value: FILTER_ALL, label: t('admin.users.filterOutletAll') },
-    ...outlets.map((o) => ({ value: o.id, label: `${o.code} · ${o.name}` })),
-  ]
-
-  function renderMemberActions(row: MemberDirectoryView) {
-    return (
-      <div className="flex w-full flex-wrap items-center justify-between gap-2 whitespace-nowrap md:w-auto md:justify-end">
-        <div className="flex flex-wrap items-center gap-1">
-          {row.membershipStatus === 'PENDING' && canInvite ? (
-            <Button
-              variant="ghost"
-              size="md"
-              className="px-2.5"
-              onClick={() => cancelInviteMutation.mutate(row.appUserId)}
-            >
-              {t('admin.users.actionCancelInvite')}
-            </Button>
-          ) : (
-            <>
-              <Tooltip
-                content={
-                  row.pinStatus === 'unset'
-                    ? t('admin.users.actionSetPin')
-                    : t('admin.users.actionResetPin')
-                }
-              >
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className="px-2.5"
-                  onClick={() => setPinTarget(row)}
-                >
-                  {row.pinStatus === 'unset'
-                    ? t('admin.users.actionSetPinShort')
-                    : t('admin.users.actionResetPinShort')}
-                </Button>
-              </Tooltip>
-              <Tooltip content={t('admin.users.actionChangeAccess')}>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  className="px-2.5"
-                  onClick={() => setEditingMember(row)}
-                >
-                  {t('admin.users.actionChangeAccessShort')}
-                </Button>
-              </Tooltip>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
-          {row.membershipStatus !== 'PENDING' || !canInvite ? (
-            <>
-              {canReset ? (
-                <Tooltip content={t('admin.users.actionReset')}>
-                  <IconButton
-                    variant="ghost"
-                    size="md"
-                    label={t('admin.users.actionReset')}
-                    icon={<KeyRound className="size-4" />}
-                    onClick={() => setResetTarget(row)}
-                  />
-                </Tooltip>
-              ) : null}
-              {canRemove ? (
-                <Tooltip content={t('admin.users.actionRemove', { tenant: tenantName })}>
-                  <IconButton
-                    variant="danger-ghost"
-                    size="md"
-                    label={t('admin.users.actionRemove', { tenant: tenantName })}
-                    icon={<Trash2 className="size-4" />}
-                    onClick={() => setRemoveTarget(row)}
-                  />
-                </Tooltip>
-              ) : null}
-            </>
-          ) : null}
-          {canViewAudit ? (
-            <AuditHistoryButton
-              entityType="app_user"
-              entityId={row.appUserId}
-              canViewSensitive={canViewAuditSensitive}
-            />
-          ) : null}
-        </div>
-      </div>
-    )
-  }
-
-  const memberColumns: readonly DataTableColumn<MemberDirectoryView>[] = [
-    {
-      id: 'name',
-      header: t('admin.users.colName'),
-      stickyFirst: true,
-      sortValue: (row) => row.displayName,
-      cell: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <span>{row.displayName}</span>
-          {row.membershipStatus === 'PENDING' ? (
-            <Chip status="invite_pending" label={t('admin.users.pendingBadge')} size="sm" />
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      id: 'email',
-      header: t('admin.users.colEmail'),
-      mobileSpan: 'full',
-      cell: (row) => row.email ?? t('common.dash'),
-    },
-    {
-      id: 'roles',
-      header: t('admin.users.colRoles'),
-      cell: (row) => {
-        const uniqueRoles = Array.from(new Map(row.assignments.map((a) => [a.roleId, a.roleName])))
-        return (
-          <div className="flex flex-wrap gap-1">
-            {uniqueRoles.map(([roleId, roleName]) => (
-              <span
-                key={roleId}
-                className="inline-flex items-center rounded-md border border-line bg-surface-subtle px-2 py-0.5 text-label-sm font-medium text-ink"
-              >
-                {roleName}
-              </span>
-            ))}
-          </div>
-        )
-      },
-    },
-    {
-      id: 'outlets',
-      header: t('admin.users.colOutlets'),
-      cell: (row) => {
-        const isAllOutlets = row.assignments.some((a) => a.outletId === null)
-        const outletCodes = row.assignments
-          .map((a) => a.outletCode ?? a.outletName)
-          .filter(Boolean)
-        const label = isAllOutlets
-          ? t('admin.users.allOutlets')
-          : outletCodes.join(', ') || t('common.dash')
-        return (
-          <span className={isAllOutlets || outletCodes.length <= 2 ? 'whitespace-nowrap' : undefined}>
-            {label}
-          </span>
-        )
-      },
-    },
-    {
-      id: 'pin',
-      header: t('admin.users.colPin'),
-      cell: (row) => {
-        if (row.membershipStatus !== 'ACTIVE') return t('common.dash')
-        if (row.pinStatus === 'locked') {
-          return (
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-body-sm font-medium text-danger-ink">
-              <Lock className="size-3.5 shrink-0" aria-hidden="true" />
-              <span>{t('admin.users.pinStatus.locked')}</span>
-            </span>
-          )
-        }
-        return (
-          <span className="whitespace-nowrap">
-            {row.pinStatus === 'active'
-              ? t('admin.users.pinStatus.active')
-              : t('admin.users.pinStatus.unset')}
-          </span>
-        )
-      },
-    },
-    {
-      id: 'action',
-      header: t('admin.users.colAction'),
-      align: 'right',
-      hideOnMobileCard: true,
-      cell: renderMemberActions,
-    },
-  ]
+  const renderMemberActions = (row: MemberDirectoryView) => (
+    <MemberRowActions
+      row={row}
+      tenantName={tenantName}
+      canInvite={canInvite}
+      canReset={canReset}
+      canRemove={canRemove}
+      canViewAudit={canViewAudit}
+      canViewAuditSensitive={canViewAuditSensitive}
+      onAction={(kind, member) => setAction({ kind, member })}
+      onCancelInvite={(appUserId) => cancelInviteMutation.mutate(appUserId)}
+    />
+  )
 
   return (
     <div className="flex flex-col gap-8">
       <section className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-52 w-full flex-1">
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('admin.users.searchPlaceholder')}
-              aria-label={t('admin.users.searchPlaceholder')}
-              controlSize="md"
-              prefix={<Search className="size-4 text-ink-soft" aria-hidden="true" />}
-            />
-          </div>
-          <div className="min-w-36 flex-1 sm:w-44 sm:flex-none">
-            <Select
-              value={roleFilter}
-              onValueChange={setRoleFilter}
-              options={roleOptions}
-              ariaLabel={t('admin.users.filterRoleAll')}
-              size="md"
-            />
-          </div>
-          <div className="min-w-36 flex-1 sm:w-52 sm:flex-none">
-            <Select
-              value={outletFilter}
-              onValueChange={setOutletFilter}
-              options={outletFilterOptions}
-              ariaLabel={t('admin.users.filterOutletAll')}
-              size="md"
-            />
-          </div>
-          {canInvite ? (
-            <Button
-              variant="primary"
-              size="md"
-              className="w-full sm:w-auto sm:ml-auto"
-              leadingIcon={<Plus className="size-4" aria-hidden="true" />}
-              onClick={openInviteDialog}
-            >
-              {t('admin.users.inviteButton')}
-            </Button>
-          ) : null}
-        </div>
+        <MemberFilterBar
+          search={search}
+          onSearchChange={setSearch}
+          roleFilter={roleFilter}
+          onRoleFilterChange={setRoleFilter}
+          outletFilter={outletFilter}
+          onOutletFilterChange={setOutletFilter}
+          roles={roles}
+          outlets={outlets}
+          onInvite={canInvite ? openInviteDialog : undefined}
+        />
 
         {canTenantWide ? null : (
           <div className="flex items-start gap-2 rounded-control border border-info-line bg-info-soft p-3 text-body-sm text-info-ink">
@@ -426,7 +203,7 @@ export function UsersTab({
 
         <DataTable
           caption={t('admin.users.tabUsers')}
-          columns={memberColumns}
+          columns={memberColumns(t, renderMemberActions)}
           rows={members}
           loading={membersLoading}
           getRowKey={(r) => r.appUserId}
@@ -459,80 +236,56 @@ export function UsersTab({
         onCreated={handleInviteCreated}
       />
 
-      {editingMember ? (
+      {action?.kind === 'edit' ? (
         <EditMemberAccessDialog
-          key={editingMember.appUserId}
-          member={editingMember}
+          key={action.member.appUserId}
+          member={action.member}
           roles={roles}
           outlets={outlets}
           canTenantWide={canTenantWide}
           isRoleAssignable={isRoleAssignable}
-          onClose={() => setEditingMember(null)}
+          onClose={closeAction}
           onSaved={() => {
             invalidateMemberQueries()
             toast.show({ tone: 'success', message: t('admin.users.saved') })
-            setEditingMember(null)
+            closeAction()
           }}
         />
       ) : null}
 
-      {resetTarget ? (
+      {action?.kind === 'reset' ? (
         <MemberResetDialog
-          key={resetTarget.appUserId}
-          target={resetTarget}
-          onClose={() => setResetTarget(null)}
+          key={action.member.appUserId}
+          target={action.member}
+          onClose={closeAction}
           onIssued={(res) => showCode('reset', t('admin.users.reset.resultTitle'), '/reset', res)}
         />
       ) : null}
 
-      {removeTarget ? (
+      {action?.kind === 'remove' ? (
         <MemberRemoveDialog
-          key={removeTarget.appUserId}
-          target={removeTarget}
+          key={action.member.appUserId}
+          target={action.member}
           tenantName={tenantName}
-          onClose={() => setRemoveTarget(null)}
+          onClose={closeAction}
           onRemoved={() => {
             invalidateMemberQueries()
-            setRemoveTarget(null)
+            closeAction()
             toast.show({ tone: 'success', message: t('admin.users.saved') })
           }}
         />
       ) : null}
 
-      {pinTarget ? (
+      {action?.kind === 'pin' ? (
         <PinDialog
           tenantSlug={tenantSlug}
-          target={pinTarget}
-          onOpenChange={(open) => !open && setPinTarget(null)}
+          target={action.member}
+          onOpenChange={(open) => !open && closeAction()}
         />
       ) : null}
 
       {codeModal ? (
-        <OneTimeCodeDialog
-          open={Boolean(codeModal)}
-          onOpenChange={(open) => !open && setCodeModal(null)}
-          title={codeModal.title}
-          codeLabel={
-            codeModal.kind === 'invite'
-              ? t('admin.users.invite.codeLabel')
-              : t('admin.users.reset.codeLabel')
-          }
-          copyCodeLabel={t('admin.users.invite.copyCode')}
-          urlLabel={
-            codeModal.kind === 'invite'
-              ? t('admin.users.invite.urlLabel')
-              : t('admin.users.reset.urlLabel')
-          }
-          copyUrlLabel={t('admin.users.invite.copyUrl')}
-          expiryNotice={codeModal.expiryNotice}
-          onceNotice={
-            codeModal.kind === 'invite'
-              ? t('admin.users.invite.onceNotice')
-              : t('admin.users.reset.onceNotice')
-          }
-          code={codeModal.code}
-          url={codeModal.url}
-        />
+        <IssuedCodeDialog issued={codeModal} onClose={() => setCodeModal(null)} />
       ) : null}
     </div>
   )

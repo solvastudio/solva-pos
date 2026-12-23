@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { authFormError } from '~/components/layout/auth-form-error'
 import { SystemPage } from '~/components/layout/SystemPage'
 import { TenantBadge } from '~/components/layout/TenantBadge'
 import { Button, CircleAlert, Eye, EyeOff, Field, IconButton, Input } from '~/components/ui'
@@ -69,23 +70,17 @@ function AdminLoginPage() {
           error?: { code?: string; messageKey?: string }
           retry_after_minutes?: number
         } | null
-        if (response.status === 429 && body?.error?.code === 'RATE_LIMITED') {
-          const minutes =
-            typeof body.retry_after_minutes === 'number' && body.retry_after_minutes >= 1
-              ? body.retry_after_minutes
-              : 1
-          setErrorMessage(t('error.RATE_LIMITED.actionMinutes', { menit: minutes }))
-        } else if (response.status === 403 && body?.error?.code === 'TENANT_SUSPENDED') {
-          setErrorMessage(t('auth.login.suspended'))
-        } else {
-          setErrorMessage(t('auth.login.invalid'))
-        }
+        setErrorMessage(
+          response.status === 403 && body?.error?.code === 'TENANT_SUSPENDED'
+            ? t('auth.login.suspended')
+            : authFormError(t, response, body, 'auth.login.invalid'),
+        )
         return
       }
 
       window.location.assign(safeReturnTo(returnTo, slug))
     } catch {
-      setErrorMessage(t('auth.login.invalid'))
+      setErrorMessage(authFormError(t, null, null, 'auth.login.invalid'))
     } finally {
       setSubmitting(false)
     }

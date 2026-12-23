@@ -7,39 +7,7 @@ import { LOCAL_REF_PATTERN } from '~/lib/contracts/device-log'
 import { isErrorCode, parsePublicCode } from '~/lib/contracts/error-codes'
 import { newLocalRef } from '~/lib/client-errors/local-ref'
 import { logClientError } from '~/lib/client-errors/report-schema'
-import {
-  bootFailStorageKey,
-  clearBootCrashHistory,
-  DEFAULT_BOOT_FAIL_WINDOW_MS,
-  recordBootCrashTimestamp,
-  type BootFailureStorage,
-} from '~/pwa/boot-guard'
 import { SystemPage } from './SystemPage'
-
-export const BOOTFAIL_WINDOW_MS = DEFAULT_BOOT_FAIL_WINDOW_MS
-
-export type BootCrashStorage = BootFailureStorage
-
-export { bootFailStorageKey }
-
-/**
- * Records a root boot crash in tenant-prefixed session storage without touching IndexedDB/Dexie.
- * Triggers full recovery mode when 2+ crashes occur within 60 seconds.
- */
-export function recordRootBootCrash(
-  tenantKey: string,
-  nowMs: number = Date.now(),
-  storage?: BootCrashStorage | null,
-): { count: number; shouldRecover: boolean } {
-  return recordBootCrashTimestamp(tenantKey, nowMs, storage, BOOTFAIL_WINDOW_MS)
-}
-
-export function clearRootBootCrash(
-  tenantKey: string,
-  storage?: Pick<BootCrashStorage, 'removeItem'> | null,
-): void {
-  clearBootCrashHistory(tenantKey, storage)
-}
 
 export interface RecoveryScreenProps {
   code?: string

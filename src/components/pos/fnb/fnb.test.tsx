@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { cloneElement } from 'react'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
@@ -372,7 +373,7 @@ describe('components/pos/fnb (accessibility & behavior)', () => {
       taxLookup: (id) => (id === 'p-pb1' ? 'PB1' : id === 'p-ppn' ? 'PPN' : 'UNRESOLVED'),
     })
 
-    render(
+    const panel = (
       <BillPanel
         billRef="M05-0010"
         tableLabel="M05 — Meja 5"
@@ -401,12 +402,19 @@ describe('components/pos/fnb (accessibility & behavior)', () => {
         onOpenHandover={() => {}}
         onCancelBill={() => {}}
         onPayBill={() => {}}
-      />,
+      />
     )
+    const view = render(panel)
 
     expect(screen.getByText('PB1 10%')).toBeTruthy()
     expect(screen.getByText('PPN 11%')).toBeTruthy()
     expect(screen.queryByText(/PPN_PB1/)).toBeNull()
+
+    // Without a tax rate the total is unknown, so paying is blocked (the payment screen would be empty).
+    const payButton = () => screen.getByRole('button', { name: /Bayar|^Pay$/ }) as HTMLButtonElement
+    expect(payButton().disabled).toBe(false)
+    view.rerender(cloneElement(panel, { taxUnavailable: true }))
+    expect(payButton().disabled).toBe(true)
   })
 })
 

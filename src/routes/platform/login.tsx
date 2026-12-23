@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { authFormError } from '~/components/layout/auth-form-error'
 import { SystemPage } from '~/components/layout/SystemPage'
 import { Button, CircleAlert, Eye, EyeOff, Field, IconButton, Input, Store } from '~/components/ui'
 
@@ -45,21 +46,13 @@ function PlatformLoginPage() {
           error?: { code?: string }
           retry_after_minutes?: number
         } | null
-        if (response.status === 429 && body?.error?.code === 'RATE_LIMITED') {
-          const menit =
-            typeof body.retry_after_minutes === 'number' && body.retry_after_minutes >= 1
-              ? body.retry_after_minutes
-              : 1
-          setErrorMessage(t('error.RATE_LIMITED.actionMinutes', { menit }))
-        } else {
-          setErrorMessage(t('platform.login.invalid'))
-        }
+        setErrorMessage(authFormError(t, response, body, 'platform.login.invalid'))
         return
       }
 
       window.location.assign('/platform')
     } catch {
-      setErrorMessage(t('platform.login.invalid'))
+      setErrorMessage(authFormError(t, null, null, 'platform.login.invalid'))
     } finally {
       setSubmitting(false)
     }

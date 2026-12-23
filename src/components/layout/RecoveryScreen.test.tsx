@@ -9,8 +9,6 @@ import {
   getClientErrorBufferForTests,
 } from '~/lib/client-errors/report-schema'
 import {
-  clearRootBootCrash,
-  recordRootBootCrash,
   RecoveryScreen,
 } from './RecoveryScreen'
 
@@ -57,29 +55,6 @@ describe('RecoveryScreen (SCR-P17)', () => {
     const axeResults = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeResults.violations).toEqual([])
   }, 15_000)
-
-  it('tracks root boot crash frequency within 60 seconds using sessionStorage without Dexie', () => {
-    const map = new Map<string, string>()
-    const fakeStorage = {
-      getItem: (k: string) => map.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        map.set(k, v)
-      },
-      removeItem: (k: string) => {
-        map.delete(k)
-      },
-    }
-
-    const first = recordRootBootCrash('warung-demo', 100_000, fakeStorage)
-    expect(first).toEqual({ count: 1, shouldRecover: false })
-
-    const second = recordRootBootCrash('warung-demo', 130_000, fakeStorage)
-    expect(second).toEqual({ count: 2, shouldRecover: true })
-
-    clearRootBootCrash('warung-demo', fakeStorage)
-    const afterExpiry = recordRootBootCrash('warung-demo', 200_000, fakeStorage)
-    expect(afterExpiry).toEqual({ count: 1, shouldRecover: false })
-  })
 
   it('preserves server public code and reqId from error.message instead of masking as APP_ERROR#d-...', () => {
     render(<RecoveryScreen error={new Error('INTERNAL_ERROR#20261122-022338-7h2wd')} />)

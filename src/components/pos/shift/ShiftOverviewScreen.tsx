@@ -13,6 +13,7 @@ import { listCashMovementsForShift } from '~/pos/data/cash-movement.repo'
 import { listCreditNoteRefundsForShift } from '~/pos/data/credit-note.repo'
 import { listSalePaymentsForShift, listSalesForShift } from '~/pos/data/sale.repo'
 import { computeLocalShiftRecap, type LocalShiftRecap } from '~/pos/domain/local-shift-recap'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface ShiftOverviewScreenProps {
   tenant: string
@@ -42,6 +43,9 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
       if (cancelled) return
       setRecap(computeLocalShiftRecap({ shift, sales, salePayments, cashMovements, creditNoteRefunds }))
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

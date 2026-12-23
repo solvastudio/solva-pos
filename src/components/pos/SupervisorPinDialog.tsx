@@ -12,6 +12,7 @@ import { requestSupervisorApproval, type ApprovalPermission } from '~/pos/sessio
 import { verifyStaffPin } from '~/pos/session/pin-verify'
 import { setSupervisorDialogOpen } from '~/pos/session/session'
 import { isPermissionCode, type PermissionCode } from '~/modules/identity/shared'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface SupervisorPinDialogProps {
   open: boolean
@@ -93,6 +94,9 @@ export function SupervisorPinDialog({
       setCandidates(filtered)
       setApproverId(filtered[0]?.userId ?? '')
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
 
     return () => {
       cancelled = true

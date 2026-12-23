@@ -34,6 +34,7 @@ import type {
 } from '~/pos/db/types'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import { useCatalogRevision } from '~/pos/hooks/use-catalog-revision'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 type PosShell = ReturnType<typeof usePosShellActions>
 
@@ -158,13 +159,18 @@ export function useBillDetailData(params: {
         setLoaded(true)
       },
     )
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
 
     const subLocal = observeLocalBillWithItems(db, billId).subscribe({
+      error: reportLoadFailure,
       next: (val) => {
         if (!cancelled) setLocalBill(val)
       },
     })
     const subSnap = observeBillSnapshots(db).subscribe({
+      error: reportLoadFailure,
       next: (rows) => {
         if (!cancelled) setSnapshotBill(rows.find((r) => r.bill_id === billId) ?? null)
       },
@@ -198,10 +204,14 @@ export function useBillDetailData(params: {
       void getLocalBillWithItems(db, localBill.bill.parent_bill_id).then((pb) => {
         if (!cancelled) setParentLocalBill(pb)
       })
+        .catch((err: unknown) => {
+          if (!cancelled) reportLoadFailure(err)
+        })
     } else {
       setParentLocalBill(null)
     }
     const subSib = observeChildBillsByParent(db, familyParentId).subscribe({
+      error: reportLoadFailure,
       next: (rows) => {
         if (!cancelled) setSiblingBills(rows)
       },

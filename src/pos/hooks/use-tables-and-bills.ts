@@ -4,6 +4,7 @@ import { listBillSnapshots, observeBillSnapshots } from '../data/bill-snapshot.r
 import { listActiveTables } from '../data/table.repo'
 import type { SolvaDb } from '../db/solva-db'
 import type { BillRecord, BillSnapshotRecord, FnbTableRecord } from '../db/types'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 /** Tables of the outlet plus this device's bills and the other devices' snapshots, kept live. */
 export function useTablesAndBills(db: SolvaDb | null | undefined, outletId: string | undefined) {
@@ -23,13 +24,18 @@ export function useTablesAndBills(db: SolvaDb | null | undefined, outletId: stri
         setSnapshots(snaps)
       },
     )
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
 
     const subLocal = observeLocalBills(db).subscribe({
+      error: reportLoadFailure,
       next: (rows) => {
         if (!cancelled) setLocalBills(rows)
       },
     })
     const subSnap = observeBillSnapshots(db).subscribe({
+      error: reportLoadFailure,
       next: (rows) => {
         if (!cancelled) setSnapshots(rows)
       },

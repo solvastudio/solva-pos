@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { addMenuLines, addPickedLines, copyAdjToDraft, emptyAdjForm, emptyAdjLine, setReason, toAdjDraftInput } from './adj-form-state'
+import {
+  addMenuLines,
+  addPickedLines,
+  addScannedLine,
+  copyAdjToDraft,
+  emptyAdjForm,
+  emptyAdjLine,
+  setReason,
+  toAdjDraftInput,
+} from './adj-form-state'
 import type { AdjDetailView } from './stock-doc-types'
 
 const SKUS = [{ skuId: 'sku-1', baseUomId: 'uom-1' }]
@@ -133,5 +142,19 @@ describe('adj-form-state', () => {
     const state = { ...emptyAdjForm(), lines: [{ ...emptyAdjLine(), skuId: 'x', qty: '1' }] }
     expect(addPickedLines(state, []).lines).toHaveLength(1)
     expect(addPickedLines(state, [{ skuId: 'a' }]).lines.map((l) => l.skuId)).toEqual(['x', 'a'])
+  })
+})
+
+describe('addScannedLine', () => {
+  const match = { skuId: 'sku-a', uomId: 'uom-pcs', uomCode: 'pcs', isBase: true }
+
+  it('fills the empty line first, then adds one to the same line', () => {
+    const first = addScannedLine(emptyAdjForm(), match)
+    if (first === 'QTY_INVALID') throw new Error('unexpected')
+    expect(first.lines).toMatchObject([{ skuId: 'sku-a', qty: '1' }])
+
+    const second = addScannedLine(first, match)
+    if (second === 'QTY_INVALID') throw new Error('unexpected')
+    expect(second.lines).toMatchObject([{ skuId: 'sku-a', qty: '2' }])
   })
 })

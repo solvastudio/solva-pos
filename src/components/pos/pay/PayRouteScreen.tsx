@@ -25,6 +25,7 @@ import { clearSession, getSessionState } from '~/pos/session/session'
 import { posCartStore } from '~/pos/state/cart-store'
 import { finalizeSale, FinalizeSaleError } from '~/pos/usecases/sales/finalize-sale'
 import { PaymentScreen } from './PaymentScreen'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface PayRouteScreenProps {
   tenant: string
@@ -50,6 +51,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
   const [billCart, setBillCart] = useState<CartState | null>(null)
   const [billLoaded, setBillLoaded] = useState(!billId)
   const [unresolvedNames, setUnresolvedNames] = useState<string | null>(null)
+  const [taxUnavailable, setTaxUnavailable] = useState(false)
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [staffName, setStaffName] = useState('')
   const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
@@ -86,7 +88,9 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           outlet.day_cutoff_time.slice(0, 5),
         )
         const cfg = await buildConfigSnapshot(db, { outletId: outlet.id, businessDate: bDate })
-        if (!cfg.ok || cancelled) {
+        if (cancelled) return
+        setTaxUnavailable(!cfg.ok)
+        if (!cfg.ok) {
           setBillLoaded(true)
           return
         }
@@ -130,6 +134,9 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
         setBillLoaded(true)
       },
     )
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }
@@ -159,6 +166,9 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
       const reg = regs.find((r) => r.id === device.register_id)
       if (outlet && reg) setOutletLabel(formatPosOutletLabel(outlet, reg))
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }
@@ -247,9 +257,13 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           </div>
         </div>
       ) : null}
-      {unresolvedNames && billId ? (
+      {(unresolvedNames || taxUnavailable) && billId ? (
         <div className="mx-auto mt-6 flex w-full max-w-lg flex-col gap-3 rounded-lg border border-danger-line bg-danger-soft p-4 text-sm text-danger-ink">
-          <p>{t('pos.pay.taxUnresolved', { names: unresolvedNames })}</p>
+          <p role="alert">
+            {taxUnavailable
+              ? t('pos.bill.taxUnavailable')
+              : t('pos.pay.taxUnresolved', { names: unresolvedNames })}
+          </p>
           <div>
             <Button
               type="button"
@@ -262,7 +276,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           </div>
         </div>
       ) : null}
-      {!unresolvedNames && billLoaded && activeCart ? (
+      {!unresolvedNames && !taxUnavailable && billLoaded && activeCart ? (
         <PaymentScreen
           cart={activeCart}
           paymentMethods={paymentMethods}

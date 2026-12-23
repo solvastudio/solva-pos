@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, CircleAlert, Copy, Dialog, QrCode, useToast } from '~/components/ui'
 import type { CreatePairingCodeResult } from '~/modules/identity/shared'
+import { logLoadFailure } from '~/pos/state/load-failure'
 
 export interface PairingDialogProps {
   open: boolean
@@ -34,6 +35,9 @@ export function PairingDialog({ open, onOpenChange, pairing }: PairingDialogProp
         }
       }),
     )
+      .catch((err: unknown) => {
+        if (!cancelled) logLoadFailure(err)
+      })
 
     return () => {
       cancelled = true

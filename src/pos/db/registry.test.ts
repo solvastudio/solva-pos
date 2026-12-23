@@ -4,10 +4,8 @@ import { REGISTRY_DB_NAME } from '../locks/names'
 import {
   closeRegistryDbForTests,
   findTenantIdBySlug,
-  forgetTenantFromRegistry,
   listTenants,
   rememberTenant,
-  touchTenant,
 } from './registry'
 
 const T1 = '0192a000-0000-7000-8000-00000000a001'
@@ -35,13 +33,9 @@ describe('pos/db/registry (solva-registry)', () => {
       rememberTenant({ tenantId: T1, slug: 'kopi-lain', nowIso: '2026-11-20T01:02:00.000Z' }),
     ).rejects.toThrow(/cannot reassign/i)
 
-    await touchTenant(T1, '2026-11-20T02:00:00.000Z')
     const rows = await listTenants()
     expect(rows).toEqual([
-      { tenant_id: T1, slug: 'kopi-satu', last_opened_at: '2026-11-20T02:00:00.000Z' },
+      { tenant_id: T1, slug: 'kopi-satu', last_opened_at: expect.any(String) },
     ])
-
-    await forgetTenantFromRegistry(T1)
-    expect(await listTenants()).toEqual([])
   })
 })

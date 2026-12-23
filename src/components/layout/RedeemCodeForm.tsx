@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { authFormError } from '~/components/layout/auth-form-error'
 import { useTranslation } from 'react-i18next'
 import { Button } from '~/components/ui/Button'
 import { Check, CircleAlert, Eye, EyeOff } from '~/components/ui/icons'
@@ -69,15 +70,7 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
           error?: { code?: string }
           retry_after_minutes?: number
         } | null
-        if (response.status === 429 && body?.error?.code === 'RATE_LIMITED') {
-          const menit =
-            typeof body.retry_after_minutes === 'number' && body.retry_after_minutes >= 1
-              ? body.retry_after_minutes
-              : 1
-          setErrorMessage(t('error.RATE_LIMITED.actionMinutes', { menit }))
-        } else {
-          setErrorMessage(t('sys.code.invalid'))
-        }
+        setErrorMessage(authFormError(t, response, body, 'sys.code.invalid'))
         return
       }
 
@@ -92,7 +85,7 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
       }
       setDoneNext(nextUrl)
     } catch {
-      setErrorMessage(t('sys.code.invalid'))
+      setErrorMessage(authFormError(t, null, null, 'sys.code.invalid'))
     } finally {
       setSubmitting(false)
     }

@@ -17,6 +17,7 @@ import {
 import { openDrawerManual } from '../usecases/print/open-drawer'
 import type { PrinterState } from '../printing/adapters/types'
 import type { PrinterCapabilities } from '../printing/printer-profiles'
+import { logLoadFailure } from '~/pos/state/load-failure'
 
 export type PrinterConfig = NonNullable<MetaValueMap['printer']>
 
@@ -46,6 +47,9 @@ export function usePrinter(db: SolvaDb | null, outletId: string | null, register
         setActivePrinterAdapter(createAdapterFromConfig(cfg, masterWidth))
       }
     })
+      .catch((err: unknown) => {
+        if (!cancelled) logLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

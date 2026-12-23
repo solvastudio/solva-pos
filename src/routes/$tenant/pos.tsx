@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
 import { PosRootBoundary } from '~/components/layout/PosRootBoundary'
+import { LoadFailureBanner } from '~/components/pos/shell/LoadFailureBanner'
 import { ToastProvider } from '~/components/ui/Toast'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { changeLocale } from '~/i18n'
@@ -16,6 +17,7 @@ import type { PersistentUpdateController } from '~/pos/sync/update-manager'
 import { clearBootCrashHistory } from '~/pwa/boot-guard'
 import { notifyPosBootOk, registerPosServiceWorker } from '~/pwa/register'
 import type { UpdateManager, UpdateStatus } from '~/pwa/update-manager'
+import { logLoadFailure, reportLoadFailure } from '~/pos/state/load-failure'
 
 const LazyUpdateDialog = lazy(() =>
   import('~/components/pos/sync/UpdateDialog').then((m) => ({
@@ -193,6 +195,9 @@ function PosLayoutComponent() {
             })
           }
         })
+          .catch((err: unknown) => {
+            if (!cancelled) logLoadFailure(err)
+          })
       }
       void import('~/pos/printing/runtime').then((m) => {
         if (!cancelled) {
@@ -201,6 +206,9 @@ function PosLayoutComponent() {
           })
         }
       })
+        .catch((err: unknown) => {
+          if (!cancelled) logLoadFailure(err)
+        })
 
       void import('~/pos/sync').then(({ startSyncEngine }) => {
         if (cancelled) return
@@ -233,7 +241,13 @@ function PosLayoutComponent() {
           }
           controller = ctrl
         })
+          .catch((err: unknown) => {
+            if (!cancelled) reportLoadFailure(err)
+          })
       })
+        .catch((err: unknown) => {
+          if (!cancelled) reportLoadFailure(err)
+        })
     }
 
     const g = globalThis as typeof globalThis & {
@@ -281,6 +295,9 @@ function PosLayoutComponent() {
         }
       })
     })
+      .catch((err: unknown) => {
+        if (!cancelled) logLoadFailure(err)
+      })
 
     return () => {
       cancelled = true
@@ -357,6 +374,9 @@ function PosLayoutComponent() {
         }
       },
     )
+      .catch((err: unknown) => {
+        if (!cancelled) logLoadFailure(err)
+      })
 
     return () => {
       cancelled = true
@@ -373,6 +393,7 @@ function PosLayoutComponent() {
         data-has-manager={updateManager ? 'true' : 'false'}
       >
         <Outlet />
+        <LoadFailureBanner />
         {updatePrompt.visible ? (
           <Suspense fallback={null}>
             <LazyUpdateDialog

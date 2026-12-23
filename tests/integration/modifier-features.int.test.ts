@@ -231,6 +231,15 @@ describe('modifier features', () => {
       unblocked.rows.filter((r) => r.entity === 'modifier_outlet_block').map((r) => r.op),
     ).toEqual(['delete'])
 
+    // One audit entry for the block and one for the unblock; the repeated block wrote none.
+    const audited = await withTenant(f.tenantId, async (tx) => {
+      const r = await tx.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM audit_log
+        WHERE tenant_id = ${f.tenantId}::uuid AND entity_type = 'modifier_outlet_block'`)
+      return r.rows[0]!.n
+    })
+    expect(audited).toBe(2)
+
     const scoped = { ...f.catalogActor, outletIds: [f.outletA] }
     await set(false)
     await expect(set(true, f.outletB, scoped)).rejects.toMatchObject({ code: 'FORBIDDEN' })

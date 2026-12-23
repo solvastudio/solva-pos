@@ -398,6 +398,7 @@
       }
     },
     "system": {
+      "loadFailed": "Sebagian data di perangkat ini gagal dimuat.",
       "actions": {
         "retrySync": "Coba sinkronkan",
         "retryCheck": "Periksa lagi",
@@ -1007,7 +1008,7 @@
       "voidSubmit": "Void item",
       "prebillButton": "Pra-bill",
       "prebillSent": "Pra-bill dicetak — meja menandai menunggu bayar.",
-      "taxUnavailable": "Tarif pajak outlet belum ada di perangkat ini. Sinkronkan atau hubungi admin sebelum mencetak pra-bill.",
+      "taxUnavailable": "Tarif pajak outlet belum ada di perangkat ini. Sinkronkan atau hubungi admin sebelum mencetak pra-bill atau membayar.",
       "payButton": "Bayar",
       "handoverButton": "Serahkan ke kasir",
       "cancelHandoverButton": "Batalkan serah-terima",

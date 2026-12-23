@@ -21,6 +21,7 @@ import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { kickActiveSync } from '~/pos/sync'
 import { reprintCreditNote, reprintSale } from '~/pos/usecases/print/reprint'
 import { voidSale, VoidSaleError } from '~/pos/usecases/sales/void-sale'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 type VoidReasonCode = 'MISTAKE' | 'CANCELLED' | 'DUPLICATE' | 'OTHER'
 
@@ -73,6 +74,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
       setPayments(details.payments)
       setCreditNotes(notes)
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

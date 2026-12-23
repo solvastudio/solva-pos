@@ -21,6 +21,7 @@ import { listActiveTables } from '~/pos/data/table.repo'
 import type { BillRecord, FnbTableRecord } from '~/pos/db/types'
 import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { canMergeBillsTarget, filterMergeCandidates } from '~/pos/domain/merge-candidates'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface MergeScreenProps {
   tenant: string
@@ -64,6 +65,9 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
       )
       if (!cancelled) setCandidateDetails(details)
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

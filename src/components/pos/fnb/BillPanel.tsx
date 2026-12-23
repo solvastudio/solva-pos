@@ -384,7 +384,7 @@ export function BillPanel({
                   type="button"
                   variant="primary"
                   size="lg"
-                  disabled={!canPayBill || busyAction}
+                  disabled={!canPayBill || busyAction || taxUnavailable}
                   leadingIcon={<CreditCard className="size-4" aria-hidden="true" />}
                   onClick={onPayBill}
                   className="flex-1"

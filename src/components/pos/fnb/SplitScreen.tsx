@@ -35,6 +35,7 @@ import {
   type SplitModeUi,
 } from '~/pos/domain/split-ui'
 import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface SplitScreenProps {
   tenant: string
@@ -102,6 +103,9 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
         }
       },
     )
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

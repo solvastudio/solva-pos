@@ -18,7 +18,7 @@ import {
   type UpdateModifierGroupInput,
   type UpdateModifierInput,
 } from '~/lib/contracts'
-import { appendAudit, appendAuditBatch } from '~/modules/audit/public'
+import { appendAudit, appendAuditBatch, type AuditEntryInput } from '~/modules/audit/public'
 import { assertTenantAllowsFnb } from '~/modules/identity/public'
 import { writeMaster } from '~/modules/sync/public'
 import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
@@ -442,21 +442,19 @@ export async function createModifier(
             created.id,
             nowIso,
           )
-          for (const clearedId of cleared) {
-            await appendAudit(
-              tx,
-              {
-                actorUserId: actor.appUserId,
-                action: 'modifier.changed',
-                entityType: 'modifier',
-                entityId: clearedId,
-                beforeData: { isDefault: true },
-                afterData: { isDefault: false },
-                occurredAt: nowIso,
-              },
-              auditDeps(deps, nowIso),
-            )
-          }
+          await appendAuditBatch(
+            tx,
+            cleared.map((clearedId) => ({
+              actorUserId: actor.appUserId,
+              action: 'modifier.changed' as const,
+              entityType: 'modifier',
+              entityId: clearedId,
+              beforeData: { isDefault: true },
+              afterData: { isDefault: false },
+              occurredAt: nowIso,
+            })),
+            auditDeps(deps, nowIso),
+          )
         }
         await insertModifierIngredientRows(
           tx,
@@ -562,21 +560,19 @@ export async function updateModifier(
             updated.id,
             nowIso,
           )
-          for (const clearedId of cleared) {
-            await appendAudit(
-              tx,
-              {
-                actorUserId: actor.appUserId,
-                action: 'modifier.changed',
-                entityType: 'modifier',
-                entityId: clearedId,
-                beforeData: { isDefault: true },
-                afterData: { isDefault: false },
-                occurredAt: nowIso,
-              },
-              auditDeps(deps, nowIso),
-            )
-          }
+          await appendAuditBatch(
+            tx,
+            cleared.map((clearedId) => ({
+              actorUserId: actor.appUserId,
+              action: 'modifier.changed' as const,
+              entityType: 'modifier',
+              entityId: clearedId,
+              beforeData: { isDefault: true },
+              afterData: { isDefault: false },
+              occurredAt: nowIso,
+            })),
+            auditDeps(deps, nowIso),
+          )
         }
         if (parsed.ingredients !== undefined) {
           await softDeleteModifierIngredients(tx, w.tenantId, updated.id, actor.appUserId, nowIso)
@@ -836,6 +832,7 @@ export async function setModifierOutletBlocks(
     }
 
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
+      const entries: AuditEntryInput[] = []
       for (const outletId of toAdd) {
         const row = await upsertModifierOutletBlockRow(tx, w, {
           id: newIdFrom(deps),
@@ -844,38 +841,31 @@ export async function setModifierOutletBlocks(
           nowIso,
         })
         blockedNow.set(outletId, row.id)
-        await appendAudit(
-          tx,
-          {
-            actorUserId: actor.appUserId,
-            action: 'modifier.changed',
-            entityType: 'modifier_outlet_block',
-            entityId: row.id,
-            outletId,
-            afterData: { modifierId: parsed.modifierId, outletId, available: false },
-            occurredAt: nowIso,
-          },
-          auditDeps(deps, nowIso),
-        )
+        entries.push({
+          actorUserId: actor.appUserId,
+          action: 'modifier.changed',
+          entityType: 'modifier_outlet_block',
+          entityId: row.id,
+          outletId,
+          afterData: { modifierId: parsed.modifierId, outletId, available: false },
+          occurredAt: nowIso,
+        })
       }
       await tombstoneModifierOutletBlockRows(tx, w, toRemove.map((r) => r.id), nowIso)
       for (const row of toRemove) {
         blockedNow.delete(row.outletId)
-        await appendAudit(
-          tx,
-          {
-            actorUserId: actor.appUserId,
-            action: 'modifier.changed',
-            entityType: 'modifier_outlet_block',
-            entityId: row.id,
-            outletId: row.outletId,
-            beforeData: { modifierId: parsed.modifierId, outletId: row.outletId, available: false },
-            afterData: { modifierId: parsed.modifierId, outletId: row.outletId, available: true },
-            occurredAt: nowIso,
-          },
-          auditDeps(deps, nowIso),
-        )
+        entries.push({
+          actorUserId: actor.appUserId,
+          action: 'modifier.changed',
+          entityType: 'modifier_outlet_block',
+          entityId: row.id,
+          outletId: row.outletId,
+          beforeData: { modifierId: parsed.modifierId, outletId: row.outletId, available: false },
+          afterData: { modifierId: parsed.modifierId, outletId: row.outletId, available: true },
+          occurredAt: nowIso,
+        })
       }
+      await appendAuditBatch(tx, entries, auditDeps(deps, nowIso))
     })
     return { unavailableOutletIds: [...blockedNow.keys()].sort() }
   })

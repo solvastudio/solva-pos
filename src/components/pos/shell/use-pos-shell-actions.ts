@@ -7,6 +7,7 @@ import { getMeta, setMeta } from '~/pos/data/meta.repo'
 import { useShift } from '~/pos/hooks/use-shift'
 import { clearSession, getSessionState } from '~/pos/session/session'
 import { kickActiveSync } from '~/pos/sync'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface ClockBounds {
   trustedNowMs: number
@@ -68,6 +69,9 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
       const maxSeenMs = Number.isFinite(parsedMax) ? Math.max(parsedMax, trustedNowMs) : trustedNowMs
       setClockBounds({ trustedNowMs, maxSeenMs })
     })
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }
