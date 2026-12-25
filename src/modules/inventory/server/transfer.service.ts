@@ -12,7 +12,6 @@ import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { transfer as transferTable, transferLine as transferLineTable } from './schema'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { assertNoOpenStocktake } from './stocktake-guard'
 import { createStockMinusFlags, createTransferVarianceFlags, resolveStockMinus } from './stock-flags.service'
 
@@ -212,8 +211,6 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferSentOrCanceled')
     }
     await assertSameLegalEntity(tx, actor.tenantId, cur.fromOutletId, cur.toOutletId)
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, cur.fromOutletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const lines = await loadTransferLines(tx, actor.tenantId, id)
     if (lines.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.emptyTransfer')
@@ -303,8 +300,6 @@ export async function receiveTransfer(
     if (cur.status !== 'SENT') {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferNotReceivable')
     }
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, cur.toOutletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const lines = await loadTransferLines(tx, actor.tenantId, id)
     const byId = new Map(input.lines.map((l) => [l.lineId, parseQty(l.qtyReceivedBase)]))

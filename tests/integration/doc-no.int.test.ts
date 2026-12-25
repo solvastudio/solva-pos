@@ -9,7 +9,7 @@ import {
   sendTransfer,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 function jakartaToday(): string {
   return new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
@@ -29,8 +29,6 @@ async function postOneGr(t: InventoryTenant, outletId: string): Promise<string> 
 
 async function tenantWithOutlets(prefix: string): Promise<InventoryTenant> {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-  await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
   return t
 }
 

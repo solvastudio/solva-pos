@@ -5,8 +5,6 @@ import { createIdGenerator, normalizeQty, parseQty, toMoney, type Qty } from '~/
 import { applyMovements, applySaleStock } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
 import {
-  enableOutletInventory,
-  disableOutletInventory,
   setSkuProductFlags,
   setupInventoryTenant,
   type InventoryTenant,
@@ -21,7 +19,6 @@ const idGen = createIdGenerator({
   },
 })
 
-const ENABLED_AT = '2026-11-01T00:00:00.000Z'
 
 async function receive(t: InventoryTenant, skuId: string, qty: string, value: number, at = '2026-11-20T15:00:00.000Z') {
   await withTenant(t.tenantId, (tx) =>
@@ -103,7 +100,6 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
 
   it('V-13 end-to-end: balance 70/560000, GR 15:00, sell 10 (occurred 14:00, processed 16:00) → cost 82083 and balance 110/902917', async () => {
     const t = await setupInventoryTenant('ss-v13')
-    await enableOutletInventory(t.tenantId, t.outletA, ENABLED_AT)
     await receive(t, t.skuA, '70', 560000, '2026-11-20T09:00:00.000Z')
     await receive(t, t.skuA, '50', 425000, '2026-11-20T15:00:00.000Z')
     const { res, lineId } = await sell(t, t.skuA, '10', '2026-11-20T16:00:00.000Z')
@@ -115,7 +111,6 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
 
   it('V-14 end-to-end: balance 3/24000 sell 5 → COGS 40000, balance −2/−16000, negative flag; replay does not duplicate; GR 20@9000 → 18/162000', async () => {
     const t = await setupInventoryTenant('ss-v14')
-    await enableOutletInventory(t.tenantId, t.outletA, ENABLED_AT)
     await receive(t, t.skuA, '3', 24000)
     const lineId = idGen.newId()
     const input = {
@@ -145,7 +140,6 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
 
   it('V-28 (stock): balance 1/40000, sell 2 (occurred 14:00, received 15:05) → cost 80000, balance −1/−40000 MIXED negative', async () => {
     const t = await setupInventoryTenant('ss-v28')
-    await enableOutletInventory(t.tenantId, t.outletA, ENABLED_AT)
     await receive(t, t.skuA, '1', 40000)
     const { res } = await sell(t, t.skuA, '2', '2026-11-20T15:05:00.000Z', '2026-11-20T14:00:00.000Z')
     expect(res.costTotal).toBe(80000)
@@ -160,26 +154,8 @@ describe('sale stock integration (BR-STK-002..004, BR-HPP-004/005, V-13, V-14, V
     expect(basis).toBe('MIXED')
   })
 
-  it('activation (BR-STK-004): outlet not yet active or sale processed before activation → no movement and NULL cost', async () => {
-    const t = await setupInventoryTenant('ss-act')
-    await receive(t, t.skuA, '5', 5000)
-    const before = await sell(t, t.skuA, '1', '2026-11-20T16:00:00.000Z')
-    expect(before.res.costTotal).toBeNull()
-    expect(before.res.lines[0]!.costSnapshot).toBeNull()
-
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-20T12:00:00.000Z')
-    const earlyProcessed = await sell(t, t.skuA, '1', '2026-11-20T11:00:00.000Z')
-    expect(earlyProcessed.res.costTotal).toBeNull()
-    expect(await movementCount(t, t.skuA)).toBe(1) // hanya GR awal
-
-    const after = await sell(t, t.skuA, '1', '2026-11-20T13:00:00.000Z')
-    expect(after.res.costTotal).toBe(1000)
-    await disableOutletInventory(t.tenantId, t.outletA)
-  })
-
   it('track_stock=false and MENU_FNB products are skipped (no movement)', async () => {
     const t = await setupInventoryTenant('ss-flags')
-    await enableOutletInventory(t.tenantId, t.outletA, ENABLED_AT)
     await receive(t, t.skuA, '5', 5000)
     const baseline = await movementCount(t, t.skuA)
 

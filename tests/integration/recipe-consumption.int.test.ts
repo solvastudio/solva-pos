@@ -11,7 +11,7 @@ import {
   saveRecipe,
   setModifierSkuOverride,
 } from '~/modules/catalog/public'
-import { applyMovements, enableOutletTracking, previewMenuWaste } from '~/modules/inventory/public'
+import { applyMovements, previewMenuWaste } from '~/modules/inventory/public'
 import type { PushResultItem } from '~/lib/contracts'
 import {
   __resetReportSlotsForTests,
@@ -113,7 +113,6 @@ async function seedV17Balances(
   f: Awaited<ReturnType<typeof setupFnbTenant>>,
   skus: Awaited<ReturnType<typeof seedV17Catalog>>,
 ) {
-  await enableOutletTracking(f.actor, f.outletA)
   await withTenant(f.tenantId, (tx) =>
     applyMovements(tx, { tenantId: f.tenantId, processedAt: '2026-11-20T09:00:00.000Z' }, [
       { outletId: f.outletA, skuId: skus.beras.skuId, kind: 'IN', qty: parseQty('25000'), valueIn: toMoney(350000), movementType: 'GR_IN', sourceType: 'GR_LINE', sourceId: newTestId(), occurredAt: '2026-11-20T09:00:00.000Z', businessDate: '2026-11-20', order: 1 },
@@ -453,7 +452,7 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
     const f = await setupFnbTenant('rcp-v17b')
     const skus = await seedV17Catalog(f)
 
-    // Before inventory enabled: no movements, no TANPA_RESEP
+    // A menu without a recipe is flagged and costs nothing.
     const disabledSale = await pushMenuSale({
       f,
       seq: 1,
@@ -471,7 +470,7 @@ describe('Recipe consumption & menu COGS (V-17, BR-RCP-003..006, Phase 56)', () 
     })
     const disabledAck = disabledSale.result as Extract<PushResultItem, { outcome: 'ACK' }>
     expect(disabledAck.outcome).toBe('ACK')
-    expect(disabledAck.result).toMatchObject({ cost_total: null, flags: [] })
+    expect(disabledAck.result).toMatchObject({ cost_total: null, flags: ['TANPA_RESEP'] })
 
     await seedV17Balances(f, skus)
 

@@ -19,7 +19,7 @@ import {
   saveTransferDraft,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 /** Calendar date `d` days before today (UTC). Lists default to the last 30 days, so fixed dates expire. */
 function daysAgo(d: number): string {
@@ -35,7 +35,6 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
 
   it('filters GR by line SKU/product, invoice ref, escaped %, status, date range, outlet scope, and paginates 50/page', async () => {
     const t = await setupInventoryTenant('doc-list-gr')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-10-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     const oldDate = daysAgo(40)
@@ -115,7 +114,6 @@ describe('stock document list search, filters, and pagination (BR-STK-046)', () 
 
   it('searches GRA, GRR, ADJ, transfers, and stocktakes by line SKU code', async () => {
     const t = await setupInventoryTenant('doc-list-all')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-10-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     const grDraft = await saveGrDraft(t.actor, {

@@ -12,7 +12,7 @@ import {
 } from '~/modules/inventory/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 describe('outlet_timezone snapshot on stock documents (BR-TIM-007 / D08)', () => {
   beforeEach(() => {
@@ -26,8 +26,6 @@ describe('outlet_timezone snapshot on stock documents (BR-TIM-007 / D08)', () =>
 
   it('snapshots outlet.timezone when stock docs are created and keeps it after outlet timezone changes & posting', async () => {
     const t = await setupInventoryTenant('tz-stk')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     // Set outletA to Asia/Jayapura

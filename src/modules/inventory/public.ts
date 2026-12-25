@@ -133,7 +133,6 @@ export {
   cancelStocktake,
   type StocktakeCreateInput,
 } from './server/stocktake.service'
-export { enableOutletTracking } from './server/activation.service'
 export { cancelStockDocDraft } from './server/doc-cancel.service'
 export { nextDocNo, type DocKind } from './server/doc-no'
 export { reportR02, type R02Filter, type R02Result, type R02Row, type R02OutletTotal, type AvailabilityFilter } from './server/report-r02.service'

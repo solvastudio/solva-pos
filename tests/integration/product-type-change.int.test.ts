@@ -15,7 +15,6 @@ import {
 import {
   applyMovements,
   applySaleStock,
-  enableOutletTracking,
   listSuppliers,
   saveGrDraft,
   saveTransferDraft,
@@ -26,7 +25,6 @@ import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { newTestId, setupFnbTenant } from './helpers/fnb'
-import { enableOutletInventory } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 import { uniqueSlug } from './helpers/tenants'
 
@@ -231,8 +229,6 @@ describe('integration: product type change rules (BR-CAT-042, BR-CAT-047)', () =
 
   it('V-53: rejects RETAIL -> MENU_FNB with stockNotZero showing all non-zero outlets and prioritizes openBills first (K-03)', async () => {
     const f = await setupFnbTenant('ptc-v53')
-    await enableOutletInventory(f.tenantId, f.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(f.tenantId, f.outletB, '2026-11-01T00:00:00.000Z')
     await withTenant(f.tenantId, async (tx) => {
       await applyMovements(tx, { tenantId: f.tenantId, processedAt: '2026-11-25T10:00:00.000Z' }, [
         {
@@ -379,8 +375,6 @@ describe('integration: product type change rules (BR-CAT-042, BR-CAT-047)', () =
 
   it('rejects RETAIL -> MENU_FNB for pendingDocs (GR DRAFT and TRANSFER SENT) and usedAsIngredient (K-04, K-05)', async () => {
     const f = await setupFnbTenant('ptc-docs')
-    await enableOutletTracking(f.actor, f.outletA)
-    await enableOutletTracking(f.actor, f.outletB)
 
     const prodA = await createProduct(f.catalogActor, {
       categoryId: f.categoryId,
@@ -459,7 +453,6 @@ describe('integration: product type change rules (BR-CAT-042, BR-CAT-047)', () =
 
   it('sees stock posted by an in-flight stock document: the type change waits for it and is then rejected (BR-CAT-042)', async () => {
     const f = await setupFnbTenant('ptc-lock')
-    await enableOutletInventory(f.tenantId, f.outletA, '2026-11-01T00:00:00.000Z')
 
     let release!: () => void
     const gate = new Promise<void>((resolve) => {

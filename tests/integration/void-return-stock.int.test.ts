@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { createIdGenerator, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { applyMovements, applyReturnStock, applySaleStock, applyVoidStock } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -60,7 +60,6 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
 
   it('void sale of 7 pcs: SALE_VOID +original COGS, balance back to the pre-sale state; repeated void is idempotent', async () => {
     const t = await setupInventoryTenant('vr-void')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '10', 100000)
     const saleLine = idGen.newId()
     const sale = await withTenant(t.tenantId, (tx) =>
@@ -110,7 +109,6 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
 
   it('void after a partial return: only the not-yet-returned remainder is reversed', async () => {
     const t = await setupInventoryTenant('vr-part')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '10', 100000)
     const saleLine = idGen.newId()
     await withTenant(t.tenantId, (tx) =>
@@ -182,7 +180,6 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
 
   it('return: KEMBALI_STOK 1 of 7 → +8208 (BR-HPP-007 formula with the kernel); BUANG without movement; the final return takes the remaining 3,334', async () => {
     const t = await setupInventoryTenant('vr-ret')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '113', 927542)
     const line7 = idGen.newId()
     await withTenant(t.tenantId, (tx) =>
@@ -259,7 +256,6 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
 
   it('cumulative returns never exceed the original COGS: 3 pcs @ COGS 10000 → 3333 / 3333 / 3334', async () => {
     const t = await setupInventoryTenant('vr-rem')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '3', 10000)
     const line = idGen.newId()
     await withTenant(t.tenantId, (tx) =>
@@ -316,7 +312,6 @@ describe('void & return stock (BR-HPP-007, BR-STK-007)', () => {
 
   it('gives remaining COGS plus original unit cost when a manually accepted return exceeds sold qty (BR-RTR-012)', async () => {
     const t = await setupInventoryTenant('vr-excess')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '3', 10000)
     const line = idGen.newId()
     await withTenant(t.tenantId, (tx) =>

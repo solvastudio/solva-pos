@@ -139,15 +139,6 @@ export async function masterUpdate(tenantId: string, sqlText: string, params: un
   })
 }
 
-/** Enables outlet stock (BR-STK-004) at a given time. */
-export async function enableOutletInventory(tenantId: string, outletId: string, at: string): Promise<void> {
-  await masterUpdate(tenantId, "UPDATE outlet SET inventory_enabled_at = $3, version = $4 WHERE tenant_id = $1 AND id = $2", [tenantId, outletId, at])
-}
-
-export async function disableOutletInventory(tenantId: string, outletId: string): Promise<void> {
-  await masterUpdate(tenantId, "UPDATE outlet SET inventory_enabled_at = NULL, version = $3 WHERE tenant_id = $1 AND id = $2", [tenantId, outletId])
-}
-
 /** Changes the product flags of a SKU (track_stock / product_type); the product is a class M master. */
 export async function setSkuProductFlags(
   tenantId: string,

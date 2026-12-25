@@ -1984,12 +1984,6 @@
         "priceInvalid": "Price must be a whole number without dots or commas.",
         "freeInvalid": "The free column must be ya, tidak, or blank."
       },
-      "activateAction": "Enable outlet stock",
-      "activateTitle": "Enable stock tracking",
-      "activateDescription": "Outlet stock tracking cannot be turned off again in the MVP. Opening balances are recorded through goods receipt or stocktake.",
-      "activateConfirm": "Enable",
-      "activated": "Stock tracking enabled",
-      "activateFailed": "Could not enable stock tracking",
       "chooseOutlet": "Choose outlet",
       "otherOutlet": "Other outlet",
       "allOutlets": "All outlets",
@@ -2167,7 +2161,6 @@
       "scanNotInStocktake": "This item is not in this stocktake.",
       "lineUnit": "Unit: {{uom}}",
       "actionFailed": "Action failed. Check the data and try again.",
-      "trackingNotEnabled": "Stock tracking is not enabled for this outlet yet. Enable it on the Stock page first.",
       "openStocktake": "Open stocktake",
       "openDraft": "Open draft",
       "status": {

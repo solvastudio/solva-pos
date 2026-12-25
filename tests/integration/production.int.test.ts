@@ -24,13 +24,12 @@ import { parseQty } from '~/lib/kernel'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { newTestId } from './helpers/fnb'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 
 /** V-90: flour Rp12/g, sugar Rp15/g, butter Rp90/g, and 2 pcs of dough worth Rp5.000 already on hand. */
 async function setupBakery(prefix: string) {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
   const extra = await masterTx(t.tenantId, async (c, v) => {
     const { category_id } = (
       await c.query<{ category_id: string }>(

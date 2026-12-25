@@ -5,7 +5,6 @@ import {
   createStocktake,
   deleteProductionBom,
   deleteSupplier,
-  enableOutletTracking,
   fillCost,
   importCostFillCsv,
   postGr,
@@ -59,7 +58,6 @@ import {
   idSchema,
   menuWasteSchema,
   openingBalanceSchema,
-  outletIdSchema,
   productionBomSchema,
   productionDraftSchema,
   stocktakeCountsSchema,
@@ -148,13 +146,6 @@ export const postStocktakeFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
   .handler(async ({ data, context }): Promise<MutationActionResult<{ docNo: string }>> =>
     runValidatedAction(() => postStocktake(context.auth, data.id)),
-  )
-
-export const enableOutletTrackingFn = createServerFn({ method: 'POST' })
-  .validator((raw: unknown) => outletIdSchema.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('inventory.manage')])
-  .handler(async ({ data, context }): Promise<MutationActionResult<{ enabledAt: string }>> =>
-    runValidatedAction(() => enableOutletTracking(context.auth, data.outletId)),
   )
 
 export const saveSupplierFn = createServerFn({ method: 'POST' })

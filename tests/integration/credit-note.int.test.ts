@@ -23,7 +23,6 @@ import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
-import { enableOutletInventory } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 import { uniqueSlug } from './helpers/tenants'
 
@@ -1228,7 +1227,6 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
 
   it('V-52: KEMBALI_STOK return on MENU_FNB sale_line skips stock movement even after product changes to RETAIL', async () => {
     const env = await setupCnEnv(uniqueSlug('cn-v52'))
-    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
 
     const shiftId = idGen.newId()
     const saleId = idGen.newId()
@@ -1775,7 +1773,6 @@ describe('FinalizeCreditNote command integration (V-18, V-23, NK series, FOR UPD
 
   it('manually accepts RETURN_ORIGINAL_VOID as money-only without RETURN_IN or cost_returned (BR-RTR-012)', async () => {
     const env = await setupCnEnv(uniqueSlug('cn-man-void'))
-    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
     const shiftId = idGen.newId()
     const saleId = idGen.newId()
     const saleLineId = idGen.newId()

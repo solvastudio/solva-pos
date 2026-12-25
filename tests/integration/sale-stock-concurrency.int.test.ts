@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { createIdGenerator, normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { applyMovements, applySaleStock, type SaleStockLine } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -62,7 +62,6 @@ describe('sale stock concurrency (AD-22, BR-STK-001)', () => {
 
   it('20 parallel FinalizeSale on one SKU: bal_seq 1..n with no gaps and Σ COGS + final balance = opening value', async () => {
     const t = await setupInventoryTenant('sc-20')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '100', 800000)
 
     const results = await Promise.all(Array.from({ length: 20 }, () => sellLines(t, [line(t.skuA, 1, '1')])))
@@ -82,7 +81,6 @@ describe('sale stock concurrency (AD-22, BR-STK-001)', () => {
 
   it('two FinalizeSale calls with opposite SKU order do not deadlock', async () => {
     const t = await setupInventoryTenant('sc-dl')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '10', 100000)
     await receive(t, t.skuB, '10', 100000)
 
@@ -95,7 +93,6 @@ describe('sale stock concurrency (AD-22, BR-STK-001)', () => {
 
   it('lock_timeout 5 s: a sale waiting for a balance lock fails with 55P03 without writing a movement', async () => {
     const t = await setupInventoryTenant('sc-lock')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await receive(t, t.skuA, '10', 100000)
     const before = await withTenant(t.tenantId, async (tx) => {
       const r = await tx.execute<{ n: string }>(sql`SELECT count(*)::text AS n FROM stock_movement WHERE tenant_id = ${t.tenantId}`)

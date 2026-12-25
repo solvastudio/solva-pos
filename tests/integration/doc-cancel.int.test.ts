@@ -10,7 +10,7 @@ import {
   saveGraDraft,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 async function expectDbError(p: Promise<unknown>, pattern: RegExp): Promise<void> {
   try {
@@ -30,7 +30,6 @@ describe('generic draft cancellation (BR-STK-045)', () => {
 
   it('cancels a GR draft, trims reason, audits gr.canceled, enforces reason length, status, permissions, stocktake unblock, and DB check', async () => {
     const t = await setupInventoryTenant('doc-cancel')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     const grDraft = await saveGrDraft(t.actor, {

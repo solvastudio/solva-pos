@@ -17,7 +17,6 @@ import { outletBusinessDateNow } from './gr-context.repo'
 import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { productionBomItem, productionOrder, productionOrderLine } from './schema'
 import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { lineSkuMatch, searchPattern, type PagedRows } from './stock-doc-list'
@@ -172,8 +171,6 @@ export async function saveProductionDraft(
 ): Promise<{ id: string; docNo: string }> {
   return withTenant(actor.tenantId, async (tx) => {
     requireActorPermission(actor, 'inventory.manage', { outletId: input.outletId })
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, input.outletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const norm = await normalizeProductionInput(tx, actor.tenantId, input)
     const nowIso = new Date().toISOString()
@@ -288,8 +285,6 @@ async function postProductionCore(
   }
   if (header.status !== 'DRAFT') fail('admin.stock.err.productionNotDraft')
 
-  const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, header.outlet_id)
-  if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
   if (storedLines.length === 0) fail('admin.stock.err.emptyDocNotPostable')
 
   const allSkuIds = [header.output_sku_id, ...storedLines.map((l) => l.skuId)]

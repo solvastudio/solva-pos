@@ -8,7 +8,7 @@ import {
   saveTransferDraft,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 async function expectDbError(p: Promise<unknown>, pattern: RegExp): Promise<void> {
   try {
@@ -28,7 +28,6 @@ describe('inventory cancel guards (BR-STK-045)', () => {
 
   it('locks CANCELED GR and its lines, rejects >200 char reason, and locks CANCELED transfer/GRA', async () => {
     const t = await setupInventoryTenant('cancel-guards')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     const grDraft = await saveGrDraft(t.actor, {

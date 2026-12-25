@@ -5,7 +5,7 @@ import { setFeatureFlag } from '~/modules/identity/public'
 import { applyMovements, postGr, saveGrDraft, saveSupplier } from '~/modules/inventory/public'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
-import { addSkuUom, enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { addSkuUom, setupInventoryTenant } from './helpers/inventory'
 
 describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
   beforeEach(() => {
@@ -20,7 +20,6 @@ describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
 
   it('V-57: warns on price deviation against last GR and outlet average per threshold, flag state, and permission', async () => {
     const t = await setupInventoryTenant('gr-v57')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
     const supId = (await saveSupplier(t.actor, { name: 'PKP V57', isPkp: true })).id
 
@@ -123,7 +122,6 @@ describe('GR price deviation warning (V-57, BR-STK-038, FR-INV-021)', () => {
 
   it('flags outlet average comparisons with priceVsAvgEstimate when balance cost is estimated', async () => {
     const t = await setupInventoryTenant('gr-est-warn')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await setFeatureFlag(t.actor, {
       key: 'inventory.gr_price_warning',
       enabled: true,

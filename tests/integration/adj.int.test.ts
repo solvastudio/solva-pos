@@ -17,7 +17,7 @@ import {
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { setupFnbTenant } from './helpers/fnb'
-import { catalogNames, enableOutletInventory, masterUpdate, setupInventoryTenant } from './helpers/inventory'
+import { catalogNames, masterUpdate, setupInventoryTenant } from './helpers/inventory'
 
 async function seedStockViaGr(
   actor: Parameters<typeof saveGrDraft>[0],
@@ -63,7 +63,6 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
 
   it('V-63 part 1, DITEMUKAN, preview, and stock card docNo', async () => {
     const t = await setupInventoryTenant('adj-v63-1')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await seedStockViaGr(t.actor, t.outletA, t.skuA, t.pcsUomId, '60', 66000)
 
     const draft = await saveAdjDraft(t.actor, {
@@ -150,7 +149,6 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
 
   it('V-63 part 2: expands menu waste recipe, rolls back whole document on insufficientStock, and rejects changed recipes', async () => {
     const f = await setupFnbTenant('adj-v63-menu')
-    await enableOutletInventory(f.tenantId, f.outletA, '2026-11-01T00:00:00.000Z')
 
     // Second tracked ingredient ("sugar")
     const sugarProd = await createProduct(f.catalogActor, {
@@ -254,7 +252,6 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
 
   it('validates LAINNYA mixed directions, mismatches, RETAIL restriction, stocktake block, permissions, view_cost, and DB immutability', async () => {
     const t = await setupInventoryTenant('adj-guards')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await seedStockViaGr(t.actor, t.outletA, t.skuA, t.pcsUomId, '10', 10000)
 
     // LAINNYA supports both IN and OUT

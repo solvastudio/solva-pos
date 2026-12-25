@@ -4,7 +4,7 @@ import { formatInvoiceNo, parseQty, toMoney } from '~/lib/kernel'
 import { saveRecipe } from '~/modules/catalog/public'
 import { createTable } from '~/modules/fnb/public'
 import type { BillEventEnvelopeV1, BillEventEnvelopeV2 } from '~/modules/fnb/shared'
-import { applyMovements, enableOutletTracking } from '~/modules/inventory/public'
+import { applyMovements } from '~/modules/inventory/public'
 import { processPush } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
@@ -62,7 +62,6 @@ describe('integration: fnb BILL_SPLIT, BILL_MERGED, STOCK_BASIS, and parent clos
   it('executes EQUAL split, finalizes all children with once-per-parent STOCK_BASIS stock deduction, closes parent CLOSED_BY_SPLIT, and skips BILL_GANDA_MEJA for split siblings', async () => {
     const f = await setupFnbTenant('split-eq')
 
-    await enableOutletTracking(f.actor, f.outletA)
     const trackedMenu = await masterTx(f.tenantId, async (c, v) => {
       const pId = (
         await c.query<{ id: string }>(
