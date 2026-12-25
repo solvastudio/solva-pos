@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { CsvImportButtons } from '~/components/admin/CsvImportButtons'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { TenantLink } from '~/components/layout/TenantLink'
 import {
@@ -95,7 +96,6 @@ export function OpeningBalanceForm() {
   const [pick, setPick] = useState<{ replaceKey: string | null } | null>(null)
   const [preview, setPreview] = useState<OpeningPreview | null>(null)
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const fileRef = useRef<HTMLInputElement>(null)
   const [csvErrors, setCsvErrors] = useState<readonly CsvRowError[]>([])
 
   const filled = lines.filter((l) => l.skuId !== '')
@@ -241,42 +241,16 @@ export function OpeningBalanceForm() {
         </Field>
 
         {/* The top margin equals the field label height, so the buttons line up with the select. */}
-        <div className="mt-6.5 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            onClick={() =>
+        <div className="mt-6.5">
+          <CsvImportButtons
+            onTemplate={() =>
               downloadReportCsvFile(
                 toCsv([], ['sku', 'satuan', 'stok_fisik', 'harga_modal', 'gratis']),
                 'solva-saldo-awal.csv',
               )
             }
-          >
-            {t('admin.stock.csv.template')}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            loading={importMut.isPending}
-            onClick={() => fileRef.current?.click()}
-          >
-            {t('admin.stock.csv.import')}
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".csv,text/csv"
-            aria-label={t('admin.stock.csv.import')}
-            className="sr-only"
-            tabIndex={-1}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) importMut.mutate(file)
-              // Allows picking the same file again after fixing it.
-              e.target.value = ''
-            }}
+            onFile={(file) => importMut.mutate(file)}
+            importing={importMut.isPending}
           />
         </div>
       </div>
