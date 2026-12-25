@@ -1958,7 +1958,7 @@
         "priceHint": "Kosongkan jika belum tahu. Bisa diisi nanti di <attention>Perlu Perhatian</attention>.",
         "item": "Barang",
         "isFree": "Gratis",
-        "addLine": "Tambah barang",
+        "addLine": "Tambah baris",
         "removeLine": "Hapus baris",
         "check": "Periksa",
         "save": "Simpan saldo awal",
@@ -1974,7 +1974,7 @@
         "saved": "Saldo awal disimpan ({{docNo}})."
       },
       "csv": {
-        "template": "Unduh templat",
+        "template": "Unduh templat CSV",
         "import": "Impor CSV",
         "rowError": "Baris {{row}}: {{message}}",
         "fileInvalid": "File CSV tidak bisa dibaca: {{detail}}",

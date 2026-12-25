@@ -1958,7 +1958,7 @@
         "priceHint": "Leave blank if unknown. You can fill it in later in <attention>Needs Attention</attention>.",
         "item": "Item",
         "isFree": "Free",
-        "addLine": "Add item",
+        "addLine": "Add line",
         "removeLine": "Remove line",
         "check": "Check",
         "save": "Save opening balance",
@@ -1974,7 +1974,7 @@
         "saved": "Opening balance saved ({{docNo}})."
       },
       "csv": {
-        "template": "Download template",
+        "template": "Download template CSV",
         "import": "Import CSV",
         "rowError": "Row {{row}}: {{message}}",
         "fileInvalid": "The CSV file cannot be read: {{detail}}",

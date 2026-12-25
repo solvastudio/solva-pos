@@ -2273,14 +2273,14 @@ Rute `/admin/stock/opening`, izin `inventory.cost_adjust`.
 
 ```
 Saldo awal
-Outlet [OUT01 v]                                   [Unduh templat] [Impor CSV]
+Outlet [OUT01 v]                               [Unduh templat CSV] [Impor CSV]
 (!) 1 perangkat belum sinkron: Tablet-2 (3 antrean). Angka stok bisa belum lengkap.
 +-----------------------------------------------------------------------------+
 | Barang [Sabun v]  Satuan [pcs v]  Stok fisik saat ini [80]                  |
 | Harga modal per satuan [7000]  [ ] Gratis                          [hapus]  |
 | Stok akan menjadi 80 pcs (sudah tercatat 50, ditambah 30)                   |
 +-----------------------------------------------------------------------------+
-[+ Tambah barang]                                      [Periksa] [Simpan saldo awal]
+[+ Tambah baris] [+ Tambah barang]                     [Periksa] [Simpan saldo awal]
 ```
 
 - Harga boleh kosong; teks bantu: "Kosongkan jika belum tahu. Bisa diisi nanti di Perlu Perhatian."

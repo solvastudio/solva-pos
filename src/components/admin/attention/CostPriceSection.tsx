@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatBrowserDateTime } from '~/components/admin/audit/audit-time'
+import { CsvImportButtons } from '~/components/admin/CsvImportButtons'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { unwrapAction, useStockErrorToast, useStockInvalidate } from '~/components/admin/stock/stock-shared'
@@ -25,7 +26,6 @@ export function CostPriceSection() {
   const toast = useToast()
   const showStockError = useStockErrorToast()
   const invalidate = useStockInvalidate()
-  const fileRef = useRef<HTMLInputElement>(null)
   const [target, setTarget] = useState<CostPriceTarget | null>(null)
   const [csvErrors, setCsvErrors] = useState<readonly CsvRowError[]>([])
 
@@ -121,27 +121,11 @@ export function CostPriceSection() {
     <div className="flex flex-col gap-6">
       <p className="text-body-sm text-ink-soft">{t('admin.attention.costs.intro')}</p>
 
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" size="md" onClick={downloadTemplate}>
-          {t('admin.stock.csv.template')}
-        </Button>
-        <Button variant="secondary" size="md" loading={importMut.isPending} onClick={() => fileRef.current?.click()}>
-          {t('admin.stock.csv.import')}
-        </Button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".csv,text/csv"
-          aria-label={t('admin.stock.csv.import')}
-          className="sr-only"
-          tabIndex={-1}
-          onChange={(e) => {
-            const file = e.target.files?.[0]
-            if (file) importMut.mutate(file)
-            e.target.value = ''
-          }}
-        />
-      </div>
+      <CsvImportButtons
+        onTemplate={downloadTemplate}
+        onFile={(file) => importMut.mutate(file)}
+        importing={importMut.isPending}
+      />
       {csvErrors.map((e) => (
         <FieldError key={`${e.row}-${e.key}`}>
           {t('admin.stock.csv.rowError', { row: e.row, message: translate(e.key) })}
