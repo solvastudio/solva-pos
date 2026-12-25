@@ -10,7 +10,7 @@ import {
 } from '~/modules/inventory/public'
 import { assertNoOpenStocktake } from '~/modules/inventory/server/stocktake-guard'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 afterAll(async () => {
   await closePools()
@@ -19,8 +19,6 @@ afterAll(async () => {
 describe('inventory open stocktake block (BR-STK-043 / V-64)', () => {
   it('V-64: blocks GR post and transfer send for SKUs in a DRAFT stocktake, allows other SKUs, and unblocks after cancel', async () => {
     const t = await setupInventoryTenant('opn-block')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const stocktake = await createStocktake(t.actor, {
@@ -65,7 +63,6 @@ describe('inventory open stocktake block (BR-STK-043 / V-64)', () => {
 
   it('serialises stocktake creation behind a document that already passed the guard', async () => {
     const t = await setupInventoryTenant('opn-lock')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
 
     let release!: () => void
     const gate = new Promise<void>((r) => (release = r))

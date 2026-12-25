@@ -24,7 +24,6 @@ import { outletBusinessDateNow } from './gr-context.repo'
 import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { goodsReceipt as grTable, goodsReceiptLine as grLineTable } from './schema'
 import { loadSkuLabels, previewInRollback } from './stock-doc-common'
 import { resolveStockMinus } from './stock-flags.service'
@@ -200,17 +199,10 @@ function authorize(actor: IdentityAuthActor, outletId: string): void {
   assertOutletInScope(scopeOf(actor), outletId)
 }
 
-async function assertTrackingEnabled(tx: TenantTx, tenantId: string, outletId: string): Promise<void> {
-  if (!(await loadInventoryEnabledAt(tx, tenantId, outletId))) {
-    throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
-  }
-}
-
 /** What posting would do. Writes nothing. */
 export async function previewOpeningBalance(actor: IdentityAuthActor, input: OpeningInput): Promise<OpeningPreview> {
   authorize(actor, input.outletId)
   return previewInRollback<OpeningPreview>(actor.tenantId, async (tx) => {
-    await assertTrackingEnabled(tx, actor.tenantId, input.outletId)
     const plan = await planLines(tx, actor.tenantId, input.outletId, input.lines)
     return {
       lines: plan.map(({ baseUomId: _baseUomId, ...line }) => line),
@@ -224,7 +216,6 @@ export async function postOpeningBalance(actor: IdentityAuthActor, input: Openin
   authorize(actor, input.outletId)
   const { tenantId } = actor
   return withTenant(tenantId, async (tx) => {
-    await assertTrackingEnabled(tx, tenantId, input.outletId)
     const skuIds = input.lines.map((l) => l.skuId)
     await assertNoOpenStocktake(tx, tenantId, input.outletId, skuIds)
     // Number first, balances second: posting a goods receipt locks in this order, the reverse deadlocks.

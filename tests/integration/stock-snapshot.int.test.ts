@@ -8,7 +8,7 @@ import { handlePull, type PullRequestMeta } from '~/modules/sync/server/pull.ser
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 import { applyMovements } from '~/modules/inventory/public'
 
 const idGen = createIdGenerator({
@@ -33,7 +33,6 @@ describe('stock snapshot to the POS through pull (BR-STK-005, FR-INV-003)', () =
     composeServer()
 
     const t = await setupInventoryTenant('snap')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await withTenant(t.tenantId, (tx) =>
       applyMovements(tx, { tenantId: t.tenantId, processedAt: '2026-11-20T09:00:00.000Z' }, [
         {

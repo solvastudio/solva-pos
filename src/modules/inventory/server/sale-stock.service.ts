@@ -11,7 +11,6 @@ import { listUntrackedSkuIds } from './sku-options.service'
 import {
   findAllSaleMovements,
   findSaleMovementIds,
-  loadInventoryEnabledAt,
   readOutletStockRows,
   type SaleOriginMovementRow,
 } from './sale-stock.repo'
@@ -69,11 +68,6 @@ function noStock(lines: readonly SaleStockLine[]): SaleStockResult {
  * for tracked `MENU_FNB` lines, returning `cost_snapshot` per line (BR-HPP-004/006, BR-RCP-003..006).
  */
 export async function applySaleStock(tx: TenantTx, input: SaleStockInput): Promise<SaleStockResult> {
-  const enabledAt = await loadInventoryEnabledAt(tx, input.tenantId, input.outletId)
-  if (!enabledAt || Date.parse(input.processedAt) < Date.parse(enabledAt)) {
-    return noStock(input.lines)
-  }
-
   const itemLines = input.lines.filter(
     (l) => (l.lineKind === 'ITEM' || l.lineKind === 'STOCK_BASIS') && l.skuId,
   )

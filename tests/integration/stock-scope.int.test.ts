@@ -21,7 +21,6 @@ import {
 import { closePools } from '~/server/db'
 import {
   catalogNames,
-  enableOutletInventory,
   masterUpdate,
   setupInventoryTenant,
   type InventoryTenant,
@@ -58,8 +57,6 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
 
   it('filters GR, transfer and stocktake lists to the actor outlets and rejects out-of-scope details', async () => {
     const t = await setupInventoryTenant('stock-scope')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const grDraft = await saveGrDraft(t.actor, {
@@ -147,8 +144,6 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
 
   it('limits the R-02 stock report to the actor outlets, with or without an outlet filter', async () => {
     const t = await setupInventoryTenant('r02-scope')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
     const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     for (const outletId of [t.outletA, t.outletB]) {
       const draft = await saveGrDraft(t.actor, {
@@ -184,8 +179,6 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
 
   it('offers every active outlet as a transfer destination to inventory.manage holders, whatever their scope', async () => {
     const t = await setupInventoryTenant('xfer-dest')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     const managerA = scopedActor(t, ['inventory.manage'], [t.outletA])
     const reportOnly = scopedActor(t, ['report.view'], [t.outletA])

@@ -14,7 +14,7 @@ import {
   saveGraDraft,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -36,7 +36,6 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
 
   it('lists V-58 movements + COGS adjustment row with document numbers and hides cost without view_cost', async () => {
     const t = await setupInventoryTenant('sc-v58')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supplierId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
 
     const d1 = await saveGrDraft(t.actor, {
@@ -117,7 +116,6 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
 
   it('paginates at 100 rows per page', async () => {
     const t = await setupInventoryTenant('sc-page')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const today = todayIso()
     const now = new Date().toISOString()
 
@@ -152,7 +150,6 @@ describe('Stock card (FR-INV-018, FR-INV-019)', () => {
 
   it('uses the last 7 business days of the outlet when no range is given', async () => {
     const t = await setupInventoryTenant('sc-default-range')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supplierId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,

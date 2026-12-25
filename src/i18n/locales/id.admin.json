@@ -1984,12 +1984,6 @@
         "priceInvalid": "Harga harus angka bulat tanpa titik atau koma.",
         "freeInvalid": "Kolom gratis diisi ya, tidak, atau dikosongkan."
       },
-      "activateAction": "Aktifkan stok outlet",
-      "activateTitle": "Aktifkan pelacakan stok",
-      "activateDescription": "Pelacakan stok outlet tidak dapat dinonaktifkan kembali di MVP. Saldo awal dicatat lewat penerimaan barang atau opname.",
-      "activateConfirm": "Aktifkan",
-      "activated": "Pelacakan stok diaktifkan",
-      "activateFailed": "Gagal mengaktifkan pelacakan stok",
       "chooseOutlet": "Pilih outlet",
       "otherOutlet": "Outlet lain",
       "allOutlets": "Semua outlet",
@@ -2167,7 +2161,6 @@
       "scanNotInStocktake": "Barang ini tidak ada di dokumen opname ini.",
       "lineUnit": "Satuan: {{uom}}",
       "actionFailed": "Aksi gagal. Periksa data lalu coba lagi.",
-      "trackingNotEnabled": "Pelacakan stok outlet ini belum diaktifkan. Aktifkan dulu di halaman Stok.",
       "openStocktake": "Buka opname",
       "openDraft": "Buka draft",
       "status": {

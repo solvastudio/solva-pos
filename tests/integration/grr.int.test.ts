@@ -21,7 +21,7 @@ import {
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { catalogNames, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { catalogNames, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -52,7 +52,6 @@ async function setupPkpOutlet(t: InventoryTenant, code = 'OUT09'): Promise<strin
     dayCutoffTime: '00:00',
     priceTaxMode: 'EXCLUSIVE',
   })
-  await enableOutletInventory(t.tenantId, outlet.id, '2026-11-01T00:00:00.000Z')
   return outlet.id
 }
 
@@ -215,7 +214,6 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
     })
     expect(zeroDraft.ppnAmount).toBe(0)
 
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const nonPkpGr = await postGrAt(t, t.outletA, {
       supplierId: pkpSup.id,
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
@@ -230,7 +228,6 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
 
   it('rejects return exceeding GR line remaining qty and insufficient outlet stock', async () => {
     const t = await setupInventoryTenant('grr-limits')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrAt(t, t.outletA, {
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }],
     })
@@ -255,7 +252,6 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
 
   it('clamps stock value to zero and records negative cogs_adjustment on average-cost mismatch (BR-HPP-011)', async () => {
     const t = await setupInventoryTenant('grr-clamp')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const grA = await postGrAt(t, t.outletA, {
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }],
     })
@@ -286,7 +282,6 @@ describe('purchase return (GRR / BR-STK-041 / BR-HPP-011..012)', () => {
 
   it('enforces open stocktake block, permissions, view_cost masking, and DB immutability', async () => {
     const t = await setupInventoryTenant('grr-guards')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrAt(t, t.outletA, {
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }],
     })

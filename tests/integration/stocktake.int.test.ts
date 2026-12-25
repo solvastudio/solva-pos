@@ -7,7 +7,6 @@ import {
   applySaleStock,
   cancelStocktake,
   createStocktake,
-  enableOutletTracking,
   postStocktake,
   previewStocktake,
   saveStocktakeCounts,
@@ -55,7 +54,6 @@ async function seed(t: InventoryTenant, skuId: string, qty: string, value: numbe
   )
 }
 
-/** Sales must be processed AFTER `inventory_enabled_at` (set with the real clock by activation). */
 async function sell(t: InventoryTenant, skuId: string, qty: string) {
   const nowIso = new Date().toISOString()
   await withTenant(t.tenantId, (tx) =>
@@ -88,7 +86,6 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
 
   it('V-16 (delta −3 and +5 from 80/656.667): 77/632.042 and 85/697.709', async () => {
     const t1 = await setupInventoryTenant('opn-minus')
-    await enableOutletTracking(t1.actor, t1.outletA)
     await seed(t1, t1.skuA, '80', 656667)
     const s1 = await createStocktake(t1.actor, { outletId: t1.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t1.skuA] })
     const [l1] = await countLines(t1, s1.id)
@@ -99,7 +96,6 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
     expect(await bal(t1, t1.skuA)).toEqual({ qty: '77', value: 632042 })
 
     const t2 = await setupInventoryTenant('opn-plus')
-    await enableOutletTracking(t2.actor, t2.outletA)
     await seed(t2, t2.skuA, '80', 656667)
     const s2 = await createStocktake(t2.actor, { outletId: t2.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t2.skuA] })
     const [l2] = await countLines(t2, s2.id)
@@ -111,7 +107,6 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
 
   it('V-16 (physical 0 from balance −2/−16.000 → value 0, movement +16.000; physical 5 → 5/40.000)', async () => {
     const tenant = await setupInventoryTenant('opn-neg')
-    await enableOutletTracking(tenant.actor, tenant.outletA)
     await seed(tenant, tenant.skuA, '3', 24000)
     await sell(tenant, tenant.skuA, '5')
     expect(await bal(tenant, tenant.skuA)).toEqual({ qty: '-2', value: -16000 })
@@ -124,7 +119,6 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
     expect(await bal(tenant, tenant.skuA)).toEqual({ qty: '0', value: 0 })
 
     const t2 = await setupInventoryTenant('opn-neg5')
-    await enableOutletTracking(t2.actor, t2.outletA)
     await seed(t2, t2.skuA, '3', 24000)
     await sell(t2, t2.skuA, '5')
     const s2 = await createStocktake(t2.actor, { outletId: t2.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t2.skuA] })
@@ -136,7 +130,6 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
 
   it('BR-STK-031: snapshot 80, count 77, sale of 5 after the snapshot → posting balance 75 → 72 (sale not lost)', async () => {
     const t = await setupInventoryTenant('opn-br31')
-    await enableOutletTracking(t.actor, t.outletA)
     await seed(t, t.skuA, '80', 656667)
     const s = await createStocktake(t.actor, { outletId: t.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t.skuA] })
     await sell(t, t.skuA, '5')
@@ -149,39 +142,17 @@ describe('stocktake (FR-INV-007, FLOW-13, BR-STK-030..032, V-16)', () => {
 
   it('a draft can be canceled; posting after cancel is rejected; incomplete counts are rejected', async () => {
     const t = await setupInventoryTenant('opn-cancel')
-    await enableOutletTracking(t.actor, t.outletA)
     await seed(t, t.skuA, '10', 10000)
     const s = await createStocktake(t.actor, { outletId: t.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t.skuA] })
     await expect(postStocktake(t.actor, s.id)).rejects.toThrow(/allLinesCounted/)
     await cancelStocktake(t.actor, s.id, 'batal uji coba')
     await expect(postStocktake(t.actor, s.id)).rejects.toThrow(/stocktakeClosed/)
   })
-
-  it('stocktake without stock activation is rejected', async () => {
-    const t = await setupInventoryTenant('opn-noact')
-    await expect(
-      createStocktake(t.actor, { outletId: t.outletA, businessDate: '2026-11-20', scope: 'SELECTED', skuIds: [t.skuA] }),
-    ).rejects.toThrow(/trackingNotEnabled/)
-  })
 })
 
-describe('stock tracking activation (BR-STK-004)', () => {
-  it('enableOutletTracking is idempotent and bumps the master version', async () => {
-    const t = await setupInventoryTenant('act')
-    const first = await enableOutletTracking(t.actor, t.outletA)
-    const second = await enableOutletTracking(t.actor, t.outletA)
-    expect(second.enabledAt).toBe(first.enabledAt)
-    const v = await withTenant(t.tenantId, async (tx) => {
-      const r = await tx.execute<{ inventory_enabled_at: string | null }>(sql`
-        SELECT inventory_enabled_at::text AS inventory_enabled_at FROM outlet WHERE tenant_id = ${t.tenantId} AND id = ${t.outletA}`)
-      return r.rows[0]!.inventory_enabled_at
-    })
-    expect(v).not.toBeNull()
-  })
-
+describe('stocktake on legacy balances', () => {
   it('allows stocktake on MENU_FNB SKUs so legacy balances can be zeroed (BR-CAT-045)', async () => {
     const t = await setupInventoryTenant('opn-menu')
-    await enableOutletTracking(t.actor, t.outletA)
     await seed(t, t.skuA, '4', 20000)
 
     await masterTx(t.tenantId, async (c, v) => {

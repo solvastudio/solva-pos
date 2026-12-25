@@ -25,7 +25,6 @@ import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
 import { SALES_CALC_VECTORS } from '../../src/lib/sales-calc/sales-calc.vectors'
 import { appClient, withClient } from './helpers/db'
-import { enableOutletInventory } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 import { uniqueSlug } from './helpers/tenants'
 
@@ -428,7 +427,8 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
       )
       expect(res.results[0]!.outcome).toBe('ACK')
       const ack = res.results[0] as { outcome: 'ACK'; result: Record<string, unknown> }
-      expect(ack.result.flags).toEqual([])
+      // Stock is always tracked and nothing was received, so the sale drives it negative.
+      expect(ack.result.flags).toEqual(['STOK_MINUS'])
 
       if (t.label === 'V-04') {
         v04Cmd = cmd
@@ -559,6 +559,7 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
       'HARGA_STALE',
       'ITEM_NONAKTIF',
       'ITEM_TIDAK_TERSEDIA',
+      'STOK_MINUS',
       'TARIF_BERBEDA',
     ])
 
@@ -846,7 +847,6 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
 
   it('V-50: v2 FinalizeSale uses RETAIL snapshot for stock even after product changes to MENU_FNB', async () => {
     const env = await setupSaleEnv(uniqueSlug('fs-v50'))
-    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
 
     // Change sku-kopi product in DB to MENU_FNB before pushing the offline v2 sale.
     await masterTx(env.tenantId, async (c, v) => {
@@ -905,7 +905,6 @@ describe('FinalizeSale handler integration (V-04..V-30, idempotency, flags, auth
 
   it('V-54: legacy v1 FinalizeSale derives MENU_FNB snapshot from current catalog product_type', async () => {
     const env = await setupSaleEnv(uniqueSlug('fs-v54'))
-    await enableOutletInventory(env.tenantId, env.outlet.id, '2026-11-01T00:00:00.000Z')
 
     await masterTx(env.tenantId, async (c, v) => {
       await c.query(`UPDATE product SET product_type = 'MENU_FNB', track_stock = false, version = $2 WHERE id = $1`, [

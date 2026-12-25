@@ -5,7 +5,6 @@ import {
   getTenantAuthMetadataBySlug,
   redeemInvite,
 } from '../../src/modules/identity/public'
-import { enableOutletTracking } from '../../src/modules/inventory/public'
 import { loginAdminUi } from './helpers/admin'
 import { createF3Tenant, F3_OWNER_PASSWORD, F3_STAFF_PASSWORD } from './helpers/seed-f3'
 
@@ -15,7 +14,6 @@ test.describe('Admin URL state, typed navigation, and stock document routes', ()
   }) => {
     test.setTimeout(120_000)
     const t = await createF3Tenant('nav-stk')
-    await enableOutletTracking(t.ownerActor, t.outletId)
     const ownerEmail = `owner-${t.slug}@example.test`
 
     // Create a staff member with inventory.manage ONLY (no supplier.manage) to verify supplierManageGuard.

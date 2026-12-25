@@ -24,7 +24,6 @@ import { applyMovements, balanceKeyOf, lockStockBalances, type MovementIntent } 
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { listUntrackedSkuIds } from './sku-options.service'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { stockAdjustment as adjTable, stockAdjustmentLine as adjLineTable } from './schema'
 import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
 import { resolveStockMinus } from './stock-flags.service'
@@ -359,8 +358,6 @@ export async function saveAdjDraft(
 ): Promise<{ id: string; docNo: string }> {
   return withTenant(actor.tenantId, async (tx) => {
     requireActorPermission(actor, 'inventory.stock_adjust', { outletId: input.outletId })
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, input.outletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const lines = await normalizeAdjLines(tx, actor.tenantId, input.reason, input.lines)
     const productionOrderId = await assertProductionLink(tx, actor.tenantId, input, lines)
@@ -467,8 +464,6 @@ async function postAdjCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     }
   }
 
-  const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, header.outlet_id)
-  if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
   if (storedLines.length === 0) fail('admin.stock.err.emptyDocNotPostable')
 
   const uniqueSkuIds = [...new Set(storedLines.map((l) => l.skuId))]

@@ -10,7 +10,6 @@ import { cancelStockDocDraft } from './doc-cancel.service'
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { draftDocNo, nextDocNo } from './doc-no'
 import { stocktake as stocktakeTable, stocktakeLine as stocktakeLineTable } from './schema'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { applyAdjustment, emptyBalance, type StockBalance } from '../domain/costing'
 import { resolveStockMinus } from './stock-flags.service'
 import { lockOutletForStocktake } from './stocktake-guard'
@@ -87,8 +86,6 @@ export async function createStocktake(actor: IdentityAuthActor, input: Stocktake
     throw new AppError('VALIDATION_FAILED', 'admin.stock.err.pickOneSku')
   }
   return withTenant(actor.tenantId, async (tx) => {
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, input.outletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     // Waits for in-flight guarded documents to commit so the snapshot includes them.
     await lockOutletForStocktake(tx, input.outletId, true)
@@ -213,8 +210,6 @@ export async function postStocktake(actor: IdentityAuthActor, id: string): Promi
     const cur = await lockStocktake(tx, actor.tenantId, id)
     requireActorPermission(actor, 'inventory.manage', { outletId: cur.outletId })
     if (cur.status !== 'DRAFT') throw new AppError('VALIDATION_FAILED', 'admin.stock.err.stocktakeClosed')
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, cur.outletId)
-    if (!enabledAt) throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
 
     const lines = await loadStocktakeLines(tx, actor.tenantId, id)
     if (lines.some((l) => l.countedQty === null)) {

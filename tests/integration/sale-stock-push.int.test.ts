@@ -21,7 +21,7 @@ import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -46,7 +46,6 @@ interface PushFixture {
 
 async function fixture(prefix: string): Promise<PushFixture> {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
   await withTenant(t.tenantId, (tx) =>
     applyMovements(tx, { tenantId: t.tenantId, processedAt: '2026-11-20T09:00:00.000Z' }, [
       {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { sql } from 'drizzle-orm'
-import { enableOutletTracking, listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
+import { listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
 import { withTenant } from '../../src/server/db'
 import { pairDeviceViaUi } from './helpers/device'
 import {
@@ -22,7 +22,6 @@ test.describe('F4-K02 late-arriving offline sale', () => {
     test.setTimeout(240_000)
     const t = await createF3Tenant('f4k02')
     // Stock is enabled before the sale (BR-STK-004).
-    await enableOutletTracking(t.ownerActor, t.outletId)
     const kopiSku = t.productIds.kopi.skuId
 
     const code = await pairingCodeFor(t, t.reg1Id)

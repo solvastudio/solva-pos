@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { sql } from 'drizzle-orm'
-import { enableOutletTracking, listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
+import { listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
 import { withTenant } from '../../src/server/db'
 import { loginAdminUi } from './helpers/admin'
 import { F3_OWNER_PASSWORD, createF3Tenant } from './helpers/seed-f3'
@@ -11,7 +11,6 @@ test.describe('F4-K04 R-02 report matches the ledger', () => {
   test('F4-K04 GR 120 pcs @985.000 shown in R-02 (balance 120 / 985.000); Σ ledger value_delta = balance value', async ({ page }) => {
     test.setTimeout(120_000)
     const t = await createF3Tenant('f4r02')
-    await enableOutletTracking(t.ownerActor, t.outletId)
     const kopiSku = t.productIds.kopi.skuId
 
     const supId = (await listSuppliers(t.ownerActor)).find((s) => s.isSystem)!.id

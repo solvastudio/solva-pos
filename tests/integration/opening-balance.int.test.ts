@@ -15,11 +15,10 @@ import {
   type OpeningLineInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { addSkuUom, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { addSkuUom, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 async function setup(prefix: string) {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2020-01-01T00:00:00.000Z')
   return t
 }
 

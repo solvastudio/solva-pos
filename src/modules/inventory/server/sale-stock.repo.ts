@@ -3,16 +3,6 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { uuidList, type TenantTx } from '~/server/db'
 import { stockMovement } from './schema'
 
-/** Outlet stock tracking activation time (BR-STK-004); `null` when not yet enabled. */
-export async function loadInventoryEnabledAt(tx: TenantTx, tenantId: string, outletId: string): Promise<string | null> {
-  const res = await tx.execute<{ enabled: string | null }>(sql`
-    SELECT inventory_enabled_at::text AS enabled
-    FROM outlet
-    WHERE tenant_id = ${tenantId}::uuid AND id = ${outletId}::uuid
-  `)
-  return res.rows[0]?.enabled ?? null
-}
-
 /** Source SALE and RECIPE_CONSUMPTION movements per sale line (used by void and return). */
 export interface SaleOriginMovementRow {
   readonly id: string

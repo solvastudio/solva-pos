@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { sql } from 'drizzle-orm'
-import { enableOutletTracking, listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
+import { listSuppliers, postGr, saveGrDraft } from '../../src/modules/inventory/public'
 import { withTenant } from '../../src/server/db'
 import { pairDeviceViaUi } from './helpers/device'
 import {
@@ -20,7 +20,6 @@ test.describe('F4 POS stock estimate (FR-POS-011, BR-STK-005)', () => {
   test('F4-EST snapshot 20, sell 6 offline ⇒ estimate 14; ≤ 0 ⇒ chip, pay button stays enabled', async ({ browser }) => {
     test.setTimeout(300_000)
     const t = await createF3Tenant('f4est')
-    await enableOutletTracking(t.ownerActor, t.outletId)
     const kopiSku = t.productIds.kopi.skuId
     const supId = (await listSuppliers(t.ownerActor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.ownerActor, {

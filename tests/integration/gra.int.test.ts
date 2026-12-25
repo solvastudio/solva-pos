@@ -17,7 +17,7 @@ import {
   type GrDraftInput,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { catalogNames, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { catalogNames, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 const idGen = createIdGenerator({
   nowMs: () => Date.now(),
@@ -86,7 +86,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('V-58: BIAYA_SUSULAN +10000 splits pseudo-FIFO 6000 stock / 4000 COGS with VALUE_ADJUSTMENT movement', async () => {
     const t = await setupInventoryTenant('gra-v58')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const grA = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '100', unitCost: 1000 }] })
     await sell(t, '40')
     await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '50', unitCost: 1200 }] })
@@ -121,7 +120,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('V-59: KOREKSI_QTY +10 TOTAL keeps line net value, moves +100000 IN then -70000 VALUE_ADJUSTMENT, -30000 COGS', async () => {
     const t = await setupInventoryTenant('gra-v59')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 10000 }] })
     await sell(t, '6')
 
@@ -156,7 +154,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('V-60: KOREKSI_QTY +2 UNIT_PRICE increases stock by unit price only (+20000), ignoring allocated charges', async () => {
     const t = await setupInventoryTenant('gra-v60')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, {
       charges: [{ label: 'Ongkir', amount: 5000 }],
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 10000 }],
@@ -187,7 +184,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('V-62: BIAYA_SUSULAN on negative balance puts full amount into COGS without touching stock_balance', async () => {
     const t = await setupInventoryTenant('gra-v62')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
     await sell(t, '15')
 
@@ -211,7 +207,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('previewGrAdjustment runs dry-run without persisting and preserves sequence number for postGrAdjustment', async () => {
     const t = await setupInventoryTenant('gra-prev')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const grA = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '100', unitCost: 1000 }] })
     await sell(t, '40')
     await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '50', unitCost: 1200 }] })
@@ -242,7 +237,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('rejects negative qtyDelta when stock is insufficient, keeping the GRA as DRAFT', async () => {
     const t = await setupInventoryTenant('gra-insuf')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
     await sell(t, '9')
 
@@ -256,7 +250,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('allows saving draft REBATE exceeding line cost but rejects at post with grLineNetNegative', async () => {
     const t = await setupInventoryTenant('gra-net-neg')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
 
     const draft = await saveGraDraft(t.actor, {
@@ -269,7 +262,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('enforces per-reason sign, qtyMode requirement, same-direction bonus, and taxable PPN rules', async () => {
     const t = await setupInventoryTenant('gra-rules')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const pkpSup = await saveSupplier(t.actor, { name: 'PKP Tax Check', isPkp: true })
     const gr = await postGrHelper(t, {
       supplierId: pkpSup.id,
@@ -300,7 +292,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('rejects DRAFT GR reference with grNotPosted', async () => {
     const t = await setupInventoryTenant('gra-draft-gr')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
     const draftGr = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -315,7 +306,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('BR-STK-043: open stocktake blocks KOREKSI_QTY posting but allows value-only BIAYA_SUSULAN', async () => {
     const t = await setupInventoryTenant('gra-opn')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
     await createStocktake(t.actor, {
       outletId: t.outletA,
@@ -341,7 +331,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('enforces inventory.cost_adjust and hides cost totals without inventory.view_cost', async () => {
     const t = await setupInventoryTenant('gra-perm')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
 
     const noCostAdjust = {
@@ -368,7 +357,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('forbids mutating posted gr_adjustment header or lines at DB level', async () => {
     const t = await setupInventoryTenant('gra-immut')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const gr = await postGrHelper(t, { lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000 }] })
     const draft = await saveGraDraft(t.actor, {
       goodsReceiptId: gr.id,
@@ -391,7 +379,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('applies KOREKSI_PPN to inventory cost on a non-PKP outlet', async () => {
     const t = await setupInventoryTenant('gra-ppn')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const pkpSup = await saveSupplier(t.actor, { name: 'PKP KOREKSI', isPkp: true })
     const gr = await postGrHelper(t, {
       supplierId: pkpSup.id,
@@ -424,7 +411,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('rejects KOREKSI_PPN on GR from non-PKP supplier with ppnSupplierNotPkp', async () => {
     const t = await setupInventoryTenant('gra-non-pkp-sup')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const nonPkpGr = await postGrHelper(t, {
       lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '10', unitCost: 1000, taxable: true }],
     })
@@ -439,7 +425,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('V-75: KOREKSI_HARGA also corrects borrowed units from an unpriced balance (BR-HPP-017)', async () => {
     const t = await setupInventoryTenant('gra-v75')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const now = '2026-11-10T03:00:00.000Z'
     await withTenant(t.tenantId, async (tx) => {
       const ctx = { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }
@@ -481,7 +466,6 @@ describe('GR adjustments (GRA / BR-STK-039..040 / BR-HPP-009..013)', () => {
 
   it('rejects BIAYA_SUSULAN when the balance cost is still unknown (EC-206, BR-HPP-017)', async () => {
     const t = await setupInventoryTenant('gra-cost-unk')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const now = '2026-11-10T03:00:00.000Z'
     await withTenant(t.tenantId, (tx) =>
       applyMovements(tx, { tenantId: t.tenantId, actorId: t.actorUserId, processedAt: now }, [

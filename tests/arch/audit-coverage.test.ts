@@ -146,7 +146,7 @@ const AUDIT_COLUMN_MAP: Readonly<
       service_charge_enabled: 'serviceChargeEnabled',
       service_charge_rate: 'serviceChargeRate',
       service_charge_taxable: 'serviceChargeTaxable',
-      inventory_enabled_at: { skip: 'audited by the inventory activation event outlet.changed' },
+      inventory_enabled_at: { skip: 'unused column, never written' },
       is_active: 'isActive',
     },
   },

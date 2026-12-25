@@ -2968,7 +2968,6 @@ Kode enum status **tidak** diterjemahkan di penyimpanan (BR-I18N-004); hanya tam
 | `admin.stock.err.directionInvalid` | Arah baris tidak sesuai alasan penyesuaian. | The line direction doesn't match the adjustment reason. |
 | `admin.stock.err.menuNoRecipe` | Menu ini belum punya resep. | This menu item has no recipe. |
 | `admin.stock.err.menuRecipeChanged` | Resep menu berubah. Hapus baris menu itu, lalu tambahkan lagi. | The menu recipe has changed. Remove that menu's lines and add them again. |
-| `admin.stock.trackingNotEnabled` | Pelacakan stok outlet ini belum diaktifkan. Aktifkan dulu di halaman Stok. | Stock tracking is not enabled for this outlet yet. Enable it on the Stock page first. |
 | `admin.stock.warn.duplicateInvoice` | Nomor faktur ini sudah dipakai di {{docNo}} untuk supplier yang sama. | This invoice number is already used on {{docNo}} for the same supplier. |
 | `admin.stock.warn.priceVsLast` | {{item}}: harga neto berbeda {{pct}}% dari GR terakhir ({{price}} per satuan dasar). | {{item}}: net price differs {{pct}}% from the last receipt ({{price}} per base unit). |
 | `admin.stock.warn.priceVsAvg` | {{item}}: harga neto berbeda {{pct}}% dari rata-rata outlet ({{price}} per satuan dasar). | {{item}}: net price differs {{pct}}% from the outlet average ({{price}} per base unit). |

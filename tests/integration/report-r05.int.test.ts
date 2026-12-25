@@ -20,7 +20,7 @@ import {
   type ReportActorContext,
 } from '~/modules/reporting/public'
 import { closePools } from '~/server/db'
-import { addSkuUom, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { addSkuUom, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 function asReportActor(t: InventoryTenant, overridePerms?: string[]): ReportActorContext {
   return {
@@ -48,7 +48,6 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
 
   it('aggregates V-55 by supplier and SKU, filters by document date, and includes GRA BIAYA_SUSULAN + CSV export', async () => {
     const t = await setupInventoryTenant('r05-v55')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
     const supId = (await saveSupplier(t.actor, { name: 'PKP R05 V55', isPkp: true })).id
 
@@ -191,7 +190,6 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
       dayCutoffTime: '00:00',
       priceTaxMode: 'EXCLUSIVE',
     })
-    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
     const supId = (await saveSupplier(t.actor, { name: 'PKP R05 V61', isPkp: true })).id
 
     const grDraft = await saveGrDraft(t.actor, {
@@ -272,7 +270,6 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
       dayCutoffTime: '00:00',
       priceTaxMode: 'EXCLUSIVE',
     })
-    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
     const pkpSup = await saveSupplier(t.actor, { name: 'PKP Sup V68', isPkp: true })
 
     const draft = await saveGrDraft(t.actor, {
@@ -304,7 +301,6 @@ describe('R-05 purchase summary report (FR-RPT-005, BR-STK-044)', () => {
 
   it('excludes priced opening balance receipts from R-05 purchase totals', async () => {
     const t = await setupInventoryTenant('r05-ob')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const sup = await saveSupplier(t.actor, { name: 'Sup R05 OB', isPkp: false })
 
     const draft = await saveGrDraft(t.actor, {

@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import { normalizeQty, parseQty, toMoney, type Qty } from '~/lib/kernel'
 import { applyMovements, listSuppliers, postGr, reportR02, saveGrDraft, saveTransferDraft, sendTransfer, receiveTransfer } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 
 async function gr(t: InventoryTenant, outletId: string, skuId: string, qty: string, value: number) {
   const supId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
@@ -18,8 +18,6 @@ async function gr(t: InventoryTenant, outletId: string, skuId: string, qty: stri
 
 async function v15Setup(prefix: string) {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-  await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
   await gr(t, t.outletA, t.skuA, '120', 985000)
   await gr(t, t.outletB, t.skuA, '10', 90000)
   return t
@@ -69,8 +67,6 @@ describe('R-02 stock & inventory value report (FR-RPT-003, K04)', () => {
 
   it('negative-stock and in-transit filters; negative stock is shown flagged', async () => {
     const t = await setupInventoryTenant('r02-neg')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
     await gr(t, t.outletA, t.skuA, '5', 50000)
     const draft = await saveTransferDraft(t.actor, {
       fromOutletId: t.outletA,
@@ -152,7 +148,6 @@ describe('R-02 stock & inventory value report (FR-RPT-003, K04)', () => {
 describe('R-02 reads the balance directly from the ledger', () => {
   it('a direct movement shows up in the report', async () => {
     const t = await setupInventoryTenant('r02-direct')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await withTenant(t.tenantId, (tx) =>
       applyMovements(tx, { tenantId: t.tenantId, processedAt: '2026-11-20T09:00:00.000Z' }, [
         {

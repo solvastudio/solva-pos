@@ -387,7 +387,7 @@ Tidak ada migrasi turun; rollback aplikasi hanya ke versi yang masih mengenal se
    │  [slug PERMANEN, unik (semua status); status ACTIVE/SUSPENDED/CLOSED; dicari lewat resolve_tenant_by_slug sebelum konteks RLS]
    │
    ├─1──* legal_entity                            [NPWP, is_pkp]
-   │        └─1──* outlet                         [timezone, day_cutoff_time, cash_rounding_unit, mode harga, profil pajak, flag SC, inventory_enabled_at]
+   │        └─1──* outlet                         [timezone, day_cutoff_time, cash_rounding_unit, mode harga, profil pajak, flag SC]
    │                ├─1──1 outlet_receipt_setting [header/footer/locale struk/logo]
    │                └─1──* cash_master            [= REGISTER: kode, lebar kertas, jenis CASHIER/WAITER]
    │                        ├─1──* device ──1──1 device_sync_status       (modul 6)
@@ -671,7 +671,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ filter outlet** (han
 | `service_charge_enabled` | `boolean` | `boolean` | NN, DEF `false` | Service charge aktif (F&B). |
 | `service_charge_rate` | `numeric(7,4)` | `string` | NN, DEF `0`, CHK 0..100 | Persen service charge (mis. `5.0000`). **Berlaku langsung** (tidak berlaku-mulai); disalin ke `sale.service_charge_rate`. Harus `0` bila `service_charge_enabled = false`. |
 | `service_charge_taxable` | `boolean` | `boolean` | NN, DEF `true` | SC masuk dasar pajak? (BR-TAX-005; `DISEPAKATI` OQ-01a: default ya, dapat diubah per outlet). |
-| `inventory_enabled_at` | `timestamptz` | `string \| null` | NULL | Aktivasi stok per outlet (BR-STK-004). NULL = belum aktif; penjualan sebelumnya tidak membuat movement. Dipakai F3→F4 bertahap. |
+| `inventory_enabled_at` | `timestamptz` | `string \| null` | Tidak dipakai sejak pelacakan stok selalu aktif (BR-STK-004); tidak pernah ditulis. Dipertahankan karena migrasi additive-only. |
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | Outlet bertransaksi tak dihapus; hanya dinonaktifkan. |
 
 Constraint tabel: `UQ (tenant_id, code)` (penuh, bukan parsial: kode outlet tak dipakai ulang) · `UQ (tenant_id, lower(name)) WHERE deleted_at IS NULL` bernama `uq_outlet__tenant_name` (BR-TNT-005; outlet nonaktif tetap ikut karena hanya `is_active = false`) · trigger: `legal_entity` harus satu tenant (dijamin FK komposit). **Efek samping pembuatan outlet:** dalam satu transaksi (satu kenaikan versi) dibuat baris awal `outlet_receipt_setting`, **dan** baris `item_outlet_availability` `AVAILABLE` untuk semua produk aktif (BR-CAT-011, OQ-24).
@@ -1057,7 +1057,7 @@ Kelas **M**. Mewarisi `STD-M`. Lokasi: server + Dexie **↓ penuh** (≤ 5.000 S
 | `product_type` | `text` | `string` | NN, DEF `'RETAIL'`, CHK IN (`RETAIL`,`MENU_FNB`) | `MENU_FNB` memicu konsumsi resep (bukan stok SKU menu) saat dibayar (BR-RCP-005). **Dapat diubah** dengan syarat BR-CAT-042 (diperiksa server). Disalin ke `sale_line.product_type` dan `bill_item.product_type` sebagai snapshot (BR-CAT-044). |
 | `has_variants` | `boolean` | `boolean` | NN, DEF `false` | False → satu SKU implisit `is_default` (BR-CAT-003). |
 | `base_uom_id` | `uuid` | `string` | NN, FK→`uom` | **Satuan dasar tempat stok disimpan** (BR-UOM-001); seluruh SKU produk ini berbagi base UOM (PRD §6.3 menaruhnya di produk). Tidak dapat diubah setelah ada `stock_movement`/`sale_line` (trigger). |
-| `track_stock` | `boolean` | `boolean` | NN, DEF `true` | Pelacakan stok per produk (BR-STK-004); efektif bila `outlet.inventory_enabled_at IS NOT NULL`. Untuk `MENU_FNB`: bermakna "konsumsi resep dicatat". Tidak berubah saat tipe diubah (BR-CAT-042). Disalin ke `sale_line.track_stock` dan `bill_item.track_stock` sebagai snapshot (BR-CAT-044). |
+| `track_stock` | `boolean` | `boolean` | NN, DEF `true` | Pelacakan stok per produk (BR-STK-004). Untuk `MENU_FNB`: bermakna "konsumsi resep dicatat". Tidak berubah saat tipe diubah (BR-CAT-042). Disalin ke `sale_line.track_stock` dan `bill_item.track_stock` sebagai snapshot (BR-CAT-044). |
 | `taxable` | `boolean` | `boolean` | NN, DEF `true` | False → baris keluar dari dasar pajak (BR-TAX-008). Disalin ke `sale_line.taxable`. |
 | `tax_code` | `text` | `'PPN' \| 'PB1' \| null` | NULL, CHK `tax_code IS NULL OR tax_code IN ('PPN','PB1')` | Penimpaan pajak kategori; produk bebas pajak = `taxable = false` (BR-TAX-013). Ikut feed ke Dexie. |
 | `is_active` | `boolean` | `boolean` | NN, DEF `true` | Nonaktif **global** mengalahkan ketersediaan outlet (BR-CAT-004/010 butir 4a). Produk yang pernah bertransaksi **tidak dihapus**, hanya `is_active = false`. |
@@ -1346,7 +1346,7 @@ Proyeksi **kuantitas + nilai persediaan** yang diperbarui **dalam transaksi yang
 | `last_movement_at` | `timestamptz` | `string \| null` | NULL | `processed_at` movement terakhir; dasar snapshot/penyegaran. |
 | `updated_at` | `timestamptz` | `string` | NN, DEF `now()` | — |
 
-Constraint tabel: `CHK (ref_qty >= 0)` · `CHK (qty = trunc(qty,4))` (BR-UOM-005; jaga pembulatan diam-diam). Indeks parsial stok minus (R-02/R-04): `ix_stock_balance__negative (tenant_id, outlet_id) WHERE qty < 0` (§5.2). Baris dibuat **malas** (saat movement pertama/GR/opname). **Aktivasi stok** per outlet/produk (BR-STK-004): movement dibuat hanya bila `outlet.inventory_enabled_at IS NOT NULL` dan `product.track_stock`.
+Constraint tabel: `CHK (ref_qty >= 0)` · `CHK (qty = trunc(qty,4))` (BR-UOM-005; jaga pembulatan diam-diam). Indeks parsial stok minus (R-02/R-04): `ix_stock_balance__negative (tenant_id, outlet_id) WHERE qty < 0` (§5.2). Baris dibuat **malas** (saat movement pertama/GR/opname). **Pelacakan stok** (BR-STK-004): movement dibuat hanya bila `product.track_stock`.
 
 *Contoh (BR-HPP-003 baris 1–2):* GR 100 pcs @8.000 → `qty 100.0000`, `inventory_value 800000`, `ref_value 800000`, `ref_qty 100.0000`, `rev 1`. Jual 30 → HPP `R(800000×30/100) = 240000` → `qty 70.0000`, `inventory_value 560000`, `rev 2`. Biaya rata-rata (tampilan) = `560000/70 = 8000`.
 

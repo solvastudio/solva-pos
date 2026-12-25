@@ -8,7 +8,7 @@ import {
   saveGrDraft,
 } from '~/modules/inventory/public'
 import { closePools } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant } from './helpers/inventory'
 
 describe('stock document list window', () => {
   afterAll(async () => {
@@ -17,7 +17,6 @@ describe('stock document list window', () => {
 
   it('defaults to 30 business days ending on the outlet business date and reports the window', async () => {
     const t = await setupInventoryTenant('sdw-default')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supplierId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -36,7 +35,6 @@ describe('stock document list window', () => {
 
   it('hides a document older than the default window and shows it for an explicit window', async () => {
     const t = await setupInventoryTenant('sdw-old')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supplierId = (await listSuppliers(t.actor)).find((s) => s.isSystem)!.id
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,

@@ -12,7 +12,7 @@ import {
   updateGrHeader,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { addSkuUom, enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { addSkuUom, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 
 let refSeq = 0
@@ -51,7 +51,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('V-12 (GR table section): GR 100 pcs @8000 then GR 50 @425000 gives balance 150/1,225,000; numbers GR-OUT01-MMYY-0001 and -0002', async () => {
     const t = await setupInventoryTenant('gr-v12')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const g1 = await postOne(t, [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '100', lineValue: 800000 }])
     expect(g1.docNo).toMatch(/^GR-OUT01-\d{4}-0001$/)
     const g2 = await postOne(t, [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '50', lineValue: 425000 }])
@@ -61,7 +60,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('BR-STK-020: 5 cases @96,000 (factor 12) → base qty 60 pcs, value 480,000', async () => {
     const t = await setupInventoryTenant('gr-dus')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
     const g = await postOne(t, [{ skuId: t.skuA, uomId: dusId, qty: '5', unitCost: 96000 }])
     expect(g.totalValue).toBe(480000)
@@ -70,7 +68,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('V-55 (non-PKP): propagates line discount, doc discount, charges, VAT, and bonus qty into stock value', async () => {
     const t = await setupInventoryTenant('gr-v55')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
     const supId = (await saveSupplier(t.actor, { name: 'PKP V55', isPkp: true })).id
 
@@ -133,7 +130,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
       dayCutoffTime: '00:00',
       priceTaxMode: 'EXCLUSIVE',
     })
-    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
     const dusId = await addSkuUom(t.tenantId, t.skuA, 'dus', 12)
     const supId = (await saveSupplier(t.actor, { name: 'PKP V56', isPkp: true })).id
 
@@ -181,7 +177,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('requires invoice number or no-invoice reason at posting and warns on duplicate supplier invoice', async () => {
     const t = await setupInventoryTenant('gr-inv')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
 
     const missingRef = await saveGrDraft(t.actor, {
@@ -220,7 +215,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('updates non-financial header on POSTED GR with audit log while trigger blocks total_value edits', async () => {
     const t = await setupInventoryTenant('gr-hdr-corr')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -273,7 +267,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('masks totalValue and line costValue in getGr without inventory.view_cost (BR-AUT-016)', async () => {
     const t = await setupInventoryTenant('gr-hide-cost')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -296,7 +289,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('posting is idempotent: reposting the same GR does not add stock', async () => {
     const t = await setupInventoryTenant('gr-idem')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
     const draft = await saveGrDraft(t.actor, {
       outletId: t.outletA,
@@ -317,21 +309,8 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
     })
   })
 
-  it('GR rejected before outlet stock activation', async () => {
-    const t = await setupInventoryTenant('gr-noact')
-    const supId = await systemSupplierId(t)
-    const draft = await saveGrDraft(t.actor, {
-      outletId: t.outletA,
-      supplierId: supId,
-      supplierRef: 'INV-NOACT',
-      lines: [{ skuId: t.skuA, uomId: t.pcsUomId, qty: '1', lineValue: 1000, unitCost: null }],
-    })
-    await expect(postGr(t.actor, draft.id)).rejects.toThrow(/trackingNotEnabled/)
-  })
-
   it('rejects MENU_FNB SKUs on saveGrDraft and postGr (BR-CAT-045)', async () => {
     const t = await setupInventoryTenant('gr-menu-blk')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const supId = await systemSupplierId(t)
 
     await masterTx(t.tenantId, async (c, v) => {
@@ -392,7 +371,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
       dayCutoffTime: '00:00',
       priceTaxMode: 'EXCLUSIVE',
     })
-    await enableOutletInventory(t.tenantId, outletPkp.id, '2026-11-01T00:00:00.000Z')
     const pkpSup = await saveSupplier(t.actor, { name: 'Supplier PKP V68', isPkp: true })
 
     const draft = await saveGrDraft(t.actor, {
@@ -430,7 +408,6 @@ describe('goods receipt (FR-INV-001/013/022, BR-STK-020..022/034..037, V-12/V-55
 
   it('V-71 & PKP gate: rejects PPN or pricesIncludePpn for non-PKP supplier, snapshots supplier_is_pkp, and recomputes MANUAL alloc', async () => {
     const t = await setupInventoryTenant('gr-pkp-gate')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     const sysSupId = await systemSupplierId(t)
 
     await expect(

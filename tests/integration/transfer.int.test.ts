@@ -15,7 +15,7 @@ import {
   sendTransfer,
 } from '~/modules/inventory/public'
 import { closePools, withTenant } from '~/server/db'
-import { enableOutletInventory, setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
+import { setupInventoryTenant, type InventoryTenant } from './helpers/inventory'
 import { masterTx } from './helpers/master'
 
 const idGen = createIdGenerator({
@@ -51,8 +51,6 @@ async function gr(t: InventoryTenant, outletId: string, skuId: string, qty: stri
 /** Skenario V-15: A 120/985.000; B 10/90.000. */
 async function v15Setup(prefix: string) {
   const t = await setupInventoryTenant(prefix)
-  await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-  await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
   await gr(t, t.outletA, t.skuA, '120', 985000)
   await gr(t, t.outletB, t.skuA, '10', 90000)
   return t
@@ -150,8 +148,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('sending from low stock: not rejected, negative balance and STOK_MINUS flag', async () => {
     const t = await setupInventoryTenant('tr-neg')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
     await gr(t, t.outletA, t.skuA, '5', 50000)
     const draft = await saveTransferDraft(t.actor, {
       fromOutletId: t.outletA,
@@ -194,7 +190,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('applyMovements can still be called directly (control): V-15 does not depend on the draft path', async () => {
     const t = await setupInventoryTenant('tr-control')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
     await withTenant(t.tenantId, (tx) =>
       applyMovements(tx, { tenantId: t.tenantId, processedAt: '2026-11-20T09:00:00.000Z' }, [
         {
@@ -217,8 +212,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('rejects MENU_FNB SKUs on saveTransferDraft and sendTransfer (BR-CAT-045)', async () => {
     const t = await setupInventoryTenant('tr-menu-blk')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     await masterTx(t.tenantId, async (c, v) => {
       await c.query(
@@ -277,8 +270,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('re-saves a draft transfer by replacing its lines; lines of a sent transfer cannot be deleted', async () => {
     const t = await setupInventoryTenant('trf-resave')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
     await gr(t, t.outletA, t.skuA, '20', 200000)
 
     const draft = await saveTransferDraft(t.actor, {
@@ -324,8 +315,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('V-78: transfer of unknown-cost goods into a priced outlet takes the destination cost as estimate', async () => {
     const t = await setupInventoryTenant('tr-v78')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     const now = '2026-11-20T03:00:00.000Z'
     await withTenant(t.tenantId, async (tx) => {
@@ -400,8 +389,6 @@ describe('inter-outlet transfer (FR-INV-006, FLOW-12, BR-TRF-001..004, V-15)', (
 
   it('transfer of unknown-cost goods into an unknown-cost outlet stays unknown', async () => {
     const t = await setupInventoryTenant('tr-unk-both')
-    await enableOutletInventory(t.tenantId, t.outletA, '2026-11-01T00:00:00.000Z')
-    await enableOutletInventory(t.tenantId, t.outletB, '2026-11-01T00:00:00.000Z')
 
     const now = '2026-11-20T03:00:00.000Z'
     await withTenant(t.tenantId, (tx) =>

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -6,18 +6,14 @@ import { useLang } from '~/hooks/use-lang'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import {
-  Button,
   buttonVariants,
   Chip,
-  Dialog,
   Field,
   Select,
-  useToast,
   type DataTableColumn,
 } from '~/components/ui'
 import { TenantLink } from '~/components/layout/TenantLink'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
-import { enableOutletTrackingFn } from '~/functions/inventory/stock-write.fn'
 import { getStockReportFn } from '~/functions/inventory/stock-read.fn'
 import { useCurrentBack } from '~/hooks/use-current-back'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -31,7 +27,6 @@ import {
 } from '~/lib/filters/stock'
 import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import type { R02Row } from '~/modules/inventory/public'
-import { unwrapAction, useStockErrorToast } from '~/components/admin/stock/stock-shared'
 
 const STOCK_OVERVIEW_DEFAULTS = stockOverviewSearchSchema.parse({})
 const canonicalStockSearch = canonicalSearchGuard(STOCK_OVERVIEW_DEFAULTS)
@@ -51,9 +46,6 @@ function AdminStockPage() {
   const { t } = useTranslation()
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
-  const toast = useToast()
-  const showStockError = useStockErrorToast()
-  const queryClient = useQueryClient()
   const { session } = Route.useRouteContext()
   const canManageStock = session?.permissions.includes('inventory.manage') ?? false
   const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false
@@ -76,8 +68,6 @@ function AdminStockPage() {
   }
 
   const [outletId, setOutletId] = useState('')
-  const [activateOpen, setActivateOpen] = useState(false)
-  const [activateOutletId, setActivateOutletId] = useState('')
 
   const outletsQuery = useQuery({
     queryKey: ['admin', slug, 'outlet-options'],
@@ -95,16 +85,6 @@ function AdminStockPage() {
           availability,
         },
       }),
-  })
-
-  const activateMut = useMutation({
-    mutationFn: async (id: string) => unwrapAction(await enableOutletTrackingFn({ data: { outletId: id } })),
-    onSuccess: async () => {
-      setActivateOpen(false)
-      toast.show({ tone: 'success', message: t('admin.stock.activated') })
-      await queryClient.invalidateQueries({ queryKey: ['admin', slug, 'stock'] })
-    },
-    onError: showStockError,
   })
 
   const report = reportQuery.data
@@ -240,17 +220,12 @@ function AdminStockPage() {
             </TenantLink>
           ) : null}
           {canManageStock ? (
-            <>
-              <Button variant="secondary" size="md" onClick={() => setActivateOpen(true)}>
-                {t('admin.stock.activateAction')}
-              </Button>
-              <TenantLink
-                to="/$tenant/admin/stock/documents"
-                className={buttonVariants({ variant: 'primary', size: 'md' })}
-              >
-                {t('admin.stock.documentsLink')}
-              </TenantLink>
-            </>
+            <TenantLink
+              to="/$tenant/admin/stock/documents"
+              className={buttonVariants({ variant: 'primary', size: 'md' })}
+            >
+              {t('admin.stock.documentsLink')}
+            </TenantLink>
           ) : null}
         </div>
       </div>
@@ -307,39 +282,6 @@ function AdminStockPage() {
           />
         </BusyRegion>
       ) : null}
-
-      <Dialog
-        open={activateOpen}
-        onOpenChange={setActivateOpen}
-        title={t('admin.stock.activateTitle')}
-        description={t('admin.stock.activateDescription')}
-        size="sm"
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" size="md" onClick={() => setActivateOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              disabled={!activateOutletId}
-              loading={activateMut.isPending}
-              onClick={() => activateMut.mutate(activateOutletId)}
-            >
-              {t('admin.stock.activateConfirm')}
-            </Button>
-          </div>
-        }
-      >
-        <Field label={t('admin.stock.filterOutlet')} htmlFor="stock-activate-outlet">
-          <Select
-            id="stock-activate-outlet"
-            options={[{ value: '', label: t('admin.stock.chooseOutlet') }, ...(outletsQuery.data ?? []).map((o) => ({ value: o.id, label: o.name || o.code }))]}
-            value={activateOutletId}
-            onValueChange={setActivateOutletId}
-          />
-        </Field>
-      </Dialog>
     </div>
   )
 }

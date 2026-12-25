@@ -94,6 +94,7 @@ export const outlet = pgTable(
     serviceChargeEnabled: boolean('service_charge_enabled').notNull().default(false),
     serviceChargeRate: percentNumeric('service_charge_rate').notNull().default(sql`0`),
     serviceChargeTaxable: boolean('service_charge_taxable').notNull().default(true),
+    // Unused since stock tracking is always on; kept because migrations are additive-only.
     inventoryEnabledAt: isoTimestamptz('inventory_enabled_at'),
     isActive: boolean('is_active').notNull().default(true),
   },

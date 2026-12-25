@@ -31,7 +31,6 @@ import {
 import { applyMovements, type MovementIntent } from './ledger.service'
 import { assertNoMenuSkus } from './menu-sku-guard'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
-import { loadInventoryEnabledAt } from './sale-stock.repo'
 import { buildPriceWarnings } from './price-warning.service'
 import { goodsReceipt as grTable, goodsReceiptCharge as grChargeTable, goodsReceiptLine as grLineTable } from './schema'
 import { loadSkuLabels } from './stock-doc-common'
@@ -591,11 +590,6 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
         invoiceTotal: row.invoiceTotal,
         applied: false,
       }
-    }
-
-    const enabledAt = await loadInventoryEnabledAt(tx, actor.tenantId, cur.outletId)
-    if (!enabledAt) {
-      throw new AppError('VALIDATION_FAILED', 'admin.stock.trackingNotEnabled')
     }
 
     const headRows = await tx
