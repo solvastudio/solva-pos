@@ -3,7 +3,9 @@ import {
   Banknote,
   Boxes,
   CircleAlert,
+  ClipboardCheck,
   Clock,
+  Factory,
   Hourglass,
   Layers,
   LayoutDashboard,
@@ -13,6 +15,7 @@ import {
   ShoppingCart,
   Store,
   Tag,
+  Truck,
   User,
   Users,
   Utensils,
@@ -37,7 +40,10 @@ const NAV_ICONS: Readonly<Record<AdminNavId, NavIcon>> = {
   catalog: Package,
   prices: Tag,
   availability: Store,
-  stock: Boxes,
+  stockBalance: Boxes,
+  stockPurchasing: Truck,
+  stockControl: ClipboardCheck,
+  stockProduction: Factory,
   tables: Utensils,
   attention: ShieldAlert,
   features: Layers,
@@ -61,6 +67,7 @@ export interface AdminNavItemView {
   icon: NavIcon
   activePrefix: AdminPath
   exact: boolean
+  alsoActive: readonly AdminPath[]
 }
 
 export interface AdminNavGroupView {
@@ -86,6 +93,7 @@ export function adminNavGroupViews(
       icon: NAV_ICONS[def.id],
       activePrefix: def.activePrefix,
       exact: def.exact === true,
+      alsoActive: def.alsoActive ?? [],
     })),
   }))
 }

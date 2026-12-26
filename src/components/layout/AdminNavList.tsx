@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isAdminNavActive } from '~/lib/admin-nav/access'
+import { isAdminNavItemActive } from '~/lib/admin-nav/access'
 import { cn } from '~/lib/cn'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import type { AdminNavGroupView } from './admin-nav'
@@ -64,11 +64,7 @@ export function AdminNavList({
                 shortLabel={t(item.railLabelKey)}
                 icon={item.icon}
                 variant={variant}
-                active={isAdminNavActive(
-                  pathname,
-                  tenantHref(slug, item.activePrefix),
-                  item.exact,
-                )}
+                active={isAdminNavItemActive(pathname, item, (path) => tenantHref(slug, path))}
                 onNavigate={onNavigate}
               />
             ))}

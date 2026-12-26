@@ -96,22 +96,25 @@ describe('AdminShell', () => {
     )
 
     expect(fullNav().getByText('Laporan')).toBeTruthy()
-    expect(fullNav().getByText('Katalog dan stok')).toBeTruthy()
+    expect(fullNav().getByText('Katalog')).toBeTruthy()
     expect(fullNav().queryByText('Operasional')).toBeNull()
     expect(fullNav().queryByText('Sistem')).toBeNull()
     const sales = fullNav().getByRole('link', { name: 'Laporan Penjualan' })
     expect(sales.getAttribute('href')).toBe('/acme/admin/reports/sales')
   })
 
-  it('links Stok to the documents page for a member who only manages inventory', async () => {
+  it('links the stock menus to their first page for a member who only manages inventory', async () => {
     await renderWithRouter(
       <AdminShell session={{ ...TEST_SESSION, permissions: ['inventory.manage'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
     )
 
-    const stock = fullNav().getByRole('link', { name: 'Stok & Persediaan' })
-    expect(stock.getAttribute('href')).toBe('/acme/admin/stock/documents')
+    expect(fullNav().queryByRole('link', { name: 'Saldo stok' })).toBeNull()
+    const href = (name: string) => fullNav().getByRole('link', { name }).getAttribute('href')
+    expect(href('Pengadaan')).toBe('/acme/admin/stock/documents/receipts')
+    expect(href('Kontrol stok')).toBe('/acme/admin/stock/documents/transfers')
+    expect(href('Produksi')).toBe('/acme/admin/stock/documents/production-orders')
   })
 
   it('hides the F&B tables item for a RETAIL tenant and shows it for BOTH', async () => {
@@ -139,12 +142,13 @@ describe('AdminShell', () => {
       <AdminShell session={{ ...TEST_SESSION, permissions: ['report.view', 'inventory.manage'] }}>
         <p>Konten Admin</p>
       </AdminShell>,
-      { url: '/acme/admin/stock/documents' },
+      { url: '/acme/admin/stock/documents/transfers' },
     )
 
-    expect(
-      fullNav().getByRole('link', { name: 'Stok & Persediaan' }).getAttribute('aria-current'),
-    ).toBe('page')
+    const current = (name: string) => fullNav().getByRole('link', { name }).getAttribute('aria-current')
+    expect(current('Kontrol stok')).toBe('page')
+    expect(current('Pengadaan')).toBeNull()
+    expect(current('Saldo stok')).toBeNull()
     expect(fullNav().getByRole('link', { name: 'Beranda' }).getAttribute('aria-current')).toBeNull()
   })
 

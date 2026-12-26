@@ -7,6 +7,8 @@ export interface NavTabItem {
   readonly label: string
   /** Destination below the tenant slug, for example `/admin/stock/documents/receipts`. */
   readonly path: AdminPath
+  /** Search params of the link; `undefined` values stay out of the URL. */
+  readonly search?: Record<string, string | undefined> | undefined
   readonly badge?: number | string
 }
 
@@ -45,6 +47,7 @@ export function NavTabs({ items, activeId, ariaLabel, size = 'md', className }: 
           <TenantPathLink
             key={item.id}
             path={item.path}
+            search={item.search}
             aria-current={active ? 'page' : undefined}
             className={cn(
               'inline-flex shrink-0 items-center justify-center gap-2 rounded-control font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2',

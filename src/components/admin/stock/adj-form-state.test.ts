@@ -14,6 +14,10 @@ import type { AdjDetailView } from './stock-doc-types'
 const SKUS = [{ skuId: 'sku-1', baseUomId: 'uom-1' }]
 
 describe('adj-form-state', () => {
+  it('starts a new form as damaged goods, which the "record damaged goods" button relies on', () => {
+    expect(emptyAdjForm().reason).toBe('RUSAK')
+  })
+
   it('clears line direction when switching to/from LAINNYA and sends null direction for fixed reasons', () => {
     let state = emptyAdjForm()
     state.outletId = 'out-1'

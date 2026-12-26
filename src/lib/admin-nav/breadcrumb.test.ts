@@ -37,7 +37,7 @@ describe('buildAdminCrumbs', () => {
 
   it('puts a plain-text group crumb before a top-level page', () => {
     expect(shape('/acme/admin/catalog')).toEqual([
-      ['group', 'admin.nav.group.catalogStock', null, false],
+      ['group', 'admin.nav.group.catalog', null, false],
       ['page', 'admin.nav.catalog', null, true],
     ])
     expect(shape('/acme/admin/reports/sales/')).toEqual([
@@ -48,7 +48,7 @@ describe('buildAdminCrumbs', () => {
 
   it('links the parent for static sub pages', () => {
     expect(shape('/acme/admin/catalog/new')).toEqual([
-      ['group', 'admin.nav.group.catalogStock', null, false],
+      ['group', 'admin.nav.group.catalog', null, false],
       ['page', 'admin.nav.catalog', '/admin/catalog', false],
       ['page', 'admin.breadcrumb.catalogNew', null, true],
     ])
@@ -74,7 +74,7 @@ describe('buildAdminCrumbs', () => {
 
   it('uses the entity label for a product detail page and a fallback without it', () => {
     expect(shape('/acme/admin/catalog/abc-123', ALL, 'Kopi Susu')).toEqual([
-      ['group', 'admin.nav.group.catalogStock', null, false],
+      ['group', 'admin.nav.group.catalog', null, false],
       ['page', 'admin.nav.catalog', '/admin/catalog', false],
       ['page', 'Kopi Susu', null, true],
     ])
@@ -86,19 +86,28 @@ describe('buildAdminCrumbs', () => {
     ])
   })
 
-  it('links the stock parent to the first page the caller may open', () => {
-    expect(shape('/acme/admin/stock/documents')[1]).toEqual([
+  it('links the menu of a stock document to the first page the caller may open', () => {
+    expect(shape('/acme/admin/stock/documents/suppliers')[1]).toEqual([
       'page',
-      'admin.nav.stock',
-      '/admin/stock',
+      'admin.nav.stockPurchasing',
+      '/admin/stock/documents/receipts',
       false,
     ])
-    expect(shape('/acme/admin/stock/documents', ['inventory.manage'])[1]).toEqual([
+    expect(shape('/acme/admin/stock/documents/gr-adjustments', ['inventory.cost_adjust'])[1]).toEqual([
       'page',
-      'admin.nav.stock',
-      '/admin/stock/documents',
+      'admin.nav.stockPurchasing',
+      '/admin/stock/documents/gr-adjustments',
       false,
     ])
+  })
+
+  it('puts the stock card and opening balance under the stock balance menu', () => {
+    for (const path of ['/acme/admin/stock', '/acme/admin/stock/card', '/acme/admin/stock/opening']) {
+      expect(shape(path)).toEqual([
+        ['group', 'admin.nav.group.stock', null, false],
+        ['page', 'admin.nav.stockBalance', null, true],
+      ])
+    }
   })
 
   it('titles the access denied page', () => {
@@ -122,15 +131,14 @@ describe('buildAdminCrumbs', () => {
 
   it('builds the crumbs of a stock document list', () => {
     expect(shape('/acme/admin/stock/documents/receipts')).toEqual([
-      ['group', 'admin.nav.group.catalogStock', null, false],
-      ['page', 'admin.nav.stock', '/admin/stock', false],
-      ['page', 'admin.breadcrumb.stockDocuments', null, false],
+      ['group', 'admin.nav.group.stock', null, false],
+      ['page', 'admin.nav.stockPurchasing', '/admin/stock/documents/receipts', false],
       ['page', 'admin.stock.tabReceipts', null, true],
     ])
   })
 
   it('builds the crumbs of a new stock document', () => {
-    expect(shape('/acme/admin/stock/documents/transfers/new').slice(3)).toEqual([
+    expect(shape('/acme/admin/stock/documents/transfers/new').slice(2)).toEqual([
       ['page', 'admin.stock.tabTransfers', '/admin/stock/documents/transfers', false],
       ['page', 'admin.breadcrumb.stockDocNew', null, true],
     ])
@@ -138,14 +146,14 @@ describe('buildAdminCrumbs', () => {
 
   it('uses the document number as the detail crumb and falls back to "Detail"', () => {
     const detail = '/acme/admin/stock/documents/receipts/abc'
-    expect(shape(detail, ALL, 'GR-OUT01-1226-0001').slice(4)).toEqual([
+    expect(shape(detail, ALL, 'GR-OUT01-1226-0001').slice(3)).toEqual([
       ['page', 'GR-OUT01-1226-0001', null, true],
     ])
-    expect(shape(detail).slice(4)).toEqual([['page', 'admin.breadcrumb.detail', null, true]])
+    expect(shape(detail).slice(3)).toEqual([['page', 'admin.breadcrumb.detail', null, true]])
   })
 
   it('links the document crumb of an edit page to its detail page', () => {
-    expect(shape('/acme/admin/stock/documents/receipts/abc/edit', ALL, 'GR-1').slice(3)).toEqual([
+    expect(shape('/acme/admin/stock/documents/receipts/abc/edit', ALL, 'GR-1').slice(2)).toEqual([
       ['page', 'admin.stock.tabReceipts', '/admin/stock/documents/receipts', false],
       ['page', 'GR-1', '/admin/stock/documents/receipts/abc', false],
       ['page', 'admin.breadcrumb.stockDocEdit', null, true],
@@ -153,7 +161,7 @@ describe('buildAdminCrumbs', () => {
   })
 
   it('keeps the supplier crumb of an edit page as plain text (there is no supplier detail page)', () => {
-    expect(shape('/acme/admin/stock/documents/suppliers/abc/edit', ALL, 'PT Sumber Jaya').slice(4)).toEqual([
+    expect(shape('/acme/admin/stock/documents/suppliers/abc/edit', ALL, 'PT Sumber Jaya').slice(3)).toEqual([
       ['page', 'PT Sumber Jaya', null, false],
       ['page', 'admin.breadcrumb.stockDocEdit', null, true],
     ])
@@ -162,7 +170,7 @@ describe('buildAdminCrumbs', () => {
   it('titles a stock document page with the number first', () => {
     const list = crumbs('/acme/admin/stock/documents/receipts/abc', ALL, 'GR-1')
     expect(buildAdminTitle({ crumbs: list, translate: identity, tenantName: 'Acme' })).toBe(
-      'GR-1 · admin.stock.tabReceipts · admin.breadcrumb.stockDocuments · admin.nav.stock · Acme · Admin',
+      'GR-1 · admin.stock.tabReceipts · admin.nav.stockPurchasing · Acme · Admin',
     )
   })
 })

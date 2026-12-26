@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
@@ -17,6 +16,7 @@ import {
 import { formatBusinessDate } from '~/lib/kernel'
 import { grrPageQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
 import { StockDocListView } from './StockDocListView'
+import { useStockOutletFilter } from './stock-docs-context'
 import type { GrrListRowView } from './stock-doc-types'
 import {
   formatOutletName,
@@ -37,7 +37,7 @@ export function GrrListPage({ search, onSearchChange }: GrrListPageProps) {
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
   const back = useCurrentBack()
-  const [outletId, setOutletId] = useState('')
+  const [outletId, setOutletId] = useStockOutletFilter()
 
   const suppliersQuery = useQuery(stockSuppliersQueryOptions(slug, true))
   const suppliers = suppliersQuery.data ?? []

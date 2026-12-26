@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PermissionCode } from '~/modules/identity/shared'
-import { ADMIN_ACCESS_IDS } from './access'
+import { ADMIN_ACCESS, ADMIN_ACCESS_IDS, getAdminNavDef } from './access'
 import {
   STOCK_DOC_TYPES,
+  STOCK_SECTION_NAV_IDS,
   firstStockDocType,
   parseStockDocPath,
   stockDocDetailPath,
@@ -38,12 +39,12 @@ describe('stock document types', () => {
       'receipts',
       'gr-adjustments',
       'purchase-returns',
+      'suppliers',
       'stock-adjustments',
       'transfers',
       'stocktakes',
       'production-orders',
       'production-boms',
-      'suppliers',
     ])
   })
 
@@ -57,10 +58,35 @@ describe('stock document types', () => {
     ])
   })
 
+  it('shows only the supplier list to a member who only manages suppliers', () => {
+    expect(visibleStockDocTypes(perms('supplier.manage')).map((t) => t.id)).toEqual(['suppliers'])
+  })
+
+  it('lets the layout rule pass everyone who may open at least one type', () => {
+    for (const type of STOCK_DOC_TYPES) {
+      for (const code of ADMIN_ACCESS[type.access]) expect(ADMIN_ACCESS.stockDocuments).toContain(code)
+    }
+  })
+
+  it('marks only the supplier and recipe lists as having no date filter', () => {
+    expect(STOCK_DOC_TYPES.filter((t) => !t.dated).map((t) => t.id)).toEqual(['suppliers', 'production-boms'])
+  })
+
   it('picks the first visible type, or null', () => {
     expect(firstStockDocType(perms('inventory.cost_adjust'))?.id).toBe('gr-adjustments')
     expect(firstStockDocType(perms('inventory.manage'))?.id).toBe('receipts')
     expect(firstStockDocType(perms('report.view'))).toBeNull()
+  })
+})
+
+describe('stock document sections', () => {
+  it('gives each sidebar item exactly the pages of its section, in tab order', () => {
+    for (const [section, navId] of Object.entries(STOCK_SECTION_NAV_IDS)) {
+      const def = getAdminNavDef(navId)
+      const types = STOCK_DOC_TYPES.filter((type) => type.section === section)
+      expect(def.targets).toEqual(types.map((type) => ({ path: stockDocListPath(type.id), access: type.access })))
+      expect([def.activePrefix, ...(def.alsoActive ?? [])]).toEqual(def.targets.map((target) => target.path))
+    }
   })
 })
 

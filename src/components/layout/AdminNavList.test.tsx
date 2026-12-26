@@ -30,7 +30,7 @@ describe('AdminNavList', () => {
     )
 
     expect(screen.getByText('Laporan')).toBeInTheDocument()
-    expect(screen.getByText('Katalog dan stok')).toBeInTheDocument()
+    expect(screen.getByText('Katalog')).toBeInTheDocument()
     expect(
       screen.getByRole('link', { name: 'Produk & Katalog' }).getAttribute('aria-current'),
     ).toBe('page')

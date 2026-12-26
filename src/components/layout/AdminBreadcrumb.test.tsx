@@ -32,7 +32,7 @@ describe('AdminBreadcrumb', () => {
     await renderWithRouter(<AdminBreadcrumb crumbs={detailCrumbs} />)
 
     expect(screen.getByRole('navigation', { name: 'Jejak halaman' })).toBeTruthy()
-    expect(screen.getByText('Katalog dan stok').closest('a')).toBeNull()
+    expect(screen.getByText('Katalog').closest('a')).toBeNull()
     const parentLinks = screen.getAllByRole('link', { name: /Produk & Katalog/ })
     expect(parentLinks.length).toBeGreaterThan(0)
     for (const link of parentLinks) {

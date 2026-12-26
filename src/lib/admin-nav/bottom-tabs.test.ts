@@ -33,7 +33,7 @@ describe('adminBottomTabsFor', () => {
   it('sends a warehouse-only caller to the stock documents', () => {
     expect(shape(perms('inventory.manage'))).toEqual([
       ['dashboard', '/admin'],
-      ['stock', '/admin/stock/documents'],
+      ['stock', '/admin/stock/documents/receipts'],
     ])
   })
 
