@@ -21,17 +21,21 @@ export async function buildAdjCopy(
   const res = copyAdjToDraft(detail, activeSkuIds)
   let skipped = res.skippedLines
   let state = res.state
-  for (const g of res.menuGroups) {
-    if (!activeSkuIds.has(g.menuSkuId)) {
+  const previews = await Promise.all(
+    res.menuGroups.map(async (g) => ({
+      group: g,
+      preview: activeSkuIds.has(g.menuSkuId)
+        ? await previewMenu({ data: { menuSkuId: g.menuSkuId, portions: g.portions } })
+        : null,
+    })),
+  )
+  // Added in document order, whichever preview answered first.
+  for (const { group, preview } of previews) {
+    if (!preview?.ok) {
       skipped += 1
       continue
     }
-    const preview = await previewMenu({ data: { menuSkuId: g.menuSkuId, portions: g.portions } })
-    if (!preview.ok) {
-      skipped += 1
-      continue
-    }
-    state = addMenuLines(state, g.menuSkuId, g.portions, preview.data)
+    state = addMenuLines(state, group.menuSkuId, group.portions, preview.data)
   }
   return { state, skipped }
 }
