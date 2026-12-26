@@ -31,8 +31,10 @@ export function useDirtyTracker(state: unknown) {
     dirty: touched && baseline !== json,
     markSaved: () => setSaveMarked(true),
     touchProps: {
-      onChangeCapture: touch,
-      onInputCapture: touch,
+      // Input and change must use the bubble phase: a browser lets React render between the capture and
+      // bubble listeners, which would put the old value back before the field's own handler reads it.
+      onChange: touch,
+      onInput: touch,
       onClickCapture: touch,
       onKeyDownCapture: touch,
     },

@@ -20,14 +20,14 @@ describe('useDirtyTracker', () => {
 
   it('is dirty when the state differs after an interaction', () => {
     const { result, rerender } = setup({ a: 1 })
-    act(() => result.current.touchProps.onChangeCapture())
+    act(() => result.current.touchProps.onChange())
     rerender({ s: { a: 3 } })
     expect(result.current.dirty).toBe(true)
   })
 
   it('is clean again when the member edits back to the saved value', () => {
     const { result, rerender } = setup({ a: 1 })
-    act(() => result.current.touchProps.onInputCapture())
+    act(() => result.current.touchProps.onInput())
     rerender({ s: { a: 2 } })
     rerender({ s: { a: 1 } })
     expect(result.current.dirty).toBe(false)
