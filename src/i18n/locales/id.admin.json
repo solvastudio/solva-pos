@@ -70,10 +70,14 @@
       "settings": "Outlet & Pengaturan",
       "users": "Pengguna & Register",
       "account": "Akun",
-      "stock": "Stok & Persediaan",
+      "stockBalance": "Saldo stok",
+      "stockPurchasing": "Pengadaan",
+      "stockControl": "Kontrol stok",
+      "stockProduction": "Produksi",
       "group": {
         "reports": "Laporan",
-        "catalogStock": "Katalog dan stok",
+        "catalog": "Katalog",
+        "stock": "Stok",
         "operations": "Operasional",
         "system": "Sistem"
       }
@@ -87,7 +91,10 @@
       "catalog": "Katalog",
       "prices": "Harga",
       "availability": "Tersedia",
-      "stock": "Stok",
+      "stockBalance": "Saldo",
+      "stockPurchasing": "Pasokan",
+      "stockControl": "Kontrol",
+      "stockProduction": "Produksi",
       "tables": "Meja",
       "attention": "Perhatian",
       "features": "Fitur",
@@ -108,7 +115,6 @@
       "catalogImport": "Impor produk",
       "catalogUnknownBarcodes": "Barcode tak dikenal",
       "catalogLabels": "Cetak label",
-      "stockDocuments": "Dokumen",
       "stockDocNew": "Baru",
       "stockDocEdit": "Ubah",
       "detail": "Detail"
@@ -1947,9 +1953,9 @@
       }
     },
     "stock": {
-      "title": "Stok & Persediaan",
-      "documentsLink": "Dokumen stok",
+      "title": "Saldo stok",
       "documentsLabel": "Dokumen stok",
+      "recordWaste": "Catat barang rusak",
       "opening": {
         "title": "Saldo awal",
         "description": "Masukkan stok yang sudah ada saat mulai memakai sistem. Setiap barang hanya bisa diisi sekali per outlet.",
@@ -2033,7 +2039,7 @@
       "tabStocktakes": "Opname",
       "tabSuppliers": "Supplier",
       "tabProductionBoms": "Resep Produksi",
-      "tabProductionOrders": "Produksi",
+      "tabProductionOrders": "Hasil produksi",
       "production": {
         "listCaption": "Dokumen produksi",
         "newAction": "Buat produksi",

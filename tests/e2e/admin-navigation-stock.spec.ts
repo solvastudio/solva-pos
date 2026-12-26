@@ -78,7 +78,11 @@ test.describe('Admin URL state, typed navigation, and stock document routes', ()
       // 4. Stock documents index redirects to receipts & renders NavTabs
       await page.goto(`/${t.slug}/admin/stock/documents`, { waitUntil: 'networkidle' })
       await expect(page).toHaveURL(new RegExp(`/${t.slug}/admin/stock/documents/receipts$`))
-      await expect(page.getByRole('link', { name: /Transfer|Transfers/i })).toBeVisible()
+      await expect(
+        page
+          .getByRole('navigation', { name: /Pengadaan|Procurement/i })
+          .getByRole('link', { name: /Retur pembelian|Purchase returns/i }),
+      ).toBeVisible()
 
       // 5. GR lifecycle: new -> Save draft -> replace to /edit -> Post -> replace to detail
       await page.getByRole('link', { name: /GR baru|New receipt/i }).click()

@@ -20,7 +20,8 @@ describe('components/layout/admin-nav', () => {
     expect(groups.map((g) => [g.id, g.labelKey])).toEqual([
       ['home', null],
       ['reports', 'admin.nav.group.reports'],
-      ['catalogStock', 'admin.nav.group.catalogStock'],
+      ['catalog', 'admin.nav.group.catalog'],
+      ['stock', 'admin.nav.group.stock'],
       ['operations', 'admin.nav.group.operations'],
       ['system', 'admin.nav.group.system'],
     ])
@@ -28,7 +29,7 @@ describe('components/layout/admin-nav', () => {
 
   it('uses a different icon for every listed item', () => {
     const items = adminNavGroupViews(ALL).flatMap((g) => g.items)
-    expect(items).toHaveLength(14)
+    expect(items).toHaveLength(17)
     expect(new Set(items.map((i) => i.icon)).size).toBe(items.length)
   })
 
@@ -42,12 +43,13 @@ describe('components/layout/admin-nav', () => {
       activePrefix: '/admin',
       exact: true,
     })
-    const stock = items.find((i) => i.id === 'stock')
-    expect(stock).toMatchObject({
+    const balance = items.find((i) => i.id === 'stockBalance')
+    expect(balance).toMatchObject({
       path: '/admin/stock',
-      labelKey: 'admin.nav.stock',
-      railLabelKey: 'admin.navRail.stock',
-      exact: false,
+      labelKey: 'admin.nav.stockBalance',
+      railLabelKey: 'admin.navRail.stockBalance',
+      exact: true,
+      alsoActive: ['/admin/stock/card', '/admin/stock/opening'],
     })
   })
 

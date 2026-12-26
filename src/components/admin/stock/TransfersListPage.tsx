@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
@@ -16,6 +15,7 @@ import {
 import { formatBusinessDate } from '~/lib/kernel'
 import { transfersPageQueryOptions } from '~/queries/stock.queries'
 import { StockDocListView } from './StockDocListView'
+import { useStockOutletFilter } from './stock-docs-context'
 import type { TransferRow } from './stock-doc-types'
 import {
   formatOutletName,
@@ -38,7 +38,7 @@ export function TransfersListPage({ search, onSearchChange }: TransfersListPageP
   const outlets = useOutletOptions()
   const destinations = useTransferDestinations()
   const back = useCurrentBack()
-  const [outletId, setOutletId] = useState('')
+  const [outletId, setOutletId] = useStockOutletFilter()
 
   const { query: listQuery, busy } = useKeepPreviousQuery(
     transfersPageQueryOptions(slug, stockDocListQueryOf(search, outletId)),

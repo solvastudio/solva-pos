@@ -24,6 +24,19 @@ describe('NavTabs', () => {
     )
   })
 
+  it('adds the search params of an item to its link and leaves out undefined ones', async () => {
+    await renderWithRouter(
+      <NavTabs
+        items={[{ ...ITEMS[0], search: { from: '2026-12-01', to: undefined } }]}
+        activeId="a"
+        ariaLabel="Documents"
+      />,
+    )
+    expect(screen.getByRole('link', { name: 'First' }).getAttribute('href')).toBe(
+      '/acme/admin/stock/documents/receipts?from=2026-12-01',
+    )
+  })
+
   it('marks only the active item with aria-current', async () => {
     await renderWithRouter(<NavTabs items={ITEMS} activeId="b" ariaLabel="Documents" />)
     expect(screen.getByRole('link', { name: 'First' }).getAttribute('aria-current')).toBeNull()

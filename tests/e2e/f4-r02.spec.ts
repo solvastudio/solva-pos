@@ -38,7 +38,7 @@ test.describe('F4-K04 R-02 report matches the ledger', () => {
 
     await loginAdminUi(page, t.slug, `owner-${t.slug}@example.test`, F3_OWNER_PASSWORD)
     await page.goto(`/${t.slug}/admin/stock`, { waitUntil: 'networkidle' })
-    await expect(page.getByRole('heading', { name: 'Stok & Persediaan' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('heading', { name: 'Saldo stok' })).toBeVisible({ timeout: 15_000 })
     // Balance: 120 pcs and value Rp985,000 (shown in the summary and the balance table).
     await expect(page.getByRole('cell', { name: '120', exact: true }).first()).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('985.000').first()).toBeVisible()

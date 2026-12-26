@@ -101,6 +101,7 @@ describe('ReceiptsListPage', () => {
     await renderPage()
 
     expect((await screen.findAllByText('GR-1')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1, name: 'Goods receipt' })).toBeTruthy()
     expect(screen.getAllByText('FAK-001').length).toBeGreaterThan(0)
     expect(screen.getAllByText('No invoice').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Other outlet').length).toBeGreaterThan(0)

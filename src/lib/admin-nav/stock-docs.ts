@@ -1,18 +1,37 @@
 import type { PermissionCode } from '~/modules/identity/shared'
-import { canAccess, type AdminAccessId, type AdminPath } from './access'
+import { canAccess, type AdminAccessId, type AdminNavId, type AdminPath } from './access'
 
-/** The kinds of stock document (and the supplier list) under `/admin/stock/documents`, in display order. */
+/** The sidebar menu a document type belongs to; the page tabs only switch inside one section. */
+export type StockDocSectionId = 'purchasing' | 'control' | 'production'
+
+/**
+ * The kinds of stock document (and the supplier list) under `/admin/stock/documents`, in tab order.
+ * `dated` is true when the list page filters by a date range.
+ */
 export const STOCK_DOC_TYPES = [
-  { id: 'receipts', access: 'stockReceipts', labelKey: 'admin.stock.tabReceipts' },
-  { id: 'gr-adjustments', access: 'stockGrAdjustments', labelKey: 'admin.stock.tabGrAdjustments' },
-  { id: 'purchase-returns', access: 'stockPurchaseReturns', labelKey: 'admin.stock.tabPurchaseReturns' },
-  { id: 'stock-adjustments', access: 'stockAdjustments', labelKey: 'admin.stock.tabStockAdjustments' },
-  { id: 'transfers', access: 'stockTransfers', labelKey: 'admin.stock.tabTransfers' },
-  { id: 'stocktakes', access: 'stockStocktakes', labelKey: 'admin.stock.tabStocktakes' },
-  { id: 'production-orders', access: 'stockProductionOrders', labelKey: 'admin.stock.tabProductionOrders' },
-  { id: 'production-boms', access: 'stockProductionBoms', labelKey: 'admin.stock.tabProductionBoms' },
-  { id: 'suppliers', access: 'stockSuppliers', labelKey: 'admin.stock.tabSuppliers' },
-] as const satisfies ReadonlyArray<{ id: string; access: AdminAccessId; labelKey: string }>
+  { id: 'receipts', section: 'purchasing', dated: true, access: 'stockReceipts', labelKey: 'admin.stock.tabReceipts' },
+  { id: 'gr-adjustments', section: 'purchasing', dated: true, access: 'stockGrAdjustments', labelKey: 'admin.stock.tabGrAdjustments' },
+  { id: 'purchase-returns', section: 'purchasing', dated: true, access: 'stockPurchaseReturns', labelKey: 'admin.stock.tabPurchaseReturns' },
+  { id: 'suppliers', section: 'purchasing', dated: false, access: 'stockSuppliers', labelKey: 'admin.stock.tabSuppliers' },
+  { id: 'stock-adjustments', section: 'control', dated: true, access: 'stockAdjustments', labelKey: 'admin.stock.tabStockAdjustments' },
+  { id: 'transfers', section: 'control', dated: true, access: 'stockTransfers', labelKey: 'admin.stock.tabTransfers' },
+  { id: 'stocktakes', section: 'control', dated: true, access: 'stockStocktakes', labelKey: 'admin.stock.tabStocktakes' },
+  { id: 'production-orders', section: 'production', dated: true, access: 'stockProductionOrders', labelKey: 'admin.stock.tabProductionOrders' },
+  { id: 'production-boms', section: 'production', dated: false, access: 'stockProductionBoms', labelKey: 'admin.stock.tabProductionBoms' },
+] as const satisfies ReadonlyArray<{
+  id: string
+  section: StockDocSectionId
+  dated: boolean
+  access: AdminAccessId
+  labelKey: string
+}>
+
+/** The sidebar item of each section. */
+export const STOCK_SECTION_NAV_IDS = {
+  purchasing: 'stockPurchasing',
+  control: 'stockControl',
+  production: 'stockProduction',
+} as const satisfies Record<StockDocSectionId, AdminNavId>
 
 export type StockDocTypeId = (typeof STOCK_DOC_TYPES)[number]['id']
 export type StockDocType = (typeof STOCK_DOC_TYPES)[number]

@@ -13,6 +13,7 @@ import {
   getAdminNavDef,
   hasBackOfficeAccess,
   isAdminNavActive,
+  isAdminNavItemActive,
   isAvailableForBusinessType,
 } from './access'
 
@@ -57,6 +58,9 @@ describe('lib/admin-nav/access', () => {
     expect(canAccess('stockTransfers', perms('inventory.manage'))).toBe(true)
     expect(canAccess('stockStocktakes', perms('inventory.manage'))).toBe(true)
     expect(canAccess('stockSuppliers', perms('inventory.manage'))).toBe(true)
+    expect(canAccess('stockSuppliers', perms('supplier.manage'))).toBe(true)
+    expect(canAccess('stockSuppliers', perms('inventory.cost_adjust'))).toBe(false)
+    expect(canAccess('stockDocuments', perms('supplier.manage'))).toBe(true)
     expect(canAccess('stockDocuments', perms('inventory.stock_adjust'))).toBe(true)
   })
 
@@ -68,7 +72,8 @@ describe('lib/admin-nav/access', () => {
     expect(shape(perms('report.view', 'catalog.view', 'audit.view'))).toEqual([
       ['home', ['dashboard']],
       ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
-      ['catalogStock', ['catalog', 'stock']],
+      ['catalog', ['catalog']],
+      ['stock', ['stockBalance']],
       ['system', ['audit']],
     ])
   })
@@ -77,7 +82,7 @@ describe('lib/admin-nav/access', () => {
     expect(shape(perms('report.view', 'inventory.view_cost'))).toEqual([
       ['home', ['dashboard']],
       ['reports', ['reportSales', 'reportShifts', 'reportOperations', 'reportPurchases']],
-      ['catalogStock', ['stock']],
+      ['stock', ['stockBalance']],
       ['operations', ['attention']],
     ])
   })
@@ -88,7 +93,8 @@ describe('lib/admin-nav/access', () => {
     ).toEqual([
       ['home', ['dashboard']],
       ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
-      ['catalogStock', ['catalog', 'stock']],
+      ['catalog', ['catalog']],
+      ['stock', ['stockBalance', 'stockPurchasing', 'stockControl', 'stockProduction']],
     ])
   })
 
@@ -107,7 +113,8 @@ describe('lib/admin-nav/access', () => {
     expect(shape(all)).toEqual([
       ['home', ['dashboard']],
       ['reports', ['reportSales', 'reportShifts', 'reportOperations']],
-      ['catalogStock', ['catalog', 'prices', 'availability', 'stock']],
+      ['catalog', ['catalog', 'prices', 'availability']],
+      ['stock', ['stockBalance', 'stockPurchasing', 'stockControl', 'stockProduction']],
       ['operations', ['tables', 'attention']],
       ['system', ['features', 'audit', 'settings', 'users']],
     ])
@@ -118,12 +125,32 @@ describe('lib/admin-nav/access', () => {
     expect(ids).not.toContain('account')
   })
 
-  it('links the stock item to the first page the caller may open', () => {
-    const stock = getAdminNavDef('stock')
-    expect(adminNavHref(stock, perms('report.view'))).toBe('/admin/stock')
-    expect(adminNavHref(stock, perms('inventory.manage'))).toBe('/admin/stock/documents')
-    expect(adminNavHref(stock, perms('report.view', 'inventory.manage'))).toBe('/admin/stock')
-    expect(adminNavHref(stock, [])).toBeNull()
+  it('links each stock item to the first page the caller may open', () => {
+    const href = (id: Parameters<typeof getAdminNavDef>[0], ...codes: PermissionCode[]) =>
+      adminNavHref(getAdminNavDef(id), codes)
+    const documents = '/admin/stock/documents'
+
+    expect(href('stockBalance', 'report.view')).toBe('/admin/stock')
+    expect(href('stockBalance', 'inventory.manage')).toBeNull()
+    expect(href('stockPurchasing', 'inventory.manage')).toBe(`${documents}/receipts`)
+    expect(href('stockPurchasing', 'inventory.cost_adjust')).toBe(`${documents}/gr-adjustments`)
+    expect(href('stockPurchasing', 'supplier.manage')).toBe(`${documents}/suppliers`)
+    expect(href('stockPurchasing', 'inventory.stock_adjust')).toBeNull()
+    expect(href('stockControl', 'inventory.manage')).toBe(`${documents}/transfers`)
+    expect(href('stockControl', 'inventory.stock_adjust')).toBe(`${documents}/stock-adjustments`)
+    expect(href('stockProduction', 'inventory.manage')).toBe(`${documents}/production-orders`)
+  })
+
+  it('also marks an item active on its extra prefixes', () => {
+    const balance = getAdminNavDef('stockBalance')
+    expect(isAdminNavItemActive('/admin/stock', balance)).toBe(true)
+    expect(isAdminNavItemActive('/admin/stock/card', balance)).toBe(true)
+    expect(isAdminNavItemActive('/admin/stock/opening', balance)).toBe(true)
+    expect(isAdminNavItemActive('/admin/stock/documents/receipts', balance)).toBe(false)
+
+    const purchasing = getAdminNavDef('stockPurchasing')
+    expect(isAdminNavItemActive('/admin/stock/documents/suppliers/abc/edit', purchasing)).toBe(true)
+    expect(isAdminNavItemActive('/admin/stock/documents/transfers', purchasing)).toBe(false)
   })
 
   it('finds the first allowed report for the parent URL redirect', () => {
@@ -153,17 +180,9 @@ describe('lib/admin-nav/access', () => {
       'catalogLabels',
       'catalogNew',
       'catalogUnknownBarcodes',
-      'stockAdjustments',
       'stockCard',
-      'stockGrAdjustments',
+      'stockDocuments',
       'stockOpening',
-      'stockProductionBoms',
-      'stockProductionOrders',
-      'stockPurchaseReturns',
-      'stockReceipts',
-      'stockStocktakes',
-      'stockSuppliers',
-      'stockTransfers',
     ])
   })
 

@@ -64,7 +64,8 @@ export const ADMIN_ACCESS: Readonly<Record<AdminAccessId, readonly PermissionCod
   availability: ['catalog.manage'],
   tables: ['catalog.manage'],
   stockOverview: ['report.view'],
-  stockDocuments: ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust'],
+  // The union of the rules of every stock document type below.
+  stockDocuments: ['inventory.manage', 'inventory.cost_adjust', 'inventory.stock_adjust', 'supplier.manage'],
   stockReceipts: ['inventory.manage'],
   stockGrAdjustments: ['inventory.cost_adjust'],
   stockPurchaseReturns: ['inventory.cost_adjust'],
@@ -73,7 +74,7 @@ export const ADMIN_ACCESS: Readonly<Record<AdminAccessId, readonly PermissionCod
   stockStocktakes: ['inventory.manage'],
   stockProductionOrders: ['inventory.manage'],
   stockProductionBoms: ['inventory.manage'],
-  stockSuppliers: ['inventory.manage'],
+  stockSuppliers: ['inventory.manage', 'supplier.manage'],
   stockOpening: ['inventory.cost_adjust'],
   stockCard: ['report.view'],
   features: ['flag.manage'],
@@ -107,7 +108,8 @@ export function isAvailableForBusinessType(id: AdminAccessId, businessType: Busi
 export const ADMIN_NAV_GROUP_IDS = [
   'home',
   'reports',
-  'catalogStock',
+  'catalog',
+  'stock',
   'operations',
   'system',
 ] as const
@@ -129,6 +131,8 @@ interface AdminNavDefShape {
   readonly activePrefix: AdminPath
   /** When true the item is active only on exactly `activePrefix`. */
   readonly exact?: true
+  /** Further path prefixes that mark this item as active (its pages that are not below `activePrefix`). */
+  readonly alsoActive?: readonly AdminPath[]
 }
 
 /** The nav ids come from this table (the single list); order inside a group follows the array. */
@@ -166,30 +170,71 @@ const NAV_DEF_TABLE = [
   },
   {
     id: 'catalog',
-    group: 'catalogStock',
+    group: 'catalog',
     targets: [{ path: '/admin/catalog', access: 'catalog' }],
     activePrefix: '/admin/catalog',
   },
   {
     id: 'prices',
-    group: 'catalogStock',
+    group: 'catalog',
     targets: [{ path: '/admin/prices', access: 'prices' }],
     activePrefix: '/admin/prices',
   },
   {
     id: 'availability',
-    group: 'catalogStock',
+    group: 'catalog',
     targets: [{ path: '/admin/availability', access: 'availability' }],
     activePrefix: '/admin/availability',
   },
   {
-    id: 'stock',
-    group: 'catalogStock',
-    targets: [
-      { path: '/admin/stock', access: 'stockOverview' },
-      { path: '/admin/stock/documents', access: 'stockDocuments' },
-    ],
+    id: 'stockBalance',
+    group: 'stock',
+    targets: [{ path: '/admin/stock', access: 'stockOverview' }],
     activePrefix: '/admin/stock',
+    exact: true,
+    alsoActive: ['/admin/stock/card', '/admin/stock/opening'],
+  },
+  {
+    id: 'stockPurchasing',
+    group: 'stock',
+    targets: [
+      { path: '/admin/stock/documents/receipts', access: 'stockReceipts' },
+      { path: '/admin/stock/documents/gr-adjustments', access: 'stockGrAdjustments' },
+      { path: '/admin/stock/documents/purchase-returns', access: 'stockPurchaseReturns' },
+      { path: '/admin/stock/documents/suppliers', access: 'stockSuppliers' },
+    ],
+    activePrefix: '/admin/stock/documents/receipts',
+    alsoActive: [
+      '/admin/stock/documents/gr-adjustments',
+      '/admin/stock/documents/purchase-returns',
+      '/admin/stock/documents/suppliers',
+    ],
+  },
+  {
+    id: 'stockControl',
+    group: 'stock',
+    targets: [
+      { path: '/admin/stock/documents/stock-adjustments', access: 'stockAdjustments' },
+      { path: '/admin/stock/documents/transfers', access: 'stockTransfers' },
+      { path: '/admin/stock/documents/stocktakes', access: 'stockStocktakes' },
+    ],
+    activePrefix: '/admin/stock/documents/stock-adjustments',
+    alsoActive: [
+      '/admin/stock/documents/transfers',
+      '/admin/stock/documents/stocktakes',
+    ],
+  },
+  {
+    id: 'stockProduction',
+    group: 'stock',
+    targets: [
+      { path: '/admin/stock/documents/production-orders', access: 'stockProductionOrders' },
+      { path: '/admin/stock/documents/production-boms', access: 'stockProductionBoms' },
+    ],
+    activePrefix: '/admin/stock/documents/production-orders',
+    alsoActive: [
+      '/admin/stock/documents/production-boms',
+    ],
   },
   {
     id: 'tables',
@@ -315,6 +360,21 @@ export function isAdminNavActive(pathname: string, base: string, exact = false):
   const clean = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   if (exact) return clean === base
   return clean === base || clean.startsWith(`${base}/`)
+}
+
+/**
+ * True when `pathname` belongs to the nav item: under its `activePrefix` (exactly that, when `exact`)
+ * or under one of `alsoActive`. `toHref` turns a path below the slug into the form of `pathname`.
+ */
+export function isAdminNavItemActive(
+  pathname: string,
+  item: Pick<AdminNavDefShape, 'activePrefix' | 'alsoActive'> & { readonly exact?: boolean },
+  toHref: (path: AdminPath) => string = (path) => path,
+): boolean {
+  return (
+    isAdminNavActive(pathname, toHref(item.activePrefix), item.exact === true) ||
+    (item.alsoActive ?? []).some((path) => isAdminNavActive(pathname, toHref(path)))
+  )
 }
 
 /** True when the caller may open at least one page besides the dashboard. */

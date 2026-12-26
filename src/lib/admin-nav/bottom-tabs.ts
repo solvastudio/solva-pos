@@ -21,7 +21,11 @@ const TAB_DEFS: readonly TabDef[] = [
     activePrefix: '/admin/reports',
   },
   { id: 'catalog', navIds: ['catalog'], activePrefix: '/admin/catalog' },
-  { id: 'stock', navIds: ['stock'], activePrefix: '/admin/stock' },
+  {
+    id: 'stock',
+    navIds: ['stockBalance', 'stockPurchasing', 'stockControl', 'stockProduction'],
+    activePrefix: '/admin/stock',
+  },
 ]
 
 export interface AdminBottomTab {

@@ -70,10 +70,14 @@
       "settings": "Outlet & Settings",
       "users": "Users & Registers",
       "account": "Account",
-      "stock": "Stock & Inventory",
+      "stockBalance": "Stock balance",
+      "stockPurchasing": "Procurement",
+      "stockControl": "Stock control",
+      "stockProduction": "Production",
       "group": {
         "reports": "Reports",
-        "catalogStock": "Catalog and stock",
+        "catalog": "Catalog",
+        "stock": "Stock",
         "operations": "Operations",
         "system": "System"
       }
@@ -87,7 +91,10 @@
       "catalog": "Catalog",
       "prices": "Prices",
       "availability": "Available",
-      "stock": "Stock",
+      "stockBalance": "Balance",
+      "stockPurchasing": "Supply",
+      "stockControl": "Control",
+      "stockProduction": "Output",
       "tables": "Tables",
       "attention": "Alerts",
       "features": "Features",
@@ -108,7 +115,6 @@
       "catalogImport": "Import products",
       "catalogUnknownBarcodes": "Unknown barcodes",
       "catalogLabels": "Print labels",
-      "stockDocuments": "Documents",
       "stockDocNew": "New",
       "stockDocEdit": "Edit",
       "detail": "Detail"
@@ -1947,9 +1953,9 @@
       }
     },
     "stock": {
-      "title": "Stock & Inventory",
-      "documentsLink": "Stock documents",
+      "title": "Stock balance",
       "documentsLabel": "Stock documents",
+      "recordWaste": "Record damaged goods",
       "opening": {
         "title": "Opening balance",
         "description": "Enter the stock you already have when you start using the system. Each item can be entered once per outlet.",
@@ -2033,7 +2039,7 @@
       "tabStocktakes": "Stocktake",
       "tabSuppliers": "Suppliers",
       "tabProductionBoms": "Production recipes",
-      "tabProductionOrders": "Production",
+      "tabProductionOrders": "Production output",
       "production": {
         "listCaption": "Production documents",
         "newAction": "New production",

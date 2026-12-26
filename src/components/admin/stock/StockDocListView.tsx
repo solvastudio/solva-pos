@@ -6,7 +6,8 @@ import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Plus, type DataTableColumn } from '~/components/ui'
 import { buttonVariants } from '~/components/ui/Button'
 import { useLang } from '~/hooks/use-lang'
-import { stockDocNewPath, type StockDocTypeId } from '~/lib/admin-nav/stock-docs'
+import { useTranslate } from '~/hooks/use-translate'
+import { STOCK_DOC_TYPES, stockDocNewPath, type StockDocTypeId } from '~/lib/admin-nav/stock-docs'
 import { STOCK_DOC_PAGE_SIZE, type DocDateWindow } from '~/lib/contracts/inventory'
 import {
   hasActiveStockDocFilters,
@@ -66,13 +67,15 @@ export function StockDocListView<Row>({
 }: StockDocListViewProps<Row>) {
   const { t } = useTranslation()
   const { locale } = useLang()
+  const translate = useTranslate()
+  const titleKey = STOCK_DOC_TYPES.find((d) => d.id === type)!.labelKey
   const page = search.page
   const first = (page - 1) * STOCK_DOC_PAGE_SIZE
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-body-sm text-ink-soft">{caption}</p>
+        <h1 className="text-h1 font-semibold text-ink">{translate(titleKey)}</h1>
         {newLabel ? (
           <TenantPathLink
             path={stockDocNewPath(type)}

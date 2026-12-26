@@ -47,6 +47,7 @@ describe('SuppliersListPage', () => {
     await renderPage(true)
 
     expect((await screen.findAllByText('PT Sumber Jaya')).length).toBeGreaterThan(0)
+    expect(screen.getByRole('heading', { level: 1, name: 'Supplier' })).toBeTruthy()
     expect(screen.getAllByText('PKP').length).toBeGreaterThan(0)
 
     const addLink = screen.getByRole('link', { name: 'Tambah supplier' }) as HTMLAnchorElement

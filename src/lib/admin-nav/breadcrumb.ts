@@ -4,13 +4,14 @@ import {
   ADMIN_NAV_DEFS,
   adminNavHref,
   getAdminNavDef,
-  isAdminNavActive,
+  isAdminNavItemActive,
   type AdminNavGroupId,
   type AdminNavId,
   type AdminPath,
 } from './access'
 import {
   STOCK_DOC_TYPES,
+  STOCK_SECTION_NAV_IDS,
   parseStockDocPath,
   stockDocDetailPath,
   stockDocListPath,
@@ -26,7 +27,6 @@ export type AdminCrumbLabelKey =
   | 'admin.breadcrumb.catalogImport'
   | 'admin.breadcrumb.catalogUnknownBarcodes'
   | 'admin.breadcrumb.catalogLabels'
-  | 'admin.breadcrumb.stockDocuments'
   | 'admin.breadcrumb.stockDocNew'
   | 'admin.breadcrumb.stockDocEdit'
   | 'admin.breadcrumb.detail'
@@ -56,7 +56,6 @@ const SUBPAGES: readonly { path: AdminPath; parent: AdminNavId; labelKey: AdminC
     labelKey: 'admin.breadcrumb.catalogUnknownBarcodes',
   },
   { path: '/admin/catalog/labels', parent: 'catalog', labelKey: 'admin.breadcrumb.catalogLabels' },
-  { path: '/admin/stock/documents', parent: 'stock', labelKey: 'admin.breadcrumb.stockDocuments' },
 ]
 
 const CATALOG_DETAIL = /^\/admin\/catalog\/([^/]+)$/
@@ -92,15 +91,12 @@ function parentCrumbs(
 }
 
 /**
- * Crumbs of a stock document page: group, Stock, Documents (plain text), the document type, and then the
+ * Crumbs of a stock document page: group, the sidebar menu of the type, the document type, and then the
  * page itself. A supplier has no detail page, so its entity crumb stays plain text.
  */
 function stockDocCrumbs(parsed: ParsedStockDocPath, input: AdminCrumbInput): readonly AdminCrumb[] {
   const type = STOCK_DOC_TYPES.find((t) => t.id === parsed.type)!
-  const head = [
-    ...parentCrumbs('stock', input.permissions),
-    pageCrumb('admin.breadcrumb.stockDocuments', null, false),
-  ]
+  const head = parentCrumbs(STOCK_SECTION_NAV_IDS[type.section], input.permissions)
   if (parsed.page === 'list') return [...head, pageCrumb(type.labelKey, null, true)]
 
   const typeCrumb = pageCrumb(type.labelKey, stockDocListPath(parsed.type), false)
@@ -161,7 +157,7 @@ export function buildAdminCrumbs(input: AdminCrumbInput): readonly AdminCrumb[] 
     return [...parentCrumbs('catalog', input.permissions), last]
   }
 
-  const def = ADMIN_NAV_DEFS.find((d) => isAdminNavActive(rest, d.activePrefix, d.exact === true))
+  const def = ADMIN_NAV_DEFS.find((d) => isAdminNavItemActive(rest, d))
   if (!def) return []
   const group = groupCrumb(def.group)
   return [...(group ? [group] : []), pageCrumb(`admin.nav.${def.id}`, null, true)]

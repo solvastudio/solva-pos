@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TenantPathLink } from '~/components/layout/TenantLink'
 import { Chip, type DataTableColumn } from '~/components/ui'
@@ -16,6 +15,7 @@ import {
 import { formatBusinessDate } from '~/lib/kernel'
 import { adjPageQueryOptions } from '~/queries/stock.queries'
 import { StockDocListView } from './StockDocListView'
+import { useStockOutletFilter } from './stock-docs-context'
 import type { AdjListRowView } from './stock-doc-types'
 import {
   formatOutletName,
@@ -36,7 +36,7 @@ export function AdjListPage({ search, onSearchChange }: AdjListPageProps) {
   const { slug } = useCurrentTenant()
   const outlets = useOutletOptions()
   const back = useCurrentBack()
-  const [outletId, setOutletId] = useState('')
+  const [outletId, setOutletId] = useStockOutletFilter()
 
   const { query: listQuery, busy } = useKeepPreviousQuery(
     adjPageQueryOptions(slug, stockDocListQueryOf(search, outletId)),

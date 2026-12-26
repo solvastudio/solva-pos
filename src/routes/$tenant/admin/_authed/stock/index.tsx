@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
+import { StockOverviewActions } from '~/components/admin/stock/StockOverviewActions'
 import {
-  buttonVariants,
   Chip,
   Field,
   Select,
@@ -47,9 +47,7 @@ function AdminStockPage() {
   const { locale } = useLang()
   const { slug } = useCurrentTenant()
   const { session } = Route.useRouteContext()
-  const canManageStock = session?.permissions.includes('inventory.manage') ?? false
   const canViewCost = session?.permissions.includes('inventory.view_cost') ?? false
-  const canCostAdjust = session?.permissions.includes('inventory.cost_adjust') ?? false
 
   const search = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -213,21 +211,7 @@ function AdminStockPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-h1 font-semibold text-ink">{t('admin.stock.title')}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {canCostAdjust ? (
-            <TenantLink to="/$tenant/admin/stock/opening" className={buttonVariants({ variant: 'secondary', size: 'md' })}>
-              {t('admin.stock.opening.title')}
-            </TenantLink>
-          ) : null}
-          {canManageStock ? (
-            <TenantLink
-              to="/$tenant/admin/stock/documents"
-              className={buttonVariants({ variant: 'primary', size: 'md' })}
-            >
-              {t('admin.stock.documentsLink')}
-            </TenantLink>
-          ) : null}
-        </div>
+        <StockOverviewActions permissions={session?.permissions ?? []} back={back} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

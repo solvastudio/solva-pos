@@ -79,7 +79,7 @@ export function SuppliersListPage({ canManage }: SuppliersListPageProps) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-body-sm text-ink-soft">{t('admin.stock.supplierListCaption')}</p>
+        <h1 className="text-h1 font-semibold text-ink">{t('admin.stock.tabSuppliers')}</h1>
         {canManage ? (
           <TenantPathLink
             path={stockDocNewPath('suppliers')}
