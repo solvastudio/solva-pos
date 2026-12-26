@@ -44,6 +44,8 @@ function typeDigits(digits: string) {
 
 // A submit reads the clock before its first await, so these calls count the submits without waiting.
 const submits = () => vi.mocked(getMeta).mock.calls.length
+// The first submit loads the verifier module lazily, which can take over a second on a busy machine.
+const SLOW = { timeout: 10_000 }
 
 beforeEach(async () => {
   await changeLocale('en-US')
@@ -63,14 +65,14 @@ describe('LoginRouteScreen PIN entry', () => {
     typeDigits('48271')
     expect(submits()).toBe(0)
     typeDigits('99')
-    await screen.findByRole('alert')
+    await screen.findByRole('alert', {}, SLOW)
     expect(verifyStaffPin).toHaveBeenCalledTimes(1)
     expect(vi.mocked(verifyStaffPin).mock.calls[0]?.[1].pin).toBe('482719')
 
     typeDigits('73910')
     expect(submits()).toBe(1)
     typeDigits('5')
-    await vi.waitFor(() => expect(verifyStaffPin).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(verifyStaffPin).toHaveBeenCalledTimes(2), SLOW)
     expect(vi.mocked(verifyStaffPin).mock.calls[1]?.[1].pin).toBe('739105')
   })
 
@@ -79,7 +81,7 @@ describe('LoginRouteScreen PIN entry', () => {
     render(<LoginRouteScreen tenant="acme" bootResult={bootResult} />)
 
     typeDigits('482719')
-    expect((await screen.findByRole('alert')).textContent).toContain('Unable to verify')
+    expect((await screen.findByRole('alert', {}, SLOW)).textContent).toContain('Unable to verify')
     expect(verifyStaffPin).toHaveBeenCalledTimes(1)
   })
 

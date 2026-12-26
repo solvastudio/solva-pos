@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listOutlets } from '../data/master.repo'
 import { getMeta, setMeta } from '../data/meta.repo'
 import { readPullStageForCycle, stagePullRows } from '../data/pull-stage.repo'
+import * as catalogIndex from '../db/catalog-index'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import { applyFullResyncSnapshot, applyPullCycle } from './applier'
 
@@ -239,5 +240,16 @@ describe('pos/sync/applier (atomic master apply & full resync swap)', () => {
     expect(await db.modifier_group.count()).toBe(0)
     expect(await db.modifier.count()).toBe(0)
     expect(await db.modifier_group_product.count()).toBe(0)
+  })
+
+  it('logs a failed availability index rebuild without failing the apply', async () => {
+    const db = await openTenantDb(T1)
+    const rebuild = vi.spyOn(catalogIndex, 'rebuildCatalogAvailabilityIndex').mockRejectedValue(new Error('boom'))
+
+    await applyFullResyncSnapshot(db, { cycleId: 'cyc-x', snapshotVersion: 1, immediate: true })
+
+    const logs = await db.table('device_log').toArray()
+    expect(JSON.stringify(logs)).toContain('availability_index_rebuild')
+    rebuild.mockRestore()
   })
 })

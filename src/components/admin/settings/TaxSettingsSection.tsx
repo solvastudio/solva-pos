@@ -1,20 +1,13 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLang } from '~/hooks/use-lang'
 import { useReportDirty } from '~/hooks/use-report-dirty'
-import { formatMoney, toMoney, businessDate, type OutletTimezone } from '~/lib/kernel'
-import type { TaxRateRow } from '~/lib/sales-calc'
 import {
   Button,
   Card,
-  DataTable,
-  DateInput,
-  Dialog,
   Field,
   Input,
   Select,
   Switch,
-  type DataTableColumn,
 } from '~/components/ui'
 import type {
   AddTaxRateInput,
@@ -23,7 +16,9 @@ import type {
   UpdateOutletTaxSettingsInput,
 } from '~/modules/identity/shared'
 import { isTaxDraftDirty } from './settings-dirty'
-import { exampleCustomerTotal, type TaxSettingsLike } from './tax-change-example'
+import { TaxChangeConfirmDialog } from './TaxChangeConfirmDialog'
+import type { TaxSettingsLike } from './tax-change-example'
+import { TaxRateHistorySection } from './TaxRateHistorySection'
 
 export interface TaxSettingsSectionProps {
   readonly tax: OutletTaxSettingsView
@@ -43,7 +38,6 @@ export function TaxSettingsSection({
   onDirtyChange,
 }: TaxSettingsSectionProps) {
   const { t } = useTranslation()
-  const { locale } = useLang()
   const idPrefix = useId()
   const [confirmOpen, setConfirmOpen] = useState(false)
 
@@ -57,17 +51,6 @@ export function TaxSettingsSection({
   const [serviceChargeTaxable, setServiceChargeTaxable] = useState(tax.serviceChargeTaxable)
 
   const [serviceChargeRateError, setServiceChargeRateError] = useState<string | null>(null)
-  const [rateFieldErrors, setRateFieldErrors] = useState<Record<string, string>>({})
-
-  const [addRateOpen, setAddRateOpen] = useState(false)
-  const [newTaxCode, setNewTaxCode] = useState<'PPN' | 'PB1'>('PPN')
-  const [newTaxScope, setNewTaxScope] = useState<'OUTLET' | 'GLOBAL'>('OUTLET')
-  const [newTaxRate, setNewTaxRate] = useState('11.0000')
-  const [newEffectiveFrom, setNewEffectiveFrom] = useState(() => {
-    const tomorrow = new Date(Date.now() + 86_400_000)
-    return tomorrow.toISOString().slice(0, 10)
-  })
-
   useEffect(() => {
     setTaxProfile(tax.taxProfile)
     setPriceTaxMode(tax.priceTaxMode)
@@ -77,95 +60,16 @@ export function TaxSettingsSection({
     setServiceChargeTaxable(tax.serviceChargeTaxable)
   }, [tax])
 
-  useReportDirty(
-    isTaxDraftDirty(tax, {
-      taxProfile,
-      priceTaxMode,
-      cashRoundingUnit,
-      serviceChargeEnabled,
-      serviceChargeRate,
-      serviceChargeTaxable,
-    }),
-    onDirtyChange,
-  )
-
-  const columns: readonly DataTableColumn<TaxRateHistoryView>[] = [
-    {
-      id: 'taxCode',
-      header: t('admin.settings.tax.colCode'),
-      cell: (row) => <span className="font-mono font-semibold text-ink">{row.taxCode}</span>,
-    },
-    {
-      id: 'scope',
-      header: t('admin.settings.tax.colScope'),
-      cell: (row) => (
-        <span className="text-body-sm text-ink">
-          {row.outletId ? t('admin.settings.tax.scopeOutlet') : t('admin.settings.tax.scopeGlobal')}
-        </span>
-      ),
-    },
-    {
-      id: 'effectiveFrom',
-      header: t('admin.settings.tax.colEffectiveFrom'),
-      cell: (row) => <span className="font-mono text-caption text-ink">{row.effectiveFrom}</span>,
-    },
-    {
-      id: 'rate',
-      header: t('admin.settings.tax.colRate'),
-      align: 'right',
-      numeric: true,
-      cell: (row) => <span className="font-mono text-body-sm text-ink">{row.rate}</span>,
-    },
-  ]
-
-  const example = useMemo(() => {
-    const rows: TaxRateRow[] = taxRates.map((r) => ({
-      id: r.id,
-      taxCode: r.taxCode,
-      outletId: r.outletId,
-      rate: r.rate,
-      effectiveFrom: r.effectiveFrom,
-    }))
-    const today = businessDate(
-      new Date().toISOString(),
-      tax.timezone as OutletTimezone,
-      tax.dayCutoffTime.slice(0, 5),
-    )
-    const before: TaxSettingsLike = {
-      taxProfile: tax.taxProfile,
-      priceTaxMode: tax.priceTaxMode,
-      cashRoundingUnit: tax.cashRoundingUnit,
-      serviceChargeEnabled: tax.serviceChargeEnabled,
-      serviceChargeRate: tax.serviceChargeRate,
-      serviceChargeTaxable: tax.serviceChargeTaxable,
-    }
-    const after: TaxSettingsLike = {
-      taxProfile,
-      priceTaxMode,
-      cashRoundingUnit,
-      serviceChargeEnabled,
-      serviceChargeRate: serviceChargeRate.trim(),
-      serviceChargeTaxable,
-    }
-    try {
-      const b = exampleCustomerTotal(before, rows, tax.outletId, today)
-      const a = exampleCustomerTotal(after, rows, tax.outletId, today)
-      return b === null || a === null ? null : { before: b, after: a }
-    } catch {
-      return null
-    }
-  }, [
-    tax,
-    taxRates,
+  const draft: TaxSettingsLike = {
     taxProfile,
     priceTaxMode,
     cashRoundingUnit,
     serviceChargeEnabled,
     serviceChargeRate,
     serviceChargeTaxable,
-  ])
-
-  const formatIdr = (n: number): string => formatMoney(toMoney(n), locale)
+  }
+  const dirty = isTaxDraftDirty(tax, draft)
+  useReportDirty(dirty, onDirtyChange)
 
   const buildSaveInput = (): UpdateOutletTaxSettingsInput => ({
     outletId: tax.outletId,
@@ -192,49 +96,11 @@ export function TaxSettingsSection({
       }
     }
     setServiceChargeRateError(null)
-    if (
-      isTaxDraftDirty(tax, {
-        taxProfile,
-        priceTaxMode,
-        cashRoundingUnit,
-        serviceChargeEnabled,
-        serviceChargeRate,
-        serviceChargeTaxable,
-      })
-    ) {
+    if (dirty) {
       setConfirmOpen(true)
       return
     }
     await doSave()
-  }
-
-  const handleAddRate = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const nextErrors: Record<string, string> = {}
-    const cleanRate = newTaxRate.trim()
-    const rateNum = Number(cleanRate)
-    if (!cleanRate) {
-      nextErrors.rate = t('validation.fieldRequired', {
-        field: t('admin.settings.tax.ratePctLabel'),
-      })
-    } else if (!Number.isFinite(rateNum) || rateNum < 0) {
-      nextErrors.rate = t('validation.nonNegativeNumber')
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newEffectiveFrom.trim())) {
-      nextErrors.effectiveFrom = t('validation.dateIso')
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setRateFieldErrors(nextErrors)
-      return
-    }
-    setRateFieldErrors({})
-    await onAddTaxRate({
-      outletId: newTaxScope === 'OUTLET' ? tax.outletId : null,
-      taxCode: newTaxCode,
-      rate: cleanRate,
-      effectiveFrom: newEffectiveFrom.trim(),
-    })
-    setAddRateOpen(false)
   }
 
   return (
@@ -368,158 +234,22 @@ export function TaxSettingsSection({
         </form>
       </Card>
 
-      <Card className="flex flex-col gap-4 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-h3 font-semibold text-ink">
-              {t('admin.settings.tax.ratesHeading')}
-            </h3>
-            <p className="text-caption text-ink-soft">{t('admin.settings.tax.ratesHint')}</p>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => setAddRateOpen(true)}>
-            {t('admin.settings.tax.addRateButton')}
-          </Button>
-        </div>
+      <TaxRateHistorySection
+        outletId={tax.outletId}
+        taxRates={taxRates}
+        isPending={isPending}
+        onAddTaxRate={onAddTaxRate}
+      />
 
-        <DataTable
-          caption={t('admin.settings.tax.ratesHeading')}
-          columns={columns}
-          rows={taxRates}
-          getRowKey={(r) => r.id}
-          emptyTitle={t('admin.settings.tax.ratesHeading')}
-        />
-      </Card>
-
-      <Dialog
-        open={addRateOpen}
-        onOpenChange={setAddRateOpen}
-        title={t('admin.settings.tax.addRateButton')}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setAddRateOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              loading={isPending}
-              onClick={(e) => void handleAddRate(e)}
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <form onSubmit={(e) => void handleAddRate(e)} className="flex flex-col gap-4">
-          <Field label={t('admin.settings.tax.taxCodeLabel')} htmlFor={`${idPrefix}-new-code`}>
-            <Select
-              id={`${idPrefix}-new-code`}
-              value={newTaxCode}
-              onValueChange={(v) => setNewTaxCode(v as 'PPN' | 'PB1')}
-              options={[
-                { value: 'PPN', label: t('admin.settings.tax.profilePPN') },
-                { value: 'PB1', label: t('admin.settings.tax.profilePB1') },
-              ]}
-            />
-          </Field>
-
-          <Field label={t('admin.settings.tax.scopeLabel')} htmlFor={`${idPrefix}-new-scope`}>
-            <Select
-              id={`${idPrefix}-new-scope`}
-              value={newTaxScope}
-              onValueChange={(v) => setNewTaxScope(v as 'OUTLET' | 'GLOBAL')}
-              options={[
-                { value: 'OUTLET', label: t('admin.settings.tax.scopeOutlet') },
-                { value: 'GLOBAL', label: t('admin.settings.tax.scopeGlobal') },
-              ]}
-            />
-          </Field>
-
-          <Field
-            label={t('admin.settings.tax.ratePctLabel')}
-            htmlFor={`${idPrefix}-new-rate`}
-            error={rateFieldErrors.rate}
-          >
-            <Input
-              id={`${idPrefix}-new-rate`}
-              value={newTaxRate}
-              invalid={Boolean(rateFieldErrors.rate)}
-              onChange={(e) => {
-                setNewTaxRate(e.target.value)
-                setRateFieldErrors((prev) => (prev.rate ? { ...prev, rate: '' } : prev))
-              }}
-            />
-          </Field>
-
-          <Field
-            label={t('admin.settings.tax.effectiveFromLabel')}
-            htmlFor={`${idPrefix}-new-effective`}
-            error={rateFieldErrors.effectiveFrom}
-          >
-            <DateInput
-              id={`${idPrefix}-new-effective`}
-              value={newEffectiveFrom}
-              onChange={(v) => {
-                setNewEffectiveFrom(v)
-                setRateFieldErrors((prev) =>
-                  prev.effectiveFrom ? { ...prev, effectiveFrom: '' } : prev,
-                )
-              }}
-            />
-          </Field>
-        </form>
-      </Dialog>
-
-      <Dialog
+      <TaxChangeConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title={t('admin.settings.tax.confirmTitle')}
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setConfirmOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              variant="primary"
-              loading={isPending}
-              onClick={() => {
-                setConfirmOpen(false)
-                void doSave()
-              }}
-            >
-              {t('admin.settings.tax.confirmSubmit')}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3 text-body-sm text-ink">
-          <p>{t('admin.settings.tax.confirmIntro')}</p>
-          <p className="font-medium">{t('admin.settings.tax.confirmExampleHeading')}</p>
-          {example ? (
-            <ul className="flex flex-col gap-1">
-              <li className="flex justify-between gap-2">
-                <span>{t('admin.settings.tax.confirmBefore')}</span>
-                <span className="font-mono tabular-nums">
-                  {t('admin.settings.tax.confirmTotalLine', { amount: formatIdr(example.before) })}
-                </span>
-              </li>
-              <li className="flex justify-between gap-2">
-                <span>{t('admin.settings.tax.confirmAfter')}</span>
-                <span className="font-mono font-medium tabular-nums">
-                  {t('admin.settings.tax.confirmTotalLine', { amount: formatIdr(example.after) })}
-                </span>
-              </li>
-            </ul>
-          ) : (
-            <p className="text-ink-soft">{t('admin.settings.tax.confirmNoExample')}</p>
-          )}
-          <p className="text-caption text-ink-soft">
-            {t('admin.settings.tax.confirmNoPriceConversion')}
-          </p>
-          {taxProfile === 'PPN_PB1' ? (
-            <p className="text-caption text-ink-muted">{t('admin.settings.tax.confirmDualNote')}</p>
-          ) : null}
-        </div>
-      </Dialog>
+        tax={tax}
+        taxRates={taxRates}
+        draft={draft}
+        isPending={isPending}
+        onConfirm={() => void doSave()}
+      />
     </div>
   )
 }

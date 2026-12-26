@@ -3,6 +3,7 @@ import {
   clearMasterStoresInTx,
   type PullMasterRow,
 } from '../data/master.repo'
+import { logDevice } from '../maintenance/device-log'
 import { getMeta, setMeta } from '../data/meta.repo'
 import { runAtomicPullApplyTx } from '../data/pull-stage.repo'
 import { rebuildCatalogAvailabilityIndex } from '../db/catalog-index'
@@ -20,6 +21,17 @@ const CATALOG_INDEX_ENTITIES = new Set([
   'price_entry',
   'item_outlet_availability',
 ])
+
+/** A failed rebuild must not fail the apply, but the till may then show stale availability, so log it. */
+async function rebuildAvailabilityIndex(db: SolvaDb): Promise<void> {
+  await rebuildCatalogAvailabilityIndex(db).catch(() =>
+    logDevice(db, {
+      level: 'warn',
+      code: 'SYNC_FAILED',
+      ctx: { reason: 'availability_index_rebuild' },
+    }).catch(() => {}),
+  )
+}
 
 function runWhenIdle(immediate: boolean): Promise<void> {
   if (immediate) {
@@ -88,7 +100,7 @@ export async function applyPullCycle(
   })
 
   if (catalogTouched) {
-    await rebuildCatalogAvailabilityIndex(db).catch(() => {})
+    await rebuildAvailabilityIndex(db)
   }
 }
 
@@ -129,5 +141,5 @@ export async function applyFullResyncSnapshot(
     await stageTable.where('cycle_id').equals(opts.cycleId).delete()
   })
 
-  await rebuildCatalogAvailabilityIndex(db).catch(() => {})
+  await rebuildAvailabilityIndex(db)
 }
