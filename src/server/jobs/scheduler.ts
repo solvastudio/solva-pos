@@ -19,7 +19,6 @@ const ONE_DAY_MS = 24 * ONE_HOUR_MS
 const INITIAL_RUN_DELAY_MS = 60_000
 const INITIAL_RUN_STAGGER_MS = 30_000
 const registry: BackgroundJobDefinition[] = []
-const activeTimers: NodeJS.Timeout[] = []
 let started = false
 
 export function registerJob(job: BackgroundJobDefinition): void {
@@ -106,7 +105,6 @@ export function startBackgroundJobs(): void {
       void runJobWithAdvisoryLock(job)
     }, job.intervalMs)
     timer.unref()
-    activeTimers.push(timer)
 
     // One early run, staggered so jobs do not start together: with long intervals and manual deploys
     // a process that restarts more often than the interval would otherwise never run the job.
@@ -115,15 +113,5 @@ export function startBackgroundJobs(): void {
       INITIAL_RUN_DELAY_MS + index * INITIAL_RUN_STAGGER_MS,
     )
     initial.unref()
-    activeTimers.push(initial)
   })
-}
-
-export function stopBackgroundJobsForTests(): void {
-  for (const timer of activeTimers) {
-    // Node shares one id space, so this also cancels the initial-run timeouts.
-    clearInterval(timer)
-  }
-  activeTimers.length = 0
-  started = false
 }

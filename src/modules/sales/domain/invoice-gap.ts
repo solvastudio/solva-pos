@@ -141,13 +141,3 @@ export function planReceivedSequenceTransition(input: {
     remainders,
   }
 }
-
-export function sumActiveGapLength(
-  gaps: ReadonlyArray<{ readonly seqFrom: number; readonly seqTo: number }>,
-): number {
-  let total = 0
-  for (const g of gaps) {
-    total += g.seqTo - g.seqFrom + 1
-  }
-  return total
-}

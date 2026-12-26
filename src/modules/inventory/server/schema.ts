@@ -763,29 +763,3 @@ export const stocktakeLine = pgTable(
   ],
 )
 
-/** Table binder used by custom migrations (exported so schema tests can check the table list). */
-export const INVENTORY_TABLE_NAMES = [
-  'stock_balance',
-  'stock_movement',
-  'cogs_adjustment',
-  'cost_backfill',
-  'supplier',
-  'goods_receipt',
-  'goods_receipt_line',
-  'goods_receipt_charge',
-  'gr_adjustment',
-  'gr_adjustment_line',
-  'purchase_return',
-  'purchase_return_line',
-  'stock_adjustment',
-  'stock_adjustment_line',
-  'transfer',
-  'transfer_line',
-  'stocktake',
-  'stocktake_line',
-  'production_bom',
-  'production_bom_item',
-  'production_order',
-  'production_order_line',
-] as const
-

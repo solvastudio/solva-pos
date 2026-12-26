@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   effectiveAvailability,
-  productVisible,
   visibleSkusForOutlet,
 } from './availability'
 import {
@@ -20,13 +19,6 @@ describe('catalog/domain/availability (V-27 & BR-CAT-016)', () => {
       expect(a.length, `${vec.name} (A)`).toBe(vec.expectedCounts.A)
       expect(b.length, `${vec.name} (B)`).toBe(vec.expectedCounts.B)
       expect(c.length, `${vec.name} (C)`).toBe(vec.expectedCounts.C)
-
-      expect(productVisible(vec.product, vec.skus, vec.outletARows)).toBe(
-        vec.expectedCounts.A > 0,
-      )
-      expect(productVisible(vec.product, vec.skus, vec.outletCRows)).toBe(
-        vec.expectedCounts.C > 0,
-      )
     }
   })
 

@@ -47,6 +47,6 @@ describe('pos/data/feature-flag.repo', () => {
     expect(await flagRepo.featureEnabled(db, 'unknown.flag', testRegistry)).toBe(false)
 
     // Read-only guarantee: only read helpers exported
-    expect(Object.keys(flagRepo).sort()).toEqual(['featureEnabled', 'getFlagRows'])
+    expect(Object.keys(flagRepo).sort()).toEqual(['featureEnabled'])
   })
 })

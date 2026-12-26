@@ -2,9 +2,11 @@ import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import {
   planReceivedSequenceTransition,
-  sumActiveGapLength,
   type ActiveInvoiceGap,
 } from './invoice-gap'
+
+const sumActiveGapLength = (gaps: ReadonlyArray<{ readonly seqFrom: number; readonly seqTo: number }>) =>
+  gaps.reduce((total, g) => total + g.seqTo - g.seqFrom + 1, 0)
 
 describe('sales/domain/invoice-gap', () => {
   it('reproduces BR-INV-008 example (121..124, then 127 -> gap [125,126], then 125 -> [126,126], then 126 -> empty)', () => {

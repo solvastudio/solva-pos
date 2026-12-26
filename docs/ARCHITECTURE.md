@@ -1685,7 +1685,7 @@ solva-pos/
    │  ├─ admin-nav/               definisi akses + nav /admin (accessId → izin, grup, target), breadcrumb/judul (`breadcrumb`, `stock-docs`), guard rute (`guard`, `canonical-search`, `tabs`), utilitas kembali/memori (`back`, `load-query`, `search-only-memory`), pemetaan FORBIDDEN, fallback sesi — MURNI (tanpa DB)
    │  └─ brand.ts · cn.ts · error-message.ts
    ├─ i18n/                       index.ts · locales/{id.json,en.json} · keys.test.ts (kunci sepadan; tak ada string literal UI)
-   └─ styles/                     tokens.css (L1/L2 DESIGN Bab 8) · app.css · receipt-print.css (HTML kiosk-printing)
+   └─ styles/                     tokens.css (L1/L2 DESIGN Bab 8) · app.css
 ```
 
 ### 8.2 Yang meniru `financeDashboard` dan yang menyimpang (beserta alasan)

@@ -5,14 +5,6 @@ import {
   type FeatureKey,
 } from '~/lib/feature-flags'
 import type { SolvaDb } from '../db/solva-db'
-import type { FeatureFlagRecord } from '../db/types'
-
-/**
- * Returns all synced tenant feature flag rows from Dexie (read-only on POS; never writes flags).
- */
-export async function getFlagRows(db: SolvaDb): Promise<FeatureFlagRecord[]> {
-  return db.feature_flag.toArray()
-}
 
 /**
  * Reads the effective boolean state of a known feature flag purely offline from Dexie.

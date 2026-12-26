@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildReceipt } from '../receipt-builder'
 import { createContoh1Sample } from '../receipt-builder.test'
-import { encodeReceiptHtml, renderReceiptHtmlString } from './encoder'
+import { renderReceiptHtmlString } from './encoder'
 
 describe('pos/printing/html-print/encoder', () => {
   it('renders HTML kiosk monospace receipt matching golden text', () => {
@@ -21,8 +21,8 @@ describe('pos/printing/html-print/encoder', () => {
       columns: 32,
     })
 
-    const el = encodeReceiptHtml(doc, { widthMm: 58 })
-    expect(el.id).toBe('receipt')
+    const page = new DOMParser().parseFromString(renderReceiptHtmlString(doc, 58), 'text/html')
+    const el = page.getElementById('receipt')!
     const golden = readFileSync(
       resolve(process.cwd(), 'tests/fixtures/receipt-contoh1.golden.txt'),
       'utf8',

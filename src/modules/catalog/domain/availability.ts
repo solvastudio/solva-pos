@@ -100,12 +100,3 @@ export function visibleSkusForOutlet<
   return visible
 }
 
-/**
- * Returns `true` when at least one SKU of `product` is effectively available at the outlet.
- */
-export function productVisible<
-  P extends AvailabilityProductLike,
-  S extends AvailabilitySkuLike,
->(product: P, skus: readonly S[], rows: readonly AvailabilityRow[]): boolean {
-  return visibleSkusForOutlet([product], skus, rows).length > 0
-}
