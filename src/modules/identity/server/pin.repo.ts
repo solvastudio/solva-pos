@@ -1,5 +1,5 @@
 import '@tanstack/react-start/server-only'
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, max, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { device } from './device-schema'
@@ -58,6 +58,19 @@ export async function findUserPinCredential(
     ...r,
     kdfAlgo: r.kdfAlgo as 'ARGON2ID' | 'PBKDF2_SHA256',
   }
+}
+
+/** Highest epoch ever handed to devices for this user, tombstoned rows included. */
+export async function findMaxStaffPinEpoch(
+  tx: TenantTx,
+  tenantId: string,
+  userId: string,
+): Promise<number> {
+  const rows = await tx
+    .select({ value: max(staffPin.pinEpoch) })
+    .from(staffPin)
+    .where(and(eq(staffPin.tenantId, tenantId), eq(staffPin.userId, userId)))
+  return rows[0]?.value ?? 0
 }
 
 export async function upsertUserPinCredential(

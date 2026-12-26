@@ -6,7 +6,7 @@ import { Check, Undo2 } from '~/components/ui/icons'
 export interface NumpadProps {
   onDigit: (digit: string) => void
   onBackspace: () => void
-  onSubmit: () => void
+  onSubmit?: () => void
   disabled?: boolean
   submitDisabled?: boolean
   keyboardEnabled?: boolean
@@ -53,7 +53,7 @@ export function Numpad({
       } else if (e.key === 'Backspace') {
         e.preventDefault()
         onBackspace()
-      } else if (e.key === 'Enter' && !submitDisabled) {
+      } else if (e.key === 'Enter' && onSubmit && !submitDisabled) {
         e.preventDefault()
         onSubmit()
       }
@@ -88,6 +88,7 @@ export function Numpad({
         }
 
         if (key === 'SUBMIT') {
+          if (!onSubmit) return <span key="submit" aria-hidden="true" />
           return (
             <button
               key="submit"

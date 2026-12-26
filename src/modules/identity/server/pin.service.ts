@@ -18,6 +18,7 @@ import {
 import { listMemberOutletAssignments, type MemberAssignmentDbRow } from './member-directory.repo'
 import {
   findAppUserActiveForPin,
+  findMaxStaffPinEpoch,
   findUserPinCredential,
   listActiveCredentialsForOutlet,
   listActiveDeviceIdsForUser,
@@ -167,7 +168,8 @@ async function applySetOrResetPin(
     }
 
     const existing = await findUserPinCredential(tx, actor.tenantId, input.userId)
-    const pinEpoch = (existing?.pinEpoch ?? 0) + 1
+    const deliveredEpoch = await findMaxStaffPinEpoch(tx, actor.tenantId, input.userId)
+    const pinEpoch = Math.max(existing?.pinEpoch ?? 0, deliveredEpoch) + 1
 
     await upsertUserPinCredential(tx, {
       tenantId: actor.tenantId,

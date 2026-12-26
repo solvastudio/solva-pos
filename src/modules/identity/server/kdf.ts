@@ -23,7 +23,7 @@ export function generateSalt16(): Buffer {
 }
 
 /**
- * Derives a slow per-user verifier from a plain 4–6 digit PIN using `hash-wasm` Argon2id
+ * Derives a slow per-user verifier from a plain 6 digit PIN using `hash-wasm` Argon2id
  * (or PBKDF2-SHA256 fallback if explicitly configured). Plain PIN is never stored or logged.
  */
 export async function deriveVerifier(

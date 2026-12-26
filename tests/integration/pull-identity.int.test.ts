@@ -636,7 +636,7 @@ describe('pull identity master feeds integration', () => {
       code: inv.code,
       password: 'YayaPassword123!',
     })
-    await setPin(fx.actor, { userId: inv.appUserId, pin: '4829' })
+    await setPin(fx.actor, { userId: inv.appUserId, pin: '482915' })
 
     const pAfter = await handlePull(
       fx.syncDev1,

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { changeLocale } from '~/i18n'
 import { deleteTenantDbForTests, openTenantDb } from '~/pos/db/solva-db'
 import type { PosStaffSummary } from '~/pos/data/pin.repo'
 import { Numpad } from './Numpad'
+import { PinEntry } from './login/PinEntry'
 import { PinDots } from './PinDots'
 import { StaffPicker } from './StaffPicker'
 import { SupervisorPinDialog } from './SupervisorPinDialog'
@@ -54,6 +55,24 @@ describe('POS PIN UI components (CMP-21 Numpad, PinDots, StaffPicker)', () => {
     expect(onDigit).toHaveBeenCalledWith('7')
     expect(onBackspace).toHaveBeenCalledTimes(2)
     expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it('Numpad without onSubmit draws no confirm key', () => {
+    const { container } = render(<Numpad onDigit={vi.fn()} onBackspace={vi.fn()} />)
+    // Ten digits plus backspace.
+    expect(container.querySelectorAll('button')).toHaveLength(11)
+  })
+
+  it('PinEntry ignores the physical keyboard when keyboardEnabled is false', () => {
+    const onDigit = vi.fn()
+    const props = { pinLength: 0, error: null, disabled: false, onDigit, onBackspace: vi.fn() }
+    const { rerender } = render(<PinEntry {...props} keyboardEnabled={false} />)
+    fireEvent.keyDown(window, { key: '4' })
+    expect(onDigit).not.toHaveBeenCalled()
+
+    rerender(<PinEntry {...props} keyboardEnabled />)
+    fireEvent.keyDown(window, { key: '4' })
+    expect(onDigit).toHaveBeenCalledWith('4')
   })
 
   it('StaffPicker displays only active tenant staff, highlights selection, and passes axe', async () => {

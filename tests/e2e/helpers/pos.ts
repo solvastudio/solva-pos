@@ -15,7 +15,6 @@ export async function loginStaffPin(page: Page, staffName: string, pin: string):
   for (const digit of pin) {
     await page.getByRole('button', { name: `Angka ${digit}`, exact: true }).click()
   }
-  await page.getByRole('button', { name: 'OK', exact: true }).click()
   await page.waitForURL((url) => !url.pathname.endsWith('/pos/login'), { timeout: 20_000 })
 }
 
@@ -189,6 +188,6 @@ export async function approveWithSupervisor(
   if ((await reasonInput.count()) > 0) {
     await reasonInput.fill(reason)
   }
-  await dialog.getByLabel('PIN terminal (4–6 digit)').fill(pin)
+  await dialog.getByLabel('PIN terminal (6 digit)').fill(pin)
   await dialog.getByRole('button', { name: 'Konfirmasi', exact: true }).click({ timeout: 10_000 })
 }

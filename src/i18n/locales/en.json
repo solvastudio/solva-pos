@@ -454,7 +454,7 @@
     },
     "login": {
       "title": "Staff Sign In",
-      "subtitle": "Select your name and enter your 4–6 digit PIN.",
+      "subtitle": "Select your name and enter your 6 digit PIN.",
       "selectStaff": "Choose staff",
       "selectedStaffLabel": "Signing in as {{name}}",
       "changeStaff": "Switch staff",
@@ -494,17 +494,17 @@
       "selfForbidden": "Supervisor must differ from the requesting cashier.",
       "missingPermission": "Selected staff does not have approval permission.",
       "limitExceeded": "Selected staff's discount limit is below the requested discount.",
-      "pinLabel": "Terminal PIN (4–6 digits)",
-      "pinLength": "PIN must be 4 to 6 digits."
+      "pinLabel": "Terminal PIN (6 digits)",
+      "pinLength": "PIN must be 6 digits."
     },
     "argonBench": {
       "title": "Argon2id Device Calibration Benchmark",
       "subtitle": "Measures 20× computePinHash iterations for calibration against NFR-PERF-007 (250–500 ms target).",
-      "run": "Run 20× Benchmark",
-      "running": "Running {{done}} / 20...",
+      "run": "Run Test (5 configs × 20)",
+      "running": "Running {{done}} / 100...",
       "p50": "p50 latency: {{ms}} ms",
       "p95": "p95 latency: {{ms}} ms",
-      "params": "Current params: memory {{mem}} KiB, iterations {{iter}}, parallelism {{par}}"
+      "params": "Memory {{mem}} KiB, iterations {{iter}}, parallelism {{par}}"
     },
     "shell": {
       "registerFallback": "Cashier Terminal",

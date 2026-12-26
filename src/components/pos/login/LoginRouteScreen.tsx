@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PosShell } from '~/components/layout/PosShell'
 import { PinEntry } from '~/components/pos/login/PinEntry'
@@ -9,10 +9,12 @@ import { Card } from '~/components/ui/Card'
 import { Lock, LockKeyhole } from '~/components/ui/icons'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { APP_VERSION } from '~/lib/app-version'
+import { PIN_LENGTH } from '~/modules/identity/shared'
 import type { BootResult } from '~/pos/boot/boot'
 import { getMeta, setMeta } from '~/pos/data/meta.repo'
 import { computeEffectiveClock, evaluateStaffLock, pinFailureMessage } from '~/pos/session/login-view'
 import { clearSession, startSession } from '~/pos/session/session'
+import { logLoadFailure } from '~/pos/state/load-failure'
 import { kickActiveSync } from '~/pos/sync'
 
 const LazySupervisorPinDialog = lazy(() =>
@@ -43,6 +45,12 @@ export function LoginRouteScreen({
   } = useLoginState(bootResult)
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null)
   const [pin, setPin] = useState('')
+  // Mirrors `pin` so two quick key presses never read a stale value.
+  const pinRef = useRef('')
+  const updatePin = useCallback((next: string) => {
+    pinRef.current = next
+    setPin(next)
+  }, [])
   const [statusError, setStatusError] = useState<string | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [overrideOpen, setOverrideOpen] = useState(false)
@@ -112,22 +120,8 @@ export function LoginRouteScreen({
       : t('pos.login.pinLocked', { menit: selectedLockEval.minutesLeft })
   }, [selectedLockEval, t])
 
-  const handleDigit = useCallback(
-    (d: string) => {
-      if (verifying || selectedLockEval.locked || !selectedUserId) return
-      setStatusError(null)
-      setPin((prev) => (prev.length >= 6 ? prev : prev + d))
-    },
-    [selectedLockEval.locked, selectedUserId, verifying],
-  )
-
-  const handleBackspace = useCallback(() => {
-    if (verifying || selectedLockEval.locked || !selectedUserId) return
-    setPin((prev) => prev.slice(0, -1))
-  }, [selectedLockEval.locked, selectedUserId, verifying])
-
-  const handleSubmitPin = useCallback(async () => {
-    if (bootResult.kind !== 'READY' || !selectedUserId || pin.length < 4 || verifying) return
+  const handleSubmitPin = useCallback(async (enteredPin: string) => {
+    if (bootResult.kind !== 'READY' || !selectedUserId || enteredPin.length !== PIN_LENGTH || verifying) return
     setVerifying(true)
     setStatusError(null)
 
@@ -139,7 +133,7 @@ export function LoginRouteScreen({
       const { verifyStaffPin } = await import('~/pos/session/pin-verify')
       const res = await verifyStaffPin(db, {
         userId: selectedUserId,
-        pin,
+        pin: enteredPin,
         deviceId: device.device_id,
         registerId: device.register_id,
         trustedNowMs: nowMs,
@@ -155,7 +149,6 @@ export function LoginRouteScreen({
           locked_staff_id: null,
           locked_at: null,
         })
-        setPin('')
         if (device.register_type === 'WAITER') {
           void navigate({ to: '/$tenant/pos/tables' })
           return
@@ -170,13 +163,32 @@ export function LoginRouteScreen({
         return
       }
 
-      setPin('')
       const failure = pinFailureMessage(res)
       setStatusError(String(t(failure.key as never, (failure.params ?? {}) as never)))
+    } catch (error) {
+      setStatusError(t('pos.login.cryptoFailed', { ref: logLoadFailure(error) }))
     } finally {
+      updatePin('')
       setVerifying(false)
     }
-  }, [bootResult, loadLoginState, navigate, pin, selectedUserId, t, verifying])
+  }, [bootResult, loadLoginState, navigate, selectedUserId, t, updatePin, verifying])
+
+  const handleDigit = useCallback(
+    (d: string) => {
+      if (verifying || selectedLockEval.locked || !selectedUserId) return
+      if (pinRef.current.length >= PIN_LENGTH) return
+      setStatusError(null)
+      const next = pinRef.current + d
+      updatePin(next)
+      if (next.length === PIN_LENGTH) void handleSubmitPin(next)
+    },
+    [handleSubmitPin, selectedLockEval.locked, selectedUserId, updatePin, verifying],
+  )
+
+  const handleBackspace = useCallback(() => {
+    if (verifying || selectedLockEval.locked || !selectedUserId) return
+    updatePin(pinRef.current.slice(0, -1))
+  }, [selectedLockEval.locked, selectedUserId, updatePin, verifying])
 
   function handleLocaleChange(nextLocale: 'id-ID' | 'en-US') {
     if (bootResult.kind === 'READY') {
@@ -264,9 +276,10 @@ export function LoginRouteScreen({
                 pinLength={pin.length}
                 error={activeError}
                 disabled={verifying || selectedLockEval.locked}
+                // Digits typed on the override dialog's buttons must not reach the locked staff's PIN.
+                keyboardEnabled={!overrideOpen}
                 onDigit={handleDigit}
                 onBackspace={handleBackspace}
-                onSubmit={() => void handleSubmitPin()}
               />
 
               {bootResult.kind === 'READY' ? (
@@ -286,7 +299,7 @@ export function LoginRouteScreen({
                   lockedUserIds={lockedUserIds}
                   onSelect={(uid) => {
                     setSelectedUserId(uid)
-                    setPin('')
+                    updatePin('')
                     setStatusError(null)
                   }}
                 />
@@ -305,7 +318,7 @@ export function LoginRouteScreen({
                         className="md:hidden"
                         onClick={() => {
                           setSelectedUserId(null)
-                          setPin('')
+                          updatePin('')
                           setStatusError(null)
                         }}
                       >
@@ -319,7 +332,6 @@ export function LoginRouteScreen({
                       disabled={verifying || selectedLockEval.locked}
                       onDigit={handleDigit}
                       onBackspace={handleBackspace}
-                      onSubmit={() => void handleSubmitPin()}
                     />
                   </>
                 ) : (

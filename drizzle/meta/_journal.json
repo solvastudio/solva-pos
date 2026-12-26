@@ -708,6 +708,13 @@
       "when": 1797664212791,
       "tag": "0100_production_backfill_source",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1798239276164,
+      "tag": "0101_pin_six_digit_reset",
+      "breakpoints": true
     }
   ]
 }

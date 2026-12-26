@@ -3,7 +3,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, CircleAlert, Dialog, Field, Input, useToast } from '~/components/ui'
 import { resetPinFn, setPinFn } from '~/functions/identity/pin.fn'
-import { validatePin, type MemberDirectoryView } from '~/modules/identity/shared'
+import { PIN_LENGTH, validatePin, type MemberDirectoryView } from '~/modules/identity/shared'
 
 export interface PinDialogProps {
   tenantSlug: string
@@ -25,17 +25,27 @@ export function PinDialog({ tenantSlug, target, onOpenChange }: PinDialogProps) 
   const queryClient = useQueryClient()
   const inputId = useId()
 
+  const repeatId = `${inputId}-repeat`
   const [pin, setPin] = useState('')
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [repeat, setRepeat] = useState('')
+  const [submitted, setSubmitted] = useState(false)
+  const [serverError, setServerError] = useState<string | null>(null)
 
   useEffect(() => {
     if (target) {
       setPin('')
-      setErrorMsg(null)
+      setRepeat('')
+      setSubmitted(false)
+      setServerError(null)
     }
   }, [target])
 
   const isReset = target ? target.pinStatus !== 'unset' : false
+
+  const policy = validatePin(pin)
+  const policyError = submitted && !policy.ok ? t(pinPolicyMessageKey(policy.reason)) : null
+  const pinError = policyError ?? serverError
+  const repeatError = submitted && repeat !== pin ? t('admin.users.pin.mismatch') : null
 
   const mutation = useMutation({
     retry: 0,
@@ -46,38 +56,36 @@ export function PinDialog({ tenantSlug, target, onOpenChange }: PinDialogProps) 
     },
     onSuccess: (res) => {
       if (!res.ok) {
-        setErrorMsg(t(res.errorKey as never, { defaultValue: t('admin.users.failed') }))
+        setServerError(t(res.errorKey as never, { defaultValue: t('admin.users.failed') }))
         return
       }
       setPin('')
+      setRepeat('')
       void queryClient.invalidateQueries({ queryKey: ['identity', tenantSlug, 'members'] })
       toast.show({ tone: 'success', message: t('admin.users.pin.saved') })
       onOpenChange(false)
     },
     onError: () => {
-      setErrorMsg(t('admin.users.failed'))
+      setServerError(t('admin.users.failed'))
     },
   })
 
-  function handlePinChange(raw: string) {
-    const cleaned = raw.replace(/\D/g, '').slice(0, 6)
-    setPin(cleaned)
-    if (cleaned.length > 0) {
-      const check = validatePin(cleaned)
-      setErrorMsg(check.ok ? null : t(pinPolicyMessageKey(check.reason)))
-    } else {
-      setErrorMsg(null)
-    }
+  function digitsOnly(raw: string): string {
+    return raw.replace(/\D/g, '').slice(0, PIN_LENGTH)
   }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const check = validatePin(pin)
-    if (!check.ok) {
-      setErrorMsg(t(pinPolicyMessageKey(check.reason)))
+    setSubmitted(true)
+    setServerError(null)
+    if (!validatePin(pin).ok) {
+      document.getElementById(inputId)?.focus()
       return
     }
-    setErrorMsg(null)
+    if (repeat !== pin) {
+      document.getElementById(repeatId)?.focus()
+      return
+    }
     mutation.mutate()
   }
 
@@ -115,22 +123,35 @@ export function PinDialog({ tenantSlug, target, onOpenChange }: PinDialogProps) 
           label={t('admin.users.pin.inputLabel')}
           htmlFor={inputId}
           hint={t('admin.users.pin.hint')}
-          error={errorMsg ?? undefined}
+          error={pinError ?? undefined}
         >
           <Input
             id={inputId}
             kind="pin"
-            maxLength={6}
+            maxLength={PIN_LENGTH}
             value={pin}
-            invalid={Boolean(errorMsg)}
-            onChange={(e) => handlePinChange(e.target.value)}
+            invalid={Boolean(pinError)}
+            onChange={(e) => {
+              setPin(digitsOnly(e.target.value))
+              setServerError(null)
+            }}
             autoFocus
           />
         </Field>
-        {errorMsg ? (
+        <Field label={t('admin.users.pin.repeatLabel')} htmlFor={repeatId} error={repeatError ?? undefined}>
+          <Input
+            id={repeatId}
+            kind="pin"
+            maxLength={PIN_LENGTH}
+            value={repeat}
+            invalid={Boolean(repeatError)}
+            onChange={(e) => setRepeat(digitsOnly(e.target.value))}
+          />
+        </Field>
+        {pinError || repeatError ? (
           <div className="sr-only" role="status">
             <CircleAlert className="size-4" aria-hidden="true" />
-            <span>{errorMsg}</span>
+            <span>{pinError ?? repeatError}</span>
           </div>
         ) : null}
       </form>

@@ -1,18 +1,19 @@
 import { Numpad } from '~/components/pos/Numpad'
 import { PinDots } from '~/components/pos/PinDots'
 import { CircleAlert } from '~/components/ui/icons'
+import { PIN_LENGTH } from '~/modules/identity/shared'
 
 export interface PinEntryProps {
   readonly pinLength: number
   readonly error: string | null
   readonly disabled: boolean
+  readonly keyboardEnabled?: boolean
   readonly onDigit: (digit: string) => void
   readonly onBackspace: () => void
-  readonly onSubmit: () => void
 }
 
 /** Error banner, PIN dots and keypad, shared by the sign-in and the lock screen. */
-export function PinEntry({ pinLength, error, disabled, onDigit, onBackspace, onSubmit }: PinEntryProps) {
+export function PinEntry({ pinLength, error, disabled, keyboardEnabled, onDigit, onBackspace }: PinEntryProps) {
   return (
     <>
       {error ? (
@@ -25,15 +26,14 @@ export function PinEntry({ pinLength, error, disabled, onDigit, onBackspace, onS
         </div>
       ) : null}
 
-      <PinDots length={pinLength} maxLength={6} invalid={Boolean(error)} />
+      <PinDots length={pinLength} maxLength={PIN_LENGTH} invalid={Boolean(error)} />
 
       <div className="w-full max-w-xs">
         <Numpad
           onDigit={onDigit}
           onBackspace={onBackspace}
-          onSubmit={onSubmit}
           disabled={disabled}
-          submitDisabled={pinLength < 4}
+          keyboardEnabled={keyboardEnabled}
         />
       </div>
     </>
