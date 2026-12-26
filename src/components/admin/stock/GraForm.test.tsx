@@ -222,6 +222,7 @@ describe('GraForm', () => {
       id: 'gra-draft',
       docNo: 'DRAFT-GRA',
       status: 'DRAFT' as const,
+      cancelReason: null,
       outletId: OUTLET_A.id,
       businessDate: '2026-12-01',
       goodsReceiptId: GR_ID,

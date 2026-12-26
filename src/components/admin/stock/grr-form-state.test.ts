@@ -74,6 +74,8 @@ describe('grr-form-state', () => {
           lineNo: 1,
           grLineId: 'grl-1',
           skuId: 'sku-1',
+          skuCode: 'SKU-1',
+          productName: 'Item',
           uomId: 'uom-1',
           qty: '2',
           qtyBase: '24',

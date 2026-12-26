@@ -19,6 +19,7 @@ const DRAFT_DETAIL: AdjDetailView = {
   id: 'adj-1',
   docNo: 'DRAFT-1',
   status: 'DRAFT',
+  cancelReason: null,
   outletId: OUTLET_A.id,
   businessDate: '2026-12-01',
   reason: 'RUSAK',
