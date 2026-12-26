@@ -24,17 +24,16 @@ import {
   emptyGrForm,
   emptyGrLine,
   GR_MAX_LINES,
-  grPpnTriggerKey,
   validateGrForm,
   type GrFormErrorField,
   previewGrCosts,
-  suggestGrFormPpn,
   type GrFormCharge,
   type GrFormLine,
   type GrFormState,
 } from './gr-form-state'
 import type { StockFormCallbacks, StockFormWarning } from './stock-doc-types'
 import { useGrMutations } from './use-gr-mutations'
+import { useGrPpn } from './use-gr-ppn'
 import { addOneScanQty, scanMatchesUnit, useKnownSkus, useOutletOptions } from './stock-shared'
 
 export interface GrFormProps extends StockFormCallbacks {
@@ -85,8 +84,9 @@ export function GrForm({
 
   const suppliers = suppliersQuery.data ?? []
   const defaultSupplierId = (suppliers.find((s) => s.isSystem) ?? suppliers[0])?.id ?? ''
-  const effectiveSupplierId = copyNotice === 'supplierCleared' ? state.supplierId : state.supplierId || defaultSupplierId
-  const supplierIsPkp = suppliers.find((s) => s.id === effectiveSupplierId)?.isPkp ?? false
+  const supplierOf = (s: GrFormState) =>
+    copyNotice === 'supplierCleared' ? s.supplierId : s.supplierId || defaultSupplierId
+  const effectiveSupplierId = supplierOf(state)
 
   const ctxQuery = useQuery({
     queryKey: ['admin', slug, 'stock', 'gr-outlet', state.outletId],
@@ -113,42 +113,15 @@ export function GrForm({
     () => previewGrCosts(state, { isPkp, taxableBySku }),
     [state, isPkp, taxableBySku],
   )
-  const suggestedPpn = useMemo(
-    () => (supplierIsPkp ? (skusLoading ? null : suggestGrFormPpn(state, { isPkp, taxableBySku, rate: ppnRate })) : 0),
-    [supplierIsPkp, skusLoading, state, isPkp, taxableBySku, ppnRate],
-  )
-  const triggerKey = grPpnTriggerKey(state, effectiveSupplierId)
-  const lastTriggerKey = useRef(triggerKey)
-  // A new unsaved form (also a copy) takes the suggestion once it can be computed; an opened draft keeps its stored PPN.
-  const ppnPending = useRef(state.id === null)
-  useEffect(() => {
-    if (triggerKey !== lastTriggerKey.current) {
-      lastTriggerKey.current = triggerKey
-      ppnPending.current = true
-    }
-    if (!ppnPending.current || suggestedPpn === null) return
-    ppnPending.current = false
-    if ((state.ppnAmount ?? 0) !== suggestedPpn) {
-      setState((cur) => ({ ...cur, ppnAmount: suggestedPpn === 0 ? null : suggestedPpn }))
-    }
-  }, [triggerKey, suggestedPpn, state.ppnAmount])
-
-  const resolveSupplierId = (s: GrFormState) =>
-    copyNotice === 'supplierCleared' ? s.supplierId : s.supplierId || defaultSupplierId
-
-  // Apply the PPN suggestion inside the same state transition whenever context is ready so the input and
-  // hint never render one frame behind trigger edits (causing layout bounce). Keep the effect for async context loads.
-  const applySuggestedPpn = (cur: GrFormState, next: GrFormState): GrFormState => {
-    const prevSup = resolveSupplierId(cur)
-    const nextSup = resolveSupplierId(next)
-    if (grPpnTriggerKey(next, nextSup) === grPpnTriggerKey(cur, prevSup)) return next
-    const nextIsPkpSupplier = suppliers.find((s) => s.id === nextSup)?.isPkp ?? false
-    if (nextIsPkpSupplier && (next.outletId !== state.outletId || ctxQuery.data === undefined)) return next
-    if (nextIsPkpSupplier && skusLoading) return next
-    const sug = nextIsPkpSupplier ? suggestGrFormPpn(next, { isPkp, taxableBySku, rate: ppnRate }) : 0
-    if (sug === null) return next
-    return (next.ppnAmount ?? 0) === sug ? next : { ...next, ppnAmount: sug === 0 ? null : sug }
-  }
+  const { supplierIsPkp, suggestedPpn, applySuggestedPpn } = useGrPpn({
+    state,
+    setState,
+    supplierOf,
+    suppliers,
+    outlet: { isPkp, ppnRate, loaded: ctxQuery.data !== undefined },
+    taxableBySku,
+    skusLoading,
+  })
 
   const updateState = (updater: (cur: GrFormState) => GrFormState) => {
     setWarnings([])
