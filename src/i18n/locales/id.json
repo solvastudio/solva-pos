@@ -1019,6 +1019,7 @@
       "pendingSyncBadge": "{{count}} perintah belum tersinkron",
       "syncedBadge": "Semua pesanan terkirim",
       "readOnlyOther": "Dipegang device lain — hanya lihat (diperbarui {{time}}).",
+      "noPermission": "Anda tidak punya izin mengubah bill.",
       "readOnlyOtherNoTime": "Dipegang device lain — hanya lihat.",
       "readOnlyPending": "Menunggu diterima oleh kasir tujuan — sementara hanya lihat.",
       "readOnlyClosed": "Bill ini sudah ditutup dan tidak dapat diubah.",

@@ -15,6 +15,7 @@ import {
   Undo2,
 } from '~/components/ui/icons'
 import type { BootResult } from '~/pos/boot/boot'
+import { can } from '~/pos/session/permissions'
 import { usePrinter } from '~/pos/hooks/use-printer'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 
@@ -112,6 +113,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
             </Button>
           </Card>
 
+          {can('openCloseShift') ? (
           <Card className="flex flex-col justify-between gap-3 p-4">
             <div className="flex items-start gap-3">
               <Clock className="mt-0.5 size-5 text-ink-brand" />
@@ -139,6 +141,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
               {shell.openShift ? t('pos.more.closeShiftTitle') : t('pos.closeShift.openShiftButton')}
             </Button>
           </Card>
+          ) : null}
 
           <Card className="flex flex-col justify-between gap-3 p-4">
             <div className="flex items-start gap-3">

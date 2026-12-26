@@ -7,7 +7,9 @@ import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
 import { Field } from '~/components/ui/Field'
 import { Input } from '~/components/ui/Input'
+import { useToast } from '~/components/ui/Toast'
 import type { BootResult } from '~/pos/boot/boot'
+import { can } from '~/pos/session/permissions'
 import { openBill } from '~/pos/data/bill.repo'
 import type { FnbTableRecord } from '~/pos/db/types'
 import { sumActiveLineGross } from '~/pos/domain/bill-totals'
@@ -21,6 +23,7 @@ export interface TablesScreenProps {
 
 export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
   const { t } = useTranslation()
+  const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
   const { tables, localBills, snapshots } = useTablesAndBills(shell.db, shell.device?.outlet_id)
 
@@ -64,6 +67,10 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
 
   function handleSelectTable(table: FnbTableRecord, derived: DerivedTableStatus) {
     if (derived.billCount === 0) {
+      if (!can('editBill')) {
+        showToast({ tone: 'danger', message: t('pos.bill.noPermission') })
+        return
+      }
       setCustomerName('')
       setCustomerPhone('')
       setOpenModalTable(table)

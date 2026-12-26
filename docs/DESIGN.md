@@ -1477,6 +1477,7 @@ Layar paling sering dipakai. Jalur utama: **scan/pilih → keranjang → Bayar**
 - Total dan rincian dari package hitung bersama; **tidak ada spinner** pada perhitungan (lokal, instan).
 - Tombol **Bayar** nonaktif saat keranjang kosong dengan alasan terlihat. **Tanpa shift terbuka**: katalog tetap terlihat, tetapi menambah item dinonaktifkan dan tombol Bayar diganti **"Buka shift"** (menuju SCR-P03) dengan banner `info` (BR-SHF-010; §5.2 #27).
 - UI mengikuti **permission peran** (BR-AUT-009): aksi di luar izin **disembunyikan** (bukan dinonaktifkan) kecuali bila perlu penjelasan; aksi yang membutuhkan persetujuan menampilkan CMP-26.
+- **Halaman POS di luar izin** (`DIUSULKAN`): item navigasi disembunyikan, dan membuka alamatnya langsung mengalihkan ke halaman yang boleh dipakai: **Jual** bila punya `sale.create`; bila tidak, **Meja** (ada izin bill dan outlet memakai meja); selain itu **Lain**. Jual dan Bayar butuh `sale.create`; Shift butuh `shift.open_close`; Meja dan Bill butuh salah satu izin `bill.*`. Di layar bill, staf tanpa `sale.create` tidak melihat tombol Bayar.
 
 #### SCR-P05 — Kisi Meja F&B (FLOW-05; FR-FNB-001/002/003, FR-SYN-016; BR-FNB-001/003/007)
 

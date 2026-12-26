@@ -21,6 +21,8 @@ import { cn } from '~/lib/cn'
 import { usePosFnbEnabled } from '~/pos/hooks/use-pos-fnb-enabled'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { buildPosNavSpecs, type PosNavItemSpec, type PosNavKey } from '~/pos/session/nav'
+import { pagePermitted } from '~/pos/session/permissions'
+import { getSessionState } from '~/pos/session/session'
 
 export type { PosNavKey }
 
@@ -68,18 +70,21 @@ export function PosWorkspaceShell({
   const { indicator } = useSyncState()
   const cleanSlug = tenantSlug.toLowerCase()
   const fnbEnabled = usePosFnbEnabled(cleanSlug)
+  const staff = getSessionState().staff
 
   const navItems: Array<{
     key: PosNavKey
     label: string
     path: PosNavItemSpec['path']
     icon: typeof ShoppingCart
-  }> = buildPosNavSpecs({ registerType, shiftOpen, fnbEnabled }).map((spec) => ({
-    key: spec.key,
-    label: String(t(spec.labelKey as never)),
-    path: spec.path,
-    icon: NAV_ICONS[spec.key],
-  }))
+  }> = buildPosNavSpecs({ registerType, shiftOpen, fnbEnabled })
+    .filter((spec) => !staff || pagePermitted(spec.path, staff))
+    .map((spec) => ({
+      key: spec.key,
+      label: String(t(spec.labelKey as never)),
+      path: spec.path,
+      icon: NAV_ICONS[spec.key],
+    }))
 
   return (
     <div className="flex min-h-screen flex-col bg-app md:h-dvh md:overflow-hidden">

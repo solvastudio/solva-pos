@@ -1019,6 +1019,7 @@
       "pendingSyncBadge": "{{count}} pending event(s)",
       "syncedBadge": "All events synced",
       "readOnlyOther": "Held by another device — view only (updated {{time}}).",
+      "noPermission": "You do not have permission to change bills.",
       "readOnlyOtherNoTime": "Held by another device — view only.",
       "readOnlyPending": "Waiting for cashier acceptance — view only.",
       "readOnlyClosed": "This bill is closed and cannot be edited.",

@@ -36,4 +36,36 @@ test.describe('F5-K05 WAITER register mode', () => {
     }, t.slug)
     await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })
   })
+
+  test('f5-pelayan: the Waiter role cannot sell or open a shift on a cashier register (BR-AUT-009)', async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000)
+    const t = await createF5Tenant('f5rol')
+    const code = await f5PairingCodeFor(t, t.cashierRegId)
+
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+    await pairDeviceViaUi(page, t.slug, code, 'Tablet Kasir')
+    await loginStaffPin(page, F5_WAITER_NAME, F5_WAITER_PIN)
+
+    // Login heads for the shift form, the page gate sends this role to the tables instead.
+    await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })
+
+    const nav = page.getByRole('navigation', { name: 'Navigasi Kasir' }).first()
+    await expect(nav.getByRole('link', { name: 'Meja' })).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Jual' })).toHaveCount(0)
+    await expect(nav.getByRole('link', { name: 'Shift' })).toHaveCount(0)
+
+    for (const forbidden of ['sell', 'shift/open', 'pay']) {
+      await page.evaluate(
+        ([slug, path]) => {
+          window.history.pushState({}, '', `/${slug}/pos/${path}`)
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        },
+        [t.slug, forbidden] as const,
+      )
+      await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })
+    }
+  })
 })

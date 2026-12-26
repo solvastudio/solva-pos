@@ -14,6 +14,7 @@ import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions
 import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
 import type { BootResult } from '~/pos/boot/boot'
+import { can } from '~/pos/session/permissions'
 import {
   addBillItem,
   BillRepoError,
@@ -161,8 +162,14 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     }
   }
 
+  const mayEditBill = can('editBill')
+
   async function handleSelectProduct(item: SellCatalogItem) {
     if (!editCheck.ok || !db) return
+    if (!mayEditBill) {
+      setErrorBanner(t('pos.bill.noPermission'))
+      return
+    }
     const uomId = item.baseUom?.id ?? item.product.base_uom_id
     if (item.skus.length > 1) {
       setVariantModal({
@@ -291,7 +298,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             handoverStatus={viewBill.handover_status}
             handoverTargetLabel={targetRegObj?.name ?? targetRegObj?.code ?? null}
             editable={editCheck.ok}
-            itemsEditable={editCheck.ok && !isEqualShare}
+            itemsEditable={editCheck.ok && !isEqualShare && mayEditBill}
             readOnlyReason={editCheck.ok ? null : editCheck.reason}
             shareBadge={
               isEqualShare && localBill?.bill.share_index && localBill?.bill.share_count
@@ -327,7 +334,10 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             ppnRate={effectiveConfig.config.ppnRate}
             pb1Rate={effectiveConfig.config.pb1Rate}
             pendingOutboxCount={pendingOutboxCount}
-            isWaiter={device?.register_type === 'WAITER'}
+            isWaiter={device?.register_type === 'WAITER' || !can('createSale')}
+            handoverAllowed={can('handoverBill')}
+            voidAllowed={can('voidBillItem')}
+            cancelAllowed={mayEditBill}
             canPayBill={canPayBill}
             taxUnavailable={configState?.ok === false}
             handoverCheck={handoverCheck}

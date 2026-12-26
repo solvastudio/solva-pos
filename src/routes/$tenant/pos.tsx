@@ -12,6 +12,7 @@ import { getCachedBootPos, invalidateBootPosCache } from '~/pos/hooks/use-boot'
 import { createIdleLockController } from '~/pos/session/idle-lock'
 import { isRouteForbiddenForWaiter, isWaiterRegister } from '~/pos/session/nav'
 import { clearSession, getSessionState } from '~/pos/session/session'
+import { deniedRedirect } from '~/pos/session/permissions'
 import type { SyncController } from '~/pos/sync'
 import type { PersistentUpdateController } from '~/pos/sync/update-manager'
 import { clearBootCrashHistory } from '~/pwa/boot-guard'
@@ -83,6 +84,18 @@ export const Route = createFileRoute('/$tenant/pos')({
       throw redirect({
         href: `/${cleanSlug}/pos/tables`,
       })
+    }
+
+    const staff = getSessionState().staff
+    if (bootResult.kind === 'READY' && staff) {
+      const home = await deniedRedirect(path, staff, {
+        isWaiter: isWaiterRegister(bootResult.device.register_type),
+        // Dynamic on purpose: this file is in the initial POS bundle, the Dexie repo must not be.
+        fnbEnabled: async () => (await import('~/pos/data/business-type.repo')).isFnbEnabled(bootResult.db),
+      })
+      if (home) {
+        throw redirect({ href: `/${cleanSlug}/pos/${home}` })
+      }
     }
 
     return { bootResult, routeDecision }

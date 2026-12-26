@@ -29,6 +29,7 @@ export interface BillItemRowProps {
   lineNet: Money
   lineDiscount: Money
   editable: boolean
+  canVoid?: boolean
   onChangeQty: (itemId: string, nextQty: string) => void
   onEditModifiers?: (item: BillPanelItemView) => void
   onOpenDiscount: (item: BillPanelItemView) => void
@@ -40,6 +41,7 @@ export function BillItemRow({
   lineNet,
   lineDiscount,
   editable,
+  canVoid = true,
   onChangeQty,
   onEditModifiers,
   onOpenDiscount,
@@ -73,7 +75,7 @@ export function BillItemRow({
           <span className="font-mono text-body font-semibold text-ink tabular-nums">
             {formatMoney(lineNet, locale)}
           </span>
-          {editable ? (
+          {editable && canVoid ? (
             <button
               type="button"
               aria-label={`${t('pos.bill.voidItemButton')} ${item.itemName}`}

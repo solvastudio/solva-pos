@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
-import { permissionForAction } from './permissions'
+import { can } from './permissions'
 import {
   clearSession,
   getSessionState,
@@ -57,8 +57,8 @@ describe('pos/session/session & permissions', () => {
     const session = await startSession(db, STAFF_ID, OUTLET_ID)
     expect(session.displayName).toBe('Kasir Ani')
     expect(session.discountLimitPct).toBe(10)
-    expect(hasPermission(permissionForAction('createSale'))).toBe(true)
-    expect(hasPermission(permissionForAction('voidSale'))).toBe(false)
+    expect(can('createSale')).toBe(true)
+    expect(can('voidSale')).toBe(false)
 
     setPaymentInProgress(true)
     setSupervisorDialogOpen(true)

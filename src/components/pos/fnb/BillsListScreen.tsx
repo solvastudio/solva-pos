@@ -8,6 +8,7 @@ import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
 import { cn } from '~/lib/cn'
 import type { BootResult } from '~/pos/boot/boot'
+import { can } from '~/pos/session/permissions'
 import { canAccept } from '~/pos/domain/bill-guards'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { useTablesAndBills } from '~/pos/hooks/use-tables-and-bills'
@@ -98,7 +99,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
         <h1 className="text-h2 font-semibold text-ink">{t('pos.bill.title')}</h1>
 
-        {regType === 'CASHIER' ? (
+        {regType === 'CASHIER' && can('acceptBill') ? (
           <IncomingBillsList
             bills={incomingBills}
             tableCodeById={tableCodeById}

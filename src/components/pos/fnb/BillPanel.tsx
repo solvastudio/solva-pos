@@ -42,8 +42,12 @@ export interface BillPanelProps {
   ppnRate?: string
   pb1Rate?: string
   pendingOutboxCount: number
+  /** No Pay button: a waiter register, or staff who may not take payment. */
   isWaiter: boolean
   canPayBill: boolean
+  handoverAllowed?: boolean
+  voidAllowed?: boolean
+  cancelAllowed?: boolean
   /** The outlet has a tax profile but no rate on this device: the total is unknown. */
   taxUnavailable?: boolean
   handoverCheck: HandoverCheck
@@ -90,6 +94,9 @@ export function BillPanel({
   pendingOutboxCount,
   isWaiter,
   canPayBill,
+  handoverAllowed = true,
+  voidAllowed = true,
+  cancelAllowed = true,
   taxUnavailable = false,
   handoverCheck,
   busyAction = false,
@@ -229,6 +236,7 @@ export function BillPanel({
                 lineNet={lc?.lineNet ?? toMoney(item.unitPrice)}
                 lineDiscount={toMoney(lc?.lineDiscount ?? 0)}
                 editable={itemsEditable}
+                canVoid={voidAllowed}
                 onChangeQty={onChangeQty}
                 onEditModifiers={onEditModifiers}
                 onOpenDiscount={onOpenLineDiscount}
@@ -334,7 +342,7 @@ export function BillPanel({
                 onClick={onPrintPrebill}
               />
 
-              {activeItems.length === 0 && !shareBadge ? (
+              {cancelAllowed && activeItems.length === 0 && !shareBadge ? (
                 <Button
                   type="button"
                   variant="danger-outline"
@@ -346,7 +354,7 @@ export function BillPanel({
                 </Button>
               ) : null}
 
-              {isWaiter || !canPayBill ? (
+              {handoverAllowed && (isWaiter || !canPayBill) ? (
                 <Button
                   type="button"
                   variant={isWaiter ? 'primary' : 'secondary'}
@@ -361,7 +369,7 @@ export function BillPanel({
               ) : null}
             </div>
 
-            {handoverDisabledReason ? (
+            {handoverAllowed && handoverDisabledReason ? (
               <p role="note" className="text-caption text-ink-soft">
                 {handoverDisabledReason}
               </p>
@@ -369,7 +377,7 @@ export function BillPanel({
 
             {!isWaiter ? (
               <div className="flex gap-2">
-                {handoverCheck.ok && activeItems.length > 0 ? (
+                {handoverAllowed && handoverCheck.ok && activeItems.length > 0 ? (
                   <Button
                     type="button"
                     variant="ghost"
