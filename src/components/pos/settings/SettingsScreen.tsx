@@ -24,6 +24,7 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
       outletLabel={shell.outletLabel}
       staffName={shell.staffName}
       shiftOpen={Boolean(shell.openShift)}
+      registerType={shell.device?.register_type}
       activeNav="more"
       onSyncNow={shell.handleSyncNow}
       onLocaleChange={shell.handleLocaleChange}

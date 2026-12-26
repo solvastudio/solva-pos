@@ -29,6 +29,16 @@ test.describe('F5-K05 WAITER register mode', () => {
     await expect(nav.getByRole('link', { name: 'Shift' })).toHaveCount(0)
     await expect(nav.getByRole('link', { name: 'Riwayat' })).toHaveCount(0)
 
+    // The device settings screen keeps the waiter navigation
+    await nav.getByRole('link', { name: 'Lain' }).click()
+    await page
+      .getByRole('button', { name: /Pengaturan Perangkat/ })
+      .or(page.getByRole('link', { name: /Pengaturan Perangkat/ }))
+      .first()
+      .click()
+    await expect(page.locator('#printer-adapter-select')).toBeVisible()
+    await expect(nav.getByRole('link', { name: 'Riwayat' })).toHaveCount(0)
+
     // Client-side navigation to forbidden cashier route redirects back to tables while keeping active PIN session
     await page.evaluate((slug) => {
       window.history.pushState({}, '', `/${slug}/pos/sell`)

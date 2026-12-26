@@ -168,7 +168,13 @@ export async function selectPrinterAdapter(
     await page.getByRole('button', { name: 'Cetak ulang', exact: true }).first().click({ timeout: 15_000 })
     return
   }
-  await navPos(page, 'Jual')
+  // Back to the home tab: Sell, or Tables on a waiter register.
+  await page
+    .getByRole('navigation', { name: 'Navigasi Kasir' })
+    .first()
+    .getByRole('link', { name: /^(Jual|Meja)$/ })
+    .first()
+    .click({ timeout: 15_000 })
 }
 
 /** Approves an action in the supervisor PIN dialog: confirm the approver, fill in the reason (required) and PIN, then confirm. */

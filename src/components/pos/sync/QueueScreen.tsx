@@ -236,6 +236,7 @@ export function QueueScreen({ tenant, bootResult }: QueueScreenProps) {
       outletLabel={shell.outletLabel}
       staffName={shell.staffName}
       shiftOpen={Boolean(shell.openShift)}
+      registerType={shell.device?.register_type}
       activeNav="more"
       onSyncNow={() => kickActiveSync('manual')}
       onLocaleChange={shell.handleLocaleChange}
