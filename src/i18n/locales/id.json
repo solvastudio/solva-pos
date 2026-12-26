@@ -454,7 +454,7 @@
     },
     "login": {
       "title": "Masuk Staf",
-      "subtitle": "Pilih nama Anda lalu masukkan PIN 4–6 digit.",
+      "subtitle": "Pilih nama Anda lalu masukkan PIN 6 digit.",
       "selectStaff": "Pilih staf",
       "selectedStaffLabel": "Masuk sebagai {{name}}",
       "changeStaff": "Ganti staf",
@@ -494,17 +494,17 @@
       "selfForbidden": "Penyetuju harus berbeda dari kasir peminta.",
       "missingPermission": "Staf yang dipilih tidak memiliki izin persetujuan.",
       "limitExceeded": "Batas diskon staf yang dipilih di bawah persentase yang diminta.",
-      "pinLabel": "PIN terminal (4–6 digit)",
-      "pinLength": "PIN harus 4 sampai 6 digit."
+      "pinLabel": "PIN terminal (6 digit)",
+      "pinLength": "PIN harus 6 digit."
     },
     "argonBench": {
       "title": "Kalibrasi Performa Argon2id Perangkat",
       "subtitle": "Mengukur 20× computePinHash untuk kalibrasi target NFR-PERF-007 (250–500 ms).",
-      "run": "Jalankan Uji 20×",
-      "running": "Menjalankan {{done}} / 20...",
+      "run": "Jalankan Uji (5 konfigurasi × 20)",
+      "running": "Menjalankan {{done}} / 100...",
       "p50": "Latensi p50: {{ms}} ms",
       "p95": "Latensi p95: {{ms}} ms",
-      "params": "Parameter saat ini: memori {{mem}} KiB, iterasi {{iter}}, paralelisme {{par}}"
+      "params": "Memori {{mem}} KiB, iterasi {{iter}}, paralelisme {{par}}"
     },
     "shell": {
       "registerFallback": "Terminal Kasir",

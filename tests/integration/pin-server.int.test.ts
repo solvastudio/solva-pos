@@ -36,6 +36,7 @@ import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
+import { ownerClient, withClient } from './helpers/db'
 import { uniqueSlug } from './helpers/tenants'
 
 const idGen = createIdGenerator({
@@ -223,23 +224,23 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     const dev3 = await enrollDevice({ slug: env.slug, code: p3.code, device_name: 'Dev3' }, '10.1.1.3', { minDelayMs: 0 })
 
     // Weak PIN and wrong length rejected
-    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '1234' })).rejects.toMatchObject({
+    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '111111' })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '123' })).rejects.toMatchObject({
+    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '4827' })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
 
     // OUT02 Manager cannot set PIN for OUT01 Cashier
-    await expect(setPin(env.mgr2Actor, { userId: env.staff1Id, pin: '4827' })).rejects.toMatchObject({
+    await expect(setPin(env.mgr2Actor, { userId: env.staff1Id, pin: '482719' })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     })
 
-    // Owner sets PIN '4827' for OUT01 Cashier -> epoch 1
-    const res1 = await setPin(env.ownerActor, { userId: env.staff1Id, pin: '4827' })
+    // Owner sets PIN '482719' for OUT01 Cashier -> epoch 1
+    const res1 = await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
     expect(res1.pinEpoch).toBe(1)
 
-    // Verifier is stored as non-plaintext Argon2id bytes; sentinel '4827' nowhere in DB or audit
+    // Verifier is stored as non-plaintext Argon2id bytes; sentinel '482719' nowhere in DB or audit
     await withTenant(env.tenantId, async (tx) => {
       const cred = await tx.execute<{ verifier: Buffer; pin_epoch: number }>(
         `SELECT verifier, pin_epoch FROM user_pin_credential WHERE user_id = '${env.staff1Id}'`,
@@ -247,12 +248,12 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
       expect(cred.rows).toHaveLength(1)
       expect(cred.rows[0]!.pin_epoch).toBe(1)
       expect(cred.rows[0]!.verifier.length).toBe(32)
-      expect(cred.rows[0]!.verifier.toString('utf8')).not.toContain('4827')
+      expect(cred.rows[0]!.verifier.toString('utf8')).not.toContain('482719')
 
       const audits = await tx.execute<{ after_data: unknown }>(
         `SELECT after_data FROM audit_log WHERE action = 'pin.reset'`,
       )
-      expect(JSON.stringify(audits.rows)).not.toContain('4827')
+      expect(JSON.stringify(audits.rows)).not.toContain('482719')
 
       const pinRows = await tx.execute<{ device_id: string }>(
         `SELECT device_id FROM staff_pin WHERE user_id = '${env.staff1Id}' AND deleted_at IS NULL`,
@@ -295,7 +296,7 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     // Client WebCrypto verification reproduces exact wire pin_hash for dev1 & dev2!
     for (const entry of [staff1Feed1!, staff1Feed2!]) {
       const row = entry.row!
-      const clientHash = await computePinHashDirect('4827', {
+      const clientHash = await computePinHashDirect('482719', {
         device_salt: String(row.device_salt),
         kdf_algo: row.kdf_algo as 'ARGON2ID',
         kdf_params: row.kdf_params as {
@@ -345,7 +346,7 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
       registerType: 'CASHIER',
     }
 
-    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '4827' })
+    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
 
     // Report lock_tier = 3 at device_seq = 5 -> persisted + pin.locked audit
     const rLocked = await processPush(
@@ -410,7 +411,7 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     expect(membersLocked.find((m) => m.appUserId === env.staff1Id)?.pinStatus).toBe('locked')
 
     // Manager resets PIN -> epoch bumps to 2, listMembers immediately reports 'active' again
-    const rReset = await resetPin(env.ownerActor, { userId: env.staff1Id, pin: '7391' })
+    const rReset = await resetPin(env.ownerActor, { userId: env.staff1Id, pin: '739105' })
     expect(rReset.pinEpoch).toBe(2)
     const membersAfterReset = await listMembers(env.ownerActor)
     expect(membersAfterReset.find((m) => m.appUserId === env.staff1Id)?.pinStatus).toBe('active')
@@ -442,5 +443,23 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
         root_entity_id: env.staff1Id,
       })
     })
+  })
+
+  it('keeps pin_epoch rising after the credential row is deleted', async () => {
+    const env = await setupPinTenant('pin-epoch')
+    const pairing = await createPairingCode(env.ownerActor, env.reg1.id)
+    await enrollDevice({ slug: env.slug, code: pairing.code, device_name: 'DevE' }, '10.1.2.1', { minDelayMs: 0 })
+    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
+    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '739105' })
+
+    await withClient(ownerClient, async (client) => {
+      await client.query('BEGIN')
+      await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [env.tenantId])
+      await client.query('DELETE FROM user_pin_credential WHERE user_id = $1', [env.staff1Id])
+      await client.query('COMMIT')
+    })
+
+    const res = await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
+    expect(res.pinEpoch).toBe(3)
   })
 })

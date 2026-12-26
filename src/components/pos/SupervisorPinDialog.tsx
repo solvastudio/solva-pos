@@ -11,7 +11,7 @@ import type { SolvaDb } from '~/pos/db/solva-db'
 import { requestSupervisorApproval, type ApprovalPermission } from '~/pos/session/approval'
 import { verifyStaffPin } from '~/pos/session/pin-verify'
 import { setSupervisorDialogOpen } from '~/pos/session/session'
-import { isPermissionCode, type PermissionCode } from '~/modules/identity/shared'
+import { isPermissionCode, PIN_LENGTH, type PermissionCode } from '~/modules/identity/shared'
 import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface SupervisorPinDialogProps {
@@ -123,7 +123,7 @@ export function SupervisorPinDialog({
       setErrorMsg(t('pos.supervisor.reasonRequired'))
       return
     }
-    if (pin.length < 4) {
+    if (pin.length !== PIN_LENGTH) {
       setErrorMsg(t('pos.supervisor.pinLength'))
       return
     }
@@ -282,9 +282,9 @@ export function SupervisorPinDialog({
               <Input
                 id={`${formId}-pin`}
                 kind="pin"
-                maxLength={6}
+                maxLength={PIN_LENGTH}
                 value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
               />
             </Field>
           </>

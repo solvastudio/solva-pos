@@ -930,18 +930,20 @@
       "actionCancelInvite": "Cancel invitation",
       "pinStatus": {
         "active": "Set",
-        "unset": "Not set",
+        "unset": "No PIN",
         "locked": "Needs reset"
       },
       "pin": {
         "setTitle": "Set terminal PIN for {{name}}",
         "resetTitle": "Reset terminal PIN & unlock for {{name}}",
-        "inputLabel": "Terminal PIN (4–6 digits)",
-        "hint": "Use 4–6 digits. Avoid repeated or sequential numbers like 0000, 1234, or 4321.",
+        "inputLabel": "Terminal PIN (6 digits)",
+        "repeatLabel": "Repeat PIN",
+        "hint": "Use 6 digits, different for each staff member. Avoid identical or sequential numbers like 000000 or 123456.",
         "confirmLabel": "Confirm save PIN",
-        "policyLength": "PIN must be 4 to 6 digits.",
+        "policyLength": "PIN must be 6 digits.",
         "policyDigits": "PIN may contain digits 0–9 only.",
-        "policyWeak": "PIN is too weak (avoid identical or sequential digits like 1234).",
+        "policyWeak": "PIN is too weak (avoid identical or sequential digits like 123456).",
+        "mismatch": "The repeated PIN does not match.",
         "saved": "Terminal PIN saved and synced to active outlet devices.",
         "save": "Save PIN"
       },

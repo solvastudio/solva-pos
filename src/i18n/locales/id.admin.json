@@ -930,18 +930,20 @@
       "actionCancelInvite": "Batalkan undangan",
       "pinStatus": {
         "active": "Ada",
-        "unset": "Belum",
+        "unset": "Belum ada PIN",
         "locked": "Perlu reset"
       },
       "pin": {
         "setTitle": "Atur PIN terminal untuk {{name}}",
         "resetTitle": "Reset PIN terminal & buka kunci untuk {{name}}",
-        "inputLabel": "PIN terminal (4–6 digit)",
-        "hint": "Gunakan 4–6 digit angka. Hindari angka berulang atau berurutan seperti 0000, 1234, atau 4321.",
+        "inputLabel": "PIN terminal (6 digit)",
+        "repeatLabel": "Ulangi PIN",
+        "hint": "Gunakan 6 digit angka, berbeda untuk tiap staf. Hindari angka sama semua atau berurutan seperti 000000 atau 123456.",
         "confirmLabel": "Konfirmasi simpan PIN",
-        "policyLength": "PIN harus 4 sampai 6 digit.",
+        "policyLength": "PIN harus 6 digit.",
         "policyDigits": "PIN hanya boleh berisi angka 0–9.",
-        "policyWeak": "PIN terlalu lemah (hindari digit sama semua atau urut seperti 1234).",
+        "policyWeak": "PIN terlalu lemah (hindari digit sama semua atau urut seperti 123456).",
+        "mismatch": "PIN yang diulang tidak sama.",
         "saved": "PIN terminal tersimpan dan akan turun ke perangkat outlet.",
         "save": "Simpan PIN"
       },
