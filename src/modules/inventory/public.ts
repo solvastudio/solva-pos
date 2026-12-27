@@ -107,6 +107,7 @@ export {
   listAdjPage,
   getStockAdjustment,
   previewMenuWaste,
+  previewMenuWasteMany,
   type AdjDraftInput,
   type AdjLineInput,
   type AdjPostResult,

@@ -1,4 +1,4 @@
-import { previewMenuWasteFn } from '~/functions/inventory/stock-write.fn'
+import { previewMenuWasteManyFn } from '~/functions/inventory/stock-write.fn'
 import { addMenuLines, copyAdjToDraft, type AdjFormState } from './adj-form-state'
 import type { AdjDetailView } from './stock-doc-types'
 
@@ -16,26 +16,22 @@ export interface AdjCopyResult {
 export async function buildAdjCopy(
   detail: AdjDetailView,
   activeSkuIds: ReadonlySet<string>,
-  previewMenu: typeof previewMenuWasteFn = previewMenuWasteFn,
+  previewMenus: typeof previewMenuWasteManyFn = previewMenuWasteManyFn,
 ): Promise<AdjCopyResult> {
   const res = copyAdjToDraft(detail, activeSkuIds)
   let skipped = res.skippedLines
   let state = res.state
-  const previews = await Promise.all(
-    res.menuGroups.map(async (g) => ({
-      group: g,
-      preview: activeSkuIds.has(g.menuSkuId)
-        ? await previewMenu({ data: { menuSkuId: g.menuSkuId, portions: g.portions } })
-        : null,
-    })),
-  )
-  // Added in document order, whichever preview answered first.
-  for (const { group, preview } of previews) {
-    if (!preview?.ok) {
-      skipped += 1
-      continue
-    }
-    state = addMenuLines(state, group.menuSkuId, group.portions, preview.data)
-  }
+  const groups = res.menuGroups.filter((g) => activeSkuIds.has(g.menuSkuId))
+  skipped += res.menuGroups.length - groups.length
+  if (groups.length === 0) return { state, skipped }
+  const previews = await previewMenus({
+    data: { menus: groups.map((g) => ({ menuSkuId: g.menuSkuId, portions: g.portions })) },
+  })
+  // Added in document order, which is the order of the answers.
+  groups.forEach((group, i) => {
+    const lines = previews.ok ? previews.data[i] : null
+    if (!lines) skipped += 1
+    else state = addMenuLines(state, group.menuSkuId, group.portions, lines)
+  })
   return { state, skipped }
 }

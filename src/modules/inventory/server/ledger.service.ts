@@ -218,10 +218,19 @@ export async function lockStockBalances(
   keys: readonly BalanceKey[],
 ): Promise<Map<string, StockBalance>> {
   const sorted = sortKeys(keys)
-  const out = new Map<string, StockBalance>()
-  if (sorted.length === 0) return out
+  if (sorted.length === 0) return new Map()
   await setLedgerLockTimeout(tx)
   await ensureBalanceRows(tx, tenantId, sorted)
+  return readBalances(tx, tenantId, sorted)
+}
+
+/** Current values of a balance this transaction already locked with `lockStockBalances`: one query. */
+export async function readLockedBalance(tx: TenantTx, tenantId: string, key: BalanceKey): Promise<StockBalance> {
+  return (await readBalances(tx, tenantId, [key])).get(balanceKeyOf(key.outletId, key.skuId))!
+}
+
+async function readBalances(tx: TenantTx, tenantId: string, sorted: readonly BalanceKey[]): Promise<Map<string, StockBalance>> {
+  const out = new Map<string, StockBalance>()
   const locked = await lockBalancesOrdered(tx, tenantId, sorted)
   for (const row of locked) {
     out.set(balanceKeyOf(row.outletId, row.skuId), {

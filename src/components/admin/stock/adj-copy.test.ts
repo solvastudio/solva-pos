@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { previewMenuWasteFn } from '~/functions/inventory/stock-write.fn'
+import type { previewMenuWasteManyFn } from '~/functions/inventory/stock-write.fn'
 import { buildAdjCopy } from './adj-copy'
 import type { AdjDetailView } from './stock-doc-types'
 
@@ -43,13 +43,13 @@ describe('buildAdjCopy', () => {
   it('re-expands menu waste groups when copying a CANCELED adjustment', async () => {
     const previewMock = vi.fn(async () => ({
       ok: true as const,
-      data: [{ skuId: SKU_MILK, uomId: UOM_ID, uomCode: 'pcs', qty: '300' }],
-    })) as unknown as typeof previewMenuWasteFn
+      data: [[{ skuId: SKU_MILK, uomId: UOM_ID, uomCode: 'pcs', qty: '300' }]],
+    })) as unknown as typeof previewMenuWasteManyFn
 
     const result = await buildAdjCopy(CANCELED_MENU_DETAIL, new Set([SKU_MILK, SKU_MENU]), previewMock)
 
     expect(previewMock).toHaveBeenCalledWith({
-      data: { menuSkuId: SKU_MENU, portions: '2' },
+      data: { menus: [{ menuSkuId: SKU_MENU, portions: '2' }] },
     })
     expect(result.skipped).toBe(0)
     expect(result.state.id).toBeNull()
@@ -67,7 +67,7 @@ describe('buildAdjCopy', () => {
     ])
   })
 
-  it('asks for every menu at once and keeps the document order', async () => {
+  it('asks once for all menu groups and adds them in document order', async () => {
     const SKU_SECOND = '00000000-0000-4000-8000-000000000004'
     const detail: AdjDetailView = {
       ...CANCELED_MENU_DETAIL,
@@ -76,29 +76,23 @@ describe('buildAdjCopy', () => {
         { ...CANCELED_MENU_DETAIL.lines[0]!, id: 'l2', lineNo: 2, fromMenuSkuId: SKU_SECOND, fromMenuPortions: '1' },
       ],
     }
-    const answers: Array<() => void> = []
-    const previewMock = vi.fn(
-      ({ data }: { data: { menuSkuId: string } }) =>
-        new Promise((resolve) => {
-          answers.push(() =>
-            resolve({ ok: true, data: [{ skuId: SKU_MILK, uomId: UOM_ID, uomCode: 'pcs', qty: data.menuSkuId.slice(-1) }] }),
-          )
-        }),
-    )
+    const previewMock = vi.fn(async ({ data }: { data: { menus: { menuSkuId: string }[] } }) => ({
+      ok: true as const,
+      data: data.menus.map((m) => [{ skuId: SKU_MILK, uomId: UOM_ID, uomCode: 'pcs', qty: m.menuSkuId.slice(-1) }]),
+    }))
 
-    const copy = buildAdjCopy(
+    const copy = await buildAdjCopy(
       detail,
       new Set([SKU_MILK, SKU_MENU, SKU_SECOND]),
-      previewMock as unknown as typeof previewMenuWasteFn,
+      previewMock as unknown as typeof previewMenuWasteManyFn,
     )
-    expect(previewMock).toHaveBeenCalledTimes(2)
-    answers.reverse().forEach((answer) => answer())
 
-    expect((await copy).state.lines.map((l) => l.fromMenuSkuId)).toEqual([SKU_MENU, SKU_SECOND])
+    expect(previewMock).toHaveBeenCalledTimes(1)
+    expect(copy.state.lines.map((l) => l.fromMenuSkuId)).toEqual([SKU_MENU, SKU_SECOND])
   })
 
   it('skips a menu group when its menu SKU is inactive without calling preview', async () => {
-    const previewMock = vi.fn() as unknown as typeof previewMenuWasteFn
+    const previewMock = vi.fn() as unknown as typeof previewMenuWasteManyFn
     const result = await buildAdjCopy(CANCELED_MENU_DETAIL, new Set([SKU_MILK]), previewMock)
 
     expect(previewMock).not.toHaveBeenCalled()
@@ -109,7 +103,7 @@ describe('buildAdjCopy', () => {
     const previewMock = vi.fn(async () => ({
       ok: false as const,
       errorKey: 'admin.stock.err.menuFailed',
-    })) as unknown as typeof previewMenuWasteFn
+    })) as unknown as typeof previewMenuWasteManyFn
 
     const result = await buildAdjCopy(CANCELED_MENU_DETAIL, new Set([SKU_MILK, SKU_MENU]), previewMock)
 

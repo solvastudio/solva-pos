@@ -10,6 +10,7 @@ import {
   postGr,
   postStockAdjustment,
   previewMenuWaste,
+  previewMenuWasteMany,
   previewStockAdjustment,
   saveAdjDraft,
   saveGrDraft,
@@ -248,6 +249,16 @@ describe('stock adjustment (ADJ / BR-STK-042..044 / FR-INV-017)', () => {
     await expect(previewMenuWaste(f.actor, { menuSkuId: f.menu2SkuId, portions: '1' })).rejects.toMatchObject({
       message: expect.stringMatching(/menuNoRecipe/),
     })
+
+    // Asked together, the unusable menu answers null and does not hide the usable one.
+    const many = await previewMenuWasteMany(f.actor, {
+      menus: [
+        { menuSkuId: f.menu2SkuId, portions: '1' },
+        { menuSkuId: f.menuSkuId, portions: '1' },
+      ],
+    })
+    expect(many[0]).toBeNull()
+    expect(many[1]!.length).toBeGreaterThan(0)
   })
 
   it('validates LAINNYA mixed directions, mismatches, RETAIL restriction, stocktake block, permissions, view_cost, and DB immutability', async () => {

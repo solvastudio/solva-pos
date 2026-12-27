@@ -212,6 +212,7 @@ export const adjDraftSchema = z.object({
 export const adjustableProductionOrdersSchema = z.object({ outletId: uuid })
 
 export const menuWasteSchema = z.object({ menuSkuId: uuid, portions: qtyString })
+export const menuWasteManySchema = z.object({ menus: z.array(menuWasteSchema).max(500) })
 
 export const STOCK_DOC_PAGE_SIZE = 50
 

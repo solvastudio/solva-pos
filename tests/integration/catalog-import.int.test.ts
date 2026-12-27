@@ -354,7 +354,10 @@ describe('catalog-import integration (two-stage preview/commit, single-version, 
 
     // Also test BASE_UOM_LOCKED when base UOM changed for a transacted product
     __clearHasTransactionsPortForTests()
-    registerHasTransactionsPort({ hasTransactions: async () => true })
+    registerHasTransactionsPort({
+      hasTransactions: async () => true,
+      hasTransactionsMany: async (ids) => new Set(ids),
+    })
     const baseChangeReport = await previewCatalogImport(
       fx.owner,
       'category,product_code,product_name,base_uom,sku_code\nSnack,SN-200,=Keripik Baru,dus,SN-200',

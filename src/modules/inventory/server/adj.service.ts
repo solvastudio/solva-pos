@@ -137,8 +137,19 @@ interface NormalizedAdjLine {
 async function expandMenus(
   tx: TenantTx,
   tenantId: string,
-  menus: readonly { readonly menuSkuId: string; readonly portions: Qty }[],
+  menus: readonly MenuPortions[],
 ): Promise<MenuIngredient[][]> {
+  return (await tryExpandMenus(tx, tenantId, menus)).map((m) => (typeof m === 'string' ? fail(m) : m))
+}
+
+type MenuPortions = { readonly menuSkuId: string; readonly portions: Qty }
+
+/** Per menu: its ingredients, or the error key that makes it unusable. */
+async function tryExpandMenus(
+  tx: TenantTx,
+  tenantId: string,
+  menus: readonly MenuPortions[],
+): Promise<(MenuIngredient[] | string)[]> {
   // No menu line means no F&B requirement: retail tenants must pass through here.
   if (menus.length === 0) return []
   if (menus.some((m) => cmpQty(m.portions, ZERO_QTY) <= 0)) fail('admin.stock.err.qtyPositive')
@@ -153,17 +164,18 @@ async function expandMenus(
   )
 
   const expanded = menus.map(({ menuSkuId, portions }) => {
-    if (types.get(menuSkuId)?.productType !== 'MENU_FNB') fail('admin.stock.err.skuInvalid')
+    if (types.get(menuSkuId)?.productType !== 'MENU_FNB') return 'admin.stock.err.skuInvalid'
     const recipe = recipes.get(menuSkuId) ?? []
-    if (recipe.length === 0) fail('admin.stock.err.menuNoRecipe')
+    if (recipe.length === 0) return 'admin.stock.err.menuNoRecipe'
     const effective = effectiveIngredients(recipe, [], portions).filter(
       (e) => cmpQty(parseQty(e.qty), ZERO_QTY) > 0 && !untracked.has(e.ingredientSkuId),
     )
-    if (effective.length === 0) fail('admin.stock.err.menuNoTrackedIngredient')
+    if (effective.length === 0) return 'admin.stock.err.menuNoTrackedIngredient'
     return effective
   })
 
-  const ingIds = [...new Set(expanded.flat().map((e) => e.ingredientSkuId))]
+  const ingIds = [...new Set(expanded.flatMap((m) => (typeof m === 'string' ? [] : m.map((e) => e.ingredientSkuId))))]
+  if (ingIds.length === 0) return expanded.map((m) => (typeof m === 'string' ? m : []))
   const uomRes = await tx.execute<{ sku_id: string; base_uom_id: string; base_uom_code: string }>(sql`
     SELECT s.id AS sku_id, p.base_uom_id, u.code AS base_uom_code
     FROM sku s
@@ -174,7 +186,7 @@ async function expandMenus(
   const uomBySku = new Map(uomRes.rows.map((r) => [r.sku_id, r]))
 
   return expanded.map((effective) =>
-    effective
+    typeof effective === 'string' ? effective : effective
       .map((e) => {
         const u = uomBySku.get(e.ingredientSkuId)
         if (!u) fail('admin.stock.err.skuInvalid')
@@ -189,6 +201,9 @@ async function expandMenus(
   )
 }
 
+const toWasteLines = (items: readonly MenuIngredient[]): MenuWasteLine[] =>
+  items.map((m) => ({ skuId: m.skuId, uomId: m.baseUomId, uomCode: m.baseUomCode, qty: normalizeQty(m.qtyBase) }))
+
 export async function previewMenuWaste(
   actor: IdentityAuthActor,
   input: { menuSkuId: string; portions: string },
@@ -198,13 +213,20 @@ export async function previewMenuWaste(
   if (cmpQty(portions, ZERO_QTY) <= 0) fail('admin.stock.err.qtyPositive')
   return withTenant(actor.tenantId, async (tx) => {
     const [items] = await expandMenus(tx, actor.tenantId, [{ menuSkuId: input.menuSkuId, portions }])
-    return items!.map((m) => ({
-      skuId: m.skuId,
-      uomId: m.baseUomId,
-      uomCode: m.baseUomCode,
-      qty: normalizeQty(m.qtyBase),
-    }))
+    return toWasteLines(items!)
   })
+}
+
+/** `previewMenuWaste` for many menus at once; a menu that cannot be expanded answers `null`. */
+export async function previewMenuWasteMany(
+  actor: IdentityAuthActor,
+  input: { menus: readonly { menuSkuId: string; portions: string }[] },
+): Promise<(MenuWasteLine[] | null)[]> {
+  requireActorPermission(actor, 'inventory.stock_adjust')
+  const menus = input.menus.map((m) => ({ menuSkuId: m.menuSkuId, portions: parseQty(m.portions) }))
+  return withTenant(actor.tenantId, async (tx) =>
+    (await tryExpandMenus(tx, actor.tenantId, menus)).map((m) => (typeof m === 'string' ? null : toWasteLines(m))),
+  )
 }
 
 async function normalizeAdjLines(

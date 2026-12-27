@@ -17,6 +17,7 @@ import {
   postStocktake,
   previewGrAdjustment,
   previewMenuWaste,
+  previewMenuWasteMany,
   previewOpeningBalance,
   previewProductionOrder,
   previewPurchaseReturn,
@@ -56,6 +57,7 @@ import {
   graDraftSchema,
   grrDraftSchema,
   idSchema,
+  menuWasteManySchema,
   menuWasteSchema,
   openingBalanceSchema,
   productionBomSchema,
@@ -230,6 +232,13 @@ export const previewMenuWasteFn = createServerFn({ method: 'POST' })
   .middleware([publicErrorMiddleware, requirePermission('inventory.stock_adjust')])
   .handler(async ({ data, context }): Promise<MutationActionResult<MenuWasteLine[]>> =>
     runValidatedAction(() => previewMenuWaste(context.auth, data)),
+  )
+
+export const previewMenuWasteManyFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => menuWasteManySchema.parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('inventory.stock_adjust')])
+  .handler(async ({ data, context }): Promise<MutationActionResult<(MenuWasteLine[] | null)[]>> =>
+    runValidatedAction(() => previewMenuWasteMany(context.auth, data)),
   )
 
 export const previewOpeningFn = createServerFn({ method: 'POST' })

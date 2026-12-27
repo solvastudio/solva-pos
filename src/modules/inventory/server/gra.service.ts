@@ -33,7 +33,7 @@ import { draftDocNo, nextDocNo } from './doc-no'
 import { findGrInBalSeqs, sumLaterInQty } from './fifo-semu.repo'
 import { outletBusinessDateNow } from './gr-context.repo'
 import { listGraLineIdsByGrLine, loadGrLineStates, lockPostedGr, type GrLineWithState } from './gr-line-state.repo'
-import { applyMovements, balanceKeyOf, lockStockBalances, type ApplyContext, type MovementIntent } from './ledger.service'
+import { applyMovements, lockStockBalances, readLockedBalance, type ApplyContext, type MovementIntent } from './ledger.service'
 import { assertOutletInScope, scopeOf } from './outlet-scope'
 import { grAdjustment as graTable, grAdjustmentLine as graLineTable, goodsReceipt as grTable } from './schema'
 import { fail, loadSkuLabels, loadSkuNames, previewInRollback, updateLineMoney } from './stock-doc-common'
@@ -344,8 +344,7 @@ async function applyGraLineLedger(
   const { tenantId, ctx, base, line: l, lineId, plan, anchor, excludeSourceIds } = args
   const skuId = l.grLine.skuId
   const outletId = base.outletId
-  const currentBalance = async () =>
-    (await lockStockBalances(tx, tenantId, [{ outletId, skuId }])).get(balanceKeyOf(outletId, skuId))!
+  const currentBalance = () => readLockedBalance(tx, tenantId, { outletId, skuId })
   let stockPart = toMoney(0)
   let cogsPart = toMoney(0)
 
@@ -536,9 +535,7 @@ async function postGraCore(tx: TenantTx, actor: IdentityAuthActor, id: string): 
     )
     if (isNegativeState(plan.next)) fail('admin.stock.err.grLineNetNegative')
 
-    const balanceNow = (
-      await lockStockBalances(tx, actor.tenantId, [{ outletId: gr.outletId, skuId: l.grLine.skuId }])
-    ).get(balanceKeyOf(gr.outletId, l.grLine.skuId))!
+    const balanceNow = await readLockedBalance(tx, actor.tenantId, { outletId: gr.outletId, skuId: l.grLine.skuId })
     // There is no cost to adjust yet; the user fills the price instead (BR-HPP-017).
     if (balanceNow.costUnknown && plan.costDelta !== 0) {
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.graCostUnknown', {

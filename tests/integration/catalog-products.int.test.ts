@@ -288,6 +288,7 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     __clearHasTransactionsPortForTests()
     registerHasTransactionsPort({
       hasTransactions: async (id) => id === affectedSmallLink.skuId,
+      hasTransactionsMany: async (ids) => new Set(ids.filter((id) => id === affectedSmallLink.skuId)),
     })
 
     await expect(
@@ -401,6 +402,7 @@ describe('catalog-products integration (products, variants, UOM/barcodes, permis
     __clearHasTransactionsPortForTests()
     registerHasTransactionsPort({
       hasTransactions: async (id) => id === prod1.product.id,
+      hasTransactionsMany: async (ids) => new Set(ids.filter((id) => id === prod1.product.id)),
     })
     await expect(
       updateProduct(owner, { id: prod1.product.id, baseUomId: box.id }),
