@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { cleanup, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { changeLocale } from '~/i18n'
 import type { BootResult } from '~/pos/boot/boot'
@@ -10,9 +9,6 @@ import { renderWithRouter } from '../../../../tests/helpers/render-with-router'
 import { PayRouteScreen } from './PayRouteScreen'
 
 // Only the day-change gate is under test; pricing and the payment form have their own tests.
-vi.mock('~/components/pos/shell/PosWorkspaceShell', () => ({
-  PosWorkspaceShell: ({ children }: { children: ReactNode }) => <>{children}</>,
-}))
 vi.mock('./PaymentScreen', () => ({ PaymentScreen: () => <p>payment-form</p> }))
 vi.mock('~/pos/domain/config-snapshot', () => ({
   buildConfigSnapshot: async () => ({ ok: true, config: { taxProfile: 'NONE' }, cashRoundingUnit: 0, taxRateId: null }),
@@ -92,5 +88,7 @@ describe('PayRouteScreen on a shift from an earlier business day (BR-SHF-014)', 
     await renderPay('late', [bill('late', LATER_DATE)])
     expect((await screen.findByRole('alert')).textContent).toContain('business day has changed')
     expect(screen.queryByText('payment-form')).toBeNull()
+    // The screen has no top bar on phones, so the blocked state needs its own way back.
+    expect(screen.getByRole('button', { name: 'Back to cart' })).toBeTruthy()
   })
 })

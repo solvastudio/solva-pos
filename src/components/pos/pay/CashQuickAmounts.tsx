@@ -37,7 +37,8 @@ export function CashQuickAmounts({
             onClick={() => onPickAmount(amt)}
             className="min-w-0 px-3 font-mono text-button tabular-nums"
           >
-            <span className="truncate">
+            {/* The exact-amount label wraps: on a phone half a row cannot hold it on one line. */}
+            <span className={idx === 0 ? 'min-w-0 text-center leading-tight whitespace-normal' : 'truncate'}>
               {idx === 0 ? t('pos.pay.exactCash', { amount: formatted }) : formatted}
             </span>
           </Button>

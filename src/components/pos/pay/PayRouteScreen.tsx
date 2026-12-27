@@ -1,21 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { SyncIndicator } from '~/components/layout/SyncIndicator'
+import { LeaveGuard } from '~/components/pos/LeaveGuard'
+import { usePhoneLayout } from '~/hooks/use-layout'
+import { useSyncState } from '~/pos/hooks/use-sync-state'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
-import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
-import { getOutlet, listActivePaymentMethods, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
-import { setMeta } from '~/pos/data/meta.repo'
+import { listActivePaymentMethods } from '~/pos/data/master.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import type { DetailedPaymentEntry } from '~/pos/domain/build-finalize-payload'
 import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 import { useCart } from '~/pos/hooks/use-cart'
 import { useShift } from '~/pos/hooks/use-shift'
 import { exportPending, triggerBlobDownload } from '~/pos/maintenance/export-pending'
-import { clearSession, getSessionState } from '~/pos/session/session'
+import { getSessionState } from '~/pos/session/session'
 import { posCartStore } from '~/pos/state/cart-store'
 import { finalizeSale, FinalizeSaleError } from '~/pos/usecases/sales/finalize-sale'
 import { PaymentScreen } from './PaymentScreen'
@@ -28,16 +30,22 @@ export interface PayRouteScreenProps {
   bootResult: BootResult
 }
 
+function PayHeaderSync() {
+  const { indicator } = useSyncState()
+  return <SyncIndicator indicator={indicator} compact />
+}
+
 export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenProps) {
   const { t } = useTranslation()
   const navigate = useTenantNavigate()
-  const cleanSlug = tenant.toLowerCase()
+  const returnTo = useReturnTo(tenant)
+  const phone = usePhoneLayout()
+  // Set once the sale is finalized: clearing the cart must not count as "arrived with an empty cart".
+  const finalizedRef = useRef(false)
   const sessionStaff = getSessionState().staff
 
   const db = bootResult.kind === 'READY' ? bootResult.db : null
   const device = bootResult.kind === 'READY' ? bootResult.device : null
-  const tenantName =
-    bootResult.kind === 'READY' && bootResult.tenant?.name ? bootResult.tenant.name : tenant
 
   const retailCart = useCart((s) => s.cart)
   const { openShift } = useShift(db, device?.register_id ?? null)
@@ -51,42 +59,33 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
   })
 
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
-  const [staffName, setStaffName] = useState('')
-  const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [paymentsEntered, setPaymentsEntered] = useState(false)
   const [storageFull, setStorageFull] = useState(false)
 
   useEffect(() => {
     if (device?.register_type === 'WAITER') {
-      void navigate({ to: '/$tenant/pos/tables' })
+      void navigate({ to: '/$tenant/pos/tables', replace: true })
     }
   }, [device?.register_type, navigate])
 
   const activeCart = billId ? billCart : retailCart
 
   useEffect(() => {
-    if (!billId && retailCart.lines.length === 0) {
-      void navigate({ to: '/$tenant/pos/sell' })
+    if (!billId && retailCart.lines.length === 0 && !finalizedRef.current) {
+      void navigate({ to: '/$tenant/pos/sell', replace: true })
     }
   }, [billId, navigate, retailCart.lines.length])
 
   useEffect(() => {
     if (!db || !device || !sessionStaff) return
     let cancelled = false
-    void Promise.all([
-      listActivePaymentMethods(db),
-      getOutlet(db, device.outlet_id),
-      listRegisters(db, device.outlet_id),
-      listActiveStaff(db),
-    ]).then(([methods, outlet, regs, staff]) => {
-      if (cancelled) return
-      setPaymentMethods(methods)
-      const st = staff.find((s) => s.id === sessionStaff.staffId)
-      setStaffName(st?.display_name ?? '')
-      const reg = regs.find((r) => r.id === device.register_id)
-      if (outlet && reg) setOutletLabel(formatPosOutletLabel(outlet, reg))
-    })
+    void listActivePaymentMethods(db)
+      .then((methods) => {
+        if (cancelled) return
+        setPaymentMethods(methods)
+      })
       .catch((err: unknown) => {
         if (!cancelled) reportLoadFailure(err)
       })
@@ -106,10 +105,16 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
         payments,
         staffId: sessionStaff.staffId,
       })
+      finalizedRef.current = true
       if (!billId) {
         await posCartStore.getState().clearCart()
       }
-      void navigate({ to: '/$tenant/pos/done/$saleId', params: { saleId: res.saleId } })
+      void navigate({
+        to: '/$tenant/pos/done/$saleId',
+        params: { saleId: res.saleId },
+        replace: true,
+        ignoreBlocker: true,
+      })
     } catch (err) {
       if (err instanceof FinalizeSaleError) {
         if (err.code === 'SHIFT_REQUIRED') {
@@ -130,23 +135,16 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
     }
   }
 
+  function goBack() {
+    if (billId) {
+      returnTo(`/pos/bill/${billId}`)
+    } else {
+      returnTo('/pos/sell')
+    }
+  }
+
   return (
-    <PosWorkspaceShell
-      tenantName={tenantName}
-      tenantSlug={cleanSlug}
-      outletLabel={outletLabel}
-      staffName={staffName || sessionStaff?.staffId}
-      shiftOpen={Boolean(openShift)}
-      registerType={device?.register_type}
-      activeNav={billId ? 'tables' : 'sell'}
-      onLocaleChange={(next) => {
-        if (db) void setMeta(db, 'locale', next)
-      }}
-      onSwitchStaff={() => {
-        clearSession()
-        void navigate({ to: '/$tenant/pos/login' })
-      }}
-    >
+    <>
       {storageFull ? (
         <div className="mx-auto mt-4 flex w-full max-w-2xl flex-col gap-3 px-4">
           <ErrorCodeBlock code="STORAGE_FULL" refId="storage_full" local />
@@ -190,7 +188,7 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
               type="button"
               variant="secondary"
               size="sm"
-              onClick={() => void navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
+              onClick={goBack}
             >
               {t('pos.pay.backToCart')}
             </Button>
@@ -198,7 +196,11 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
         </div>
       ) : null}
       {billBlocked ? (
-        <div className="mx-auto w-full max-w-2xl p-4">
+        <div className="mx-auto flex w-full max-w-2xl flex-col items-start gap-3 p-4">
+          {/* On phones this screen has no top bar or bottom nav, so it carries its own way out. */}
+          <Button type="button" variant="secondary" size="md" onClick={goBack}>
+            {t('pos.pay.backToCart')}
+          </Button>
           <StaleShiftNotice />
         </div>
       ) : null}
@@ -208,16 +210,13 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           paymentMethods={paymentMethods}
           submitting={submitting}
           errorMessage={errorMessage}
-          onBack={() => {
-            if (billId) {
-              void navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })
-            } else {
-              void navigate({ to: '/$tenant/pos/sell' })
-            }
-          }}
+          headerAside={phone ? <PayHeaderSync /> : undefined}
+          onDirtyChange={setPaymentsEntered}
+          onBack={goBack}
           onComplete={handleComplete}
         />
       ) : null}
-    </PosWorkspaceShell>
+      <LeaveGuard when={paymentsEntered} body={t('pos.leave.bodyPay')} />
+    </>
   )
 }

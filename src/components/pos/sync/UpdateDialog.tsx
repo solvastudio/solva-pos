@@ -34,7 +34,7 @@ export function UpdateDialog({
       role="dialog"
       aria-modal="false"
       aria-labelledby="solva-update-dialog-title"
-      className="fixed bottom-4 right-4 z-50 w-full max-w-sm px-4 sm:px-0"
+      className="fixed bottom-36 right-4 z-50 w-full max-w-sm px-4 sm:px-0 wide:bottom-4"
       data-testid="update-dialog"
     >
       <Card className="border-line bg-surface p-4 shadow-card">

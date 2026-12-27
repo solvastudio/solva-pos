@@ -8,9 +8,22 @@ export interface UseShiftResult {
   loading: boolean
 }
 
+/** Last known open shift per database and register, so a screen can show it on its first frame. */
+const lastShift = new WeakMap<SolvaDb, Map<string, ShiftRecord | null>>()
+
+function remember(db: SolvaDb, registerId: string, shift: ShiftRecord | null): void {
+  let byRegister = lastShift.get(db)
+  if (!byRegister) {
+    byRegister = new Map()
+    lastShift.set(db, byRegister)
+  }
+  byRegister.set(registerId, shift)
+}
+
 export function useShift(db: SolvaDb | null, registerId: string | null): UseShiftResult {
-  const [openShift, setOpenShift] = useState<ShiftRecord | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
+  const known = db && registerId ? lastShift.get(db)?.get(registerId) : undefined
+  const [openShift, setOpenShift] = useState<ShiftRecord | null>(known ?? null)
+  const [loading, setLoading] = useState<boolean>(known === undefined)
 
   useEffect(() => {
     if (!db || !registerId) {
@@ -18,10 +31,14 @@ export function useShift(db: SolvaDb | null, registerId: string | null): UseShif
       setLoading(false)
       return
     }
-    setLoading(true)
+    const cached = lastShift.get(db)?.get(registerId)
+    if (cached !== undefined) setOpenShift(cached)
+    setLoading(cached === undefined)
     const sub = observeOpenShiftForRegister(db, registerId).subscribe({
       next(shift) {
-        setOpenShift(shift)
+        const value = shift ?? null
+        remember(db, registerId, value)
+        setOpenShift(value)
         setLoading(false)
       },
       error() {

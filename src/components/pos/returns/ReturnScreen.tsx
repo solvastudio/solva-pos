@@ -1,8 +1,9 @@
 import { lazy, Suspense, useMemo, useState } from 'react'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useFormIssues } from '~/hooks/use-form-issues'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { ReturnDoneCard } from '~/components/pos/returns/ReturnDoneCard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { useReturnSource } from '~/components/pos/returns/use-return-source'
@@ -39,6 +40,7 @@ export function ReturnScreen({
   const { t } = useTranslation()
   const { locale } = useLang()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
   const [lookupInput, setLookupInput] = useState(initialInvoiceNo ?? '')
   const { paymentMethods, outletReady, todayBusinessDate } = useReturnSetup(shell)
 
@@ -86,18 +88,7 @@ export function ReturnScreen({
   const issues = useFormIssues(formErrors)
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="history"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-h2 font-semibold text-ink">{t('pos.return.title')}</h1>
@@ -105,7 +96,7 @@ export function ReturnScreen({
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
+            onClick={() => returnTo('/pos/history')}
           >
             {t('pos.return.backToHistory')}
           </Button>
@@ -122,7 +113,7 @@ export function ReturnScreen({
               clearSource()
               setLookupInput('')
             }}
-            onViewHistory={() => void shell.navigate({ to: '/$tenant/pos/history' })}
+            onViewHistory={() => returnTo('/pos/history')}
           />
         ) : (
           <>
@@ -174,6 +165,10 @@ export function ReturnScreen({
           />
         </Suspense>
       ) : null}
-    </PosWorkspaceShell>
+      <LeaveGuard
+        when={!doneResult && draft.selectedLineInputs.length > 0}
+        body={t('pos.leave.bodyReturn')}
+      />
+    </>
   )
 }

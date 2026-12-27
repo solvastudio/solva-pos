@@ -132,7 +132,7 @@ export function BillPanel({
   return (
     <aside
       aria-label={billRef}
-      className="flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface md:h-full md:w-88 lg:w-96 md:border-t-0 md:border-l"
+      className="flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface wide:h-full wide:max-lg:w-88 lg:w-96 wide:border-t-0 wide:border-l"
     >
       {!editable && readOnlyReason ? (
         <ReadOnlyBanner

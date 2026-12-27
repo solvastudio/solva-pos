@@ -16,10 +16,12 @@ export interface SearchBarProps {
   onSubmitSearch?: () => void
   onCameraScanned?: (code: string) => void
   cameraAvailable?: boolean
+  /** Tap on the field (phone): the caller opens full-screen search instead. */
+  onActivate?: () => void
 }
 
 export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function SearchBar(
-  { value, onChange, onSubmitSearch, onCameraScanned, cameraAvailable },
+  { value, onChange, onSubmitSearch, onCameraScanned, cameraAvailable, onActivate },
   ref,
 ) {
   const { t } = useTranslation()
@@ -40,6 +42,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function S
           data-scanner-search="true"
           aria-label={t('pos.sell.searchAria')}
           placeholder={t('pos.sell.searchPlaceholder')}
+          onClick={onActivate}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && onSubmitSearch) {
@@ -49,7 +52,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function S
               if (!handledByScanner) onSubmitSearch()
             }
           }}
-          className="h-11 w-full rounded-control border border-line bg-surface pr-10 pl-9 text-body text-ink placeholder:text-ink-soft focus:border-action focus:ring-2 focus:ring-focus-ring focus:outline-none"
+          className="h-12 w-full rounded-control border border-line bg-surface pr-10 pl-9 text-body-lg text-ink placeholder:text-ink-soft focus:border-action focus:ring-2 focus:ring-focus-ring focus:outline-none wide:h-11 wide:text-body [&::-webkit-search-cancel-button]:appearance-none"
         />
         {value ? (
           <button
@@ -70,7 +73,7 @@ export const SearchBar = forwardRef<HTMLInputElement, SearchBarProps>(function S
           size="md"
           aria-label={t('pos.sell.cameraScanAria')}
           onClick={() => setCameraOpen(true)}
-          className="h-11 shrink-0 px-3"
+          className="h-12 shrink-0 px-3 wide:h-11"
         >
           <ScanBarcode className="size-5" aria-hidden="true" />
         </Button>

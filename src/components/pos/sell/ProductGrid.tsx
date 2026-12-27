@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useRememberedScroll } from '~/components/pos/view-memory'
 import { ProductCard } from './ProductCard'
 import type { SellCatalogItem } from './types'
 import { useWindowedGrid } from './useWindowedGrid'
@@ -8,6 +9,12 @@ export interface ProductGridProps {
   items: readonly SellCatalogItem[]
   searchQuery: string
   onSelectItem: (item: SellCatalogItem) => void
+  /** Catalog still being read: show nothing instead of the empty message. */
+  loading?: boolean
+  /** Element that scrolls the grid. Without it the grid scrolls inside its own region. */
+  scrollParent?: HTMLElement
+  /** When set, the scroll position is restored the next time a grid with the same key appears. */
+  memoryKey?: string
 }
 
 const CARD_ROW_HEIGHT = 128
@@ -21,21 +28,24 @@ function computeColumns(width: number): number {
   return Math.min(MAX_COLUMNS, Math.max(1, fit))
 }
 
-function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps) {
+function ProductGridImpl({
+  items,
+  searchQuery,
+  onSelectItem,
+  loading = false,
+  scrollParent,
+  memoryKey,
+}: ProductGridProps) {
   const { t } = useTranslation()
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
+  const [region, setRegion] = useState<HTMLDivElement | null>(null)
+  const [content, setContent] = useState<HTMLDivElement | null>(null)
   const [columns, setColumns] = useState(4)
-
-  const setRefs = useCallback((node: HTMLDivElement | null) => {
-    scrollRef.current = node
-    setScrollEl(node)
-  }, [])
+  const [rowHeight, setRowHeight] = useState(CARD_ROW_HEIGHT)
 
   useEffect(() => {
-    if (!scrollEl) return
+    if (!region) return
     const updateCols = () => {
-      const w = scrollEl.clientWidth
+      const w = region.clientWidth
       if (w > 0) {
         setColumns(computeColumns(w))
       }
@@ -43,19 +53,29 @@ function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps)
     updateCols()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(updateCols)
-    ro.observe(scrollEl)
+    ro.observe(region)
     return () => ro.disconnect()
-  }, [scrollEl])
+  }, [region])
 
-  const { startIndex, endIndex, totalHeight, paddingTop, onScroll } = useWindowedGrid(scrollRef, {
+  // A larger system font makes cards taller than their nominal height.
+  useEffect(() => {
+    const height = content?.querySelector('button')?.offsetHeight ?? 0
+    if (height > 0) setRowHeight(height)
+  }, [content, columns, items])
+
+  const scroller = scrollParent ?? region
+  const { startIndex, endIndex, totalHeight, paddingTop } = useWindowedGrid(scroller, content, {
     totalItems: items.length,
     columns,
-    rowHeight: CARD_ROW_HEIGHT,
+    rowHeight,
     gap: GRID_GAP,
     overscanRows: 2,
   })
 
+  useRememberedScroll(memoryKey, scroller, items.length > 0)
+
   if (items.length === 0) {
+    if (loading) return <div className="flex-1" />
     return (
       <div className="flex flex-1 items-center justify-center rounded-card border border-dashed border-line bg-surface p-8 text-center text-body text-ink-soft">
         {searchQuery.trim()
@@ -69,13 +89,12 @@ function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps)
 
   return (
     <div
-      ref={setRefs}
-      onScroll={onScroll}
+      ref={setRegion}
       role="region"
       aria-label={t('pos.sell.gridAria')}
-      className="min-h-0 flex-1 overflow-y-auto pr-1"
+      className={scrollParent ? 'pr-1' : 'min-h-0 flex-1 overflow-y-auto pr-1'}
     >
-      <div style={{ height: `${totalHeight}px`, paddingTop: `${paddingTop}px` }}>
+      <div ref={setContent} style={{ height: `${totalHeight}px`, paddingTop: `${paddingTop}px` }}>
         <div
           className="grid gap-3"
           style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
@@ -92,7 +111,6 @@ function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps)
     </div>
   )
 }
-
 
 /** Memoized so cart changes in the parent do not re-render the windowed grid. */
 export const ProductGrid = memo(ProductGridImpl)

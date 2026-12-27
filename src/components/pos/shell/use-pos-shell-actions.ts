@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { leaveAfterConfirm } from '~/components/pos/LeaveGuard'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
 import type { OutletRecord } from '~/pos/db/types'
@@ -31,7 +32,7 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
   const tenantName =
     bootResult.kind === 'READY' && bootResult.tenant?.name ? bootResult.tenant.name : tenant
 
-  const { openShift } = useShift(db, device?.register_id ?? null)
+  const { openShift, loading: shiftLoading } = useShift(db, device?.register_id ?? null)
 
   const [staffName, setStaffName] = useState('')
   const [staffMap, setStaffMap] = useState<ReadonlyMap<string, string>>(new Map())
@@ -92,12 +93,14 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
       })
     }
     clearSession()
-    void navigate({ to: '/$tenant/pos/login' })
+    void navigate({ to: '/$tenant/pos/login', replace: true })
   }
 
   function handleSwitchStaff() {
-    clearSession()
-    void navigate({ to: '/$tenant/pos/login' })
+    leaveAfterConfirm(() => {
+      clearSession()
+      void navigate({ to: '/$tenant/pos/login', replace: true })
+    })
   }
 
   function handleSyncNow() {
@@ -115,6 +118,7 @@ export function usePosShellActions(tenant: string, bootResult: BootResult) {
     outlet,
     outletLabel,
     openShift,
+    shiftLoading,
     clockBounds,
     handleLocaleChange,
     handleLockScreen,

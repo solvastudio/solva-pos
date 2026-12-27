@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildManifest, PWA_THEME_COLOR } from './manifest'
@@ -25,5 +25,17 @@ describe('server/pwa/manifest', () => {
     expect(m.icons.every((i) => i.src.startsWith('/icons/'))).toBe(true)
     expect('color' in m).toBe(false)
     expect('logo' in m).toBe(false)
+  })
+
+  it('lists PNG icons that exist, in the sizes install prompts require', () => {
+    const icons = buildManifest({ slug: 'a', name: 'A' }).icons.filter((i) => i.type === 'image/png')
+    expect(icons.map((i) => `${i.sizes} ${i.purpose}`)).toEqual([
+      '192x192 any',
+      '512x512 any',
+      '512x512 maskable',
+    ])
+    for (const icon of icons) {
+      expect(existsSync(resolve(import.meta.dirname, '../../../public', `.${icon.src}`))).toBe(true)
+    }
   })
 })

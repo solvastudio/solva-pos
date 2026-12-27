@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { forgetViews } from '~/components/pos/view-memory'
 import { ToastProvider } from '~/components/ui/Toast'
 import { changeLocale } from '~/i18n'
 import { toMoney } from '~/lib/kernel'
@@ -163,6 +164,7 @@ async function seedHistoryDb(): Promise<{ db: SolvaDb; bootResult: BootResult; s
 }
 
 beforeEach(async () => {
+  forgetViews()
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(Date.parse('2026-11-20T09:00:00.000Z'))
@@ -216,9 +218,9 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Kopi Tubruk')).toBeTruthy()
+      const voidBtn = screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement
+      expect(voidBtn.disabled).toBe(true)
     })
-    const voidBtn = screen.getByRole('button', { name: 'Void Invoice' }) as HTMLButtonElement
-    expect(voidBtn.disabled).toBe(true)
     expect(screen.getByText('Shift is already closed — issue a return instead.')).toBeTruthy()
   })
 
@@ -456,5 +458,35 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     expect(await screen.findByText('Fully returned')).toBeTruthy()
     await user.click(screen.getByText('Credit Notes'))
     expect(await screen.findByText('OUT01-POS01-NK-1126-000002')).toBeTruthy()
+  })
+
+  it('shows 100 sales at first, loads more, and remembers that after leaving', async () => {
+    const user = userEvent.setup()
+    const { db, bootResult, saleId } = await seedHistoryDb()
+    const sale = (await db.sale.get(saleId))!
+    await db.sale.bulkPut(
+      Array.from({ length: 149 }, (_, i) => ({
+        ...sale,
+        id: `${saleId}-${i}`,
+        invoice_no: `COPY-${i}`,
+      })),
+    )
+    const view = () =>
+      renderWithRouter(
+        <ToastProvider>
+          <HistoryListScreen tenant="demo" bootResult={bootResult} />
+        </ToastProvider>,
+        { url: '/demo/pos/history', tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+      )
+    const rows = () => screen.getAllByText(/^(COPY-|OUT01-POS01-)/)
+
+    const first = await view()
+    await waitFor(() => expect(rows()).toHaveLength(100))
+    await user.click(screen.getByRole('button', { name: 'Load more' }))
+    expect(rows()).toHaveLength(150)
+    first.unmount()
+
+    await view()
+    await waitFor(() => expect(rows()).toHaveLength(150))
   })
 })

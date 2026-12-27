@@ -3,6 +3,26 @@
 @import './label-print.css';
 @import '@fontsource-variable/plus-jakarta-sans';
 
+/*
+ * Layout split shared with src/hooks/use-layout.ts (a unit test keeps the queries identical).
+ * device-height, not height: the on-screen keyboard shrinks the viewport and must not flip the layout.
+ */
+@custom-variant wide {
+  @media (width >= 48rem) and (device-height > 31.25rem), (width >= 64rem) {
+    @slot;
+  }
+}
+@custom-variant phone {
+  @media (width < 48rem), (width >= 37.5rem) and (width < 64rem) and (device-height <= 31.25rem) {
+    @slot;
+  }
+}
+@custom-variant compact {
+  @media (width >= 37.5rem) and (width < 64rem) and (device-height <= 31.25rem) {
+    @slot;
+  }
+}
+
 @utility z-base {
   z-index: var(--z-base);
 }
@@ -60,6 +80,11 @@ html {
 
 body {
   @apply bg-app text-ink text-body antialiased;
+}
+
+/* A page-level pull-to-refresh would reload the POS in the middle of a sale. */
+html:has([data-pos-shell='true']) {
+  overscroll-behavior-y: none;
 }
 
 /* Match browser autofill styling to wrapped <Input> surface so Chrome does not paint an inner blue rectangle */

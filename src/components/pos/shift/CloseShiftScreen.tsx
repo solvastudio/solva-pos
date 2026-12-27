@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useGoBack } from '~/hooks/use-return-to'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -34,6 +35,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
   const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const goBack = useGoBack(tenant)
 
   const [countedCash, setCountedCash] = useState<number | null>(null)
   const [countedError, setCountedError] = useState<string | null>(null)
@@ -100,20 +102,20 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="shift"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-4">
-        <h1 className="text-h2 font-semibold text-ink">{t('pos.closeShift.closeActionTitle')}</h1>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="md"
+            className="wide:hidden"
+            onClick={() => goBack('/pos/shift')}
+          >
+            {t('common.back')}
+          </Button>
+          <h1 className="text-h2 font-semibold text-ink">{t('pos.closeShift.closeActionTitle')}</h1>
+        </div>
 
         {closedResult ? (
           <Card className="flex flex-col gap-4 p-6">
@@ -203,7 +205,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
               </Button>
             </div>
           </Card>
-        ) : !shell.openShift ? (
+        ) : shell.shiftLoading ? null : !shell.openShift ? (
           <EmptyState
             icon={<Clock className="size-12" />}
             title={t('pos.closeShift.noOpenShiftTitle')}
@@ -358,6 +360,10 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
       >
         {null}
       </Dialog>
-    </PosWorkspaceShell>
+      <LeaveGuard
+        when={!closedResult && (countedCash !== null || closeNote.trim() !== '')}
+        body={t('pos.leave.bodyCloseShift')}
+      />
+    </>
   )
 }

@@ -35,6 +35,8 @@ export function getRouter() {
     parseSearch: parseStringSearch,
     stringifySearch: stringifyStringSearch,
     scrollRestoration: true,
+    // The POS scrolls inside <main>, which stays mounted across screens: reset it on new navigations.
+    scrollToTopSelectors: ['[data-scroll-restoration-id="pos-main"]'],
     trailingSlash: 'never',
     defaultNotFoundComponent: NotFoundView,
     // Admin pages show a skeleton after 200 ms and keep it for at least 300 ms to avoid flicker;

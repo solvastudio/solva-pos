@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { EmptyState } from '~/components/ui/EmptyState'
+import { Field } from '~/components/ui/Field'
+import { useFormIssues } from '~/hooks/use-form-issues'
 import { Input } from '~/components/ui/Input'
 import { MoneyInput } from '~/components/ui/MoneyInput'
 import { Segmented } from '~/components/ui/Segmented'
@@ -61,9 +63,17 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
   const hasPermission = shell.sessionStaff?.permissions.has('cash.in_out') ?? false
   const stale = useShiftStale(shell.db, shell.openShift, shell.outlet)
 
+  const issues = useFormIssues<'amount' | 'reasonText'>([
+    ...(amount === null || amount <= 0 ? [{ field: 'amount' as const, focusId: 'cash-amount-input' }] : []),
+    ...(reasonText.trim() === '' ? [{ field: 'reasonText' as const, focusId: 'cash-reason-text' }] : []),
+  ])
+  const amountError = issues.has('amount') ? t('validation.positiveNumber') : undefined
+  const reasonError = issues.has('reasonText') ? t('validation.required') : undefined
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!shell.db || !shell.sessionStaff || !amount || amount <= 0 || !reasonText.trim()) return
+    if (!shell.db || !shell.sessionStaff) return
+    if (!issues.guard() || amount === null) return
     setSubmitting(true)
     setErrorMsg(null)
     try {
@@ -76,6 +86,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
       })
       setAmount(null)
       setReasonText('')
+      issues.reset()
       showToast({ tone: 'success', message: t('pos.cash.savedToast') })
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('pos.cash.errorGeneric'))
@@ -85,22 +96,11 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="shift"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
         <h1 className="text-h2 font-semibold text-ink">{t('pos.cash.title')}</h1>
 
-        {!shell.openShift ? (
+        {shell.shiftLoading ? null : !shell.openShift ? (
           <EmptyState
             icon={<Banknote className="size-12" />}
             title={t('pos.cash.noShiftTitle')}
@@ -138,15 +138,14 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="text-label font-medium text-ink" htmlFor="cash-amount-input">
-                  {t('pos.cash.amountLabel')}
-                </label>
+              <Field label={t('pos.cash.amountLabel')} htmlFor="cash-amount-input" error={amountError}>
                 <MoneyInput
                   id="cash-amount-input"
                   value={amount}
                   onChange={setAmount}
                   ariaLabel={t('pos.cash.amountLabel')}
+                  error={Boolean(amountError)}
+                  ariaDescribedBy={amountError ? 'cash-amount-input-error' : undefined}
                 />
                 <div className="mt-1 flex flex-wrap gap-2">
                   {QUICK_AMOUNTS.map((quick) => (
@@ -161,7 +160,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                     </Button>
                   ))}
                 </div>
-              </div>
+              </Field>
 
               <div className="flex flex-col gap-1">
                 <label className="text-label font-medium text-ink" htmlFor="cash-reason-select">
@@ -178,17 +177,16 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                 />
               </div>
 
-              <div className="flex flex-col gap-1">
-                <label className="text-label font-medium text-ink" htmlFor="cash-reason-text">
-                  {t('pos.cash.reasonTextLabel')}
-                </label>
+              <Field label={t('pos.cash.reasonTextLabel')} htmlFor="cash-reason-text" error={reasonError}>
                 <Input
                   id="cash-reason-text"
                   value={reasonText}
                   onChange={(e) => setReasonText(e.target.value)}
                   placeholder={t('pos.cash.reasonTextPlaceholder')}
+                  invalid={Boolean(reasonError)}
+                  aria-describedby={reasonError ? 'cash-reason-text-error' : undefined}
                 />
-              </div>
+              </Field>
 
               {errorMsg ? <p className="text-body text-danger-ink">{errorMsg}</p> : null}
 
@@ -198,7 +196,6 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
                 size="xl"
                 fullWidth
                 loading={submitting}
-                disabled={!amount || amount <= 0 || !reasonText.trim()}
               >
                 {t('pos.cash.submitButton')}
               </Button>
@@ -246,6 +243,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
           </Card>
         ) : null}
       </div>
-    </PosWorkspaceShell>
+      <LeaveGuard when={amount !== null || reasonText.trim() !== ''} body={t('pos.leave.bodyCash')} />
+    </>
   )
 }

@@ -49,9 +49,11 @@ let cache: { db: SolvaDb; outletId: string; key: string; catalog: SellCatalog } 
 export function useSellCatalog(
   db: SolvaDb | null,
   outletId: string | null,
-): { catalog: SellCatalog; loadFailed: boolean } {
+): { catalog: SellCatalog; loadFailed: boolean; loading: boolean } {
   const revision = useCatalogRevision(db, outletId)
-  const [catalog, setCatalog] = useState<SellCatalog>(EMPTY_CATALOG)
+  const remembered = cache && cache.db === db && cache.outletId === outletId ? cache.catalog : null
+  const [catalog, setCatalog] = useState<SellCatalog>(remembered ?? EMPTY_CATALOG)
+  const [loaded, setLoaded] = useState(remembered !== null)
   const [loadFailed, setLoadFailed] = useState(false)
 
   useEffect(() => {
@@ -60,6 +62,7 @@ export function useSellCatalog(
     const show = (next: SellCatalog) => {
       if (cancelled) return
       setCatalog(next)
+      setLoaded(true)
       setLoadFailed(false)
     }
     void readThroughCache(db, outletId, show).catch(() => {
@@ -70,7 +73,7 @@ export function useSellCatalog(
     }
   }, [db, outletId, revision])
 
-  return { catalog, loadFailed }
+  return { catalog, loadFailed, loading: !loaded && !loadFailed }
 }
 
 async function readThroughCache(db: SolvaDb, outletId: string, show: (catalog: SellCatalog) => void): Promise<void> {

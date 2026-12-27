@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -48,6 +49,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
   const db = bootResult.kind === 'READY' ? bootResult.db : null
   const device = bootResult.kind === 'READY' ? bootResult.device : null
   const staff = shell.sessionStaff
@@ -69,6 +71,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   const [itemAssign, setItemAssign] = useState<Map<string, number>>(new Map())
   const [qtyMatrix, setQtyMatrix] = useState<Map<string, string[]>>(new Map())
   const [submitting, setSubmitting] = useState(false)
+  const [touched, setTouched] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const taxLookup = useBillTaxLookup(db, device?.outlet_id ?? null)
 
@@ -117,6 +120,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   )
 
   function handleChangeGroupCount(nextCount: number) {
+    setTouched(true)
     const next = resizeSplit(activeItems.map((it) => it.id), itemAssign, qtyMatrix, nextCount)
     setGroupCount(next.groupCount)
     setItemAssign(next.itemAssign)
@@ -124,6 +128,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   }
 
   function stepQtySplit(itemId: string, maxQty: string, groupIdx: number, delta: 1 | -1) {
+    setTouched(true)
     setQtyMatrix((prev) => {
       const row = prev.get(itemId) ?? Array.from({ length: groupCount }, () => '0')
       const nextRow = stepQtyRow(row, groupIdx, delta, maxQty)
@@ -174,7 +179,12 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
 
       showToast({ tone: 'success', message: t('pos.split.success') })
       const firstChildId = res.children[0]!.id
-      await shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: firstChildId } })
+      await shell.navigate({
+        to: '/$tenant/pos/bill/$billId',
+        params: { billId: firstChildId },
+        replace: true,
+        ignoreBlocker: true,
+      })
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('pos.split.failed'))
     } finally {
@@ -183,20 +193,8 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantSlug={shell.cleanSlug}
-      tenantName={shell.tenantName}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="tables"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
-      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-4 overflow-y-auto p-4">
+    <>
+      <div className="mx-auto flex h-full w-full max-w-4xl flex-col gap-4 overflow-y-auto p-4 phone:h-auto phone:overflow-visible phone:pb-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-h2 font-bold text-ink">
@@ -208,7 +206,9 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
+            onClick={() =>
+              returnTo(`/pos/bill/${billId}`)
+            }
           >
             {t('common.back')}
           </Button>
@@ -273,13 +273,14 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
                       type="button"
                       size="sm"
                       variant={itemAssign.get(it.id) === gIdx ? 'primary' : 'secondary'}
-                      onClick={() =>
+                      onClick={() => {
+                        setTouched(true)
                         setItemAssign((prev) => {
                           const next = new Map(prev)
                           next.set(it.id, gIdx)
                           return next
                         })
-                      }
+                      }}
                     >
                       {t('pos.split.billChip', { index: gIdx + 1 })}
                     </Button>
@@ -360,7 +361,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 phone:sticky phone:bottom-0 phone:z-sticky phone:-mx-4 phone:border-t phone:border-line phone:bg-surface phone:px-4 phone:py-3">
           <Button
             type="button"
             variant="primary"
@@ -373,6 +374,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
           </Button>
         </div>
       </div>
-    </PosWorkspaceShell>
+      <LeaveGuard when={touched} body={t('pos.leave.bodySplit')} />
+    </>
   )
 }

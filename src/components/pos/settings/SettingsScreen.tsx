@@ -1,9 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import type { BootResult } from '~/pos/boot/boot'
 import { DeviceCards } from './DeviceCards'
+import { InstallCard } from './InstallCard'
 import { PrinterCard } from './PrinterCard'
 import { ScannerTestCard } from './ScannerTestCard'
 import { StorageCard } from './StorageCard'
@@ -16,21 +17,9 @@ export interface SettingsScreenProps {
 export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
   const { t } = useTranslation()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="more"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-h2 font-semibold text-ink">{t('pos.settings.title')}</h1>
@@ -38,7 +27,7 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ to: '/$tenant/pos/more' })}
+            onClick={() => returnTo('/pos/more')}
           >
             {t('pos.settings.backToMore')}
           </Button>
@@ -49,8 +38,8 @@ export function SettingsScreen({ tenant, bootResult }: SettingsScreenProps) {
           <PrinterCard shell={shell} />
           <ScannerTestCard />
           <StorageCard db={shell.db} />
+          <InstallCard />
         </div>
       </div>
-    </PosWorkspaceShell>
   )
 }

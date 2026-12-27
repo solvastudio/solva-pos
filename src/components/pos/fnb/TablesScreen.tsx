@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TableGrid } from '~/components/pos/fnb/TableGrid'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -25,7 +24,7 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
-  const { tables, localBills, snapshots } = useTablesAndBills(shell.db, shell.device?.outlet_id)
+  const { tables, localBills, snapshots, loaded } = useTablesAndBills(shell.db, shell.device?.outlet_id)
 
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
   const [openOnly, setOpenOnly] = useState(false)
@@ -107,32 +106,22 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="tables"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
-      <TableGrid
-        tables={tables}
-        statusByTable={statusByTable}
-        totalsByTable={totalsByTable}
-        selectedArea={selectedArea}
-        openOnly={openOnly}
-        searchQuery={searchQuery}
-        timeZone={shell.outlet?.timezone}
-        onAreaChange={setSelectedArea}
-        onOpenOnlyChange={setOpenOnly}
-        onSearchChange={setSearchQuery}
-        onSelectTable={handleSelectTable}
-      />
+    <>
+      {loaded ? (
+        <TableGrid
+          tables={tables}
+          statusByTable={statusByTable}
+          totalsByTable={totalsByTable}
+          selectedArea={selectedArea}
+          openOnly={openOnly}
+          searchQuery={searchQuery}
+          timeZone={shell.outlet?.timezone}
+          onAreaChange={setSelectedArea}
+          onOpenOnlyChange={setOpenOnly}
+          onSearchChange={setSearchQuery}
+          onSelectTable={handleSelectTable}
+        />
+      ) : null}
 
       <Dialog
         open={openModalTable !== null}
@@ -221,6 +210,6 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
           </div>
         ) : null}
       </Dialog>
-    </PosWorkspaceShell>
+    </>
   )
 }

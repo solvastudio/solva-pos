@@ -47,7 +47,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /f1-viewport\.spec\.ts/,
+      testIgnore: /(f1-viewport|pos-phone)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
       },
@@ -58,6 +58,17 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width: 800, height: 1280 },
+      },
+    },
+    {
+      name: 'chromium-phone',
+      testMatch: /pos-phone\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 412, height: 915 },
+        screen: { width: 412, height: 915 },
+        hasTouch: true,
+        isMobile: true,
       },
     },
   ],

@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -64,19 +63,6 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="more"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
         <h1 className="text-h2 font-semibold text-ink">{t('pos.more.title')}</h1>
 
@@ -121,7 +107,7 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
             </Button>
           </Card>
 
-          {can('openCloseShift') ? (
+          {can('openCloseShift') && !shell.shiftLoading ? (
           <Card className="flex flex-col justify-between gap-3 p-4">
             <div className="flex items-start gap-3">
               <Clock className="mt-0.5 size-5 text-ink-brand" />
@@ -237,6 +223,5 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
           </Button>
         </div>
       </div>
-    </PosWorkspaceShell>
   )
 }

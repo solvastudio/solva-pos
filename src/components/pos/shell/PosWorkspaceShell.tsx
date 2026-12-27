@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Banners } from '~/components/layout/Banners'
 import { LangToggle } from '~/components/layout/LangToggle'
@@ -17,6 +17,7 @@ import {
   RefreshCw,
   ShoppingCart,
 } from '~/components/ui/icons'
+import { useKeyboardOpen } from '~/hooks/use-keyboard-open'
 import { cn } from '~/lib/cn'
 import { ShiftClosedNotice } from '~/components/pos/shift/ShiftClosedNotice'
 import { usePosFnbEnabled } from '~/pos/hooks/use-pos-fnb-enabled'
@@ -39,9 +40,14 @@ export interface PosWorkspaceShellProps {
   onLocaleChange?: (locale: 'id-ID' | 'en-US') => void | Promise<void>
   onLockScreen?: () => void
   onSwitchStaff?: () => void
-  onOpenShortcuts?: () => void
-  /** Screen-level banner, full width under the top bar (DESIGN §4.0). */
-  notice?: ReactNode
+  /** Slot for screen-level banners, full width under the top bar (DESIGN §4.0). */
+  noticeRef?: Ref<HTMLDivElement>
+  /** Slot for one screen-specific top bar button. */
+  headerActionRef?: Ref<HTMLSpanElement>
+  mainRef?: Ref<HTMLElement>
+  hideHeaderOnPhone?: boolean
+  /** Task screens: no bottom navigation on phones. */
+  hideBottomNav?: boolean
   children: ReactNode
 }
 
@@ -66,12 +72,16 @@ export function PosWorkspaceShell({
   onLocaleChange,
   onLockScreen,
   onSwitchStaff,
-  onOpenShortcuts,
-  notice,
+  noticeRef,
+  headerActionRef,
+  mainRef,
+  hideHeaderOnPhone = false,
+  hideBottomNav = false,
   children,
 }: PosWorkspaceShellProps) {
   const { t } = useTranslation()
   const { indicator } = useSyncState()
+  const keyboardOpen = useKeyboardOpen()
   const cleanSlug = tenantSlug.toLowerCase()
   const fnbEnabled = usePosFnbEnabled(cleanSlug)
   const staff = getSessionState().staff
@@ -91,10 +101,15 @@ export function PosWorkspaceShell({
     }))
 
   return (
-    <div className="flex min-h-screen flex-col bg-app md:h-dvh md:overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden bg-app">
       <ShiftClosedNotice tenantSlug={cleanSlug} />
-      <header className="sticky top-0 z-header flex min-h-topbar shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-1 sm:h-topbar sm:flex-nowrap sm:px-4 sm:py-0">
-        <div className="flex min-w-0 flex-1 basis-full items-center gap-2.5 sm:basis-0">
+      <header
+        className={cn(
+          'relative z-header flex min-h-topbar shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-1 sm:h-topbar sm:flex-nowrap sm:px-4 sm:py-0 compact:h-topbar compact:flex-nowrap compact:py-0',
+          hideHeaderOnPhone && 'phone:hidden',
+        )}
+      >
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-2.5 sm:basis-0 compact:basis-0">
           <TenantBadge variant="compact" name={tenantName} slug={cleanSlug} />
           <span className="truncate text-label font-semibold text-ink">
             {outletLabel ?? t('pos.shell.registerFallback')}
@@ -127,17 +142,7 @@ export function PosWorkspaceShell({
             </Button>
           ) : null}
 
-          {onOpenShortcuts ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="hidden sm:inline-flex"
-              onClick={onOpenShortcuts}
-            >
-              {t('pos.shellNav.shortcuts')}
-            </Button>
-          ) : null}
+          <span ref={headerActionRef} className="contents" />
 
           <span className="hidden sm:contents">
             <LangToggle onLocaleChange={onLocaleChange} />
@@ -170,12 +175,12 @@ export function PosWorkspaceShell({
       </header>
 
       <Banners banners={indicator.banners} />
-      {notice}
+      <div ref={noticeRef} className="shrink-0 empty:hidden" />
 
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label={t('pos.shellNav.navLabel')}
-          className="hidden w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-surface py-3 md:flex"
+          className="hidden w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-surface py-3 wide:flex"
         >
           {navItems.map((item) => {
             const Icon = item.icon
@@ -199,32 +204,40 @@ export function PosWorkspaceShell({
           })}
         </nav>
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col pb-16 md:overflow-y-auto md:pb-0">{children}</main>
+        <main
+          ref={mainRef}
+          data-scroll-restoration-id="pos-main"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+        >
+          {children}
+        </main>
       </div>
 
-      <nav
-        aria-label={t('pos.shellNav.navLabel')}
-        className="fixed inset-x-0 bottom-0 z-header flex h-16 items-center justify-around border-t border-line bg-surface px-2 md:hidden"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon
-          const active = item.key === activeNav
-          return (
-            <TenantPathLink
-              key={item.key}
-              path={item.path}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'flex min-h-control-md min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-card px-1 py-1 text-caption font-medium',
-                active ? 'text-action font-semibold' : 'text-ink-soft',
-              )}
-            >
-              <Icon className="size-5" aria-hidden="true" />
-              <span>{item.label}</span>
-            </TenantPathLink>
-          )
-        })}
-      </nav>
+      {keyboardOpen || hideBottomNav ? null : (
+        <nav
+          aria-label={t('pos.shellNav.navLabel')}
+          className="flex h-16 shrink-0 items-center justify-around border-t border-line bg-surface px-2 wide:hidden"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon
+            const active = item.key === activeNav
+            return (
+              <TenantPathLink
+                key={item.key}
+                path={item.path}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-control-md min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-card px-1 py-1 text-caption font-medium',
+                  active ? 'text-action font-semibold' : 'text-ink-soft',
+                )}
+              >
+                <Icon className="size-5" aria-hidden="true" />
+                <span>{item.label}</span>
+              </TenantPathLink>
+            )
+          })}
+        </nav>
+      )}
     </div>
   )
 }

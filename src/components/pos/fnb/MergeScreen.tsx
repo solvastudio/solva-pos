@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -34,6 +34,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
   const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
   const db = bootResult.kind === 'READY' ? bootResult.db : null
   const device = bootResult.kind === 'READY' ? bootResult.device : null
   const staff = shell.sessionStaff
@@ -98,7 +99,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
         staffId: staff.staffId,
       })
       showToast({ tone: 'success', message: t('pos.merge.success') })
-      await shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })
+      returnTo(`/pos/bill/${billId}`)
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t('pos.merge.failed'))
     } finally {
@@ -107,20 +108,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantSlug={shell.cleanSlug}
-      tenantName={shell.tenantName}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="tables"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
-      <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto p-4">
+      <div className="mx-auto flex h-full w-full max-w-3xl flex-col gap-4 overflow-y-auto p-4 phone:h-auto phone:overflow-visible phone:pb-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-h2 font-bold text-ink">
@@ -132,7 +120,9 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId } })}
+            onClick={() =>
+              returnTo(`/pos/bill/${billId}`)
+            }
           >
             {t('common.back')}
           </Button>
@@ -193,7 +183,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
           </p>
         ) : null}
 
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 phone:sticky phone:bottom-0 phone:z-sticky phone:-mx-4 phone:border-t phone:border-line phone:bg-surface phone:px-4 phone:py-3">
           <Button
             type="button"
             variant="primary"
@@ -206,6 +196,5 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
           </Button>
         </div>
       </div>
-    </PosWorkspaceShell>
   )
 }

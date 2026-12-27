@@ -8,6 +8,9 @@ import { Card } from '~/components/ui/Card'
 import { Field } from '~/components/ui/Field'
 import { Lock, LockKeyhole } from '~/components/ui/icons'
 import { Input } from '~/components/ui/Input'
+import { usePhoneLayout } from '~/hooks/use-layout'
+import { getTenantStorage } from '~/pos/locks/tenant-storage'
+import { useInstallPrompt } from '~/pwa/install-prompt'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { APP_VERSION } from '~/lib/app-version'
 import { PIN_LENGTH } from '~/modules/identity/shared'
@@ -33,6 +36,13 @@ export function LoginRouteScreen({
   const { t } = useTranslation()
   const navigate = useTenantNavigate()
   const usernameFieldId = useId()
+  const phone = usePhoneLayout()
+  const { canInstall, install } = useInstallPrompt()
+  const installStorage =
+    bootResult.kind === 'READY' ? getTenantStorage(bootResult.tenantId, 'local') : null
+  const [installDismissed, setInstallDismissed] = useState(
+    () => installStorage?.get('install_dismissed') === '1',
+  )
 
   const {
     staff,
@@ -142,17 +152,17 @@ export function LoginRouteScreen({
             locked_at: null,
           })
           if (device.register_type === 'WAITER') {
-            void navigate({ to: '/$tenant/pos/tables' })
+            void navigate({ to: '/$tenant/pos/tables', replace: true })
             return
           }
           const { getOpenShiftForRegister } = await import('~/pos/data/shift.repo')
           const existingShift = await getOpenShiftForRegister(db, device.register_id)
           if (!existingShift) {
-            void navigate({ to: '/$tenant/pos/shift/open' })
+            void navigate({ to: '/$tenant/pos/shift/open', replace: true, state: { freshSession: true } })
           } else if (existingShift.opened_by === res.staffId) {
-            void navigate({ to: '/$tenant/pos/sell' })
+            void navigate({ to: '/$tenant/pos/sell', replace: true })
           } else {
-            void navigate({ to: '/$tenant/pos/shift' })
+            void navigate({ to: '/$tenant/pos/shift', replace: true })
           }
           return
         }
@@ -247,6 +257,25 @@ export function LoginRouteScreen({
       ) : null}
 
       <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center px-4 py-6">
+        {canInstall && installStorage && !installDismissed ? (
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3">
+            <p className="min-w-0 flex-1 text-body text-ink">{t('pos.install.body')}</p>
+            <Button type="button" variant="primary" size="md" onClick={() => void install()}>
+              {t('pos.install.action')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="md"
+              onClick={() => {
+                installStorage.set('install_dismissed', '1')
+                setInstallDismissed(true)
+              }}
+            >
+              {t('pos.install.dismiss')}
+            </Button>
+          </div>
+        ) : null}
         <Card className="p-5 md:p-7">
           {isLockedScreen ? (
             <div className="mx-auto flex max-w-md flex-col items-center gap-5 text-center">
@@ -303,7 +332,7 @@ export function LoginRouteScreen({
                 >
                   <Input
                     id={usernameFieldId}
-                    autoFocus
+                    autoFocus={!phone}
                     autoComplete="off"
                     autoCapitalize="none"
                     maxLength={20}

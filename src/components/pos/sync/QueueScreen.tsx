@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -27,6 +26,7 @@ export interface QueueViewProps {
   onSyncNow: () => void
   onExportPending: () => void
   exporting?: boolean
+  loading?: boolean
 }
 
 function formatAgeLabel(createdAtIso: string): string {
@@ -54,6 +54,7 @@ export function QueueView({
   onSyncNow,
   onExportPending,
   exporting = false,
+  loading = false,
 }: QueueViewProps) {
   const { t } = useTranslation()
 
@@ -123,7 +124,7 @@ export function QueueView({
           {t('pos.queue.pendingHeading', { count: regularItems.length })}
         </h2>
 
-        {regularItems.length === 0 ? (
+        {loading ? null : regularItems.length === 0 ? (
           <Card className="p-4 text-body text-ink-soft">{t('pos.queue.emptyPending')}</Card>
         ) : (
           regularItems.map((item) => {
@@ -193,7 +194,7 @@ export function QueueScreen({ tenant, bootResult }: QueueScreenProps) {
   const shell = usePosShellActions(tenant, bootResult)
   const { syncState } = useSyncState()
   const [query, setQuery] = useState('')
-  const [items, setItems] = useState<SanitizedOutboxQueueItem[]>([])
+  const [items, setItems] = useState<SanitizedOutboxQueueItem[] | null>(null)
   const [exporting, setExporting] = useState(false)
 
   const refreshQueue = useCallback(async () => {
@@ -230,21 +231,9 @@ export function QueueScreen({ tenant, bootResult }: QueueScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="more"
-      onSyncNow={() => kickActiveSync('manual')}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
       <QueueView
-        items={items}
+        items={items ?? []}
+        loading={items === null}
         lastSuccessAt={syncState.lastSuccessAt}
         searchQuery={query}
         onSearchChange={setQuery}
@@ -252,6 +241,5 @@ export function QueueScreen({ tenant, bootResult }: QueueScreenProps) {
         onExportPending={() => void handleExport()}
         exporting={exporting}
       />
-    </PosWorkspaceShell>
   )
 }

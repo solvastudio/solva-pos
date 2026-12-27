@@ -196,7 +196,7 @@ export function CartLineRow({
                 commitQty()
               }
             }}
-            className="h-8 w-11 rounded-control border border-line bg-surface text-center font-mono text-body font-semibold text-ink tabular-nums focus:border-action focus:ring-2 focus:ring-focus-ring focus:outline-none"
+            className="h-8 w-11 rounded-control border border-line bg-surface text-center font-mono text-body-lg font-semibold text-ink tabular-nums focus:border-action focus:ring-2 focus:ring-focus-ring focus:outline-none wide:text-body"
           />
 
           <button

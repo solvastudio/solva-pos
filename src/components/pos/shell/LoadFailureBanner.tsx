@@ -18,7 +18,7 @@ export function LoadFailureBanner() {
   return (
     <div
       role="alert"
-      className="fixed inset-x-4 bottom-20 z-50 mx-auto flex max-w-lg flex-col gap-3 rounded-lg border border-danger-line bg-danger-soft p-4 text-body text-danger-ink shadow-card md:bottom-4"
+      className="fixed inset-x-4 bottom-36 z-50 mx-auto flex max-w-lg flex-col gap-3 rounded-lg border border-danger-line bg-danger-soft p-4 text-body text-danger-ink shadow-card wide:bottom-4"
     >
       <p>{t('pos.system.loadFailed')}</p>
       <ErrorCodeBlock code="APP_ERROR" refId={refLocal} local />

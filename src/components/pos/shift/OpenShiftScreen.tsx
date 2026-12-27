@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useGoBack, useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { OpenShiftForm } from '~/components/pos/shift/OpenShiftForm'
 import { PreviousShifts } from '~/components/pos/shift/PreviousShifts'
@@ -23,6 +23,9 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
+  const goBack = useGoBack(tenant)
+  const goToSell = () => returnTo('/pos/sell')
 
   const [outletName, setOutletName] = useState('')
   const [registerName, setRegisterName] = useState('')
@@ -68,7 +71,7 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         return
       }
       if (res.reason === 'SHIFT_ALREADY_OPEN') {
-        void shell.navigate({ to: '/$tenant/pos/sell' })
+        goToSell()
         return
       }
       if (res.reason === 'UPDATE_REQUIRED') {
@@ -84,18 +87,12 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="shift"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
+      <div className="mx-auto w-full max-w-md px-4 pt-3 wide:hidden">
+        <Button type="button" variant="ghost" size="md" onClick={() => goBack('/pos/sell')}>
+          {t('common.back')}
+        </Button>
+      </div>
       <OpenShiftForm
         staffName={shell.staffName}
         outletName={outletName || shell.tenantName}
@@ -116,7 +113,7 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         onOpenChange={(open) => {
           if (!open) {
             setOpenedShiftId(null)
-            void shell.navigate({ to: '/$tenant/pos/sell' })
+            goToSell()
           }
         }}
         title={t('pos.shift.printOpeningAsk')}
@@ -128,7 +125,7 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
               size="md"
               onClick={() => {
                 setOpenedShiftId(null)
-                void shell.navigate({ to: '/$tenant/pos/sell' })
+                goToSell()
               }}
             >
               {t('pos.shift.skipPrint')}
@@ -148,10 +145,10 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
                       showToast({ tone: 'danger', message: t('pos.closeShift.printRecapFailed') })
                     })
                     .finally(() => {
-                      void shell.navigate({ to: '/$tenant/pos/sell' })
+                      goToSell()
                     })
                 } else {
-                  void shell.navigate({ to: '/$tenant/pos/sell' })
+                  goToSell()
                 }
               }}
             >
@@ -162,6 +159,6 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
       >
         {null}
       </Dialog>
-    </PosWorkspaceShell>
+    </>
   )
 }

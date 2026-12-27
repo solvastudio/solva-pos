@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -79,22 +78,11 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
   }, [shell.db, shell.openShift])
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="shift"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-4">
         <h1 className="text-h2 font-semibold text-ink">{t('pos.closeShift.title')}</h1>
 
-        {!shell.openShift ? (
+        {shell.shiftLoading ? null : !shell.openShift ? (
           <EmptyState
             icon={<Clock className="size-12" />}
             title={t('pos.closeShift.noOpenShiftTitle')}
@@ -266,6 +254,6 @@ export function ShiftOverviewScreen({ tenant, bootResult }: ShiftOverviewScreenP
           }}
         />
       ) : null}
-    </PosWorkspaceShell>
+    </>
   )
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -114,6 +114,48 @@ describe('ProductGrid (SCR-P04)', () => {
     } finally {
       protoSpy.mockRestore()
     }
+  })
+
+  it('windows against an outer scroller, also after an empty state', () => {
+    const scroller = document.createElement('div')
+    document.body.appendChild(scroller)
+    const items = makeCatalog(5000)
+    const view = render(
+      <ProductGrid items={[]} searchQuery="" onSelectItem={vi.fn()} scrollParent={scroller} />,
+    )
+    view.rerender(
+      <ProductGrid items={items} searchQuery="" onSelectItem={vi.fn()} scrollParent={scroller} />,
+    )
+    expect(screen.queryByText('Item 1')).not.toBeNull()
+
+    const content = screen.getByRole('region').firstElementChild as HTMLElement
+    vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({ top: -10_000 } as DOMRect)
+    fireEvent.scroll(scroller)
+
+    expect(screen.queryByText('Item 1')).toBeNull()
+    expect(screen.queryByText('Item 300')).not.toBeNull()
+    scroller.remove()
+  })
+
+  it('restores the scroll position for the same memory key', async () => {
+    const scroller = document.createElement('div')
+    Object.defineProperty(scroller, 'scrollTop', { value: 0, writable: true })
+    document.body.appendChild(scroller)
+    const items = makeCatalog(50)
+    const grid = (
+      <ProductGrid items={items} searchQuery="" onSelectItem={vi.fn()} scrollParent={scroller} memoryKey="sell:test" />
+    )
+
+    const first = render(grid)
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))))
+    scroller.scrollTop = 400
+    fireEvent.scroll(scroller)
+    first.unmount()
+
+    scroller.scrollTop = 0
+    render(grid)
+    await waitFor(() => expect(scroller.scrollTop).toBe(400))
+    scroller.remove()
   })
 })
 

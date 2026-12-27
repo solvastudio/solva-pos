@@ -98,6 +98,10 @@ export function useSellAdd(input: {
 
   const handleSelectProduct = useCallback(
     (item: SellCatalogItem) => {
+      if (blockedMessage) {
+        setFeedbackError(blockedMessage)
+        return
+      }
       if (item.skus.length > 1) {
         const options = item.skus.map((sku) => ({
           sku,
@@ -111,7 +115,7 @@ export function useSellAdd(input: {
       }
       addItemForSku(item.product, item.defaultSku, item.price)
     },
-    [addItemForSku, priceMap, setVariantModal],
+    [addItemForSku, blockedMessage, priceMap, setFeedbackError, setVariantModal],
   )
 
   const handleSearchSubmit = useCallback(async () => {

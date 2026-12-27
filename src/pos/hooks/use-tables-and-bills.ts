@@ -11,6 +11,7 @@ export function useTablesAndBills(db: SolvaDb | null | undefined, outletId: stri
   const [tables, setTables] = useState<FnbTableRecord[]>([])
   const [localBills, setLocalBills] = useState<BillRecord[]>([])
   const [snapshots, setSnapshots] = useState<BillSnapshotRecord[]>([])
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     if (!db || !outletId) return
@@ -22,6 +23,7 @@ export function useTablesAndBills(db: SolvaDb | null | undefined, outletId: stri
         setTables(tbls)
         setLocalBills(locals)
         setSnapshots(snaps)
+        setLoaded(true)
       },
     )
       .catch((err: unknown) => {
@@ -48,5 +50,5 @@ export function useTablesAndBills(db: SolvaDb | null | undefined, outletId: stri
     }
   }, [db, outletId])
 
-  return { tables, localBills, snapshots }
+  return { tables, localBills, snapshots, loaded }
 }

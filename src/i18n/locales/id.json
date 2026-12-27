@@ -390,6 +390,34 @@
     }
   },
   "pos": {
+    "install": {
+      "title": "Aplikasi",
+      "body": "Pasang di layar utama supaya terbuka layar penuh seperti aplikasi.",
+      "action": "Pasang aplikasi",
+      "dismiss": "Nanti saja",
+      "menuHint": "Buka menu peramban (⋮) lalu pilih \"Tambahkan ke layar utama\".",
+      "installed": "Aplikasi sudah terpasang."
+    },
+    "search": {
+      "fabSearch": "Cari produk",
+      "fabScan": "Scan dengan kamera",
+      "title": "Cari produk",
+      "hint": "Ketik nama, kode, atau scan",
+      "chosenQty": "×{{qty}}",
+      "chosenMixed": "Ada di keranjang",
+      "moreResults": "Ketik lebih spesifik untuk melihat hasil lain.",
+      "done": "Selesai"
+    },
+    "leave": {
+      "title": "Buang isian?",
+      "stay": "Tetap di sini",
+      "discard": "Buang isian",
+      "bodyPay": "Pembayaran yang sudah dimasukkan akan hilang.",
+      "bodyCloseShift": "Hitungan kas dan catatan penutupan akan hilang.",
+      "bodyReturn": "Item retur yang sudah dipilih akan hilang.",
+      "bodySplit": "Pembagian bill yang sudah diatur akan hilang.",
+      "bodyCash": "Isian kas masuk/keluar akan hilang."
+    },
     "placeholder": {
       "title": "Terminal Kasir — segera hadir",
       "body": "Shell ruang kasir dan cache offline sudah aktif untuk tenant ini.",
@@ -593,6 +621,7 @@
       "invalidAmount": "Modal kas awal harus bernilai nol atau lebih.",
       "genericError": "Gagal membuka shift. Coba lagi.",
       "bannerRequiredTitle": "Shift belum dibuka",
+      "openNotAllowed": "Shift harus dibuka oleh staf yang berwenang.",
       "bannerRequiredBody": "Buka shift terlebih dahulu sebelum melakukan transaksi di register ini.",
       "openShiftCta": "Buka Shift"
     },
@@ -751,6 +780,7 @@
       "emptyTitle": "Belum ada transaksi",
       "emptyDesc": "Penjualan selesai di perangkat ini tampil di sini.",
       "detailTitle": "Invoice {{invoiceNo}}",
+      "loadMore": "Muat lagi",
       "backToList": "Kembali ke riwayat",
       "notFound": "Transaksi tidak ditemukan.",
       "summaryHeading": "Ringkasan Transaksi",
@@ -1063,6 +1093,7 @@
       "noBillsMineHint": "Buka bill baru dari layar Meja.",
       "noBillsOtherHint": "Bill yang dipegang device lain muncul di sini setelah sinkron.",
       "acceptButton": "Terima",
+      "viewBill": "Lihat bill",
       "backToTables": "Kembali ke Meja",
       "emptyItems": "Belum ada item pada bill ini.",
       "voidedSection": "Item di-void ({{count}})",

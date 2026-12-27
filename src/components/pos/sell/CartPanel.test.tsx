@@ -351,4 +351,72 @@ describe('CartPanel (SCR-P04)', () => {
 
     expect(screen.queryByText(/Tax \(PPN\)/i)).toBeNull()
   })
+
+  it('offers to open a shift instead of paying', async () => {
+    const user = userEvent.setup()
+    const onOpenShift = vi.fn()
+    const onPay = vi.fn()
+    let cart = createEmptyCart({
+      finalizeId: 'f3',
+      config: {
+        priceTaxMode: 'EXCLUSIVE',
+        taxProfile: 'NONE',
+        taxRate: '0',
+        serviceChargeEnabled: false,
+        serviceChargeRate: '0',
+        serviceChargeTaxable: true,
+      },
+      cashRoundingUnit: 0,
+      taxRateId: null,
+      createdAt: '2026-11-20T01:00:00.000Z',
+      shiftId: null,
+    })
+    cart = unwrapCart(
+      addItem(
+        cart,
+        {
+          skuId: 's1',
+          productId: 'p1',
+          uomId: 'u1',
+          skuCode: 'KOP',
+          itemName: 'Kopi',
+          uomCode: 'pcs',
+          conversionFactor: '1',
+          taxable: false,
+          productType: 'RETAIL',
+          trackStock: false,
+          allowFraction: false,
+          price: { kind: 'PRICE', price: toMoney(10_000), source: 'DEFAULT' },
+        },
+        { newId: 'l1' },
+      ),
+    )
+    const calc = calcSale(toCalcInput(cart))
+
+    render(
+      <CartPanel
+        cart={cart}
+        totals={{ calc, cashTotal: toMoney(calc.grandTotal), roundingDelta: 0, itemCount: 0 }}
+        selectedLineId={null}
+        shiftOpen={false}
+        onOpenShift={onOpenShift}
+        uomOptionsBySku={new Map()}
+        onSelectLine={vi.fn()}
+        onIncrementLine={vi.fn()}
+        onDecrementLine={vi.fn()}
+        onSetQty={() => null}
+        onChangeUom={() => null}
+        onOpenPriceEdit={vi.fn()}
+        onOpenLineDiscount={vi.fn()}
+        onOpenBillDiscount={vi.fn()}
+        onOpenCustomer={vi.fn()}
+        onRemoveLine={vi.fn()}
+        onPay={onPay}
+      />,
+    )
+
+    await user.click(screen.getAllByRole('button', { name: /Open Shift/i })[0]!)
+    expect(onOpenShift).toHaveBeenCalled()
+    expect(onPay).not.toHaveBeenCalled()
+  })
 })

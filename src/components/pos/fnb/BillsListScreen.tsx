@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { BillList, BillRow } from '~/components/pos/fnb/BillRow'
 import { IncomingBillsList } from '~/components/pos/fnb/IncomingBillsList'
 import { formatTimeHhMm } from '~/components/pos/fnb/TableCard'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Chip } from '~/components/ui/Chip'
 import { EmptyState } from '~/components/ui/EmptyState'
@@ -35,7 +34,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
-  const { tables, localBills, snapshots } = useTablesAndBills(shell.db, shell.device?.outlet_id)
+  const { tables, localBills, snapshots, loaded } = useTablesAndBills(shell.db, shell.device?.outlet_id)
   const { syncState } = useSyncState()
 
   const [filter, setFilter] = useState<'MINE' | 'OTHER'>('MINE')
@@ -109,19 +108,6 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      registerType={shell.device?.register_type}
-      activeNav="bills"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4">
         <h1 className="text-h2 font-semibold text-ink">{t('pos.bill.title')}</h1>
 
@@ -149,7 +135,7 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
             ]}
           />
 
-          {(filter === 'MINE' ? myOpenBills : snapshots).length === 0 ? (
+          {!loaded ? null : (filter === 'MINE' ? myOpenBills : snapshots).length === 0 ? (
             <EmptyState
               icon={<ReceiptText />}
               title={t('pos.bill.noBillsTitle')}
@@ -197,6 +183,5 @@ export function BillsListScreen({ tenant, bootResult }: BillsListScreenProps) {
           )}
         </div>
       </div>
-    </PosWorkspaceShell>
   )
 }

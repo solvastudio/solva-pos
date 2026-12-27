@@ -3,7 +3,7 @@ import { TenantLink } from '~/components/layout/TenantLink'
 import { buttonVariants } from '~/components/ui/Button'
 import { TriangleAlert } from '~/components/ui/icons'
 
-export function NoShiftBanner() {
+export function NoShiftBanner({ canOpen }: { canOpen: boolean }) {
   const { t } = useTranslation()
 
   return (
@@ -15,16 +15,20 @@ export function NoShiftBanner() {
         <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <div className="flex flex-col gap-0.5">
           <span className="text-label font-semibold">{t('pos.shift.bannerRequiredTitle')}</span>
-          <span className="text-caption">{t('pos.shift.bannerRequiredBody')}</span>
+          <span className="text-caption">
+            {t(canOpen ? 'pos.shift.bannerRequiredBody' : 'pos.shift.openNotAllowed')}
+          </span>
         </div>
       </div>
 
-      <TenantLink
-        to="/$tenant/pos/shift/open"
-        className={buttonVariants({ variant: 'primary', size: 'md' })}
-      >
-        {t('pos.shift.openShiftCta')}
-      </TenantLink>
+      {canOpen ? (
+        <TenantLink
+          to="/$tenant/pos/shift/open"
+          className={buttonVariants({ variant: 'primary', size: 'md' })}
+        >
+          {t('pos.shift.openShiftCta')}
+        </TenantLink>
+      ) : null}
     </div>
   )
 }

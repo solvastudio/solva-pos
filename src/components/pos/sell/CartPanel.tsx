@@ -17,6 +17,10 @@ export interface CartPanelProps {
   totals: CartTotalsView
   selectedLineId: string | null
   shiftOpen: boolean
+  /** Shift not read yet: do not offer to open one. */
+  shiftLoading?: boolean
+  /** Present when this staff member may open a shift. */
+  onOpenShift?: () => void
   configBlocked?: boolean
   uomOptionsBySku: ReadonlyMap<string, readonly SellSkuUomOption[]>
   onSelectLine: (lineId: string) => void
@@ -37,6 +41,8 @@ export function CartPanel({
   totals,
   selectedLineId,
   shiftOpen,
+  shiftLoading = false,
+  onOpenShift,
   configBlocked = false,
   uomOptionsBySku,
   onSelectLine,
@@ -55,6 +61,14 @@ export function CartPanel({
   const { locale } = useLang()
   const { calc, cashTotal, roundingDelta, itemCount } = totals
   const canPay = shiftOpen && !configBlocked && cart.lines.length > 0
+  const shiftMissing = !shiftOpen && !shiftLoading
+  // Without a shift the pay button leads to opening one, for staff who may.
+  const openShiftAction = shiftMissing ? onOpenShift : undefined
+  const payLabel = !shiftMissing
+    ? t('pos.cart.payButton')
+    : openShiftAction
+      ? t('pos.shift.openShiftCta')
+      : t('pos.cart.shiftClosedDisabled')
   const totalDiscount = calc.lineDiscountTotal + calc.billDiscountTotal
   const [sheetOpen, setSheetOpen] = useState(false) // phone
   // shortcut: a button pulls the tablet panel up, not a drag gesture; add the gesture if cashiers ask for it.
@@ -215,17 +229,20 @@ export function CartPanel({
           variant="primary"
           size="xl"
           fullWidth
-          disabled={!canPay}
-          onClick={onPay}
-          className="mt-3 justify-between border border-transparent disabled:border-line md:max-lg:hidden"
+          disabled={!canPay && !openShiftAction}
+          onClick={openShiftAction ?? onPay}
+          className="mt-3 justify-between border border-transparent disabled:border-line wide:max-lg:hidden"
         >
-          <span>{shiftOpen ? t('pos.cart.payButton') : t('pos.cart.shiftClosedDisabled')}</span>
+          <span>{payLabel}</span>
           {shiftOpen ? (
             <span className="rounded bg-surface/20 px-2 py-0.5 font-mono text-caption">
               {t('pos.cart.payShortcutHint')}
             </span>
           ) : null}
         </Button>
+        {shiftMissing && !onOpenShift ? (
+          <p className="mt-1 text-caption text-ink-soft">{t('pos.shift.openNotAllowed')}</p>
+        ) : null}
       </div>
     </>
   )
@@ -234,21 +251,21 @@ export function CartPanel({
     <aside
       aria-label={t('pos.cart.title')}
       className={cn(
-        'sticky bottom-16 flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface md:static',
-        tall ? 'md:h-17/20' : 'md:h-2/5',
-        'md:overflow-y-auto lg:h-full lg:w-cart lg:overflow-visible lg:border-t-0 lg:border-l xl:w-cart-wide',
+        'sticky bottom-0 flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface wide:static',
+        tall ? 'wide:max-lg:h-17/20' : 'wide:max-lg:h-2/5',
+        'wide:max-lg:overflow-y-auto lg:h-full lg:w-cart lg:overflow-visible lg:border-t-0 lg:border-l xl:w-cart-wide',
       )}
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2 lg:hidden">
         <button
           type="button"
-          className="flex min-h-control-md min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-control text-left md:hidden"
+          className="flex min-h-control-md min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-control text-left wide:hidden"
           onClick={() => setSheetOpen(true)}
         >
           {barSummary}
           <span className="text-caption font-medium text-action">{t('pos.cart.viewCart')}</span>
         </button>
-        <div className="hidden min-w-0 flex-1 items-center gap-2 md:flex">
+        <div className="hidden min-w-0 flex-1 items-center gap-2 wide:flex">
           {barSummary}
           <Button type="button" variant="ghost" size="sm" aria-expanded={tall} onClick={() => setTall(!tall)}>
             {tall ? (
@@ -259,12 +276,19 @@ export function CartPanel({
             {t(tall ? 'pos.cart.collapse' : 'pos.cart.expand')}
           </Button>
         </div>
-        <Button type="button" variant="primary" size="lg" disabled={!canPay} onClick={onPay} className="shrink-0">
-          {shiftOpen ? t('pos.cart.payButton') : t('pos.cart.shiftClosedDisabled')}
+        <Button
+          type="button"
+          variant="primary"
+          size="lg"
+          disabled={!canPay && !openShiftAction}
+          onClick={openShiftAction ?? onPay}
+          className="shrink-0"
+        >
+          {payLabel}
         </Button>
       </div>
 
-      <div className="hidden min-h-0 flex-1 flex-col md:flex">{content}</div>
+      <div className="hidden min-h-0 flex-1 flex-col wide:flex">{content}</div>
 
       <Dialog
         open={sheetOpen}

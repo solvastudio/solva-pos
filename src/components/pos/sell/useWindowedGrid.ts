@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 export interface WindowedGridOptions {
   totalItems: number
@@ -14,7 +14,6 @@ export interface WindowedGridState {
   endIndex: number
   totalHeight: number
   paddingTop: number
-  onScroll: () => void
 }
 
 export function computeWindowedRange(params: {
@@ -52,9 +51,12 @@ export function computeWindowedRange(params: {
 /**
  * Lightweight fixed-height grid windowing without external virtualization libs.
  * Guarantees at most ~60 rendered card DOM nodes regardless of 5,000-item catalog size.
+ * Takes elements (not refs) so it re-attaches when the grid appears after an empty state.
+ * `scroller` may be the grid's own region or an ancestor that scrolls more than the grid.
  */
 export function useWindowedGrid(
-  containerRef: RefObject<HTMLElement | null>,
+  scroller: HTMLElement | null,
+  content: HTMLElement | null,
   opts: WindowedGridOptions,
 ): WindowedGridState {
   const gap = opts.gap ?? 12
@@ -63,28 +65,34 @@ export function useWindowedGrid(
 
   const [metrics, setMetrics] = useState({ scrollTop: 0, viewportHeight: defaultHeight })
 
-  const syncMetrics = useCallback(() => {
-    const el = containerRef.current
-    if (!el) return
-    const nextScroll = el.scrollTop
-    const nextHeight = el.clientHeight > 0 ? el.clientHeight : defaultHeight
+  const sync = useCallback(() => {
+    if (!scroller || !content) return
+    const nextScroll = Math.max(0, scroller.getBoundingClientRect().top - content.getBoundingClientRect().top)
+    // Capped at the window: a scroller that grows with its content must not render every row.
+    const nextHeight = Math.min(scroller.clientHeight || defaultHeight, window.innerHeight || defaultHeight)
     setMetrics((prev) =>
       prev.scrollTop === nextScroll && prev.viewportHeight === nextHeight
         ? prev
         : { scrollTop: nextScroll, viewportHeight: nextHeight },
     )
-  }, [containerRef, defaultHeight])
+  }, [scroller, content, defaultHeight])
 
   useEffect(() => {
-    syncMetrics()
-    const el = containerRef.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(syncMetrics)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [containerRef, syncMetrics])
+    sync()
+  }, [sync, opts.totalItems, opts.columns])
 
-  const range = computeWindowedRange({
+  useEffect(() => {
+    if (!scroller) return
+    scroller.addEventListener('scroll', sync, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
+    observer?.observe(scroller)
+    return () => {
+      scroller.removeEventListener('scroll', sync)
+      observer?.disconnect()
+    }
+  }, [scroller, sync])
+
+  return computeWindowedRange({
     totalItems: opts.totalItems,
     columns: opts.columns,
     rowHeight: opts.rowHeight,
@@ -93,9 +101,4 @@ export function useWindowedGrid(
     viewportHeight: metrics.viewportHeight,
     overscanRows,
   })
-
-  return {
-    ...range,
-    onScroll: syncMetrics,
-  }
 }

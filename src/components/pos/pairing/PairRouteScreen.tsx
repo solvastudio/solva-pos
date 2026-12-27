@@ -80,6 +80,7 @@ export function PairRouteScreen({ tenant }: { tenant: string }) {
     setSubmitting(false)
     await navigate({
       to: '/$tenant/pos/login',
+      replace: true,
     })
   }
 

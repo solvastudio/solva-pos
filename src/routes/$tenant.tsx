@@ -23,6 +23,12 @@ export type TenantRouteContext =
       tenant: null
     }
 
+/** /pos context built from the URL alone; the POS reads tenant data from its local database. */
+function localPosContext(slug: string): TenantRouteContext {
+  const name = slug.toLowerCase()
+  return { tenantStatus: 'active', tenant: { id: '', slug: name, name } }
+}
+
 export const Route = createFileRoute('/$tenant')({
   beforeLoad: async ({ params, location, cause }): Promise<TenantRouteContext> => {
     const canonical = canonicalizePath(location.pathname)
@@ -46,15 +52,9 @@ export const Route = createFileRoute('/$tenant')({
     }
 
     const isPosPath = /^\/[^/]+\/pos(\/|$)/.test(location.pathname)
-    if (isPosPath && typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return {
-        tenantStatus: 'active',
-        tenant: {
-          id: '',
-          slug: params.tenant.toLowerCase(),
-          name: params.tenant.toLowerCase(),
-        },
-      }
+    // Never wait for the server in the browser: suspension and revocation arrive through sync.
+    if (isPosPath && typeof window !== 'undefined') {
+      return localPosContext(params.tenant)
     }
     try {
       const res = await resolveTenantFn({ data: { slug: params.tenant } })
@@ -83,14 +83,7 @@ export const Route = createFileRoute('/$tenant')({
       if (!isPosPath) {
         throw err
       }
-      return {
-        tenantStatus: 'active',
-        tenant: {
-          id: '',
-          slug: params.tenant.toLowerCase(),
-          name: params.tenant.toLowerCase(),
-        },
-      }
+      return localPosContext(params.tenant)
     }
   },
   notFoundComponent: NotFoundView,

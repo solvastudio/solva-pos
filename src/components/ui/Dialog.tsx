@@ -1,6 +1,7 @@
 import { Dialog as RadixDialog } from 'radix-ui'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useCloseOnBack } from '~/hooks/use-close-on-back'
 import { cn } from '~/lib/cn'
 import { IconButton } from './IconButton'
 import { X } from './icons'
@@ -11,7 +12,7 @@ export interface DialogProps {
   title: string
   description?: string
   size?: 'sm' | 'md' | 'lg' | 'xl'
-  variant?: 'dialog' | 'sheet'
+  variant?: 'dialog' | 'sheet' | 'fullscreen'
   dismissible?: boolean
   /** Destructive confirmation: announced as `alertdialog` and not closed by a click outside. */
   alert?: boolean
@@ -49,11 +50,16 @@ export function Dialog({
   footer,
 }: DialogProps) {
   const { t } = useTranslation()
+  useCloseOnBack(open, () => {
+    if (dismissible) onOpenChange(false)
+  })
 
   const contentLayout =
     variant === 'sheet'
       ? 'fixed inset-x-0 bottom-0 md:inset-auto md:top-1/2 md:left-1/2 md:-translate-x-1/2 md:-translate-y-1/2 rounded-t-modal md:rounded-modal w-full'
-      : 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-modal w-[calc(100%-2rem)]'
+      : variant === 'fullscreen'
+        ? 'fixed inset-0 w-full'
+        : 'fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-modal w-[calc(100%-2rem)]'
 
   return (
     <RadixDialog.Root
@@ -79,8 +85,9 @@ export function Dialog({
           }}
           className={cn(
             contentLayout,
-            SIZE_CLASSES[size],
+            variant === 'fullscreen' ? undefined : SIZE_CLASSES[size],
             'z-modal flex max-h-[90dvh] flex-col overflow-hidden border border-line bg-surface p-6 text-ink shadow-modal focus:outline-none',
+            variant === 'fullscreen' && 'h-dvh max-h-dvh rounded-none border-0 p-3',
             contentClassName,
           )}
         >

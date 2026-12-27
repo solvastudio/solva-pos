@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { createFileRoute, Outlet, redirect } from '@tanstack/react-router'
+import { createFileRoute, Outlet, redirect, useRouterState } from '@tanstack/react-router'
 import { PosRootBoundary } from '~/components/layout/PosRootBoundary'
 import { LoadFailureBanner } from '~/components/pos/shell/LoadFailureBanner'
+import { shellRouteFor } from '~/components/pos/shell/shell-routes'
+import { preloadPosScreens } from '~/components/pos/shell/preload-screens'
 import { ToastProvider } from '~/components/ui/Toast'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { changeLocale } from '~/i18n'
@@ -19,10 +21,18 @@ import { clearBootCrashHistory } from '~/pwa/boot-guard'
 import { notifyPosBootOk, registerPosServiceWorker } from '~/pwa/register'
 import type { UpdateManager, UpdateStatus } from '~/pwa/update-manager'
 import { logLoadFailure, reportLoadFailure } from '~/pos/state/load-failure'
+import '~/pwa/install-prompt'
 
 const LazyUpdateDialog = lazy(() =>
   import('~/components/pos/sync/UpdateDialog').then((m) => ({
     default: m.UpdateDialog,
+  })),
+)
+
+// Lazy: the shell pulls in the Dexie repos and the sync engine, which stay out of the initial bundle.
+const LazyPosShellLayout = lazy(() =>
+  import('~/components/pos/shell/PosShellLayout').then((m) => ({
+    default: m.PosShellLayout,
   })),
 )
 
@@ -116,7 +126,11 @@ export const Route = createFileRoute('/$tenant/pos')({
     const routeTenantName =
       ctx?.tenant?.slug && ctx.tenant.slug !== '_shell' ? ctx.tenant.name : undefined
     return {
-      meta: [{ title: formatAppTitle('pos', bootedName ?? routeTenantName) }],
+      meta: [
+        { title: formatAppTitle('pos', bootedName ?? routeTenantName) },
+        // Overrides the root viewport: the Android keyboard shrinks the layout instead of covering it.
+        { name: 'viewport', content: 'width=device-width, initial-scale=1, interactive-widget=resizes-content' },
+      ],
       links: [{ rel: 'manifest', href: './manifest.webmanifest' }],
     }
   },
@@ -127,6 +141,11 @@ function PosLayoutComponent() {
   const { tenant } = Route.useParams()
   const { bootResult } = Route.useRouteContext()
   const navigate = useTenantNavigate()
+  const routeId = useRouterState({ select: (s) => s.matches[s.matches.length - 1]?.routeId })
+  const payingBill = useRouterState({
+    select: (s) => typeof (s.location.search as { billId?: unknown }).billId === 'string',
+  })
+  const shellRoute = shellRouteFor(routeId, payingBill)
   const [updateStatus, setUpdateStatus] = useState<UpdateStatus>('none')
   const [updateManager, setUpdateManager] = useState<UpdateManager | null>(null)
   const persistentUpdateRef = useRef<PersistentUpdateController | null>(null)
@@ -173,7 +192,7 @@ function PosLayoutComponent() {
           locked_at: lockedAt,
         })
         clearSession()
-        void navigate({ to: '/$tenant/pos/login' })
+        void navigate({ to: '/$tenant/pos/login', replace: true })
       },
     })
 
@@ -206,6 +225,9 @@ function PosLayoutComponent() {
 
     const startAfterPaint = () => {
       if (cancelled) return
+      void preloadPosScreens().catch((err: unknown) => {
+        if (!cancelled) logLoadFailure(err)
+      })
       if (import.meta.env.VITE_E2E) {
         void import('~/pos/dev/e2e-hooks').then(({ installE2eHooks }) => {
           if (!cancelled) {
@@ -405,14 +427,22 @@ function PosLayoutComponent() {
 
   return (
     <PosRootBoundary tenantSlug={tenant}>
-      <ToastProvider>
+      <ToastProvider bottomClassName="bottom-36 wide:bottom-4">
       <div
         data-pos-shell="true"
         data-tenant={tenant}
         data-sw-update={updateStatus}
         data-has-manager={updateManager ? 'true' : 'false'}
       >
-        <Outlet />
+        {shellRoute ? (
+          <Suspense fallback={null}>
+            <LazyPosShellLayout tenant={tenant} bootResult={bootResult} route={shellRoute}>
+              <Outlet />
+            </LazyPosShellLayout>
+          </Suspense>
+        ) : (
+          <Outlet />
+        )}
         <LoadFailureBanner />
         {updatePrompt.visible ? (
           <Suspense fallback={null}>

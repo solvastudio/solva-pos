@@ -390,6 +390,34 @@
     }
   },
   "pos": {
+    "install": {
+      "title": "App",
+      "body": "Add to the home screen to open it full screen like an app.",
+      "action": "Install app",
+      "dismiss": "Not now",
+      "menuHint": "Open the browser menu (⋮) and choose \"Add to home screen\".",
+      "installed": "The app is installed."
+    },
+    "search": {
+      "fabSearch": "Search products",
+      "fabScan": "Scan with camera",
+      "title": "Search products",
+      "hint": "Type a name or code, or scan",
+      "chosenQty": "×{{qty}}",
+      "chosenMixed": "In cart",
+      "moreResults": "Type more to narrow the results.",
+      "done": "Done"
+    },
+    "leave": {
+      "title": "Discard your input?",
+      "stay": "Stay here",
+      "discard": "Discard",
+      "bodyPay": "The payments you entered will be lost.",
+      "bodyCloseShift": "The cash count and closing note will be lost.",
+      "bodyReturn": "The items you selected for return will be lost.",
+      "bodySplit": "The bill split you set up will be lost.",
+      "bodyCash": "The cash in/out entry will be lost."
+    },
     "placeholder": {
       "title": "POS Terminal — coming soon",
       "body": "Cashier workspace shell and offline cache are active for this tenant.",
@@ -593,6 +621,7 @@
       "invalidAmount": "Opening cash must be zero or greater.",
       "genericError": "Could not open shift. Please try again.",
       "bannerRequiredTitle": "No open shift yet",
+      "openNotAllowed": "A shift must be opened by authorized staff.",
       "bannerRequiredBody": "Open a shift first before ringing up sales on this register.",
       "openShiftCta": "Open Shift"
     },
@@ -751,6 +780,7 @@
       "emptyTitle": "No transactions yet",
       "emptyDesc": "Completed sales on this device appear here.",
       "detailTitle": "Invoice {{invoiceNo}}",
+      "loadMore": "Load more",
       "backToList": "Back to history",
       "notFound": "Transaction not found.",
       "summaryHeading": "Transaction Summary",
@@ -1063,6 +1093,7 @@
       "noBillsMineHint": "Open a new bill from the Tables screen.",
       "noBillsOtherHint": "Bills held by other devices appear here after a sync.",
       "acceptButton": "Accept",
+      "viewBill": "View bill",
       "backToTables": "Back to Tables",
       "emptyItems": "No items on this bill yet.",
       "voidedSection": "Voided items ({{count}})",

@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { CreditNoteRow } from '~/components/pos/history/CreditNoteRow'
 import { SyncChip } from '~/components/pos/history/SyncChip'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
+import { usePosMain } from '~/components/pos/shell/shell-slots'
+import { useRememberedScroll, useRememberedState } from '~/components/pos/view-memory'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -21,11 +22,14 @@ import { observeLocalSales } from '~/pos/data/sale.repo'
 import type { SaleRecord } from '~/pos/db/types'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { reprintCreditNote } from '~/pos/usecases/print/reprint'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface HistoryListScreenProps {
   tenant: string
   bootResult: BootResult
 }
+
+const PAGE_SIZE = 100
 
 export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps) {
   const { t } = useTranslation()
@@ -33,15 +37,22 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
   const shell = usePosShellActions(tenant, bootResult)
 
   const { show: showToast } = useToast()
-  const [view, setView] = useState<'SALES' | 'CREDIT_NOTES'>('SALES')
-  const [returns, setReturns] = useState<ReturnOverview>({
-    creditNotes: [],
-    statusBySaleId: new Map(),
-  })
-  const [sales, setSales] = useState<SaleRecord[]>([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [dateFilter, setDateFilter] = useState<'TODAY' | 'ALL'>('TODAY')
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PAID' | 'VOID'>('ALL')
+  // Kept per staff member, so coming back from a sale shows the list as it was left.
+  const memory = `history:${shell.sessionStaff?.staffId ?? ''}`
+  const [view, setView] = useRememberedState<'SALES' | 'CREDIT_NOTES'>(`${memory}:view`, 'SALES')
+  const [searchQuery, setSearchQuery] = useRememberedState(`${memory}:search`, '')
+  const [dateFilter, setDateFilter] = useRememberedState<'TODAY' | 'ALL'>(`${memory}:date`, 'TODAY')
+  const [statusFilter, setStatusFilter] = useRememberedState<'ALL' | 'PAID' | 'VOID'>(
+    `${memory}:status`,
+    'ALL',
+  )
+  // A different view, filter or search is a different key, so it starts from the first page.
+  const [visibleCount, setVisibleCount] = useRememberedState(
+    `${memory}:count:${view}:${dateFilter}:${statusFilter}:${searchQuery}`,
+    PAGE_SIZE,
+  )
+  const [returns, setReturns] = useState<ReturnOverview | null>(null)
+  const [sales, setSales] = useState<SaleRecord[] | null>(null)
   const [remoteState, setRemoteState] = useState<
     | { kind: 'idle' }
     | { kind: 'loading' }
@@ -56,6 +67,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
       next(rows) {
         setSales(rows)
       },
+      error: reportLoadFailure,
     })
     return () => sub.unsubscribe()
   }, [shell.db])
@@ -66,6 +78,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
       next(overview) {
         setReturns(overview)
       },
+      error: reportLoadFailure,
     })
     return () => sub.unsubscribe()
   }, [shell.db])
@@ -81,7 +94,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
 
   const filteredSales = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return sales.filter((s) => {
+    return (sales ?? []).filter((s) => {
       if (dateFilter === 'TODAY' && s.business_date !== todayBusinessDate) return false
       if (statusFilter !== 'ALL' && s.status !== statusFilter) return false
       if (q.length > 0) {
@@ -94,14 +107,18 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
 
   const filteredCreditNotes = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return returns.creditNotes.filter((cn) => {
+    return (returns?.creditNotes ?? []).filter((cn) => {
       if (dateFilter === 'TODAY' && cn.business_date !== todayBusinessDate) return false
       if (q.length === 0) return true
       return (
         cn.cn_no.toLowerCase().includes(q) || cn.original_invoice_no.toLowerCase().includes(q)
       )
     })
-  }, [returns.creditNotes, dateFilter, todayBusinessDate, searchQuery])
+  }, [returns, dateFilter, todayBusinessDate, searchQuery])
+
+  const loaded = view === 'SALES' ? sales !== null : returns !== null
+  const total = view === 'SALES' ? filteredSales.length : filteredCreditNotes.length
+  useRememberedScroll(`${memory}:scroll`, usePosMain(), loaded)
 
   async function handleReprintCreditNote(creditNoteId: string) {
     if (!shell.db) return
@@ -111,7 +128,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
   }
 
   const trimmedQuery = searchQuery.trim()
-  const showRemoteCta = view === 'SALES' && trimmedQuery.length >= 4 && filteredSales.length === 0
+  const showRemoteCta = loaded && view === 'SALES' && trimmedQuery.length >= 4 && filteredSales.length === 0
 
   async function handleRemoteLookup() {
     if (!shell.db || !trimmedQuery) return
@@ -132,18 +149,6 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
   }
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="history"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-h2 font-semibold text-ink">{t('pos.history.title')}</h1>
@@ -239,7 +244,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
         ) : null}
 
         <h2 className="sr-only">{t('pos.history.summaryHeading')}</h2>
-        {view === 'CREDIT_NOTES' ? (
+        {!loaded ? null : view === 'CREDIT_NOTES' ? (
           filteredCreditNotes.length === 0 ? (
             <EmptyState
               icon={<ReceiptText className="size-12" />}
@@ -248,7 +253,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
             />
           ) : (
             <div className="flex flex-col gap-2">
-              {filteredCreditNotes.map((cn) => (
+              {filteredCreditNotes.slice(0, visibleCount).map((cn) => (
                 <Card key={cn.id} className="p-4">
                   <CreditNoteRow
                     creditNote={cn}
@@ -267,7 +272,7 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
           />
         ) : (
           <div className="flex flex-col gap-2">
-            {filteredSales.map((sale) => {
+            {filteredSales.slice(0, visibleCount).map((sale) => {
               const cashierName = shell.staffMap.get(sale.created_by) ?? sale.created_by
               return (
                 <Card
@@ -298,11 +303,11 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
                       {sale.status === 'VOID' ? (
                         <Chip status="void" label={t('pos.history.filterVoid')} />
                       ) : null}
-                      {returns.statusBySaleId.has(sale.id) ? (
+                      {returns?.statusBySaleId.has(sale.id) ? (
                         <Chip
                           status="tag"
                           label={
-                            returns.statusBySaleId.get(sale.id) === 'FULL'
+                            returns?.statusBySaleId.get(sale.id) === 'FULL'
                               ? t('pos.history.returnFull')
                               : t('pos.history.returnPartial')
                           }
@@ -319,7 +324,16 @@ export function HistoryListScreen({ tenant, bootResult }: HistoryListScreenProps
             })}
           </div>
         )}
+        {loaded && total > visibleCount ? (
+          <Button
+            type="button"
+            variant="secondary"
+            size="lg"
+            onClick={() => setVisibleCount(visibleCount + PAGE_SIZE)}
+          >
+            {t('pos.history.loadMore')}
+          </Button>
+        ) : null}
       </div>
-    </PosWorkspaceShell>
   )
 }

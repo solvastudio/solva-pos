@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { usePhoneLayout } from '~/hooks/use-layout'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { Numpad } from '~/components/pos/Numpad'
@@ -28,6 +29,10 @@ export interface PaymentScreenProps {
   paymentMethods: readonly PaymentMethodRecord[]
   submitting?: boolean
   errorMessage?: string | null
+  /** True once at least one payment was entered. */
+  onDirtyChange?: (dirty: boolean) => void
+  /** Extra content in the screen heading (the sync indicator on phones). */
+  headerAside?: ReactNode
   onBack: () => void
   onComplete: (payments: readonly DetailedPaymentEntry[]) => void | Promise<void>
 }
@@ -64,11 +69,14 @@ export function PaymentScreen({
   paymentMethods,
   submitting = false,
   errorMessage = null,
+  onDirtyChange,
+  headerAside,
   onBack,
   onComplete,
 }: PaymentScreenProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
+  const phone = usePhoneLayout()
   const amountId = useId()
   const refId = useId()
 
@@ -92,6 +100,12 @@ export function PaymentScreen({
   const [payments, setPayments] = useState<DetailedPaymentEntry[]>([])
   const [amountInput, setAmountInput] = useState<number | null>(grandTotal > 0 ? grandTotal : null)
   const [reference, setReference] = useState('')
+
+  useEffect(() => {
+    onDirtyChange?.(payments.length > 0)
+    // Once this screen is gone the entered payments are gone too: nothing is left to lose.
+    return () => onDirtyChange?.(false)
+  }, [onDirtyChange, payments.length])
 
   useEffect(() => {
     setPaymentInProgress(true)
@@ -189,6 +203,49 @@ export function PaymentScreen({
     void onComplete(payments)
   }
 
+  const change = preview.settlement?.changeTotal ?? toMoney(0)
+  const finish = (
+    <div
+      className={
+        phone
+          ? 'sticky bottom-0 z-sticky -mx-4 -mb-4 flex flex-col gap-2 border-t border-line bg-surface p-3'
+          : 'flex flex-col gap-2'
+      }
+    >
+      {phone ? (
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-label font-semibold text-ink">
+            {t(preview.canFinalize ? 'pos.pay.changeLabel' : 'pos.pay.remainingLabel')}
+          </span>
+          <span className="font-mono text-h2 font-bold text-ink tabular-nums">
+            {formatMoney(preview.canFinalize ? change : preview.remaining, locale)}
+          </span>
+        </div>
+      ) : null}
+
+      {!preview.canFinalize ? (
+        <p className="text-center text-caption text-ink-soft">
+          {preview.error === 'NONCASH_EXCEEDS_REMAINING'
+            ? t('pos.pay.nonCashExceedsError')
+            : t('pos.pay.underpaidDisabledReason')}
+        </p>
+      ) : null}
+
+      <Button
+        type="button"
+        variant="primary"
+        size="xl"
+        fullWidth
+        disabled={!preview.canFinalize || submitting}
+        loading={submitting}
+        onClick={handleFinish}
+        className="border border-transparent disabled:border-line"
+      >
+        {submitting ? t('pos.pay.processing') : t('pos.pay.finishButton')}
+      </Button>
+    </div>
+  )
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3">
@@ -199,11 +256,14 @@ export function PaymentScreen({
           <h1 className="text-h2 font-semibold text-ink">{t('pos.pay.title')}</h1>
         </div>
 
-        <div className="flex flex-col items-end">
-          <span className="text-caption text-ink-soft">{t('pos.pay.billLabel')}</span>
-          <span className="font-mono text-h1 font-bold text-ink tabular-nums">
-            {formatMoney(grandTotal, locale)}
-          </span>
+        <div className="flex items-center gap-3">
+          {headerAside}
+          <div className="flex flex-col items-end">
+            <span className="text-caption text-ink-soft">{t('pos.pay.billLabel')}</span>
+            <span className="font-mono text-h1 font-bold text-ink tabular-nums">
+              {formatMoney(grandTotal, locale)}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -316,30 +376,10 @@ export function PaymentScreen({
             <ChangeSummary grandTotal={grandTotal} preview={preview} />
           </div>
 
-          <div className="flex flex-col gap-2">
-            {!preview.canFinalize ? (
-              <p className="text-center text-caption text-ink-soft">
-                {preview.error === 'NONCASH_EXCEEDS_REMAINING'
-                  ? t('pos.pay.nonCashExceedsError')
-                  : t('pos.pay.underpaidDisabledReason')}
-              </p>
-            ) : null}
-
-            <Button
-              type="button"
-              variant="primary"
-              size="xl"
-              fullWidth
-              disabled={!preview.canFinalize || submitting}
-              loading={submitting}
-              onClick={handleFinish}
-              className="border border-transparent disabled:border-line"
-            >
-              {submitting ? t('pos.pay.processing') : t('pos.pay.finishButton')}
-            </Button>
-          </div>
+          {phone ? null : finish}
         </Card>
       </div>
+      {phone ? finish : null}
     </div>
   )
 }

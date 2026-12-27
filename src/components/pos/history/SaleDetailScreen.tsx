@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
-import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { CreditNoteRow } from '~/components/pos/history/CreditNoteRow'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -51,8 +51,10 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   const { locale } = useLang()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const returnTo = useReturnTo(tenant)
 
   const [sale, setSale] = useState<SaleRecord | null>(null)
+  const [loadedSaleId, setLoadedSaleId] = useState<string | null>(null)
   const [lines, setLines] = useState<SaleLineRecord[]>([])
   const [payments, setPayments] = useState<SalePaymentRecord[]>([])
   const [creditNotes, setCreditNotes] = useState<CreditNoteRecord[]>([])
@@ -70,7 +72,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
       getSaleWithDetails(shell.db, saleId),
       listCreditNotesBySale(shell.db, saleId),
     ]).then(([details, notes]) => {
-      if (cancelled || !details) return
+      if (cancelled) return
+      setLoadedSaleId(saleId)
+      if (!details) return
       setSale(details.sale)
       setLines(details.lines)
       setPayments(details.payments)
@@ -166,25 +170,14 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
   const flags = sale ? extractServerFlags(sale.server_result) : []
 
   return (
-    <PosWorkspaceShell
-      tenantName={shell.tenantName}
-      tenantSlug={shell.cleanSlug}
-      outletLabel={shell.outletLabel}
-      staffName={shell.staffName}
-      shiftOpen={Boolean(shell.openShift)}
-      activeNav="history"
-      onSyncNow={shell.handleSyncNow}
-      onLocaleChange={shell.handleLocaleChange}
-      onLockScreen={() => void shell.handleLockScreen()}
-      onSwitchStaff={shell.handleSwitchStaff}
-    >
+    <>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Button
             type="button"
             variant="secondary"
             size="md"
-            onClick={() => void shell.navigate({ to: '/$tenant/pos/history' })}
+            onClick={() => returnTo('/pos/history')}
           >
             {t('pos.history.backToList')}
           </Button>
@@ -229,7 +222,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
         </div>
 
         {!sale ? (
-          <Card className="p-6 text-center text-body text-ink-soft">{t('pos.history.notFound')}</Card>
+          loadedSaleId === saleId ? (
+            <Card className="p-6 text-center text-body text-ink-soft">{t('pos.history.notFound')}</Card>
+          ) : null
         ) : (
           <>
             {sale.status === 'VOID' && sale.voided_at ? (
@@ -380,6 +375,6 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
           />
         </Suspense>
       ) : null}
-    </PosWorkspaceShell>
+    </>
   )
 }
