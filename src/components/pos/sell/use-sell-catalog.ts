@@ -9,6 +9,7 @@ import {
 } from '~/pos/data/catalog.repo'
 import { listCategories, listUoms } from '~/pos/data/master.repo'
 import { getEstimatesBulk } from '~/pos/data/stock.repo'
+import { groupBarcodesBySku } from '~/pos/domain/catalog-search'
 import type { SolvaDb } from '~/pos/db/solva-db'
 import type { CategoryRecord } from '~/pos/db/types'
 import { useCatalogRevision } from '~/pos/hooks/use-catalog-revision'
@@ -111,15 +112,7 @@ async function loadSellCatalog(db: SolvaDb, outletId: string): Promise<SellCatal
     })
     .filter((x): x is SellCatalogItem => x !== null)
 
-  const skuIdBySkuUomId = new Map(skuUoms.map((su) => [su.id, su.sku_id]))
-  const barcodesBySkuId = new Map<string, string[]>()
-  for (const r of barcodeRows) {
-    const skuId = skuIdBySkuUomId.get(r.sku_uom_id)
-    if (!skuId) continue
-    const list = barcodesBySkuId.get(skuId)
-    if (list) list.push(r.barcode)
-    else barcodesBySkuId.set(skuId, [r.barcode])
-  }
+  const barcodesBySkuId = groupBarcodesBySku(skuUoms, barcodeRows)
 
   const activeCats = cats.filter((c) => !c.deleted_at)
   const categoryTax = toCategoryTaxMap(

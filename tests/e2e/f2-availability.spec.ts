@@ -122,7 +122,7 @@ test.describe('F2-K05 outlet availability section 7.2.4 examples & atomic cycle 
         .toBe(6)
 
       const kopiAtC = await pageC.evaluate(async () => ({
-        search: await window.__solva!.catalog.searchProducts('Kopi'),
+        search: (await window.__solva!.catalog.prepareSearch())('Kopi'),
         scan: await window.__solva!.catalog.resolveScan('8999999000100'),
       }))
       expect(kopiAtC.search).toEqual([])
@@ -140,7 +140,7 @@ test.describe('F2-K05 outlet availability section 7.2.4 examples & atomic cycle 
 
       const kaosCount = async (p: typeof pageA) =>
         p.evaluate(async () => {
-          const hits = await window.__solva!.catalog.searchProducts('Kaos Polos')
+          const hits = (await window.__solva!.catalog.prepareSearch())('Kaos Polos')
           return hits[0]?.skus.length ?? 0
         })
 

@@ -4,7 +4,7 @@ import { isUuid } from '~/lib/kernel'
 import { runtimeIdGenerator as shiftIdGen } from '~/lib/runtime-id'
 import { appendAudit } from '~/modules/audit/public'
 import {
-  getRegisterSyncSummary,
+  getRegisterSyncSummaries,
   requireActorPermission,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
@@ -119,11 +119,14 @@ export async function listOpenShiftsForAdmin(
       .from(cashCashier)
       .where(and(...conditions))
       .orderBy(desc(cashCashier.occurredAt))
-    const result: OpenShiftAdminRow[] = []
-    for (const row of rows) {
-      const sync = await getRegisterSyncSummary(tx, actor.tenantId, row.registerId)
-      result.push({ ...row, lastSyncAt: sync.lastSuccessSyncAt, pendingCount: sync.pendingCount })
-    }
-    return result
+    const syncByRegister = await getRegisterSyncSummaries(
+      tx,
+      actor.tenantId,
+      rows.map((row) => row.registerId),
+    )
+    return rows.map((row) => {
+      const sync = syncByRegister.get(row.registerId)
+      return { ...row, lastSyncAt: sync?.lastSuccessSyncAt ?? null, pendingCount: sync?.pendingCount ?? 0 }
+    })
   })
 }

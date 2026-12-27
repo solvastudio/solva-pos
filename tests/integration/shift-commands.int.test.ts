@@ -19,7 +19,7 @@ import {
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
-import { forceCloseShift } from '~/modules/shift/public'
+import { forceCloseShift, listOpenShiftsForAdmin } from '~/modules/shift/public'
 import { handlePull, processPush, type SyncDeviceIdentity } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
@@ -707,6 +707,33 @@ describe('Shift commands integration (OpenShift, RecordCashMovement, CloseShift 
     await withTenant(env.tenantId, async (tx) => {
       const chain = await verifyAuditChain(tx)
       expect(chain.ok).toBe(true)
+    })
+  })
+
+  it("lists every open shift with its own register's last sync report", async () => {
+    const env = await setupShiftEnv(uniqueSlug('sh-list'))
+    const meta = { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'list' }
+    for (const [device, cash] of [[env.dev1, 100_000], [env.dev2, 200_000]] as const) {
+      const res = await processPush(
+        device,
+        {
+          sent_at_device: '2026-11-20T09:00:00.000Z',
+          clock_offset_ms: 0,
+          commands: [makeOpenShiftCmd(env, idGen.newId(), cash, 1)],
+        },
+        meta,
+      )
+      expect(res.results[0]!.outcome).toBe('ACK')
+    }
+    await withTenant(env.tenantId, async (tx) => {
+      await tx.execute(sql`UPDATE device_sync_status SET pending_count = 3 WHERE register_id = ${env.dev1.registerId}`)
+      await tx.execute(sql`UPDATE device_sync_status SET pending_count = 7 WHERE register_id = ${env.dev2.registerId}`)
+    })
+
+    const rows = await listOpenShiftsForAdmin(env.actor)
+    expect(Object.fromEntries(rows.map((r) => [r.registerId, [r.openingCash, r.pendingCount]]))).toEqual({
+      [env.dev1.registerId]: [100_000, 3],
+      [env.dev2.registerId]: [200_000, 7],
     })
   })
 

@@ -11,8 +11,11 @@ import {
   getAvailabilityRows,
   getPrice,
   listVisibleProducts,
-  searchProducts,
+  listAllActiveBarcodes,
+  listAllSkuUoms,
+  listAllVisibleProducts,
 } from './catalog.repo'
+import { buildCatalogSearchIndex, groupBarcodesBySku, matchesCatalogQuery } from '../domain/catalog-search'
 
 const TENANT = '0192a000-0000-7000-8000-00000000b363'
 const OUTLET_A = '0192a000-0000-7000-8000-00000000c011'
@@ -22,6 +25,17 @@ afterEach(async () => {
   closeTenantDb(TENANT)
   await Dexie.delete(tenantDbName(TENANT))
 })
+
+/** What the sell screen shows for a query at OUTLET_A. */
+async function search(db: Awaited<ReturnType<typeof openTenantDb>>, query: string) {
+  const [entries, skuUoms, barcodeRows] = await Promise.all([
+    listAllVisibleProducts(db, OUTLET_A),
+    listAllSkuUoms(db),
+    listAllActiveBarcodes(db),
+  ])
+  const index = buildCatalogSearchIndex(entries, groupBarcodesBySku(skuUoms, barcodeRows))
+  return index.filter((e) => matchesCatalogQuery(e, query.trim().toLowerCase())).map((e) => e.item)
+}
 
 describe('pos/data/catalog.repo', () => {
   it('supports indexed barcode lookup, search exclusion for UNAVAILABLE, price resolution, and UOM separation', async () => {
@@ -273,25 +287,25 @@ describe('pos/data/catalog.repo', () => {
       source: 'DEFAULT',
     })
 
-    // Search filters out UNAVAILABLE Kopi while matching Susu via prefix token intersection.
-    expect(await searchProducts(db, 'kopi', { outletId: OUTLET_A })).toEqual([])
-    const hits = await searchProducts(db, 'su uht', { outletId: OUTLET_A })
+    // Search filters out UNAVAILABLE Kopi while matching Susu by every word of the query.
+    expect(await search(db, 'kopi')).toEqual([])
+    const hits = await search(db, 'su uht')
     expect(hits.map((h) => h.product.id)).toEqual(['p-susu'])
 
     // Exact & prefix code match returns Susu cleanly.
-    const exactCode = await searchProducts(db, 'SUSU-UHT', { outletId: OUTLET_A })
+    const exactCode = await search(db, 'SUSU-UHT')
     expect(exactCode).toHaveLength(1)
-    const prefixCode = await searchProducts(db, 'SUSU-U', { outletId: OUTLET_A })
+    const prefixCode = await search(db, 'SUSU-U')
     expect(prefixCode.map((h) => h.product.id)).toEqual(['p-susu'])
 
     // Case-insensitive SKU code and 4+ digit barcode prefix searches (FR-POS-017).
-    expect((await searchProducts(db, 'susu-uht', { outletId: OUTLET_A })).map((h) => h.product.id)).toEqual([
+    expect((await search(db, 'susu-uht')).map((h) => h.product.id)).toEqual([
       'p-susu',
     ])
-    expect((await searchProducts(db, '8991', { outletId: OUTLET_A })).map((h) => h.product.id)).toEqual([
+    expect((await search(db, '8991')).map((h) => h.product.id)).toEqual([
       'p-susu',
     ])
-    expect(await searchProducts(db, '899', { outletId: OUTLET_A })).toEqual([])
+    expect(await search(db, '899')).toEqual([])
 
     const listed = await listVisibleProducts(db, { outletId: OUTLET_A })
     expect(listed.total).toBe(1)
@@ -302,7 +316,7 @@ describe('pos/data/catalog.repo', () => {
     expect(availRows[0]?.status).toBe('UNAVAILABLE')
   })
 
-  it('excludes is_sellable=false products from listVisibleProducts and searchProducts while keeping legacy undefined rows', async () => {
+  it('excludes is_sellable=false products from listVisibleProducts and the search while keeping legacy undefined rows', async () => {
     const db = await openTenantDb(TENANT)
     await db.product.bulkPut([
       {
@@ -345,7 +359,7 @@ describe('pos/data/catalog.repo', () => {
     const visible = await listVisibleProducts(db, { outletId: OUTLET_A })
     expect(visible.items.map((i) => i.product.id)).toEqual(['p-legacy'])
 
-    const searched = await searchProducts(db, 'gula', { outletId: OUTLET_A })
+    const searched = await search(db, 'gula')
     expect(searched.map((i) => i.product.id)).toEqual(['p-legacy'])
   })
 })

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CartPanel } from '~/components/pos/sell/CartPanel'
-import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/components/pos/sell/catalog-search-index'
+import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'

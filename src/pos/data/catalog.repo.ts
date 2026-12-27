@@ -125,18 +125,6 @@ export async function getAvailabilityRows(
   return rows.filter((r) => !r.deleted_at)
 }
 
-function tokenizeQuery(query: string): string[] {
-  const folded = query
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-  const parts = folded
-    .split(/[^a-z0-9._-]+/g)
-    .map((t) => t.replace(/^[._-]+|[._-]+$/g, ''))
-    .filter((t) => t.length > 0)
-  return [...new Set(parts)]
-}
-
 function hydrateAvailableProducts(
   products: readonly ProductRecord[],
   skus: readonly SkuRecord[],
@@ -155,114 +143,6 @@ function hydrateAvailableProducts(
     out.push({ product: p, skus: visibleSkus })
   }
   return out
-}
-
-/**
- * Searches active outlet-visible products offline via Dexie multiEntry `search_tokens` index
- * and in-memory effective availability index (<= 150ms p95 at 5,000 SKUs).
- */
-export async function searchProducts(
-  db: SolvaDb,
-  query: string,
-  opts: { outletId: string; limit?: number; categoryId?: string },
-): Promise<CatalogProductEntry[]> {
-  const limit = opts.limit ?? 50
-  const trimmed = query.trim()
-  const tokens = tokenizeQuery(trimmed)
-  if (tokens.length === 0) {
-    return []
-  }
-
-  // Order longest token first to minimize Dexie index scan cardinality.
-  const orderedTokens = [...tokens].sort((a, b) => b.length - a.length)
-  let candidateIds: Set<string> | null = null
-
-  for (const token of orderedTokens) {
-    const keys = (await db.product
-      .where('search_tokens')
-      .startsWith(token)
-      .primaryKeys()) as string[]
-    const unique = new Set(keys)
-    if (candidateIds === null) {
-      candidateIds = unique
-    } else {
-      const next = new Set<string>()
-      for (const id of unique) {
-        if (candidateIds.has(id)) next.add(id)
-      }
-      candidateIds = next
-    }
-    if (candidateIds.size === 0) {
-      break
-    }
-  }
-
-  const exactCodeRows = await db.product.where('code').equals(trimmed).primaryKeys()
-  for (const id of exactCodeRows as string[]) {
-    candidateIds = candidateIds ?? new Set()
-    candidateIds.add(id)
-  }
-
-  // SKU code prefix, case-insensitive (FR-POS-017).
-  const skuCodeHits = await db.sku.where('sku_code').startsWithIgnoreCase(trimmed).limit(200).toArray()
-  for (const s of skuCodeHits) {
-    candidateIds = candidateIds ?? new Set()
-    candidateIds.add(s.product_id)
-  }
-
-  // Barcode prefix when the query is digits only with at least 4 characters (FR-POS-017).
-  if (/^\d{4,}$/.test(trimmed)) {
-    const bcRows = await db.sku_uom_barcode.where('barcode').startsWith(trimmed).limit(200).toArray()
-    const skuUoms = await db.sku_uom.bulkGet(bcRows.filter((r) => !r.deleted_at).map((r) => r.sku_uom_id))
-    const skuIds = skuUoms.filter((su): su is SkuUomRecord => Boolean(su)).map((su) => su.sku_id)
-    const skus = await db.sku.bulkGet(skuIds)
-    for (const s of skus) {
-      if (!s) continue
-      candidateIds = candidateIds ?? new Set()
-      candidateIds.add(s.product_id)
-    }
-  }
-
-  if (!candidateIds || candidateIds.size === 0) {
-    return []
-  }
-
-  const [rawProducts, availMap] = await Promise.all([
-    db.product.bulkGet([...candidateIds]),
-    getCatalogAvailabilityIndex(db, opts.outletId),
-  ])
-
-  const activeProducts = rawProducts.filter(
-    (p): p is ProductRecord =>
-      Boolean(p) &&
-      !p!.deleted_at &&
-      Boolean(p!.is_active) &&
-      (!opts.categoryId || p!.category_id === opts.categoryId),
-  )
-  if (activeProducts.length === 0) {
-    return []
-  }
-
-  const trimmedLower = trimmed.toLowerCase()
-  activeProducts.sort((a, b) => {
-    const aExact = a.code.toLowerCase() === trimmedLower ? 0 : 1
-    const bExact = b.code.toLowerCase() === trimmedLower ? 0 : 1
-    if (aExact !== bExact) return aExact - bExact
-    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order
-    return a.name.localeCompare(b.name)
-  })
-
-  const batchSize = Math.max(limit * 2, 60)
-  const out: CatalogProductEntry[] = []
-  for (let offset = 0; offset < activeProducts.length && out.length < limit; offset += batchSize) {
-    const slice = activeProducts.slice(offset, offset + batchSize)
-    const skus = await db.sku
-      .where('product_id')
-      .anyOf(slice.map((p) => p.id))
-      .toArray()
-    out.push(...hydrateAvailableProducts(slice, skus, availMap))
-  }
-  return out.slice(0, limit)
 }
 
 /**

@@ -5,21 +5,12 @@ import { formatPosOutletLabel } from '~/components/pos/shell/use-pos-shell-actio
 import { Button } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
-import { businessDate, type OutletTimezone } from '~/lib/kernel'
-import { runtimeIdGenerator as payIdGen } from '~/lib/runtime-id'
 import type { BootResult } from '~/pos/boot/boot'
-import { getLocalBillWithItems, getBillOriginDate, listChildBillsByParent } from '~/pos/data/bill.repo'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
-import { useShiftStale } from '~/pos/hooks/use-shift-stale'
-import type { OutletRecord } from '~/pos/db/types'
 import { getOutlet, listActivePaymentMethods, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
 import { setMeta } from '~/pos/data/meta.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
-import { buildCartFromBill } from '~/pos/domain/bill-payment'
-import { findUnresolvedBillItems } from '~/pos/domain/bill-tax'
 import type { DetailedPaymentEntry } from '~/pos/domain/build-finalize-payload'
-import type { CartState } from '~/pos/domain/cart'
-import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 import { useCart } from '~/pos/hooks/use-cart'
 import { useShift } from '~/pos/hooks/use-shift'
@@ -28,6 +19,7 @@ import { clearSession, getSessionState } from '~/pos/session/session'
 import { posCartStore } from '~/pos/state/cart-store'
 import { finalizeSale, FinalizeSaleError } from '~/pos/usecases/sales/finalize-sale'
 import { PaymentScreen } from './PaymentScreen'
+import { useBillCart } from './use-bill-cart'
 import { reportLoadFailure } from '~/pos/state/load-failure'
 
 export interface PayRouteScreenProps {
@@ -50,108 +42,26 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
   const retailCart = useCart((s) => s.cart)
   const { openShift } = useShift(db, device?.register_id ?? null)
   const taxLookup = useBillTaxLookup(db, device?.outlet_id ?? null)
+  const { billCart, billLoaded, unresolvedNames, taxUnavailable, billBlocked } = useBillCart({
+    billId,
+    db,
+    device,
+    openShift,
+    taxLookup,
+  })
 
-  const [billCart, setBillCart] = useState<CartState | null>(null)
-  const [billLoaded, setBillLoaded] = useState(!billId)
-  const [unresolvedNames, setUnresolvedNames] = useState<string | null>(null)
-  const [taxUnavailable, setTaxUnavailable] = useState(false)
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [staffName, setStaffName] = useState('')
   const [outletLabel, setOutletLabel] = useState<string | undefined>(undefined)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [storageFull, setStorageFull] = useState(false)
-  const [billOrigin, setBillOrigin] = useState<{ outlet: OutletRecord; date: string } | null>(null)
-  const stale = useShiftStale(db, openShift, billOrigin?.outlet ?? null)
-  // A bill opened before the day changed may still be paid on the old shift (BR-SHF-014).
-  const billBlocked =
-    Boolean(billId) && stale && openShift !== null && billOrigin !== null && billOrigin.date > openShift.business_date
 
   useEffect(() => {
     if (device?.register_type === 'WAITER') {
       void navigate({ to: '/$tenant/pos/tables' })
     }
   }, [device?.register_type, navigate])
-
-  useEffect(() => {
-    if (!billId) {
-      setBillCart(null)
-      setBillLoaded(true)
-      return
-    }
-    if (!db || !device) return
-    let cancelled = false
-    void Promise.all([getLocalBillWithItems(db, billId), getOutlet(db, device.outlet_id)]).then(
-      async ([billWithItems, outlet]) => {
-        if (cancelled) return
-        if (!billWithItems || billWithItems.bill.status !== 'OPEN' || !outlet) {
-          setBillLoaded(true)
-          void navigate({ to: '/$tenant/pos/tables' })
-          return
-        }
-        const originDate = await getBillOriginDate(db, billWithItems.bill)
-        if (cancelled) return
-        setBillOrigin({ outlet, date: originDate })
-        const nowIso = new Date().toISOString()
-        const bDate = businessDate(
-          nowIso,
-          outlet.timezone as OutletTimezone,
-          outlet.day_cutoff_time.slice(0, 5),
-        )
-        const cfg = await buildConfigSnapshot(db, { outletId: outlet.id, businessDate: bDate })
-        if (cancelled) return
-        setTaxUnavailable(!cfg.ok)
-        if (!cfg.ok) {
-          setBillLoaded(true)
-          return
-        }
-        if (cfg.config.taxProfile === 'PPN_PB1' && !taxLookup) {
-          return
-        }
-        const unresolved = findUnresolvedBillItems(
-          cfg.config.taxProfile,
-          billWithItems.items.filter((i) => i.status === 'ACTIVE'),
-          taxLookup,
-        )
-        if (unresolved.length > 0) {
-          setUnresolvedNames(unresolved.map((u) => u.item_name).join(', '))
-          setBillLoaded(true)
-          return
-        }
-        setUnresolvedNames(null)
-        const parentBillWithItems =
-          billWithItems.bill.split_mode === 'EQUAL' && billWithItems.bill.parent_bill_id
-            ? await getLocalBillWithItems(db, billWithItems.bill.parent_bill_id)
-            : null
-        const siblingBills =
-          billWithItems.bill.parent_bill_id
-            ? await listChildBillsByParent(db, billWithItems.bill.parent_bill_id)
-            : []
-
-        setBillCart(
-          buildCartFromBill({
-            billWithItems,
-            parentBillWithItems,
-            siblingBills,
-            shiftId: openShift?.id ?? null,
-            finalizeId: payIdGen.newId(),
-            config: cfg.config,
-            cashRoundingUnit: cfg.cashRoundingUnit,
-            taxRateId: cfg.taxRateId,
-            nowIso,
-            taxLookup,
-          }),
-        )
-        setBillLoaded(true)
-      },
-    )
-      .catch((err: unknown) => {
-        if (!cancelled) reportLoadFailure(err)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [billId, db, device, navigate, openShift?.id, taxLookup])
 
   const activeCart = billId ? billCart : retailCart
 

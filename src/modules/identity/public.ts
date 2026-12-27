@@ -148,7 +148,7 @@ export {
   getOutletLogoMeta,
   getRegisterHandoverTarget,
   getRegisterPendingCommandCount,
-  getRegisterSyncSummary,
+  getRegisterSyncSummaries,
   getRegisterRecoveryContext,
   getTaxRateHistory,
   isDeviceActiveInTenant,

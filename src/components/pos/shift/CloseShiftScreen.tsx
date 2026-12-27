@@ -14,6 +14,7 @@ import { MoneyInput } from '~/components/ui/MoneyInput'
 import { useToast } from '~/components/ui/Toast'
 import { Check, CircleAlert, Clock } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
+import { reportLoadFailure } from '~/pos/state/load-failure'
 import type { BootResult } from '~/pos/boot/boot'
 import { listLocalBills } from '~/pos/data/bill.repo'
 import { getOutboxQueueSummary } from '~/pos/data/outbox.repo'
@@ -56,7 +57,9 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
         setOpenBillsCount(bills.filter((b) => b.status === 'OPEN' && b.lease_register_id === registerId).length)
         setUnsentCount(summary.pending)
       })
-      .catch(() => {})
+      .catch((err: unknown) => {
+        if (!cancelled) reportLoadFailure(err)
+      })
     return () => {
       cancelled = true
     }

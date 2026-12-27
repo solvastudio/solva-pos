@@ -62,12 +62,13 @@ test.describe('F2-K01 catalog sync 5,000 SKUs and NFR-PERF-003 local lookup late
           'BP-1200',
           'Product 500',
         ]
+        const search = await window.__solva!.catalog.prepareSearch()
         const searchTimings: number[] = []
         let nonEmptySearches = 0
         for (let i = 0; i < 200; i += 1) {
           const term = searchTerms[i % searchTerms.length]!
           const t0 = performance.now()
-          const res = await window.__solva!.catalog.searchProducts(term, { limit: 50 })
+          const res = search(term)
           searchTimings.push(performance.now() - t0)
           if (res.length > 0) nonEmptySearches += 1
         }
@@ -95,7 +96,7 @@ test.describe('F2-K01 catalog sync 5,000 SKUs and NFR-PERF-003 local lookup late
       expect(bench.barcodeHits).toBe(200)
       expect(bench.nonEmptySearches).toBe(200)
       expect(bench.barcodeP95Ms).toBeLessThanOrEqual(100)
-      expect(bench.searchP95Ms).toBeLessThanOrEqual(300)
+      expect(bench.searchP95Ms).toBeLessThanOrEqual(150)
     } finally {
       await ctx.close()
     }

@@ -12,6 +12,7 @@ import {
 import { getBillSnapshotById, observeBillSnapshots } from '~/pos/data/bill-snapshot.repo'
 import {
   getStockSnapshotsMap,
+  listAllActiveBarcodes,
   listAllSkuUoms,
   listAllVisibleProducts,
   listOutletPricesForProducts,
@@ -32,6 +33,7 @@ import type {
   CategoryRecord,
   FnbTableRecord,
 } from '~/pos/db/types'
+import { groupBarcodesBySku } from '~/pos/domain/catalog-search'
 import { buildConfigSnapshot } from '~/pos/domain/config-snapshot'
 import { useCatalogRevision } from '~/pos/hooks/use-catalog-revision'
 import { reportLoadFailure } from '~/pos/state/load-failure'
@@ -59,6 +61,7 @@ export function useBillDetailData(params: {
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [catalogItems, setCatalogItems] = useState<SellCatalogItem[]>([])
   const [uomOptionsBySku, setUomOptionsBySku] = useState<Map<string, SellSkuUomOption[]>>(new Map())
+  const [barcodesBySkuId, setBarcodesBySkuId] = useState<ReadonlyMap<string, readonly string[]>>(new Map())
   const [priceMap, setPriceMap] = useState<Map<string, PriceResolution>>(new Map())
   const [roleLimitPct, setRoleLimitPct] = useState('0')
   const [configState, setConfigState] = useState<Awaited<ReturnType<typeof buildConfigSnapshot>> | null>(
@@ -84,6 +87,7 @@ export function useBillDetailData(params: {
       listOutletPricesForProducts(db, device.outlet_id),
       getStockSnapshotsMap(db),
       countPendingBillOutbox(db, billId),
+      listAllActiveBarcodes(db),
     ]).then(
       async ([
         local,
@@ -99,6 +103,7 @@ export function useBillDetailData(params: {
         prices,
         stocks,
         pendingCnt,
+        barcodeRows,
       ]) => {
         if (cancelled) return
         setLocalBill(local)
@@ -155,6 +160,7 @@ export function useBillDetailData(params: {
 
         setPriceMap(prices)
         setUomOptionsBySku(nextUomOpts)
+        setBarcodesBySkuId(groupBarcodesBySku(skuUoms, barcodeRows))
         setCatalogItems(items)
         setLoaded(true)
       },
@@ -243,6 +249,7 @@ export function useBillDetailData(params: {
     categories,
     catalogItems,
     uomOptionsBySku,
+    barcodesBySkuId,
     priceMap,
     categoryTax,
     roleLimitPct,

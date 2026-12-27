@@ -13,6 +13,7 @@ import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
+import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import type { BootResult } from '~/pos/boot/boot'
 import { isOthersShift } from '~/pos/domain/shift-access'
 import { can } from '~/pos/session/permissions'
@@ -63,6 +64,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     categories,
     catalogItems,
     uomOptionsBySku,
+    barcodesBySkuId,
     priceMap,
     categoryTax,
     roleLimitPct,
@@ -120,17 +122,20 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     taxLookup,
   })
 
+  const searchIndex = useMemo(
+    () => buildCatalogSearchIndex(catalogItems, barcodesBySkuId),
+    [catalogItems, barcodesBySkuId],
+  )
   const visibleGridItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    return catalogItems.filter((item) => {
-      if (selectedCategoryId && item.product.category_id !== selectedCategoryId) return false
-      if (q) {
-        const hay = `${item.product.name} ${item.product.code} ${item.defaultSku.sku_code}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [catalogItems, searchQuery, selectedCategoryId])
+    return searchIndex
+      .filter(
+        (entry) =>
+          (!selectedCategoryId || entry.item.product.category_id === selectedCategoryId) &&
+          matchesCatalogQuery(entry, q),
+      )
+      .map((entry) => entry.item)
+  }, [searchIndex, searchQuery, selectedCategoryId])
 
   async function addResolvedToBill(
     resolved: ResolvedCartItem,

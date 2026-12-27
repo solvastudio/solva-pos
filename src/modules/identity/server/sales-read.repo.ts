@@ -194,14 +194,17 @@ export async function getRegisterPendingCommandCount(
   return fallback[0] ? Number(fallback[0].pendingCount) : 0
 }
 
-/** When the register's active device last completed a sync; null when it never did. */
-export async function getRegisterSyncSummary(
+/** Last sync report of each register's active device, in one query. Registers without one are absent. */
+export async function getRegisterSyncSummaries(
   tx: TenantTx,
   tenantId: string,
-  registerId: string,
-): Promise<{ lastSuccessSyncAt: string | null; pendingCount: number }> {
+  registerIds: readonly string[],
+): Promise<Map<string, { lastSuccessSyncAt: string | null; pendingCount: number }>> {
+  const out = new Map<string, { lastSuccessSyncAt: string | null; pendingCount: number }>()
+  if (registerIds.length === 0) return out
   const rows = await tx
     .select({
+      registerId: deviceSyncStatus.registerId,
       lastSuccessSyncAt: deviceSyncStatus.lastSuccessSyncAt,
       pendingCount: deviceSyncStatus.pendingCount,
     })
@@ -213,17 +216,17 @@ export async function getRegisterSyncSummary(
     .where(
       and(
         eq(deviceSyncStatus.tenantId, tenantId),
-        eq(deviceSyncStatus.registerId, registerId),
+        inArray(deviceSyncStatus.registerId, [...registerIds]),
         isNull(device.revokedAt),
       ),
     )
-    .limit(1)
-
-  const row = rows[0]
-  return {
-    lastSuccessSyncAt: row?.lastSuccessSyncAt ?? null,
-    pendingCount: Number(row?.pendingCount ?? 0),
+  for (const row of rows) {
+    out.set(row.registerId, {
+      lastSuccessSyncAt: row.lastSuccessSyncAt,
+      pendingCount: Number(row.pendingCount ?? 0),
+    })
   }
+  return out
 }
 
 export async function getRegisterRecoveryContext(

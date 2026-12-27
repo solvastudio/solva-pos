@@ -81,6 +81,51 @@ export async function buildDeviceReport(
   }
 }
 
+async function requestFullResync(db: SolvaDb, cycleId: string): Promise<void> {
+  await clearPullStageCycle(db, cycleId)
+  await setMeta(db, 'stage', null)
+  await setMeta(db, 'full_resync', true)
+}
+
+function logApplyFailure(db: SolvaDb, reason: string): Promise<void> {
+  return logDevice(db, { level: 'warn', code: 'SYNC_FAILED', ctx: { reason } }).then(
+    () => undefined,
+    () => undefined,
+  )
+}
+
+/**
+ * Applies what comes with the last page besides the master rows: the stock and open-bills snapshots
+ * and a shift closed from the back-office. A failure here is logged and never fails the pull cycle.
+ */
+async function applySideBlocks(
+  db: SolvaDb,
+  page: Exclude<PullResponse, { full_resync_required: true }>,
+  deviceId: string | undefined,
+): Promise<void> {
+  if (page.stock && page.stock !== 'unchanged') {
+    await applyStockSnapshot(db, page.stock).catch(() => logApplyFailure(db, 'stock_snapshot_apply'))
+  }
+  if (page.bills && page.bills !== 'unchanged') {
+    await applyPulledBillsBlock(db, page.bills, deviceId).catch(() => logApplyFailure(db, 'bills_snapshot_apply'))
+  }
+  const closedShift = page.closed_shift
+  if (!closedShift) return
+  try {
+    const closed = await applyForceClosedShift(db, closedShift)
+    if (!closed) return
+    await addShiftClosedNotice(db, {
+      user_id: closed.opened_by,
+      shift_id: closed.id,
+      closed_by_name: closedShift.closed_by_name,
+      counted_cash: closedShift.counted_cash,
+      variance: closedShift.variance,
+    })
+  } catch {
+    await logApplyFailure(db, 'force_closed_shift_apply')
+  }
+}
+
 /**
  * Stages incremental `/pull` pages into `pull_stage` + `meta.stage` across pages
  * (crash-resumable), then atomically commits all staged rows once `has_more = false`.
@@ -156,9 +201,7 @@ export async function runIncrementalPull(
     const parsed = PullResponse.parse(res.data)
 
     if ('full_resync_required' in parsed) {
-      await clearPullStageCycle(opts.db, cycleId)
-      await setMeta(opts.db, 'stage', null)
-      await setMeta(opts.db, 'full_resync', true)
+      await requestFullResync(opts.db, cycleId)
       return { kind: 'full_resync_required', reason: parsed.reason }
     }
 
@@ -169,9 +212,7 @@ export async function runIncrementalPull(
     if (parsed.rows.length > 0) {
       stagedRowCount += parsed.rows.length
       if (stagedRowCount > LARGE_INCREMENTAL_THRESHOLD) {
-        await clearPullStageCycle(opts.db, cycleId)
-        await setMeta(opts.db, 'stage', null)
-        await setMeta(opts.db, 'full_resync', true)
+        await requestFullResync(opts.db, cycleId)
         return { kind: 'full_resync_required', reason: 'CURSOR_BELOW_FLOOR' }
       }
       await stagePullRows(
@@ -194,10 +235,7 @@ export async function runIncrementalPull(
       cycle_id: cycleId,
       upper: {
         version: cycleUpper,
-        id:
-          parsed.next_cursor?.id ??
-          currentCursor?.id ??
-          '00000000-0000-0000-0000-000000000000',
+        id: parsed.next_cursor?.id ?? '00000000-0000-0000-0000-000000000000',
       },
       cursor: parsed.next_cursor,
       stage_cursor: parsed.next_cursor?.version ?? parsed.upper,
@@ -218,45 +256,7 @@ export async function runIncrementalPull(
         immediate: opts.immediateApply,
       })
 
-      // Stock and bills snapshots: errors must not fail the pull cycle (logged only).
-      if (parsed.stock && parsed.stock !== 'unchanged') {
-        await applyStockSnapshot(opts.db, parsed.stock).catch(() =>
-          logDevice(opts.db, {
-            level: 'warn',
-            code: 'SYNC_FAILED',
-            ctx: { reason: 'stock_snapshot_apply' },
-          }).catch(() => {}),
-        )
-      }
-      if (parsed.bills && parsed.bills !== 'unchanged') {
-        await applyPulledBillsBlock(opts.db, parsed.bills, deviceMeta?.device_id).catch(() =>
-          logDevice(opts.db, {
-            level: 'warn',
-            code: 'SYNC_FAILED',
-            ctx: { reason: 'bills_snapshot_apply' },
-          }).catch(() => {}),
-        )
-      }
-      if (parsed.closed_shift) {
-        try {
-          const closed = await applyForceClosedShift(opts.db, parsed.closed_shift)
-          if (closed) {
-            await addShiftClosedNotice(opts.db, {
-              user_id: closed.opened_by,
-              shift_id: closed.id,
-              closed_by_name: parsed.closed_shift.closed_by_name,
-              counted_cash: parsed.closed_shift.counted_cash,
-              variance: parsed.closed_shift.variance,
-            })
-          }
-        } catch {
-          void logDevice(opts.db, {
-            level: 'warn',
-            code: 'SYNC_FAILED',
-            ctx: { reason: 'force_closed_shift_apply' },
-          }).catch(() => {})
-        }
-      }
+      await applySideBlocks(opts.db, parsed, deviceMeta?.device_id)
 
       return {
         kind: 'ok',

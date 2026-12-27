@@ -4,10 +4,13 @@ import {
   createCatalogScanDeps,
   findByBarcode,
   getPrice,
-  searchProducts,
+  listAllActiveBarcodes,
+  listAllSkuUoms,
+  listAllVisibleProducts,
   type CatalogProductEntry,
 } from '~/pos/data/catalog.repo'
 import { featureEnabled } from '~/pos/data/feature-flag.repo'
+import { buildCatalogSearchIndex, groupBarcodesBySku, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import { getMeta } from '~/pos/data/meta.repo'
 import {
   getOutboxQueueSummary,
@@ -44,10 +47,8 @@ export interface SolvaE2eCatalogHandle {
   count: () => Promise<number>
   visibleCount: (outletId?: string) => Promise<number>
   findByBarcode: (barcode: string) => Promise<BarcodeMatch | null>
-  searchProducts: (
-    query: string,
-    opts?: { outletId?: string; limit?: number; categoryId?: string },
-  ) => Promise<CatalogProductEntry[]>
+  /** The sell screen's search: the catalog is indexed once, then filtered per keystroke (NFR-PERF-003). */
+  prepareSearch: (outletId?: string) => Promise<(query: string) => CatalogProductEntry[]>
   resolveScan: (code: string, outletId?: string) => Promise<ScanResult>
   getPrice: (
     skuId: string,
@@ -121,13 +122,18 @@ export function installE2eHooks(opts: {
       count: () => countCatalogSkus(opts.db),
       visibleCount: (outletId) => countVisibleSkusAtOutlet(opts.db, outletId),
       findByBarcode: (barcode) => findByBarcode(opts.db, barcode),
-      searchProducts: async (query, searchOpts) => {
-        const outletId = await resolveDeviceOutlet(opts.db, searchOpts?.outletId)
-        return searchProducts(opts.db, query, {
-          outletId,
-          limit: searchOpts?.limit,
-          categoryId: searchOpts?.categoryId,
-        })
+      prepareSearch: async (outletId) => {
+        const resolvedOutlet = await resolveDeviceOutlet(opts.db, outletId)
+        const [entries, skuUoms, barcodeRows] = await Promise.all([
+          listAllVisibleProducts(opts.db, resolvedOutlet),
+          listAllSkuUoms(opts.db),
+          listAllActiveBarcodes(opts.db),
+        ])
+        const index = buildCatalogSearchIndex(entries, groupBarcodesBySku(skuUoms, barcodeRows))
+        return (query) => {
+          const q = query.trim().toLowerCase()
+          return index.filter((entry) => matchesCatalogQuery(entry, q)).map((entry) => entry.item)
+        }
       },
       resolveScan: async (code, outletId) => {
         const resolvedOutlet = await resolveDeviceOutlet(opts.db, outletId)

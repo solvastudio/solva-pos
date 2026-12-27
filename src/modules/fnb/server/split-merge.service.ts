@@ -38,25 +38,19 @@ async function allocateDeviceSeqBase(tx: TenantTx, tenantId: string, deviceId: s
   return Number(res.rows[0]?.max_seq ?? 0)
 }
 
-/**
- * Executes `BILL_SPLIT` inside the active tenant transaction after parent and child IDs
- * have been validated and locked in deterministic order.
- */
-export async function executeBillSplit(
+/** Rejects a split the parent bill cannot take, and returns the items it divides. */
+async function validateBillSplit(
   tx: TenantTx,
-  ctx: CommandContext,
-  params: {
+  args: {
+    tenantId: string
+    outletId: string
     parentState: BillProjectionState
     parentRow: BillRow | null
-    evt: BillEventEnvelopeV1 | BillEventEnvelopeV2
+    payload: ReturnType<typeof BillSplitPayloadSchema.parse>
     lockedBills: ReadonlyMap<string, BillRow>
   },
-): Promise<void> {
-  const { parentState, parentRow, evt, lockedBills } = params
-  const tenantId = ctx.device.tenantId
-  const outletId = ctx.device.outletId
-  const payload = BillSplitPayloadSchema.parse(evt.payload)
-
+): Promise<Map<string, BillProjectionItem>> {
+  const { tenantId, outletId, parentState, parentRow, payload, lockedBills } = args
   if (parentState.status !== 'OPEN') {
     throw new CommandRejected('STRUCTURAL', 'BILL_CLOSED', `Bill ${parentState.billId} is ${parentState.status}`)
   }
@@ -131,6 +125,29 @@ export async function executeBillSplit(
       }
     }
   }
+
+  return activeItems
+}
+
+/**
+ * Executes `BILL_SPLIT` inside the active tenant transaction after parent and child IDs
+ * have been validated and locked in deterministic order.
+ */
+export async function executeBillSplit(
+  tx: TenantTx,
+  ctx: CommandContext,
+  params: {
+    parentState: BillProjectionState
+    parentRow: BillRow | null
+    evt: BillEventEnvelopeV1 | BillEventEnvelopeV2
+    lockedBills: ReadonlyMap<string, BillRow>
+  },
+): Promise<void> {
+  const { parentState, parentRow, evt, lockedBills } = params
+  const tenantId = ctx.device.tenantId
+  const outletId = ctx.device.outletId
+  const payload = BillSplitPayloadSchema.parse(evt.payload)
+  const activeItems = await validateBillSplit(tx, { tenantId, outletId, parentState, parentRow, payload, lockedBills })
 
   // An equal split shares the total, so no item or discount is divided.
   const shares =
