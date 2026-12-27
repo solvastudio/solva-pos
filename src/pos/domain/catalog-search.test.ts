@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { buildCatalogSearchIndex, matchesCatalogQuery } from './catalog-search'
+import { buildCatalogSearchIndex, matchesCatalogQuery, categoriesWithItems, categoryScope } from './catalog-search'
+
+it('tabs skip categories with nothing to sell but keep the parent of one that has', () => {
+  const cats = [
+    { id: 'drink', parent_id: null },
+    { id: 'coffee', parent_id: 'drink' },
+    { id: 'raw', parent_id: null },
+  ]
+  expect(categoriesWithItems(cats, [{ product: { category_id: 'coffee' } }]).map((c) => c.id)).toEqual([
+    'drink',
+    'coffee',
+  ])
+})
+
+it('a parent category covers its sub-categories only', () => {
+  const cats = [
+    { id: 'drink', parent_id: null },
+    { id: 'coffee', parent_id: 'drink' },
+    { id: 'food', parent_id: null },
+  ]
+  expect([...categoryScope(cats, 'drink')!]).toEqual(['drink', 'coffee'])
+  expect([...categoryScope(cats, 'coffee')!]).toEqual(['coffee'])
+  expect(categoryScope(cats, null)).toBeNull()
+})
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 
 const item = {

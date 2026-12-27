@@ -13,7 +13,7 @@ import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
-import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/pos/domain/catalog-search'
+import { buildCatalogSearchIndex, categoriesWithItems, categoryScope, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import type { BootResult } from '~/pos/boot/boot'
 import { isOthersShift } from '~/pos/domain/shift-access'
 import { can } from '~/pos/session/permissions'
@@ -122,20 +122,22 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     taxLookup,
   })
 
+  const tabCategories = useMemo(() => categoriesWithItems(categories, catalogItems), [categories, catalogItems])
   const searchIndex = useMemo(
     () => buildCatalogSearchIndex(catalogItems, barcodesBySkuId),
     [catalogItems, barcodesBySkuId],
   )
   const visibleGridItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
+    const scope = categoryScope(categories, selectedCategoryId)
     return searchIndex
       .filter(
         (entry) =>
-          (!selectedCategoryId || entry.item.product.category_id === selectedCategoryId) &&
+          (!scope || scope.has(entry.item.product.category_id ?? '')) &&
           matchesCatalogQuery(entry, q),
       )
       .map((entry) => entry.item)
-  }, [searchIndex, searchQuery, selectedCategoryId])
+  }, [categories, searchIndex, searchQuery, selectedCategoryId])
 
   async function addResolvedToBill(
     resolved: ResolvedCartItem,
@@ -289,7 +291,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             onBack={() => void shell.navigate({ to: '/$tenant/pos/tables' })}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
-            categories={categories}
+            categories={tabCategories}
             selectedCategoryId={selectedCategoryId}
             setSelectedCategoryId={setSelectedCategoryId}
             visibleGridItems={visibleGridItems}

@@ -116,3 +116,16 @@ describe('ProductGrid (SCR-P04)', () => {
     }
   })
 })
+
+describe('ProductGrid card markers (DESIGN CMP-22)', () => {
+  it('shows the unit and the variant count', () => {
+    const [item] = makeCatalog(1)
+    const sku = item!.skus[0]!
+    render(
+      <ProductGrid items={[{ ...item!, skus: [sku, { ...sku, id: 'sku-b' }] }]} searchQuery="" onSelectItem={vi.fn()} />,
+    )
+    const card = screen.getByRole('button', { name: /Item 1/ })
+    expect(card.textContent).toContain('pcs')
+    expect(card.textContent).toContain('2 variants')
+  })
+})

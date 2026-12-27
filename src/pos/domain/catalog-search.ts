@@ -42,6 +42,25 @@ export function buildCatalogSearchIndex<T extends Searchable>(
   }))
 }
 
+/** A parent category tab also shows its sub-categories (BR-CAT-001). Null = no category filter. */
+export function categoryScope(
+  categories: readonly { id: string; parent_id: string | null }[],
+  selectedId: string | null,
+): ReadonlySet<string> | null {
+  if (!selectedId) return null
+  return new Set([selectedId, ...categories.filter((c) => c.parent_id === selectedId).map((c) => c.id)])
+}
+
+/** Tabs worth showing: categories with something to sell, plus their parents. */
+export function categoriesWithItems<C extends { id: string; parent_id: string | null }>(
+  categories: readonly C[],
+  items: readonly { product: { category_id: string | null } }[],
+): C[] {
+  const used = new Set(items.map((i) => i.product.category_id))
+  const parents = new Set(categories.filter((c) => used.has(c.id)).map((c) => c.parent_id))
+  return categories.filter((c) => used.has(c.id) || parents.has(c.id))
+}
+
 /** `query` must already be trimmed and lower-cased; an empty query matches everything. */
 export function matchesCatalogQuery(entry: CatalogSearchEntry<Searchable>, query: string): boolean {
   // Every word has to appear, in any order: "kopi gula" finds "Kopi Susu Gula Aren".

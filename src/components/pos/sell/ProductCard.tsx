@@ -3,6 +3,7 @@ import { useLang } from '~/hooks/use-lang'
 import { cn } from '~/lib/cn'
 import { formatMoney, formatQtyText, type Qty } from '~/lib/kernel'
 import { StockChip } from '~/components/pos/StockChip'
+import { Layers } from '~/components/ui/icons'
 import type { SellCatalogItem } from './types'
 
 export interface ProductCardProps {
@@ -13,7 +14,7 @@ export interface ProductCardProps {
 export function ProductCard({ item, onSelect }: ProductCardProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const { product, price, stockQty } = item
+  const { product, price, stockQty, skus, baseUom } = item
 
   const disabled = price.kind === 'NO_PRICE'
   const numericStock = stockQty !== null ? Number(stockQty) : null
@@ -40,6 +41,22 @@ export function ProductCard({ item, onSelect }: ProductCardProps) {
           : 'border-line bg-surface text-ink hover:border-action hover:bg-surface-sunken active:scale-[0.99]',
       )}
     >
+      <div className="flex min-w-0 items-center justify-end">
+        <span className="flex min-w-0 items-center gap-1">
+          {skus.length > 1 ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
+              <Layers className="size-3" aria-hidden="true" />
+              {t('pos.sell.variantCount', { count: skus.length })}
+            </span>
+          ) : null}
+          {baseUom ? (
+            <span className="truncate rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
+              {baseUom.code}
+            </span>
+          ) : null}
+        </span>
+      </div>
+
       <div className="flex min-w-0 flex-col gap-1">
         <span className="line-clamp-2 text-body font-semibold text-ink">
           {product.name}

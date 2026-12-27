@@ -45,7 +45,7 @@ test.describe('F6 dual-tax PPN_PB1 cashier flow', () => {
 
     await expect(page.getByText(/PB1 10%/)).toBeVisible({ timeout: 10_000 })
     await expect(page.getByText(/PPN 11%/)).toBeVisible({ timeout: 10_000 })
-    await expect(page.getByText(/33\.100/)).toBeVisible({ timeout: 10_000 })
+    await expect(page.getByRole('definition').filter({ hasText: /33\.100/ })).toBeVisible({ timeout: 10_000 })
 
     await payAndFinish(page, [{ method: 'CASH', amount: 40_000 }])
 

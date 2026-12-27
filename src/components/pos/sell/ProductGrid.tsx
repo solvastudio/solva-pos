@@ -12,12 +12,13 @@ export interface ProductGridProps {
 
 const CARD_ROW_HEIGHT = 128
 const GRID_GAP = 12
+const CARD_MIN_WIDTH = 140
+const MAX_COLUMNS = 5
 
+/** As `repeat(auto-fill, minmax(140px, 1fr))`, capped at 5 columns (DESIGN CMP-22). */
 function computeColumns(width: number): number {
-  if (width >= 960) return 4
-  if (width >= 600) return 3
-  if (width >= 320) return 2
-  return 1
+  const fit = Math.floor((width + GRID_GAP) / (CARD_MIN_WIDTH + GRID_GAP))
+  return Math.min(MAX_COLUMNS, Math.max(1, fit))
 }
 
 function ProductGridImpl({ items, searchQuery, onSelectItem }: ProductGridProps) {

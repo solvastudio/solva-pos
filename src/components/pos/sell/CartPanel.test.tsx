@@ -143,11 +143,11 @@ describe('CartPanel (SCR-P04)', () => {
       />,
     )
 
-    expect(screen.getByText(/112[.,]476/)).toBeTruthy()
+    expect(screen.getAllByText(/112[.,]476/).length).toBeGreaterThan(0)
     expect(screen.getByText(/112[.,]500/)).toBeTruthy()
-    expect(
-      (screen.getByRole('button', { name: /Open a shift to pay/i }) as HTMLButtonElement).disabled,
-    ).toBe(true)
+    for (const pay of screen.getAllByRole('button', { name: /Open a shift to pay/i })) {
+      expect((pay as HTMLButtonElement).disabled).toBe(true)
+    }
 
     rerender(
       <CartPanel
@@ -170,11 +170,18 @@ describe('CartPanel (SCR-P04)', () => {
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: /Pay/i }))
+    await user.click(screen.getAllByRole('button', { name: /^Pay/i })[0]!)
     expect(onPay).toHaveBeenCalledOnce()
 
     const axeRes = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } })
     expect(axeRes.violations).toEqual([])
+
+    // Phone: the bar opens the cart as a sheet; tablet portrait: a button pulls the panel up.
+    await user.click(screen.getByRole('button', { name: /Expand cart/i }))
+    expect(screen.getByRole('button', { name: /Shrink cart/i }).getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /View cart/i }))
+    expect(screen.getByRole('dialog', { name: 'Cart' })).toBeTruthy()
   })
 
   it('scrolls the selected cart line row into view when selection changes', () => {

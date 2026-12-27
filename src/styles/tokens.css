@@ -180,6 +180,7 @@
   --spacing-topbar: 3.5rem;
   --spacing-bottomnav: 4rem;
   --spacing-cart: 25rem;
+  --spacing-cart-wide: 27.5rem;
 
   /* === Radius (DESIGN §2.4.1) === */
   --radius-xs: 0.25rem;

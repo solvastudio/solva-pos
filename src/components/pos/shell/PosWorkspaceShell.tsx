@@ -40,6 +40,8 @@ export interface PosWorkspaceShellProps {
   onLockScreen?: () => void
   onSwitchStaff?: () => void
   onOpenShortcuts?: () => void
+  /** Screen-level banner, full width under the top bar (DESIGN §4.0). */
+  notice?: ReactNode
   children: ReactNode
 }
 
@@ -65,6 +67,7 @@ export function PosWorkspaceShell({
   onLockScreen,
   onSwitchStaff,
   onOpenShortcuts,
+  notice,
   children,
 }: PosWorkspaceShellProps) {
   const { t } = useTranslation()
@@ -90,8 +93,8 @@ export function PosWorkspaceShell({
   return (
     <div className="flex min-h-screen flex-col bg-app md:h-dvh md:overflow-hidden">
       <ShiftClosedNotice tenantSlug={cleanSlug} />
-      <header className="sticky top-0 z-header flex h-topbar shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 sm:px-4">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      <header className="sticky top-0 z-header flex min-h-topbar shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface px-3 py-1 sm:h-topbar sm:flex-nowrap sm:px-4 sm:py-0">
+        <div className="flex min-w-0 flex-1 basis-full items-center gap-2.5 sm:basis-0">
           <TenantBadge variant="compact" name={tenantName} slug={cleanSlug} />
           <span className="truncate text-label font-semibold text-ink">
             {outletLabel ?? t('pos.shell.registerFallback')}
@@ -103,7 +106,7 @@ export function PosWorkspaceShell({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
           {staffName ? (
             <span className="hidden text-caption font-medium text-ink-soft lg:inline">
               {t('pos.shellNav.staffLabel', { name: staffName })}
@@ -136,7 +139,9 @@ export function PosWorkspaceShell({
             </Button>
           ) : null}
 
-          <LangToggle onLocaleChange={onLocaleChange} />
+          <span className="hidden sm:contents">
+            <LangToggle onLocaleChange={onLocaleChange} />
+          </span>
 
           {onLockScreen ? (
             <Button
@@ -165,11 +170,12 @@ export function PosWorkspaceShell({
       </header>
 
       <Banners banners={indicator.banners} />
+      {notice}
 
       <div className="flex min-h-0 flex-1">
         <nav
           aria-label={t('pos.shellNav.navLabel')}
-          className="hidden w-pos-rail shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-surface py-3 md:flex"
+          className="hidden w-rail shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-line bg-surface py-3 md:flex"
         >
           {navItems.map((item) => {
             const Icon = item.icon
@@ -209,7 +215,7 @@ export function PosWorkspaceShell({
               path={item.path}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex min-h-control-md min-w-16 flex-col items-center justify-center gap-0.5 rounded-card px-2 py-1 text-caption font-medium',
+                'flex min-h-control-md min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-card px-1 py-1 text-caption font-medium',
                 active ? 'text-action font-semibold' : 'text-ink-soft',
               )}
             >

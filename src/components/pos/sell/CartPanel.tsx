@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
-import { Percent, ShoppingCart, User } from '~/components/ui/icons'
+import { Dialog } from '~/components/ui/Dialog'
+import { ChevronDown, ChevronUp, Percent, ShoppingCart, User } from '~/components/ui/icons'
+import { cn } from '~/lib/cn'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { CartLine, CartMutationErrorCode, CartState } from '~/pos/domain/cart'
 import { dualTaxDisplayRows, formatTaxRate } from '~/pos/domain/tax-rows'
@@ -53,14 +56,26 @@ export function CartPanel({
   const { calc, cashTotal, roundingDelta, itemCount } = totals
   const canPay = shiftOpen && !configBlocked && cart.lines.length > 0
   const totalDiscount = calc.lineDiscountTotal + calc.billDiscountTotal
+  const [sheetOpen, setSheetOpen] = useState(false) // phone
+  // shortcut: a button pulls the tablet panel up, not a drag gesture; add the gesture if cashiers ask for it.
+  const [tall, setTall] = useState(false) // tablet portrait
 
-  return (
-    <aside
-      aria-label={t('pos.cart.title')}
-      className="flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface md:h-full md:w-80 lg:w-96 md:border-t-0 md:border-l"
-    >
+  const barSummary = (
+    <>
+      <ShoppingCart className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
+      <span className="shrink-0 text-label text-ink-soft tabular-nums">
+        {t('pos.cart.itemsCount', { count: itemCount })}
+      </span>
+      <span className="truncate font-mono text-h3 font-bold tabular-nums text-ink">
+        {formatMoney(calc.grandTotal, locale)}
+      </span>
+    </>
+  )
+
+  const content = (
+    <>
       <div className="flex shrink-0 flex-col gap-2 border-b border-line px-3.5 py-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="hidden items-center justify-between gap-2 lg:flex">
           <div className="flex min-w-0 items-center gap-2">
             <ShoppingCart className="size-4 shrink-0 text-ink-soft" aria-hidden="true" />
             <h2 className="truncate text-h3 font-semibold text-ink">{t('pos.cart.title')}</h2>
@@ -202,7 +217,7 @@ export function CartPanel({
           fullWidth
           disabled={!canPay}
           onClick={onPay}
-          className="mt-3 justify-between border border-transparent disabled:border-line"
+          className="mt-3 justify-between border border-transparent disabled:border-line md:max-lg:hidden"
         >
           <span>{shiftOpen ? t('pos.cart.payButton') : t('pos.cart.shiftClosedDisabled')}</span>
           {shiftOpen ? (
@@ -212,6 +227,54 @@ export function CartPanel({
           ) : null}
         </Button>
       </div>
+    </>
+  )
+
+  return (
+    <aside
+      aria-label={t('pos.cart.title')}
+      className={cn(
+        'sticky bottom-16 flex min-h-0 w-full min-w-0 shrink-0 flex-col border-t border-line bg-surface md:static',
+        tall ? 'md:h-17/20' : 'md:h-2/5',
+        'md:overflow-y-auto lg:h-full lg:w-cart lg:overflow-visible lg:border-t-0 lg:border-l xl:w-cart-wide',
+      )}
+    >
+      <div className="flex shrink-0 items-center gap-2 border-b border-line px-3.5 py-2 lg:hidden">
+        <button
+          type="button"
+          className="flex min-h-control-md min-w-0 flex-1 flex-wrap items-center gap-x-2 rounded-control text-left md:hidden"
+          onClick={() => setSheetOpen(true)}
+        >
+          {barSummary}
+          <span className="text-caption font-medium text-action">{t('pos.cart.viewCart')}</span>
+        </button>
+        <div className="hidden min-w-0 flex-1 items-center gap-2 md:flex">
+          {barSummary}
+          <Button type="button" variant="ghost" size="sm" aria-expanded={tall} onClick={() => setTall(!tall)}>
+            {tall ? (
+              <ChevronDown className="size-4" aria-hidden="true" />
+            ) : (
+              <ChevronUp className="size-4" aria-hidden="true" />
+            )}
+            {t(tall ? 'pos.cart.collapse' : 'pos.cart.expand')}
+          </Button>
+        </div>
+        <Button type="button" variant="primary" size="lg" disabled={!canPay} onClick={onPay} className="shrink-0">
+          {shiftOpen ? t('pos.cart.payButton') : t('pos.cart.shiftClosedDisabled')}
+        </Button>
+      </div>
+
+      <div className="hidden min-h-0 flex-1 flex-col md:flex">{content}</div>
+
+      <Dialog
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title={t('pos.cart.title')}
+        variant="sheet"
+        contentClassName="h-17/20 p-3"
+      >
+        <div className="flex h-full flex-col">{content}</div>
+      </Dialog>
     </aside>
   )
 }

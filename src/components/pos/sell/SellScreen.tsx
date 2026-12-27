@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CartPanel } from '~/components/pos/sell/CartPanel'
-import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/pos/domain/catalog-search'
+import { buildCatalogSearchIndex, categoriesWithItems, categoryScope, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
@@ -64,21 +64,23 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     onLoadFailed: () => setFeedbackError(t('pos.sell.catalogLoadFailed')),
   })
 
+  const tabCategories = useMemo(() => categoriesWithItems(categories, catalogItems), [categories, catalogItems])
   const searchIndex = useMemo(
     () => buildCatalogSearchIndex(catalogItems, barcodesBySkuId),
     [catalogItems, barcodesBySkuId],
   )
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
+    const scope = categoryScope(categories, selectedCategoryId)
     return searchIndex
       .filter((entry) => {
-        if (selectedCategoryId && entry.item.product.category_id !== selectedCategoryId) {
+        if (scope && !scope.has(entry.item.product.category_id ?? '')) {
           return false
         }
         return matchesCatalogQuery(entry, q)
       })
       .map((entry) => entry.item)
-  }, [searchIndex, searchQuery, selectedCategoryId])
+  }, [categories, searchIndex, searchQuery, selectedCategoryId])
 
   const { handleBarcodeScan, addItemForSku, handleSelectProduct, handleSearchSubmit } = useSellAdd({
     db,
@@ -138,25 +140,29 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
       onLockScreen={() => void shell.handleLockScreen()}
       onSwitchStaff={shell.handleSwitchStaff}
       onOpenShortcuts={() => dialogs.setShortcutsOpen(true)}
-    >
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
-        <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3 sm:p-4">
-          {!openShift ? <NoShiftBanner /> : null}
-          {stale ? <StaleShiftNotice /> : null}
-
-          {configBlocked ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-card border border-danger-line bg-danger-soft px-4 py-3 text-danger-ink"
-            >
-              <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-              <div className="flex flex-col gap-0.5">
-                <span className="text-label font-semibold">{t('pos.sell.taxMissingTitle')}</span>
-                <span className="text-caption">{t('pos.sell.taxMissingBody')}</span>
+      notice={
+        !openShift || stale || configBlocked ? (
+          <div className="flex shrink-0 flex-col gap-2 px-3 pt-3 sm:px-4">
+            {!openShift ? <NoShiftBanner /> : null}
+            {stale ? <StaleShiftNotice /> : null}
+            {configBlocked ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-card border border-danger-line bg-danger-soft px-4 py-3 text-danger-ink"
+              >
+                <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-label font-semibold">{t('pos.sell.taxMissingTitle')}</span>
+                  <span className="text-caption">{t('pos.sell.taxMissingBody')}</span>
+                </div>
               </div>
-            </div>
-          ) : null}
-
+            ) : null}
+          </div>
+        ) : null
+      }
+    >
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:overflow-hidden">
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3 sm:p-4">
           {feedbackError ? (
             <div
               role="alert"
@@ -183,7 +189,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           />
 
           <CategoryTabs
-            categories={categories}
+            categories={tabCategories}
             selectedCategoryId={selectedCategoryId}
             onSelect={setSelectedCategoryId}
           />
