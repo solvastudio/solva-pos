@@ -5,7 +5,8 @@
 | Nama produk | Solva POS |
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
 | Status dokumen | **Draft 1.21 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
-| Tanggal | 2026-12-26 |
+| Tanggal | 2026-12-27 |
+| Revisi 1.31 | **Target skala katalog 50.000 produk (keputusan user 2026-12-27)**: dicatat di BR-CAT-008; perancangannya ditunda sampai ada calon tenant besar. Batas yang diuji tetap ≤ 5.000. |
 | Revisi 1.30 | **Login username + PIN, shift milik satu kasir, dan persetujuan berbasis izin (keputusan user 2026-12-27, KEP-47)**: semua staf lewat undangan email (BR-IDN-001); login terminal = username + PIN 6 digit yang ditetapkan staf sendiri (BR-AUT-003/005); persetujuan tanpa PIN bila peran sendiri sudah berizin dan penyetuju boleh peminta sendiri (BR-AUT-006/007); izin baru `shift.correct_opening` dan peran `screen.unlock_override` diperbarui (BR-AUT-009); kunci layar dengan tombol "User lain" (BR-AUT-015); kepemilikan shift, penutup shift, pemberitahuan pemilik, ganti tanggal bisnis, koreksi modal awal, blind count, bantu hitung, dan cetak slip/rekap shift (BR-SHF-003, BR-SHF-011..018); FR-AUT-003/007/010, FR-SHF-008..011; EC-260..263 |
 | Revisi 1.29 | **Menu stok back-office dipecah (keputusan user 2026-12-26)**: grup sidebar **Stok** berisi Saldo stok, Pengadaan, Kontrol stok, dan Produksi; pemegang `supplier.manage` dapat membuka halaman Supplier (BR-AUT-016); tombol "Catat barang rusak" pada Saldo memakai dokumen Penyesuaian stok yang sudah ada. Rincian tampilan di DESIGN SCR-A06. |
 | Revisi 1.28 | **PIN staf tepat 6 digit (keputusan user 2026-12-25, KEP-46)**: semua staf memakai PIN 6 digit (BR-AUT-003); PIN lama dihapus lewat migrasi pra-rilis dan diisi ulang admin; layar login POS memverifikasi otomatis pada digit ke-6, dialog persetujuan supervisor tetap memakai tombol; dialog PIN admin meminta PIN diulang; parameter Argon2id dikalibrasi pada tablet Android kelas bawah dalam konfigurasi minimum OWASP (BR-AUT-004); risiko residual diperbarui (BR-AUT-014) |
@@ -1079,6 +1080,8 @@ Setiap baris master membawa: `version`, `deleted_at` (tombstone), `created_at`, 
 **BR-CAT-007 — Cara input barcode (`DISEPAKATI`).** (a) Scanner USB/Bluetooth berperilaku **keyboard** (deret karakter cepat diakhiri Enter; deteksi antar-karakter < 50 ms, parameter `DIUSULKAN`); (b) **kamera** memakai `BarcodeDetector` dengan polyfill WASM bila tidak tersedia.
 
 **BR-CAT-008 — Skala katalog (`DISEPAKATI`).** ≤ 5.000 produk dimuat di device; pencarian nama/kode dan barcode dilakukan lokal (NFR-PERF-003).
+
+*Target berikutnya (`DISEPAKATI`, keputusan user 2026-12-27):* toko dengan **hingga 50.000 produk** harus tetap lancar di perangkat campuran (patokan: Android kelas bawah), dengan anggapan tiap outlet menjual hampir seluruh katalog. Perancangannya **ditunda** sampai ada calon tenant besar; sampai saat itu angka di atas dan NFR-PERF tetap berlaku.
 
 #### 7.2.2 UOM & Konversi
 

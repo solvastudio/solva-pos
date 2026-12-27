@@ -2408,7 +2408,7 @@ Melengkapi PRD Bab 14 (RSK-01…13; tidak diulang). Prefiks `RSK-A` = risiko tek
 | OQ-A13 | Peramban resmi di perangkat Android | **TERJAWAB 2026-11-18: Chrome saja** (Edge di Windows) | — | §2.3, §7.2 |
 | OQ-A14 | Kebijakan rollback bundle `/pos` | **TERJAWAB 2026-11-18: roll-forward saja** | — | §3.2 |
 | OQ-A15 | Satu paket vs npm workspaces | **TERJAWAB 2026-11-18: satu paket** (user menanyakan alasan paket terpisah; dijelaskan bahwa itu hanya opsi bila kode dipakai proyek lain, sehingga tidak diperlukan) | — | §8.3 |
-| OQ-A16 | Katalog tenant jauh > 5.000 SKU | **TERJAWAB 2026-11-18:** default tetap unduh seluruh katalog (PRD OQ-27c); **hanya sebagai cadangan** untuk katalog sangat besar beralih ke "hanya item tersedia di outlet" (diputuskan per tenant setelah pengukuran F2) | — | §4.3.2 |
+| OQ-A16 | Katalog tenant jauh > 5.000 SKU | **TERJAWAB 2026-11-18:** default tetap unduh seluruh katalog (PRD OQ-27c); **hanya sebagai cadangan** untuk katalog sangat besar beralih ke "hanya item tersedia di outlet" (diputuskan per tenant setelah pengukuran F2). **2026-12-27:** target 50.000 produk dengan tiap outlet menjual hampir semuanya (PRD BR-CAT-008), sehingga cadangan itu tidak cukup; cara memuat dan mencari katalog perlu dirancang ulang saat ada calon tenant besar | — | §4.3.2 |
 | OQ-A17 | Kesiapan multi-instance server | **TERJAWAB 2026-11-18: tidak, satu instance** (jalur `LISTEN/NOTIFY` dicatat) | — | §4.6, §9.5 |
 | OQ-A18 | Versi Node.js | **TERJAWAB 2026-11-18: Node 22 LTS (≥ 22.12)** | — | §2.4 |
 | OQ-A19 | Jendela dukungan kontrak lama (N−1) | **TERJAWAB 2026-11-18: 30 hari**; pembaruan keras **hanya saat shift tertutup** (tanpa keranjang aktif, antrean kosong) | — | §3.2, §9.6.4 |

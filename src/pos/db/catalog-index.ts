@@ -10,6 +10,12 @@ interface CachedCatalogIndex {
 
 const catalogIndexCache = new Map<string, CachedCatalogIndex>()
 const indexListeners = new Set<(event: { tenantId: string; outletId: string; cursor: number }) => void>()
+let generation = 0
+
+/** Grows with every rebuild, so data cached from the catalog can tell that it is out of date. */
+export function catalogIndexGeneration(): number {
+  return generation
+}
 
 function cacheKey(tenantId: string, outletId: string): string {
   return `${tenantId}:${outletId}`
@@ -128,6 +134,7 @@ export async function rebuildCatalogAvailabilityIndex(
     builtAtMs: now,
     availableBySkuId,
   })
+  generation += 1
   for (const listener of indexListeners) {
     listener({ tenantId: db.tenantId, outletId: resolvedOutlet, cursor })
   }

@@ -8,6 +8,8 @@ type CatalogIndexEvent = { tenantId: string; outletId: string; cursor: number }
 
 const mocks = vi.hoisted(() => ({
   listAllVisibleProducts: vi.fn(),
+  cursor: 0,
+  stock: new Map<string, string>(),
   emit: null as ((event: CatalogIndexEvent) => void) | null,
 }))
 
@@ -23,8 +25,10 @@ vi.mock('~/pos/data/master.repo', () => ({
   listCategories: async () => [],
   listUoms: async () => [{ id: 'u1', code: 'pcs' }],
 }))
-vi.mock('~/pos/data/stock.repo', () => ({ getEstimatesBulk: async () => new Map() }))
+vi.mock('~/pos/data/stock.repo', () => ({ getEstimatesBulk: async () => mocks.stock }))
+vi.mock('~/pos/data/meta.repo', () => ({ getMeta: async () => mocks.cursor }))
 vi.mock('~/pos/db/catalog-index', () => ({
+  catalogIndexGeneration: () => 0,
   subscribeCatalogIndex: (cb: (event: CatalogIndexEvent) => void) => {
     mocks.emit = cb
     return () => {
@@ -69,5 +73,27 @@ describe('useSellCatalog', () => {
       expect(result.current.catalog.catalogItems.map((i) => i.product.id)).toEqual(['p2'])
     })
     expect(mocks.listAllVisibleProducts).toHaveBeenCalledTimes(2)
+  })
+
+  it('reuses the catalog on the next visit with fresh stock, and reloads after the cursor moved', async () => {
+    mocks.listAllVisibleProducts.mockReset().mockResolvedValue([entry('p1')])
+    mocks.cursor = 7
+    mocks.stock = new Map([['s1', '10']])
+    const db = { tenantId: 't2' } as unknown as SolvaDb
+    const stockOf = (r: { current: ReturnType<typeof useSellCatalog> }) => r.current.catalog.catalogItems[0]?.stockQty
+
+    const first = renderHook(() => useSellCatalog(db, 'o1'))
+    await vi.waitFor(() => expect(stockOf(first.result)).toBe('10'))
+    first.unmount()
+
+    mocks.stock = new Map([['s1', '8']])
+    const second = renderHook(() => useSellCatalog(db, 'o1'))
+    await vi.waitFor(() => expect(stockOf(second.result)).toBe('8'))
+    expect(mocks.listAllVisibleProducts).toHaveBeenCalledTimes(1)
+    second.unmount()
+
+    mocks.cursor = 9
+    renderHook(() => useSellCatalog(db, 'o1'))
+    await vi.waitFor(() => expect(mocks.listAllVisibleProducts).toHaveBeenCalledTimes(2))
   })
 })
