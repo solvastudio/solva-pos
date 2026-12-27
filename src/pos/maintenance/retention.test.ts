@@ -18,6 +18,53 @@ afterEach(async () => {
 })
 
 describe('retention & storage pressure', () => {
+  it('prunes old closed bills and sent commands, but keeps what is still open or unsent', async () => {
+    openedDb = await openTenantDb(TENANT_ID)
+    const db = openedDb
+    const nowMs = Date.parse('2026-11-20T10:00:00.000Z')
+    const old = '2026-06-01'
+    const bill = (id: string, status: string, parent: string | null = null, businessDate = old) =>
+      ({ id, status, parent_bill_id: parent, business_date: businessDate, sync_status: 'PENDING' }) as never
+    const command = (id: string, type: string, status: string, at: string) =>
+      ({ id, type, status, device_seq: id.length, created_at_device: at, acked_at: at, payload: null }) as never
+
+    await db.bill.bulkAdd([
+      bill('paid-old', 'PAID'),
+      bill('paid-recent', 'PAID', null, '2026-11-19'),
+      bill('open-old', 'OPEN'),
+      bill('split-parent', 'SPLIT'),
+      bill('split-child', 'OPEN', 'split-parent'),
+    ])
+    await db.bill_item.add({ id: 'item-1', bill_id: 'paid-old' } as never)
+    await db.bill_item_modifier.add({ id: 'mod-1', bill_item_id: 'item-1' } as never)
+    await db.bill_event.add({ id: 'event-1', bill_id: 'paid-old', bill_seq: 1 } as never)
+    await db.outbox_command.bulkAdd([
+      command('sent-old', 'FinalizeSale', 'ACKED', '2026-06-01T00:00:00.000Z'),
+      command('sent-recent', 'FinalizeSale', 'ACKED', '2026-11-19T00:00:00.000Z'),
+      command('waiting', 'AppendBillEvents', 'PENDING', '2026-11-19T00:00:00.000Z'),
+    ])
+
+    // While a bill command is waiting no bill is removed.
+    const held = await runRetentionPass(db, { trustedNowMs: nowMs })
+    expect(held.billsDeleted).toBe(0)
+    expect(held.outboxRowsDeleted).toBe(1)
+    expect((await db.outbox_command.toCollection().primaryKeys()).sort()).toEqual(['sent-recent', 'waiting'])
+
+    await db.outbox_command.update('waiting', { status: 'ACKED' })
+    const pruned = await runRetentionPass(db, { trustedNowMs: nowMs })
+
+    expect(pruned.billsDeleted).toBe(1)
+    expect((await db.bill.toCollection().primaryKeys()).sort()).toEqual([
+      'open-old',
+      'paid-recent',
+      'split-child',
+      'split-parent',
+    ])
+    expect(await db.bill_item.count()).toBe(0)
+    expect(await db.bill_item_modifier.count()).toBe(0)
+    expect(await db.bill_event.count()).toBe(0)
+  })
+
   it('prunes SYNCED >3 month records with child rows while never deleting PENDING/NEEDS_ATTENTION or recent rows', async () => {
     openedDb = await openTenantDb(TENANT_ID)
     const db = openedDb

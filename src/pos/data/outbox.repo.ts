@@ -123,12 +123,13 @@ export async function listSendable(
       }
     }
     if (parentIds.size > 0) {
-      const parentRows = await db.outbox_command.bulkGet([...parentIds])
-      for (const p of parentRows) {
-        if (p && p.status === 'ACKED') {
-          ackedParents.add(p.id)
-        }
-      }
+      const ids = [...parentIds]
+      const parentRows = await db.outbox_command.bulkGet(ids)
+      ids.forEach((id, i) => {
+        // A missing parent was ACKED long ago and pruned: retention removes nothing else.
+        const parent = parentRows[i]
+        if (!parent || parent.status === 'ACKED') ackedParents.add(id)
+      })
     }
 
     for (const row of chunk) {
@@ -344,13 +345,26 @@ export async function releaseEligibleSchemaHolds(
   return eligible.length
 }
 
+function commandsWithStatus(db: SolvaDb, status: OutboxCommandRow['status']) {
+  return db.outbox_command.where('[status+device_seq]').between([status, Dexie.minKey], [status, Dexie.maxKey])
+}
+
+/** Commands the server has not taken yet: waiting, being sent, or needing a decision. */
+export async function listUnfinishedCommands(db: SolvaDb): Promise<OutboxCommandRow[]> {
+  const byStatus = await Promise.all(
+    (['PENDING', 'SENDING', 'NEEDS_ATTENTION'] as const).map((status) => commandsWithStatus(db, status).toArray()),
+  )
+  return byStatus.flat()
+}
+
 export async function getOutboxQueueSummary(db: SolvaDb): Promise<{
   pending: number
   oldestAt: string | null
   attention: number
   attentionIds: string[]
 }> {
-  const all = await db.outbox_command.toArray()
+  // Read by status: finished rows stay for months and this runs on every queue change.
+  const all = await listUnfinishedCommands(db)
   let pending = 0
   let oldestAt: string | null = null
   const attentionIds: string[] = []
@@ -381,10 +395,7 @@ export async function getOutboxQueueSummary(db: SolvaDb): Promise<{
  * or `null` when no command is waiting on a retry timer.
  */
 export async function getEarliestDeferredRetryAt(db: SolvaDb): Promise<string | null> {
-  const pending = await db.outbox_command
-    .where('[status+device_seq]')
-    .between(['PENDING', Dexie.minKey], ['PENDING', Dexie.maxKey])
-    .toArray()
+  const pending = await commandsWithStatus(db, 'PENDING').toArray()
 
   let earliest: string | null = null
   for (const row of pending) {

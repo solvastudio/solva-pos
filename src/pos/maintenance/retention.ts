@@ -27,6 +27,8 @@ export function computeRetentionCutoffDate(nowMs: number): string {
  * - Deletes `sale`/`credit_note`/`cash_movement`/`shift` ONLY when `sync_status` is synced
  *   and `business_date < cutoffDate` (children deleted in same atomic rw transaction).
  * - NEVER deletes `PENDING`, `SENDING`, `NEEDS_ATTENTION`, or `OPEN` shift records.
+ * - Deletes closed `bill` rows of the same age (with items, modifiers, events) while no bill command
+ *   is waiting, and `ACKED` outbox rows of the same age.
  * - Strips payload from `ACKED` outbox rows older than 7 days (or 1 day under >85% storage pressure).
  * - Cleans `DONE` print jobs (>7d), stale `pull_stage`, `USED` `cart_draft`, and `device_log` excess.
  */

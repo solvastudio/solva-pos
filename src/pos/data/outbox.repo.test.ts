@@ -19,6 +19,20 @@ afterEach(async () => {
 })
 
 describe('pos/data/outbox.repo', () => {
+  it('sends a command whose ACKED parent has already been pruned', async () => {
+    const db = await openTenantDb(T1)
+    const child = await enqueueCommandStandalone(db, {
+      type: 'AppendAudit',
+      payload: {},
+      schemaVersion: 1,
+      registerId: REG,
+      dependsOn: ['0192f1c2-0000-7000-8000-0000000000ff'],
+      createdAtDevice: '2026-11-20T01:00:00.000Z',
+    })
+
+    expect((await listSendable(db)).map((r) => r.id)).toEqual([child.id])
+  })
+
   it('enqueues atomically with monotonic device_seq, respects depends_on, byte/count caps, and resets stale SENDING', async () => {
     const db = await openTenantDb(T1)
 

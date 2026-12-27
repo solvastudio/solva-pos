@@ -4,6 +4,7 @@ import type { BillRecord } from '../db/types'
 import { closeTenantDb, openTenantDb } from '../db/solva-db'
 import { tenantDbName } from '../locks/names'
 import { applyMasterRows } from './master.repo'
+import { enqueueCommand } from './outbox.repo'
 import { getBusinessType, hasLocalFnbWork, isFnbEnabled } from './business-type.repo'
 
 const TENANT = '0192a000-0000-7000-8000-00000000c101'
@@ -85,14 +86,24 @@ describe('pos/data/business-type.repo', () => {
     expect(await isFnbEnabled(db)).toBe(false)
   })
 
-  it('keeps F&B reachable on a RETAIL tenant while a closed bill is not yet synced', async () => {
+  it('keeps F&B reachable on a RETAIL tenant until the server has taken the bill events', async () => {
     const db = await openTenantDb(TENANT)
     await pullTenant(db, 'RETAIL')
+    // A locally closed bill keeps `sync_status` PENDING: only the outbox says what is still unsent.
     await db.bill.put(bill('b1', 'PAID', 'PENDING'))
+    const command = await db.transaction('rw', db.outbox_command, db.local_counter, (tx) =>
+      enqueueCommand(tx, {
+        type: 'AppendBillEvents',
+        payload: {},
+        schemaVersion: 1,
+        registerId: 'r1',
+        createdAtDevice: '2026-11-25T01:00:00.000Z',
+      }),
+    )
 
     expect(await isFnbEnabled(db)).toBe(true)
 
-    await db.bill.put(bill('b1', 'PAID', 'SYNCED'))
+    await db.outbox_command.update(command.id, { status: 'ACKED' })
     expect(await isFnbEnabled(db)).toBe(false)
   })
 })

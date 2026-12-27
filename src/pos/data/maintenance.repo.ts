@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { MAX_DEVICE_LOG_ROWS } from './device-log.repo'
 import { getMeta, setMeta } from './meta.repo'
+import { listUnfinishedCommands } from './outbox.repo'
 import { isFullResyncStageResumable } from './pull-stage.repo'
 import type { SolvaDb } from '../db/solva-db'
 import type { OutboxCommandRow } from '../db/types'
@@ -14,6 +15,8 @@ export interface RetentionChunkSummary {
   readonly creditNotesDeleted: number
   readonly cashMovementsDeleted: number
   readonly shiftsDeleted: number
+  readonly billsDeleted: number
+  readonly outboxRowsDeleted: number
   readonly outboxPayloadsStripped: number
   readonly printJobsDeleted: number
   readonly deviceLogsTrimmed: number
@@ -42,6 +45,8 @@ export async function executeRetentionChunk(
   let creditNotesDeleted = 0
   let cashMovementsDeleted = 0
   let shiftsDeleted = 0
+  let billsDeleted = 0
+  let outboxRowsDeleted = 0
   let outboxPayloadsStripped = 0
   let printJobsDeleted = 0
   let deviceLogsTrimmed = 0
@@ -112,6 +117,44 @@ export async function executeRetentionChunk(
   if (eligibleShifts.length > 0) {
     await db.shift.bulkDelete(eligibleShifts)
     shiftsDeleted = eligibleShifts.length
+  }
+
+  // A bill has no ACK of its own (a split or merge travels in another bill's command), so bills are
+  // only pruned while no bill command is waiting.
+  if (!(await listUnfinishedCommands(db)).some((cmd) => cmd.type === 'AppendBillEvents')) {
+    // An open child of an equal split still shows the items of its parent.
+    const openBills = await db.bill.where('status').equals('OPEN').toArray()
+    const parentsInUse = new Set(openBills.map((bill) => bill.parent_bill_id))
+    const billIds = await db.bill
+      .filter((bill) => bill.status !== 'OPEN' && bill.business_date < cutoffDate && !parentsInUse.has(bill.id))
+      .limit(chunkSize)
+      .primaryKeys()
+
+    if (billIds.length > 0) {
+      await db.transaction('rw', [db.bill, db.bill_item, db.bill_item_modifier, db.bill_event], async () => {
+        const itemIds = await db.bill_item.where('bill_id').anyOf(billIds).primaryKeys()
+        if (itemIds.length > 0) {
+          await db.bill_item_modifier.where('bill_item_id').anyOf(itemIds).delete()
+        }
+        await db.bill_item.where('bill_id').anyOf(billIds).delete()
+        await db.bill_event.where('bill_id').anyOf(billIds).delete()
+        await db.bill.bulkDelete(billIds)
+      })
+      billsDeleted = billIds.length
+    }
+  }
+
+  // The summary of a sent command lives as long as its document.
+  const oldOutboxIds = await db.outbox_command
+    .where('[status+device_seq]')
+    .between(['ACKED', Dexie.minKey], ['ACKED', Dexie.maxKey])
+    .filter((row) => (row.acked_at ?? row.created_at_device) < cutoffDate)
+    .limit(chunkSize)
+    .primaryKeys()
+
+  if (oldOutboxIds.length > 0) {
+    await db.outbox_command.bulkDelete(oldOutboxIds)
+    outboxRowsDeleted = oldOutboxIds.length
   }
 
   const ackedOutbox = await db.outbox_command
@@ -192,6 +235,8 @@ export async function executeRetentionChunk(
     creditNotesDeleted,
     cashMovementsDeleted,
     shiftsDeleted,
+    billsDeleted,
+    outboxRowsDeleted,
     outboxPayloadsStripped,
     printJobsDeleted,
     deviceLogsTrimmed,
