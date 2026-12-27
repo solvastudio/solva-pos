@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import { useLang } from '~/hooks/use-lang'
 import { Button } from '~/components/ui/Button'
-import { Check, CircleAlert } from '~/components/ui/icons'
-import { formatMoney, toMoney } from '~/lib/kernel'
+import { EmptyState } from '~/components/ui/EmptyState'
+import { Check, CircleAlert, Inbox } from '~/components/ui/icons'
 import type { BillSnapshotRecord } from '~/pos/db/types'
-import { sumActiveLineGross } from '~/pos/domain/bill-totals'
+import { estimateBillGross } from '~/pos/domain/bill-totals'
+import { BillList, BillRow } from './BillRow'
 import { formatTimeHhMm } from './TableCard'
 
 export interface IncomingBillsListProps {
@@ -29,13 +29,12 @@ export function IncomingBillsList({
   onView,
 }: IncomingBillsListProps) {
   const { t } = useTranslation()
-  const { locale } = useLang()
 
   return (
     <section aria-label={t('pos.bill.incomingHeading')} className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
         <h2 className="text-h3 font-semibold text-ink">{t('pos.bill.incomingHeading')}</h2>
-        <span className="rounded-pill bg-violet-soft px-2.5 py-0.5 text-caption font-semibold text-violet-ink tabular-nums">
+        <span className="rounded-full bg-violet-soft px-2.5 py-0.5 text-caption font-semibold text-violet-ink tabular-nums">
           {bills.length}
         </span>
       </div>
@@ -51,63 +50,44 @@ export function IncomingBillsList({
       ) : null}
 
       {bills.length === 0 ? (
-        <p className="rounded-card border border-dashed border-line bg-surface-sunken p-4 text-body-sm text-ink-soft">
-          {t('pos.bill.noIncoming')}
-        </p>
+        <EmptyState
+          icon={<Inbox />}
+          title={t('pos.bill.noIncomingTitle')}
+          description={t('pos.bill.noIncomingHint')}
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {bills.map((b) => {
-            const estGross = sumActiveLineGross(b.items)
-            const tableCode = tableCodeById.get(b.table_id) ?? b.table_id
-            const acceptedAllowed = canAcceptFn(b)
-            return (
-              <div
-                key={b.bill_id}
-                className="flex items-center justify-between gap-3 rounded-card border-2 border-violet-line bg-violet-soft p-3"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-label font-bold text-ink">{b.bill_ref}</span>
-                    <span className="rounded bg-surface px-1.5 py-0.5 text-caption font-medium text-ink">
-                      {tableCode}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 text-caption text-ink-soft">
-                    <span className="font-mono font-semibold text-ink tabular-nums">
-                      {formatMoney(toMoney(estGross), locale)}
-                    </span>
-                    {b.customer_name ? <span>· {b.customer_name}</span> : null}
-                    {b.last_event_at ? (
-                      <span>· {t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at, timeZone) })}</span>
-                    ) : null}
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => onView(b.bill_id)}
-                  >
-                    {t('pos.bill.openBillAction')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="md"
-                    disabled={!acceptedAllowed}
-                    loading={acceptingBillId === b.bill_id}
-                    leadingIcon={<Check className="size-4" aria-hidden="true" />}
-                    onClick={() => onAccept(b.bill_id)}
-                  >
-                    {t('pos.bill.acceptButton')}
-                  </Button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
+        <BillList>
+          {bills.map((b) => (
+            <BillRow
+              key={b.bill_id}
+              billRef={b.bill_ref}
+              tableCode={tableCodeById.get(b.table_id) ?? b.table_id}
+              caption={[
+                b.customer_name,
+                b.last_event_at
+                  ? t('pos.table.updatedAt', { time: formatTimeHhMm(b.last_event_at, timeZone) })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              total={estimateBillGross(b, b.items)}
+              onOpen={() => onView(b.bill_id)}
+              action={
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  disabled={!canAcceptFn(b)}
+                  loading={acceptingBillId === b.bill_id}
+                  leadingIcon={<Check className="size-4" aria-hidden="true" />}
+                  onClick={() => onAccept(b.bill_id)}
+                >
+                  {t('pos.bill.acceptButton')}
+                </Button>
+              }
+            />
+          ))}
+        </BillList>
       )}
     </section>
   )

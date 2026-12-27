@@ -44,13 +44,13 @@ export function ProductCard({ item, onSelect }: ProductCardProps) {
       <div className="flex min-w-0 items-center justify-end">
         <span className="flex min-w-0 items-center gap-1">
           {skus.length > 1 ? (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-sm bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
               <Layers className="size-3" aria-hidden="true" />
               {t('pos.sell.variantCount', { count: skus.length })}
             </span>
           ) : null}
           {baseUom ? (
-            <span className="truncate rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
+            <span className="truncate rounded-sm bg-surface-sunken px-2 py-0.5 text-caption font-medium text-ink-soft">
               {baseUom.code}
             </span>
           ) : null}
@@ -78,7 +78,7 @@ export function ProductCard({ item, onSelect }: ProductCardProps) {
             // Estimate ≤ 0: non-blocking chip (the button stays usable; FR-POS-011).
             <StockChip estimate={stockQty as Qty} className="shrink-0" />
           ) : (
-            <span className="shrink-0 rounded-pill bg-surface-sunken px-2 py-0.5 text-caption font-medium tabular-nums text-ink-soft">
+            <span className="shrink-0 rounded-sm bg-surface-sunken px-2 py-0.5 text-caption font-medium tabular-nums text-ink-soft">
               {t('pos.sell.stockBadge', { qty: formatQtyText(stockQty, locale) })}
             </span>
           )

@@ -72,7 +72,7 @@ export function SaleDone({
             <Check className="size-6" aria-hidden="true" />
           </div>
           <h1 className="text-h1 font-semibold text-ink">{t('pos.done.title')}</h1>
-          <div className="rounded-pill border border-line bg-surface-sunken px-3 py-1 font-mono text-label font-semibold text-ink">
+          <div className="rounded-md border border-line bg-surface-sunken px-3 py-1 font-mono text-label font-semibold text-ink">
             {sale.invoice_no}
           </div>
         </div>

@@ -86,6 +86,13 @@ export async function getLocalBillsWithItems(
   return out
 }
 
+export function observeLocalBillsWithItems(
+  db: SolvaDb,
+  billIds: readonly string[],
+): Observable<Map<string, LocalBillWithItems>> {
+  return liveQuery(() => getLocalBillsWithItems(db, billIds))
+}
+
 export function observeLocalBillWithItems(
   db: SolvaDb,
   billId: string,

@@ -75,7 +75,7 @@ export function TableCard({ table, derived, summaryTotal, timeZone, onSelect }: 
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {derived.billCount >= 2 ? (
-            <span className="rounded-pill bg-ink px-2 py-0.5 text-caption font-semibold text-surface tabular-nums">
+            <span className="rounded-full bg-ink px-2 py-0.5 text-caption font-semibold text-surface tabular-nums">
               {t('pos.table.billCountBadge', { count: derived.billCount })}
             </span>
           ) : null}
@@ -103,7 +103,7 @@ export function TableCard({ table, derived, summaryTotal, timeZone, onSelect }: 
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <span
             className={cn(
-              'inline-flex items-center gap-1 rounded-pill px-2 py-0.5 text-caption font-semibold',
+              'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-caption font-semibold',
               statusMeta.badgeClass,
             )}
           >

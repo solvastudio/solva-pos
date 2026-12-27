@@ -51,6 +51,7 @@ export type ChipStatus =
   | 'lease_other'
   | 'handover_pending'
   | 'handover_incoming'
+  | 'table_awaiting_payment'
   | 'screen_locked'
   | 'item_unavailable'
   | 'open_price'
@@ -122,6 +123,7 @@ const STATUS_META: Record<ChipStatus, StatusMeta> = {
   lease_other: { family: 'violet', icon: Lock },
   handover_pending: { family: 'violet', icon: Send },
   handover_incoming: { family: 'info', icon: Inbox },
+  table_awaiting_payment: { family: 'warning', icon: ReceiptText },
   screen_locked: { family: 'neutral', icon: LockKeyhole },
   item_unavailable: { family: 'neutral', icon: EyeOff },
   open_price: { family: 'info', icon: PencilLine },

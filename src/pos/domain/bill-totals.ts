@@ -1,5 +1,6 @@
 import {
   addMoney,
+  allocateEqual,
   parseQty,
   roundCashDue,
   toMoney,
@@ -199,4 +200,18 @@ export function sumActiveLineGross(
     total = addMoney(total, calcLineGross(toMoney(it.unit_price), parseQty(it.qty)))
   }
   return total
+}
+
+/**
+ * Gross estimate for a bill list row. An equal-split share has no items of its own, so pass the
+ * parent's items; `null` when the items are not on this device.
+ */
+export function estimateBillGross(
+  bill: Pick<BillSnapshotRecord, 'split_mode' | 'share_index' | 'share_count'>,
+  items: Parameters<typeof sumActiveLineGross>[0] | undefined,
+): Money | null {
+  if (!items) return null
+  if (bill.split_mode !== 'EQUAL') return sumActiveLineGross(items)
+  if (items.length === 0 || !bill.share_index || !bill.share_count) return null
+  return allocateEqual(sumActiveLineGross(items), bill.share_count)[bill.share_index - 1] ?? null
 }

@@ -12,6 +12,7 @@ export {
   CalendarDays,
   Check,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Circle,
   CircleAlert,

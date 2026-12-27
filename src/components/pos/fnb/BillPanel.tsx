@@ -155,12 +155,12 @@ export function BillPanel({
               </span>
             </div>
             {isAwaitingPayment ? (
-              <span className="mt-1 inline-block rounded-pill bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning-ink">
+              <span className="mt-1 inline-block rounded-md bg-warning-soft px-2 py-0.5 text-caption font-semibold text-warning-ink">
                 {t('pos.bill.statusAwaitingPaymentBadge')}
               </span>
             ) : null}
             {shareBadge ? (
-              <span className="mt-1 ml-1 inline-block rounded-pill bg-info-soft px-2 py-0.5 text-caption font-semibold text-info-ink">
+              <span className="mt-1 ml-1 inline-block rounded-md bg-info-soft px-2 py-0.5 text-caption font-semibold text-info-ink">
                 {shareBadge}
               </span>
             ) : null}

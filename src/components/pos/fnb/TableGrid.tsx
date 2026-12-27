@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '~/components/ui/EmptyState'
 import { Input } from '~/components/ui/Input'
+import { Tabs } from '~/components/ui/Tabs'
 import { LayoutGrid, Search } from '~/components/ui/icons'
 import { cn } from '~/lib/cn'
 import type { FnbTableRecord } from '~/pos/db/types'
@@ -98,39 +99,15 @@ export function TableGrid({
       </div>
 
       {areas.length > 0 ? (
-        <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={t('pos.table.title')}>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selectedArea === null}
-            onClick={() => onAreaChange(null)}
-            className={cn(
-              'min-h-11 shrink-0 rounded-pill px-3.5 text-label font-medium transition-colors',
-              selectedArea === null
-                ? 'bg-action text-on-action'
-                : 'bg-surface-sunken text-ink-soft hover:text-ink',
-            )}
-          >
-            {t('pos.table.allAreas')}
-          </button>
-          {areas.map((area) => (
-            <button
-              key={area}
-              type="button"
-              role="tab"
-              aria-selected={selectedArea === area}
-              onClick={() => onAreaChange(area)}
-              className={cn(
-                'min-h-11 shrink-0 rounded-pill px-3.5 text-label font-medium transition-colors',
-                selectedArea === area
-                  ? 'bg-action text-on-action'
-                  : 'bg-surface-sunken text-ink-soft hover:text-ink',
-              )}
-            >
-              {area}
-            </button>
-          ))}
-        </div>
+        <Tabs
+          ariaLabel={t('pos.table.title')}
+          value={selectedArea ?? ''}
+          onValueChange={(value) => onAreaChange(value || null)}
+          items={[
+            { value: '', label: t('pos.table.allAreas') },
+            ...areas.map((area) => ({ value: area, label: area })),
+          ]}
+        />
       ) : null}
 
       {filtered.length === 0 ? (

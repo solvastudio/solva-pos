@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeBillTotals, computeEqualShareTotals, sumActiveLineGross } from './bill-totals'
+import { computeBillTotals, computeEqualShareTotals, estimateBillGross, sumActiveLineGross } from './bill-totals'
 
 describe('pos/domain/bill-totals', () => {
   const sampleItems = [
@@ -251,5 +251,19 @@ describe('pos/domain/computeEqualShareTotals', () => {
     expect(view.calc.serviceCharge).toBe(1000)
     expect(view.calc.taxAmount).toBe(3200)
     expect(view.calc.grandTotal).toBe(39200)
+  })
+})
+
+describe('estimateBillGross', () => {
+  const items = [{ qty: '1', unit_price: 10_000, status: 'ACTIVE' as const }]
+  const share = (share_index: number) => ({ split_mode: 'EQUAL' as const, share_index, share_count: 3 })
+
+  it('splits the parent gross over equal shares without losing a rupiah', () => {
+    expect([1, 2, 3].map((i) => estimateBillGross(share(i), items))).toEqual([3334, 3333, 3333])
+  })
+
+  it('is unknown when the items are not on this device', () => {
+    expect(estimateBillGross(share(1), [])).toBeNull()
+    expect(estimateBillGross({ split_mode: null, share_index: null, share_count: null }, undefined)).toBeNull()
   })
 })
