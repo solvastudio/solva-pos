@@ -1,34 +1,15 @@
 import { Client } from 'pg'
 
-function buildDefaultAdminDbUrl(): string {
-  const base = process.env.TEST_ADMIN_URL ?? 'postgres://postgres:postgres@localhost:5432/postgres'
-  const parsed = new URL(base)
-  parsed.pathname = '/solva_test'
-  return parsed.toString()
-}
-
-export async function ownerClient(): Promise<Client> {
-  const url =
-    process.env.TEST_OWNER_URL ?? 'postgres://solva_owner:solva_owner_dev@localhost:5432/solva_test'
-  const client = new Client({ connectionString: url })
+/** `worker-db.ts` sets these URLs to the database of the running worker. */
+async function connect(envName: 'TEST_OWNER_URL' | 'TEST_APP_URL' | 'TEST_ADMIN_DB_URL'): Promise<Client> {
+  const client = new Client({ connectionString: process.env[envName] })
   await client.connect()
   return client
 }
 
-export async function appClient(): Promise<Client> {
-  const url =
-    process.env.TEST_APP_URL ?? 'postgres://solva_app_login:solva_app_dev@localhost:5432/solva_test'
-  const client = new Client({ connectionString: url })
-  await client.connect()
-  return client
-}
-
-export async function adminClient(): Promise<Client> {
-  const url = process.env.TEST_ADMIN_DB_URL ?? buildDefaultAdminDbUrl()
-  const client = new Client({ connectionString: url })
-  await client.connect()
-  return client
-}
+export const ownerClient = () => connect('TEST_OWNER_URL')
+export const appClient = () => connect('TEST_APP_URL')
+export const adminClient = () => connect('TEST_ADMIN_DB_URL')
 
 export async function withClient<T>(
   factory: () => Promise<Client>,

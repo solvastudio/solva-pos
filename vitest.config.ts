@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+import { DB_WORKERS } from './tests/integration/db-workers'
 
 const rootAlias = {
   '~': fileURLToPath(new URL('./src', import.meta.url)),
@@ -36,13 +37,12 @@ export default defineConfig({
             'tests/property/**/*.prop.test.ts',
           ],
           globalSetup: ['./tests/integration/global-setup.ts'],
-          setupFiles: ['fake-indexeddb/auto'],
+          setupFiles: ['./tests/integration/worker-db.ts', 'fake-indexeddb/auto'],
           environment: 'node',
           testTimeout: 60_000,
           hookTimeout: 60_000,
           pool: 'forks',
-          maxWorkers: 1,
-          fileParallelism: false,
+          maxWorkers: DB_WORKERS,
         },
       },
     ],

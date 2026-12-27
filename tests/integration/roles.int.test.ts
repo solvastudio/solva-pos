@@ -22,7 +22,7 @@ describe('database roles and baseline migration', () => {
     })
   })
 
-  it('sets session timezone to UTC for new connections to solva_test', async () => {
+  it('sets session timezone to UTC for new connections to the test database', async () => {
     await withClient(appClient, async (client) => {
       const res = await client.query<{ TimeZone: string }>('SHOW timezone')
       expect(res.rows[0]?.TimeZone).toBe('UTC')
