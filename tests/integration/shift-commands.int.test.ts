@@ -1,4 +1,5 @@
 import { webcrypto } from 'node:crypto'
+import { sql } from 'drizzle-orm'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { type PushCommandEnvelope } from '~/lib/contracts'
 import { createIdGenerator, formatInvoiceNo, invoicePeriod, parseQty, toMoney } from '~/lib/kernel'
@@ -19,7 +20,7 @@ import {
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
 import { forceCloseShift } from '~/modules/shift/public'
-import { processPush, type SyncDeviceIdentity } from '~/modules/sync/public'
+import { handlePull, processPush, type SyncDeviceIdentity } from '~/modules/sync/public'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
@@ -707,5 +708,106 @@ describe('Shift commands integration (OpenShift, RecordCashMovement, CloseShift 
       const chain = await verifyAuditChain(tx)
       expect(chain.ok).toBe(true)
     })
+  })
+
+  it('corrects opening cash, sends a forced close to the device, and records closers (BR-SHF-012/015)', async () => {
+    const env = await setupShiftEnv(uniqueSlug('sh-own'))
+    const meta = { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'own' }
+    const push = async (cmd: PushCommandEnvelope) =>
+      (
+        await processPush(
+          env.dev1,
+          { sent_at_device: '2026-11-20T09:00:00.000Z', clock_offset_ms: 0, commands: [cmd] },
+          meta,
+        )
+      ).results[0]!.outcome
+    const closeCmd = (shiftId: string, deviceSeq: number): PushCommandEnvelope => ({
+      id: idGen.newId(),
+      type: 'CloseShift',
+      schema_version: 1,
+      device_seq: deviceSeq,
+      depends_on: [],
+      created_at_device: '2026-11-20T09:00:00.000Z',
+      payload: {
+        shift_id: shiftId,
+        counted_cash: 240_000,
+        count_submitted_at: '2026-11-20T09:00:00.000Z',
+        closed_at: '2026-11-20T09:00:00.000Z',
+        closed_at_device: '2026-11-20T09:00:00.000Z',
+        expected_cash_device: 300_000,
+        variance_device: -60_000,
+        close_note: null,
+        closed_by: env.supId,
+      },
+    })
+    const pullClosedShift = async (openShiftId: string) => {
+      type Req = Parameters<typeof handlePull>[1]
+      let cursor: Req['cursor'] = null
+      let cycle: Req['cycle'] = null
+      for (let i = 0; i < 20; i += 1) {
+        const page = await handlePull(
+          env.dev1,
+          { cursor, cycle, page_size: 500, attention_ids: [], open_shift_id: openShiftId },
+          meta,
+        )
+        if (!('rows' in page)) throw new Error('unexpected full resync')
+        if (!page.has_more) return page.closed_shift
+        cursor = page.next_cursor
+        cycle = { id: 'own', upper: page.upper }
+      }
+      throw new Error('pull did not finish')
+    }
+    const shiftRow = (shiftId: string) =>
+      withTenant(env.tenantId, async (tx) => {
+        const res = await tx.execute(
+          sql`SELECT status, opening_cash, counted_cash, closed_by FROM cash_cashier WHERE id = ${shiftId}`,
+        )
+        return res.rows[0]
+      })
+
+    const forcedId = idGen.newId()
+    expect(await push(makeOpenShiftCmd(env, forcedId, 500_000, 1))).toBe('ACK')
+    expect(
+      await push({
+        id: idGen.newId(),
+        type: 'CorrectOpeningCash',
+        schema_version: 1,
+        device_seq: 2,
+        depends_on: [forcedId],
+        created_at_device: '2026-11-20T08:10:00.000Z',
+        payload: {
+          shift_id: forcedId,
+          opening_cash: 300_000,
+          previous_opening_cash: 500_000,
+          corrected_by: env.actor.appUserId,
+          approved_by: env.supId,
+          corrected_at: '2026-11-20T08:10:00.000Z',
+        },
+      }),
+    ).toBe('ACK')
+    expect(await pullClosedShift(forcedId)).toBeUndefined()
+
+    await forceCloseShift(env.actor, { shiftId: forcedId, countedCash: 250_000, reasonText: 'Tablet broke' })
+    expect(await pullClosedShift(forcedId)).toMatchObject({
+      shift_id: forcedId,
+      counted_cash: 250_000,
+      expected_cash: 300_000,
+      variance: -50_000,
+      closed_by_name: 'Owner',
+    })
+
+    // The device's own late close keeps the back-office figures and only leaves a trace.
+    expect(await push(closeCmd(forcedId, 3))).toBe('ACK')
+    expect(await shiftRow(forcedId)).toMatchObject({ status: 'FORCE_CLOSED', opening_cash: 300_000, counted_cash: 250_000 })
+    await withTenant(env.tenantId, async (tx) => {
+      const audit = await tx.execute(sql`SELECT action FROM audit_log WHERE entity_id = ${forcedId}`)
+      expect(audit.rows.map((r) => r.action)).toContain('shift.force_close_conflict')
+      expect((await verifyAuditChain(tx)).ok).toBe(true)
+    })
+
+    const otherId = idGen.newId()
+    expect(await push(makeOpenShiftCmd(env, otherId, 300_000, 4))).toBe('ACK')
+    expect(await push(closeCmd(otherId, 5))).toBe('ACK')
+    expect(await shiftRow(otherId)).toMatchObject({ status: 'CLOSED', closed_by: env.supId })
   })
 })

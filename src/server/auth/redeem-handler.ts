@@ -78,11 +78,13 @@ async function handleRedeemKind(
   let email = ''
   let code = ''
   let password = ''
+  let pin = ''
   try {
     const body = (await request.json()) as Record<string, unknown>
     if (typeof body?.email === 'string') email = body.email
     if (typeof body?.code === 'string') code = body.code
     if (typeof body?.password === 'string') password = body.password
+    if (typeof body?.pin === 'string') pin = body.pin
   } catch {
     return rejectUniformRedeem(startedAt, minMs)
   }
@@ -116,6 +118,7 @@ async function handleRedeemKind(
       email: normalizedEmail,
       code,
       password,
+      pin: pin || undefined,
     },
     deps,
   )
@@ -175,6 +178,7 @@ async function handleRedeemKind(
         {
           ok: true,
           next: `/${tenant.slug}/admin`,
+          username: result.username,
         },
         { status: 200, headers },
       )
@@ -187,6 +191,7 @@ async function handleRedeemKind(
     {
       ok: true,
       next: `/${tenant.slug}/admin/login`,
+      username: result.username,
     },
     { status: 200 },
   )

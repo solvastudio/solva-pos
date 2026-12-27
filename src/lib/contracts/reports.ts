@@ -195,6 +195,7 @@ export interface ShiftReportRow {
   readonly registerLabel: string
   readonly cashierId: string
   readonly cashierName: string
+  readonly closedByName: string | null
   readonly businessDate: string
   readonly openedAt: string
   readonly closedAt: string | null

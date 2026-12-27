@@ -1,15 +1,14 @@
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
 import { Field } from '~/components/ui/Field'
 import { Input } from '~/components/ui/Input'
-import { Select } from '~/components/ui/Select'
 import { CircleAlert } from '~/components/ui/icons'
 import { listPosStaffWithPins, type PosStaffSummary } from '~/pos/data/pin.repo'
 import type { SolvaDb } from '~/pos/db/solva-db'
 import { requestSupervisorApproval, type ApprovalPermission } from '~/pos/session/approval'
-import { verifyStaffPin } from '~/pos/session/pin-verify'
+import { findStaffByUsername } from '~/pos/session/login-view'
 import { setSupervisorDialogOpen } from '~/pos/session/session'
 import { isPermissionCode, PIN_LENGTH, type PermissionCode } from '~/modules/identity/shared'
 import { reportLoadFailure } from '~/pos/state/load-failure'
@@ -22,7 +21,7 @@ export interface SupervisorPinDialogProps {
   deviceId: string
   registerId: string
   requesterId: string
-  permission: ApprovalPermission | 'screen.unlock_override'
+  permission: ApprovalPermission
   requestedPct?: string | number
   trustedNowMs: number
   maxSeenMs: number
@@ -57,9 +56,10 @@ export function SupervisorPinDialog({
   const formId = useId()
 
   const [candidates, setCandidates] = useState<PosStaffSummary[]>([])
-  const [approverId, setApproverId] = useState('')
+  const [username, setUsername] = useState('')
   const [pin, setPin] = useState('')
   const [reason, setReason] = useState('')
+  const [errors, setErrors] = useState<{ username?: string; reason?: string; pin?: string }>({})
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -73,27 +73,17 @@ export function SupervisorPinDialog({
   useEffect(() => {
     if (!open) return
     let cancelled = false
+    setUsername('')
     setPin('')
     setReason('')
+    setErrors({})
     setErrorMsg(null)
 
-    void listPosStaffWithPins(db, outletId).then((all) => {
-      if (cancelled) return
-      const filtered = all.filter((s) => {
-        if (s.userId === requesterId && permission !== 'screen.unlock_override') {
-          return false
-        }
-        const permSet = new Set(s.permissions.filter(isPermissionCode) as PermissionCode[])
-        if (!permSet.has(permission)) return false
-        if (requestedPct !== undefined) {
-          const req = typeof requestedPct === 'number' ? requestedPct : Number(requestedPct)
-          if (!Number.isFinite(req) || s.discountLimitPct < req) return false
-        }
-        return true
+    void listPosStaffWithPins(db, outletId)
+      .then((all) => {
+        if (cancelled) return
+        setCandidates(all)
       })
-      setCandidates(filtered)
-      setApproverId(filtered[0]?.userId ?? '')
-    })
       .catch((err: unknown) => {
         if (!cancelled) reportLoadFailure(err)
       })
@@ -101,74 +91,63 @@ export function SupervisorPinDialog({
     return () => {
       cancelled = true
     }
-  }, [db, open, outletId, permission, requestedPct, requesterId])
+  }, [db, open, outletId])
 
-  const approverOptions = useMemo(
-    () =>
-      candidates.map((c) => ({
-        value: c.userId,
-        label: c.displayName,
-      })),
-    [candidates],
-  )
+  const eligible = candidates.filter((s) => {
+    const permSet = new Set(s.permissions.filter(isPermissionCode) as PermissionCode[])
+    if (!permSet.has(permission)) return false
+    if (requestedPct === undefined) return true
+    const pct = Number(requestedPct)
+    return Number.isFinite(pct) && s.discountLimitPct >= pct
+  })
+  // The signed-in staff already holds the permission: confirm with a reason only, no PIN (BR-AUT-006).
+  const self = eligible.find((s) => s.userId === requesterId)
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!approverId) {
-      setErrorMsg(t('pos.supervisor.noEligible'))
-      return
-    }
+    setErrorMsg(null)
+
     const cleanReason = reason.trim()
+    const nextErrors: { username?: string; reason?: string; pin?: string } = {}
     if (requireReason && cleanReason.length === 0) {
-      setErrorMsg(t('pos.supervisor.reasonRequired'))
+      nextErrors.reason = t('pos.supervisor.reasonRequired')
+    }
+    if (!self) {
+      if (!username.trim()) nextErrors.username = t('pos.login.usernameRequired')
+      if (pin.length !== PIN_LENGTH) nextErrors.pin = t('pos.supervisor.pinLength')
+    }
+    if (nextErrors.username || nextErrors.reason || nextErrors.pin) {
+      setErrors(nextErrors)
       return
     }
-    if (pin.length !== PIN_LENGTH) {
-      setErrorMsg(t('pos.supervisor.pinLength'))
+    setErrors({})
+
+    if (self) {
+      setSubmitting(true)
+      try {
+        await onApproved({ approverId: self.userId, displayName: self.displayName, reason: cleanReason })
+        onOpenChange(false)
+      } finally {
+        setSubmitting(false)
+      }
+      return
+    }
+
+    const approver = findStaffByUsername(candidates, username)
+    if (!approver) {
+      setErrorMsg(t('pos.login.wrongCredentials'))
+      setPin('')
       return
     }
 
     setSubmitting(true)
-    setErrorMsg(null)
     try {
-      if (permission === 'screen.unlock_override') {
-        const approver = candidates.find((c) => c.userId === approverId)
-        if (!approver) {
-          setErrorMsg(t('pos.supervisor.noEligible'))
-          return
-        }
-        const v = await verifyStaffPin(db, {
-          userId: approverId,
-          pin,
-          deviceId,
-          registerId,
-          trustedNowMs,
-          maxSeenMs,
-        })
-        if (!v.ok) {
-          if (v.reason === 'LOCKED' && v.locked) {
-            setErrorMsg(
-              'needsReset' in v.locked
-                ? t('pos.login.needsReset')
-                : t('pos.login.pinLocked', { menit: v.locked.minutes }),
-            )
-          } else {
-            setErrorMsg(t('pos.login.pinWrong', { n: v.remaining }))
-          }
-          setPin('')
-          return
-        }
-        await onApproved({ approverId, displayName: approver.displayName, reason: cleanReason })
-        onOpenChange(false)
-        return
-      }
-
       const res = await requestSupervisorApproval(db, {
         outletId,
         deviceId,
         registerId,
         requesterId,
-        approverId,
+        approverId: approver.userId,
         pin,
         permission,
         requestedPct,
@@ -177,9 +156,7 @@ export function SupervisorPinDialog({
       })
 
       if (!res.approved) {
-        if (res.reason === 'SELF_APPROVAL_FORBIDDEN') {
-          setErrorMsg(t('pos.supervisor.selfForbidden'))
-        } else if (res.reason === 'MISSING_PERMISSION') {
+        if (res.reason === 'MISSING_PERMISSION') {
           setErrorMsg(t('pos.supervisor.missingPermission'))
         } else if (res.reason === 'DISCOUNT_LIMIT_EXCEEDED') {
           setErrorMsg(t('pos.supervisor.limitExceeded'))
@@ -190,7 +167,7 @@ export function SupervisorPinDialog({
               : t('pos.login.pinLocked', { menit: res.verifyResult.locked.minutes }),
           )
         } else {
-          setErrorMsg(t('pos.login.pinWrong', { n: res.verifyResult?.remaining ?? 0 }))
+          setErrorMsg(t('pos.login.wrongCredentials'))
         }
         setPin('')
         return
@@ -207,7 +184,7 @@ export function SupervisorPinDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={title ?? t('pos.supervisor.title')}
+      title={title ?? (self ? t('pos.supervisor.selfTitle') : t('pos.supervisor.title'))}
       size="sm"
       overlayClassName="z-pin"
       contentClassName="z-pin"
@@ -216,20 +193,21 @@ export function SupervisorPinDialog({
           <Button variant="secondary" size="md" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button
-            type="submit"
-            form={`${formId}-form`}
-            variant={warningNotice ? 'danger' : 'primary'}
-            size="md"
-            loading={submitting}
-            disabled={candidates.length === 0}
-          >
-            {confirmLabel ?? t('common.confirm')}
-          </Button>
+          {eligible.length > 0 ? (
+            <Button
+              type="submit"
+              form={`${formId}-form`}
+              variant={warningNotice ? 'danger' : 'primary'}
+              size="md"
+              loading={submitting}
+            >
+              {confirmLabel ?? t('common.confirm')}
+            </Button>
+          ) : null}
         </>
       }
     >
-      <form id={`${formId}-form`} onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <form id={`${formId}-form`} onSubmit={handleSubmit} className="flex flex-col gap-4" noValidate>
         {warningNotice ? (
           <div className="flex items-start gap-2 rounded-control border border-warning-solid bg-warning-soft p-3 text-body-sm text-warning-ink">
             <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -247,46 +225,75 @@ export function SupervisorPinDialog({
           </div>
         ) : null}
 
-        {candidates.length === 0 ? (
+        {eligible.length === 0 ? (
           <p className="text-body-sm text-ink-soft">{t('pos.supervisor.noEligible')}</p>
         ) : (
           <>
-            <Field label={t('pos.supervisor.approverLabel')} htmlFor={`${formId}-approver`}>
-              <Select
-                id={`${formId}-approver`}
-                value={approverId}
-                onValueChange={(v) => {
-                  setApproverId(v)
-                  setErrorMsg(null)
-                }}
-                options={approverOptions}
-              />
-            </Field>
+            {!self ? (
+              <Field
+                label={t('pos.supervisor.approverLabel')}
+                htmlFor={`${formId}-username`}
+                error={errors.username}
+              >
+                <Input
+                  id={`${formId}-username`}
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  maxLength={20}
+                  value={username}
+                  invalid={Boolean(errors.username)}
+                  onChange={(e) => {
+                    setUsername(e.target.value.toLowerCase())
+                    setErrors((prev) => (prev.username ? { ...prev, username: undefined } : prev))
+                    setErrorMsg(null)
+                  }}
+                />
+              </Field>
+            ) : null}
 
             {extraFields}
 
             {requireReason ? (
-              <Field label={t('pos.supervisor.reasonLabel')} htmlFor={`${formId}-reason`}>
+              <Field
+                label={t('pos.supervisor.reasonLabel')}
+                htmlFor={`${formId}-reason`}
+                error={errors.reason}
+              >
                 <Input
                   id={`${formId}-reason`}
                   type="text"
                   autoComplete="off"
                   value={reason}
-                  onChange={(e) => setReason(e.target.value)}
+                  invalid={Boolean(errors.reason)}
+                  onChange={(e) => {
+                    setReason(e.target.value)
+                    setErrors((prev) => (prev.reason ? { ...prev, reason: undefined } : prev))
+                  }}
                   placeholder={t('pos.supervisor.reasonPlaceholder')}
                 />
               </Field>
             ) : null}
 
-            <Field label={t('pos.supervisor.pinLabel')} htmlFor={`${formId}-pin`}>
-              <Input
-                id={`${formId}-pin`}
-                kind="pin"
-                maxLength={PIN_LENGTH}
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))}
-              />
-            </Field>
+            {!self ? (
+              <Field
+                label={t('pos.supervisor.pinLabel')}
+                htmlFor={`${formId}-pin`}
+                error={errors.pin}
+              >
+                <Input
+                  id={`${formId}-pin`}
+                  kind="pin"
+                  maxLength={PIN_LENGTH}
+                  value={pin}
+                  invalid={Boolean(errors.pin)}
+                  onChange={(e) => {
+                    setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))
+                    setErrors((prev) => (prev.pin ? { ...prev, pin: undefined } : prev))
+                  }}
+                />
+              </Field>
+            ) : null}
           </>
         )}
       </form>

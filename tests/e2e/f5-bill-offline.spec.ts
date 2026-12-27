@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { withTenant } from '../../src/server/db'
 import { pairDeviceViaUi } from './helpers/device'
 import { loginStaffPin, navPos, selectVirtualPrinter, waitOutboxAllAcked } from './helpers/pos'
-import { createF5Tenant, F5_WAITER_NAME, F5_WAITER_PIN, f5PairingCodeFor } from './helpers/seed-f5'
+import { createF5Tenant, F5_WAITER_USERNAME, F5_WAITER_PIN, f5PairingCodeFor } from './helpers/seed-f5'
 
 test.use({ locale: 'id-ID' })
 
@@ -18,7 +18,7 @@ test.describe('F5-K04 offline bill flow & prebill awaiting status', () => {
     const ctx = await browser.newContext()
     const page = await ctx.newPage()
     await pairDeviceViaUi(page, t.slug, code, 'E2E Waiter Offline')
-    await loginStaffPin(page, F5_WAITER_NAME, F5_WAITER_PIN)
+    await loginStaffPin(page, F5_WAITER_USERNAME, F5_WAITER_PIN)
     await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })
     await selectVirtualPrinter(page)
 

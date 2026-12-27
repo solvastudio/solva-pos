@@ -10,8 +10,8 @@ export interface PaymentEntry {
   amount: number
 }
 
-export async function loginStaffPin(page: Page, staffName: string, pin: string): Promise<void> {
-  await page.getByRole('option', { name: new RegExp(staffName) }).click()
+export async function loginStaffPin(page: Page, username: string, pin: string): Promise<void> {
+  await page.getByLabel('Username').fill(username)
   for (const digit of pin) {
     await page.getByRole('button', { name: `Angka ${digit}`, exact: true }).click()
   }
@@ -22,6 +22,8 @@ export async function openShiftUi(page: Page, openingCash: number): Promise<void
   await expect(page).toHaveURL(/\/pos\/shift\/open/, { timeout: 20_000 })
   await page.getByLabel('Modal kas awal').fill(String(openingCash))
   await page.getByRole('button', { name: 'Buka Shift', exact: true }).click()
+  const skipPrint = page.getByRole('button', { name: 'Tidak', exact: true })
+  await skipPrint.click({ timeout: 10_000 })
   await page.waitForURL(/\/pos\/(sell|shift)/, { timeout: 20_000 })
 }
 
@@ -90,6 +92,8 @@ export async function closeShiftUi(page: Page, counted: number): Promise<void> {
   await page.getByLabel('Uang fisik terhitung').fill(String(counted))
   await page.getByRole('button', { name: 'Kunci Hitungan & Tutup Shift', exact: true }).click()
   await page.getByRole('button', { name: 'Kunci & Tutup Shift', exact: true }).click()
+  const skipPrint = page.getByRole('button', { name: 'Tidak', exact: true })
+  await skipPrint.click({ timeout: 10_000 })
   await expect(page.getByText('Hitungan terkunci', { exact: false })).toBeVisible({ timeout: 20_000 })
 }
 
@@ -177,23 +181,27 @@ export async function selectPrinterAdapter(
     .click({ timeout: 15_000 })
 }
 
-/** Approves an action in the supervisor PIN dialog: confirm the approver, fill in the reason (required) and PIN, then confirm. */
+/** Approves an action in the supervisor PIN dialog: fill approver username, reason (required) and PIN, then confirm. */
 export async function approveWithSupervisor(
   page: Page,
-  approverName: string,
+  approverUsername: string,
   pin: string,
   reason = 'Uji E2E F3',
 ): Promise<void> {
   const dialog = page.getByRole('dialog')
-  const approver = dialog.getByRole('combobox').first()
-  if (!((await approver.textContent()) ?? '').includes(approverName)) {
-    await approver.click({ timeout: 10_000 })
-    await page.getByRole('option', { name: new RegExp(approverName) }).click({ timeout: 10_000 })
+  // count() does not wait, so the dialog must be on screen before the optional fields are probed.
+  await expect(dialog.getByRole('button', { name: 'Konfirmasi', exact: true })).toBeVisible()
+  const usernameInput = dialog.getByLabel('Username penyetuju')
+  if ((await usernameInput.count()) > 0) {
+    await usernameInput.fill(approverUsername)
   }
   const reasonInput = dialog.getByLabel('Alasan', { exact: true })
   if ((await reasonInput.count()) > 0) {
     await reasonInput.fill(reason)
   }
-  await dialog.getByLabel('PIN terminal (6 digit)').fill(pin)
+  const pinInput = dialog.getByLabel('PIN terminal (6 digit)')
+  if ((await pinInput.count()) > 0) {
+    await pinInput.fill(pin)
+  }
   await dialog.getByRole('button', { name: 'Konfirmasi', exact: true }).click({ timeout: 10_000 })
 }

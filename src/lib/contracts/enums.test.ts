@@ -74,6 +74,7 @@ describe('contracts/enums matches SCHEMA.md Appendix A & B', () => {
       'VoidSale',
       'FinalizeCreditNote',
       'OpenShift',
+      'CorrectOpeningCash',
       'RecordCashMovement',
       'CloseShift',
       'AppendBillEvents',

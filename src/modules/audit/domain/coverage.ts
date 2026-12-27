@@ -43,7 +43,7 @@ export const AUDIT_COVERAGE: Readonly<Record<string, AuditCoverage>> = {
   role_permission: { kind: 'semantic', actions: ['permission.changed'] },
   user_outlet: { kind: 'semantic', actions: ['user.changed'] },
   feature_flag: { kind: 'semantic', actions: ['feature_flag.changed'] },
-  staff_pin: { kind: 'semantic', actions: ['pin.reset'] },
+  staff_pin: { kind: 'semantic', actions: ['pin.reset', 'pin.deleted'] },
   fnb_table: { kind: 'semantic', actions: ['fnb_table.changed'] },
   tenant_sync: { kind: 'excluded', reason: 'version counter of the sync engine, not business data' },
 }

@@ -715,6 +715,48 @@
       "when": 1798239276164,
       "tag": "0101_pin_six_digit_reset",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1798331313734,
+      "tag": "0102_self_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1798331392308,
+      "tag": "0103_app_user_username",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1798331462057,
+      "tag": "0104_pin_self_service",
+      "breakpoints": true
+    },
+    {
+      "idx": 105,
+      "version": "7",
+      "when": 1798331676303,
+      "tag": "0105_shift_closed_by",
+      "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1798331749352,
+      "tag": "0106_permission_correct_opening",
+      "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1798331752628,
+      "tag": "0107_correct_opening_cash",
+      "breakpoints": true
     }
   ]
 }

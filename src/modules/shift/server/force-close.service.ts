@@ -3,7 +3,11 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { isUuid } from '~/lib/kernel'
 import { runtimeIdGenerator as shiftIdGen } from '~/lib/runtime-id'
 import { appendAudit } from '~/modules/audit/public'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import {
+  getRegisterSyncSummary,
+  requireActorPermission,
+  type IdentityAuthActor,
+} from '~/modules/identity/public'
 import { withTenant, withTenantReadOnly } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { recomputeShiftRecap } from './recap.service'
@@ -89,6 +93,8 @@ export interface OpenShiftAdminRow {
   readonly registerId: string
   readonly openedAt: string
   readonly openingCash: number
+  readonly lastSyncAt: string | null
+  readonly pendingCount: number
 }
 
 export async function listOpenShiftsForAdmin(
@@ -113,6 +119,11 @@ export async function listOpenShiftsForAdmin(
       .from(cashCashier)
       .where(and(...conditions))
       .orderBy(desc(cashCashier.occurredAt))
-    return rows
+    const result: OpenShiftAdminRow[] = []
+    for (const row of rows) {
+      const sync = await getRegisterSyncSummary(tx, actor.tenantId, row.registerId)
+      result.push({ ...row, lastSyncAt: sync.lastSuccessSyncAt, pendingCount: sync.pendingCount })
+    }
+    return result
   })
 }

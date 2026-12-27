@@ -8,7 +8,10 @@ import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as payIdGen } from '~/lib/runtime-id'
 import type { BootResult } from '~/pos/boot/boot'
-import { getLocalBillWithItems, listChildBillsByParent } from '~/pos/data/bill.repo'
+import { getLocalBillWithItems, getBillOriginDate, listChildBillsByParent } from '~/pos/data/bill.repo'
+import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
+import { useShiftStale } from '~/pos/hooks/use-shift-stale'
+import type { OutletRecord } from '~/pos/db/types'
 import { getOutlet, listActivePaymentMethods, listActiveStaff, listRegisters } from '~/pos/data/master.repo'
 import { setMeta } from '~/pos/data/meta.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
@@ -58,6 +61,11 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [storageFull, setStorageFull] = useState(false)
+  const [billOrigin, setBillOrigin] = useState<{ outlet: OutletRecord; date: string } | null>(null)
+  const stale = useShiftStale(db, openShift, billOrigin?.outlet ?? null)
+  // A bill opened before the day changed may still be paid on the old shift (BR-SHF-014).
+  const billBlocked =
+    Boolean(billId) && stale && openShift !== null && billOrigin !== null && billOrigin.date > openShift.business_date
 
   useEffect(() => {
     if (device?.register_type === 'WAITER') {
@@ -81,6 +89,9 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           void navigate({ to: '/$tenant/pos/tables' })
           return
         }
+        const originDate = await getBillOriginDate(db, billWithItems.bill)
+        if (cancelled) return
+        setBillOrigin({ outlet, date: originDate })
         const nowIso = new Date().toISOString()
         const bDate = businessDate(
           nowIso,
@@ -276,7 +287,12 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           </div>
         </div>
       ) : null}
-      {!unresolvedNames && !taxUnavailable && billLoaded && activeCart ? (
+      {billBlocked ? (
+        <div className="mx-auto w-full max-w-2xl p-4">
+          <StaleShiftNotice />
+        </div>
+      ) : null}
+      {!billBlocked && !unresolvedNames && !taxUnavailable && billLoaded && activeCart ? (
         <PaymentScreen
           cart={activeCart}
           paymentMethods={paymentMethods}

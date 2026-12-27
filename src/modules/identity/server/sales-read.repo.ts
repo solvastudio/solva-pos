@@ -194,6 +194,38 @@ export async function getRegisterPendingCommandCount(
   return fallback[0] ? Number(fallback[0].pendingCount) : 0
 }
 
+/** When the register's active device last completed a sync; null when it never did. */
+export async function getRegisterSyncSummary(
+  tx: TenantTx,
+  tenantId: string,
+  registerId: string,
+): Promise<{ lastSuccessSyncAt: string | null; pendingCount: number }> {
+  const rows = await tx
+    .select({
+      lastSuccessSyncAt: deviceSyncStatus.lastSuccessSyncAt,
+      pendingCount: deviceSyncStatus.pendingCount,
+    })
+    .from(deviceSyncStatus)
+    .innerJoin(
+      device,
+      and(eq(device.tenantId, deviceSyncStatus.tenantId), eq(device.id, deviceSyncStatus.deviceId)),
+    )
+    .where(
+      and(
+        eq(deviceSyncStatus.tenantId, tenantId),
+        eq(deviceSyncStatus.registerId, registerId),
+        isNull(device.revokedAt),
+      ),
+    )
+    .limit(1)
+
+  const row = rows[0]
+  return {
+    lastSuccessSyncAt: row?.lastSuccessSyncAt ?? null,
+    pendingCount: Number(row?.pendingCount ?? 0),
+  }
+}
+
 export async function getRegisterRecoveryContext(
   tx: TenantTx,
   tenantId: string,

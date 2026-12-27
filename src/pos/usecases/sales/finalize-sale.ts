@@ -30,6 +30,7 @@ import {
 import type { CartState } from '../../domain/cart'
 import { buildConfigSnapshot } from '../../domain/config-snapshot'
 import { effectivePrefix } from '../../domain/invoice-prefix'
+import { isOthersShift } from '../../domain/shift-access'
 import type { LockManagerLike } from '../../locks/instance-lock'
 import { withResourceLock } from '../../locks/resource-lock'
 import { isQuotaExceededError } from '../../maintenance/storage'
@@ -42,6 +43,7 @@ export type FinalizeSaleErrorCode =
   | 'DEVICE_NOT_PAIRED'
   | 'WAITER_FORBIDDEN'
   | 'SHIFT_REQUIRED'
+  | 'SHIFT_NOT_OWNED'
   | 'EMPTY_CART'
   | 'OUTLET_NOT_FOUND'
   | 'TAX_NOT_CONFIGURED'
@@ -147,6 +149,9 @@ export async function finalizeSale(
       const shift = await getOpenShiftForRegister(db, device.register_id)
       if (!shift) {
         throw new FinalizeSaleError('SHIFT_REQUIRED', 'An open shift is required before paying')
+      }
+      if (isOthersShift(shift, input.staffId)) {
+        throw new FinalizeSaleError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
       }
 
       const [outlet, clock, catalogCursor, receiptSetting, prefixes] = await Promise.all([

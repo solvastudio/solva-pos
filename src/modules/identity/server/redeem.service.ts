@@ -35,6 +35,7 @@ import {
   updateMemberCodeRedeemedAuthUser,
 } from './member-code.repo'
 import { listActiveRolesOfUser } from './member-directory.repo'
+import { preparePin, storeUserPin, type PreparedPin } from './pin.service'
 
 const emailSchema = z.string().trim().toLowerCase().email().max(254)
 
@@ -45,6 +46,7 @@ export interface RedeemInput {
   email: string
   code: string
   password: string
+  pin?: string
 }
 
 export interface RedeemDeps extends IdentityServiceDeps {
@@ -52,7 +54,7 @@ export interface RedeemDeps extends IdentityServiceDeps {
 }
 
 export type RedeemResult =
-  | { ok: true; appUserId: string; authUserId: string }
+  | { ok: true; appUserId: string; authUserId: string; username: string | null }
   | { ok: false }
 
 class InvalidRedeemError extends Error {
@@ -190,8 +192,28 @@ export async function redeemInvite(
         now: new Date(nowIso),
       })
 
+      // Optional at join time; the member can set it later on the account page.
+      let prepared: PreparedPin | null = null
+      if (input.pin) {
+        try {
+          prepared = await preparePin(input.pin)
+        } catch {
+          throw new InvalidRedeemError()
+        }
+      }
+
       await writeMaster(tx, { actorUserId: claimed.appUserId }, async (w) => {
         await activateAppUserRow(tx, w, claimed.appUserId, resolvedAuthUserId, nowIso)
+        if (prepared) {
+          await storeUserPin(tx, w, {
+            tenantId: input.tenantId,
+            userId: claimed.appUserId,
+            userLabel: profile.displayName,
+            prepared,
+            setBy: claimed.appUserId,
+            nowIso,
+          })
+        }
         return true
       })
 
@@ -217,6 +239,7 @@ export async function redeemInvite(
         ok: true,
         appUserId: claimed.appUserId,
         authUserId: resolvedAuthUserId,
+        username: profile.username,
       }
     })
   } catch (err: unknown) {
@@ -317,6 +340,7 @@ export async function redeemReset(
         ok: true,
         appUserId: profile.id,
         authUserId: profile.authUserId,
+        username: profile.username,
       }
     })
   } catch (err: unknown) {

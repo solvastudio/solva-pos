@@ -63,6 +63,7 @@ export async function queryShiftReport(
       r.name AS register_name,
       sh.created_by AS cashier_id,
       COALESCE(u.display_name, sh.created_by::text) AS cashier_name,
+      cu.display_name AS closed_by_name,
       to_char(sh.business_date, 'YYYY-MM-DD') AS business_date,
       sh.occurred_at AS opened_at,
       sh.closed_at,
@@ -102,6 +103,7 @@ export async function queryShiftReport(
     JOIN outlet o ON o.tenant_id = sh.tenant_id AND o.id = sh.outlet_id
     JOIN cash_master r ON r.tenant_id = sh.tenant_id AND r.id = sh.register_id
     LEFT JOIN app_user u ON u.id = sh.created_by
+    LEFT JOIN app_user cu ON cu.id = COALESCE(sh.force_closed_by, sh.closed_by)
     WHERE sh.tenant_id = ${input.tenantId}::uuid
       AND ${reportDateRangeSql('sh', input.ranges)}
       AND sh.outlet_id IN (${outletIdSqlList})
@@ -121,6 +123,7 @@ export async function queryShiftReport(
     register_name: string
     cashier_id: string
     cashier_name: string
+    closed_by_name: string | null
     business_date: string
     opened_at: string
     closed_at: string | null
@@ -213,6 +216,7 @@ export async function queryShiftReport(
       registerLabel: `${r.outlet_code}-${r.register_code}`,
       cashierId: r.cashier_id,
       cashierName: r.cashier_name,
+      closedByName: r.closed_by_name,
       businessDate: r.business_date,
       openedAt: r.opened_at,
       closedAt: r.closed_at,

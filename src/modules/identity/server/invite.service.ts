@@ -19,14 +19,17 @@ import { assertActorMayActOnMember } from './member-act-guard'
 import {
   countValidTenantOutlets,
   existsActiveDisplayName,
+  existsActiveUsername,
   findAppUserById,
   findNonDeletedAppUserByAuthUserId,
   findTenantRoleById,
   insertPendingAppUserRow,
   insertUserOutletRows,
   listUserOutletBindings,
+  nextFreeUsername,
   softDeleteAppUserAndOutlets,
 } from './app-user.repo'
+import { isValidUsername, normalizeUsername } from '../domain/username'
 import {
   findActiveInviteEmailForUser,
   insertMemberCodeRow,
@@ -44,6 +47,7 @@ const displayNameSchema = z.string().trim().min(1).max(80)
 export interface CreateInviteInput {
   email: string
   displayName: string
+  username?: string
   roleId: string
   outletIds: string[] | null
   existingAppUserId?: string
@@ -216,6 +220,7 @@ export async function createInvite(
     }
 
     let targetAppUserId: string
+    let createdUsername: string | undefined
     if (input.existingAppUserId) {
       const existingProfile = await findAppUserById(tx, actor.tenantId, input.existingAppUserId)
       if (!existingProfile || existingProfile.deletedAt !== null || existingProfile.authUserId !== null) {
@@ -228,6 +233,10 @@ export async function createInvite(
       if (nameTaken) {
         throw new AppError('VALIDATION_FAILED', 'member.add.failed')
       }
+      const requested = input.username === undefined ? null : normalizeUsername(input.username)
+      if (requested !== null && !isValidUsername(requested)) {
+        throw new AppError('VALIDATION_FAILED', 'admin.users.username.invalid')
+      }
       targetAppUserId = identityIdGen.newId()
       const outletTargets = uniqueOutlets ?? [null]
       await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
@@ -235,9 +244,16 @@ export async function createInvite(
         if (!(await findTenantRoleById(tx, actor.tenantId, roleRow.id))) {
           throw new AppError('VALIDATION_FAILED', 'member.add.failed')
         }
+        // Picked under the same lock, so two admins cannot take one username.
+        if (requested !== null && (await existsActiveUsername(tx, actor.tenantId, requested))) {
+          throw new AppError('VALIDATION_FAILED', 'admin.users.username.taken')
+        }
+        const username = requested ?? (await nextFreeUsername(tx, actor.tenantId, displayName))
+        createdUsername = username
         await insertPendingAppUserRow(tx, w, {
           id: targetAppUserId,
           displayName,
+          username,
           nowIso,
         })
         await insertUserOutletRows(
@@ -275,6 +291,7 @@ export async function createInvite(
         entityId: targetAppUserId,
         afterData: {
           email,
+          ...(createdUsername !== undefined ? { username: createdUsername } : {}),
           roleId: roleRow.id,
           outletIds: uniqueOutlets,
           codeId: issued.codeId,

@@ -7,11 +7,12 @@ import {
   CircleAlert,
   Dialog,
   Field,
+  Input,
   Select,
   Switch,
 } from '~/components/ui'
 import { changeMemberRoleAndOutletsFn } from '~/functions/identity/members-admin.fn'
-import { OWNER_ROLE_CODE, type MemberDirectoryView } from '~/modules/identity/shared'
+import { isValidUsername, OWNER_ROLE_CODE, type MemberDirectoryView } from '~/modules/identity/shared'
 
 type RoleList = Awaited<ReturnType<typeof import('~/functions/identity/role.fn').listRolesWithPermissionsFn>>
 type OutletList = Awaited<ReturnType<typeof import('~/functions/identity/org.fn').listOutletsFn>>
@@ -37,12 +38,15 @@ export function EditMemberAccessDialog({
 }: EditMemberAccessDialogProps) {
   const { t } = useTranslation()
   const formIdPrefix = useId()
+  const usernameId = `${formIdPrefix}-edit-username`
   const roleSelectId = `${formIdPrefix}-edit-role`
   const canAssign = (r: RoleList[number]) => !isRoleAssignable || isRoleAssignable(r)
   const defaultRoleId = (roles.find(canAssign) ?? roles[0])?.id ?? ''
 
   const wide = member.assignments.find((a) => a.outletId === null)
   const startsWide = Boolean(wide) && canTenantWide
+  const [username, setUsername] = useState(member.username ?? '')
+  const [usernameError, setUsernameError] = useState<string | null>(null)
   const [accessAllOutlets, setAccessAllOutlets] = useState(startsWide)
   // One role per member: start from the first existing assignment.
   const [accessRoleId, setAccessRoleId] = useState(member.assignments[0]?.roleId ?? defaultRoleId)
@@ -61,12 +65,17 @@ export function EditMemberAccessDialog({
       return changeMemberRoleAndOutletsFn({
         data: {
           appUserId: member.appUserId,
+          username,
           assignments,
         },
       })
     },
     onSuccess: (res) => {
       if (!res.ok) {
+        if (res.errorKey.startsWith('admin.users.username.')) {
+          setUsernameError(t(res.errorKey as never))
+          return
+        }
         setAccessError(t(res.errorKey, { defaultValue: t('admin.users.failed') }))
         return
       }
@@ -89,7 +98,16 @@ export function EditMemberAccessDialog({
   function handleEditAccessSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setAccessError(null)
+    setUsernameError(null)
     setAccessOutletsError(null)
+    if (!username) {
+      setUsernameError(t('validation.fieldRequired', { field: t('admin.users.invite.usernameLabel') }))
+      return
+    }
+    if (!isValidUsername(username)) {
+      setUsernameError(t('admin.users.username.invalid'))
+      return
+    }
     if (!accessAllOutlets && accessOutletIds.length === 0) {
       setAccessOutletsError(t('admin.users.editAccess.needOneOutlet'))
       return
@@ -127,6 +145,27 @@ export function EditMemberAccessDialog({
             />
           </div>
         ) : null}
+
+        <Field
+          label={t('admin.users.invite.usernameLabel')}
+          hint={t('admin.users.invite.usernameHint')}
+          htmlFor={usernameId}
+          error={usernameError ?? undefined}
+        >
+          <Input
+            id={usernameId}
+            controlSize="md"
+            autoComplete="off"
+            autoCapitalize="none"
+            maxLength={20}
+            value={username}
+            invalid={Boolean(usernameError)}
+            onChange={(e) => {
+              setUsername(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))
+              setUsernameError(null)
+            }}
+          />
+        </Field>
 
         <Field label={t('admin.users.editAccess.roleLabel')} htmlFor={roleSelectId}>
           <Select

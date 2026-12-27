@@ -9,7 +9,7 @@ import {
   scanBarcode,
   selectPrinterAdapter,
 } from './helpers/pos'
-import { F3_CASHIER_NAME, F3_CASHIER_PIN, F3_PRODUCTS, createF3Tenant, pairingCodeFor } from './helpers/seed-f3'
+import { F3_CASHIER_USERNAME, F3_CASHIER_PIN, F3_PRODUCTS, createF3Tenant, pairingCodeFor } from './helpers/seed-f3'
 
 test.use({ locale: 'id-ID' })
 
@@ -24,7 +24,7 @@ test.describe('F3-K04 printing does not fail checkout', () => {
     const page = await ctx.newPage()
 
     await pairDeviceViaUi(page, t.slug, code, 'E2E Kasir K04')
-    await loginStaffPin(page, F3_CASHIER_NAME, F3_CASHIER_PIN)
+    await loginStaffPin(page, F3_CASHIER_USERNAME, F3_CASHIER_PIN)
     await page.waitForFunction(() => Boolean((window as { __solva?: unknown }).__solva), { timeout: 15_000 })
     await expect
       .poll(() => page.evaluate(() => window.__solva!.catalog.count()), { timeout: 20_000 })

@@ -7,6 +7,7 @@ import { Field } from '~/components/ui/Field'
 import { IconButton } from '~/components/ui/IconButton'
 import { Input } from '~/components/ui/Input'
 import { formatCode, normalizeCode } from '~/lib/kernel'
+import { PIN_LENGTH, validatePin } from '~/modules/identity/shared'
 import { tenantHref } from '~/lib/tenancy/tenant-href'
 import { SystemPage } from './SystemPage'
 import { TenantBadge } from './TenantBadge'
@@ -23,6 +24,10 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
   const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
+  const [pin, setPin] = useState('')
+  const [pinRepeat, setPinRepeat] = useState('')
+  const [pinErrors, setPinErrors] = useState<{ pin?: string; repeat?: string }>({})
+  const [username, setUsername] = useState<string | null>(null)
   const [showPassword, setShowPassword] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [doneNext, setDoneNext] = useState<string | null>(null)
@@ -50,6 +55,21 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setErrorMessage(null)
+
+    if (kind === 'join' && (pin.length > 0 || pinRepeat.length > 0)) {
+      const nextPinErrors: { pin?: string; repeat?: string } = {}
+      const policy = validatePin(pin)
+      if (!policy.ok) {
+        nextPinErrors.pin = t(policy.reason === 'WEAK' ? 'join.pinWeak' : 'join.pinLength')
+      } else if (pin !== pinRepeat) {
+        nextPinErrors.repeat = t('join.pinMismatch')
+      }
+      if (nextPinErrors.pin || nextPinErrors.repeat) {
+        setPinErrors(nextPinErrors)
+        return
+      }
+    }
+    setPinErrors({})
     setSubmitting(true)
 
     try {
@@ -62,6 +82,7 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
           email,
           code,
           password,
+          ...(kind === 'join' && pin ? { pin } : {}),
         }),
       })
 
@@ -77,11 +98,11 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
       const okBody = (await response.json().catch(() => null)) as {
         ok?: boolean
         next?: string
+        username?: string | null
       } | null
       const nextUrl = okBody?.next ?? tenantHref(tenantSlug, '/admin/login')
-      if (kind === 'join' && okBody?.next === tenantHref(tenantSlug, '/admin')) {
-        window.location.assign(nextUrl)
-        return
+      if (kind === 'join') {
+        setUsername(okBody?.username ?? null)
       }
       setDoneNext(nextUrl)
     } catch {
@@ -114,11 +135,20 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
                 : t('reset.done')}
             </span>
           </div>
+          {kind === 'join' && username ? (
+            <p className="text-body-sm font-medium text-ink">
+              {t('join.username', { username })}
+            </p>
+          ) : null}
           <a
             href={doneNext}
             className="inline-flex h-control-lg w-full items-center justify-center rounded-control bg-action px-5 text-button-lg font-semibold text-on-action transition-colors hover:bg-action-hover"
           >
-            {kind === 'join' ? t('join.toLogin') : t('reset.toLogin')}
+            {kind === 'join'
+              ? doneNext === tenantHref(tenantSlug, '/admin')
+                ? t('join.continue')
+                : t('join.toLogin')
+              : t('reset.toLogin')}
           </a>
         </div>
       ) : (
@@ -192,6 +222,52 @@ export function RedeemCodeForm({ kind, tenantName, tenantSlug }: RedeemCodeFormP
               }
             />
           </Field>
+
+          {kind === 'join' ? (
+            <>
+              <Field
+                label={t('join.pinLabel')}
+                hint={t('join.pinHint')}
+                htmlFor="join-pin"
+                error={pinErrors.pin}
+              >
+                <Input
+                  id="join-pin"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={PIN_LENGTH}
+                  value={pin}
+                  invalid={Boolean(pinErrors.pin)}
+                  onChange={(e) => {
+                    setPin(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))
+                    setPinErrors((prev) => (prev.pin ? { ...prev, pin: undefined } : prev))
+                  }}
+                  disabled={submitting}
+                />
+              </Field>
+              <Field
+                label={t('join.pinRepeatLabel')}
+                htmlFor="join-pin-repeat"
+                error={pinErrors.repeat}
+              >
+                <Input
+                  id="join-pin-repeat"
+                  type="password"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={PIN_LENGTH}
+                  value={pinRepeat}
+                  invalid={Boolean(pinErrors.repeat)}
+                  onChange={(e) => {
+                    setPinRepeat(e.target.value.replace(/\D/g, '').slice(0, PIN_LENGTH))
+                    setPinErrors((prev) => (prev.repeat ? { ...prev, repeat: undefined } : prev))
+                  }}
+                  disabled={submitting}
+                />
+              </Field>
+            </>
+          ) : null}
 
           <Button type="submit" fullWidth loading={submitting} className="mt-2">
             {t(kind === 'join' ? 'join.submit' : 'reset.submit')}

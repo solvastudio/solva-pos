@@ -227,6 +227,7 @@
         "byCashierTitle": "Rincian per Kasir",
         "colMethod": "Metode",
         "colCashier": "Kasir",
+        "colClosedBy": "Ditutup oleh",
         "colAmount": "Nilai",
         "emptyTitle": "Tidak ada data penjualan pada rentang ini"
       },
@@ -234,6 +235,7 @@
         "title": "Laporan Rekap Shift & Selisih Kas",
         "colRegister": "Register",
         "colCashier": "Kasir",
+        "colClosedBy": "Ditutup oleh",
         "colOpenedClosed": "Buka / Tutup",
         "colOpeningCash": "Modal Awal",
         "colCashSales": "Tunai Penjualan",
@@ -304,6 +306,7 @@
         "colDiff": "Selisih",
         "colLineGross": "Total Baris",
         "colCashier": "Kasir",
+        "colClosedBy": "Ditutup oleh",
         "colPhone": "Telepon Pelanggan",
         "colFlag": "Flag",
         "colDetail": "Rincian",
@@ -393,13 +396,18 @@
         "saveButton": "Simpan Anotasi"
       },
       "forceClose": {
+        "closedElsewhere": "Shift ini sudah ditutup lebih dulu. Hitungan Anda tidak disimpan.",
         "notOpen": "Shift ini sudah ditutup. Muat ulang halaman.",
         "button": "Tutup shift darurat",
         "dialogTitle": "Tutup Shift Darurat",
         "countedCashLabel": "Hitungan kas manual di laci (Rp)",
         "reasonLabel": "Alasan penutupan darurat (wajib)",
         "confirmButton": "Tutup Shift Darurat",
-        "successToast": "Shift ditutup secara darurat."
+        "successToast": "Shift ditutup secara darurat.",
+        "lastSync": "Sync terakhir terminal: {{time}}. Transaksi belum terkirim saat itu: {{count}}. Transaksi yang masuk belakangan tetap dihitung.",
+        "neverSynced": "Terminal belum pernah sync.",
+        "countedRequired": "Isi uang yang dihitung (boleh 0).",
+        "reasonRequired": "Alasan wajib diisi."
       }
     },
     "audit": {
@@ -598,6 +606,7 @@
         "role_deleted": "Peran dihapus",
         "permission_changed": "Perubahan izin peran",
         "pin_reset": "Reset PIN",
+        "pin_deleted": "Hapus PIN",
         "pin_locked": "PIN terkunci",
         "member_invited": "Anggota diundang",
         "member_invite_canceled": "Undangan dibatalkan",
@@ -625,6 +634,9 @@
         "stocktake_posted": "Opname diposting",
         "stocktake_canceled": "Draft opname dibatalkan",
         "shift_force_closed": "Shift ditutup paksa",
+        "shift_closed_by_non_owner": "Shift ditutup orang lain",
+        "shift_opening_corrected": "Modal awal dikoreksi",
+        "shift_force_close_conflict": "Hitungan terminal setelah Tutup paksa shift",
         "shift_variance": "Selisih kas shift",
         "cash_movement": "Kas masuk/keluar",
         "gap_explained": "Gap invoice dijelaskan",
@@ -910,7 +922,7 @@
       "saved": "Perubahan tersimpan.",
       "failed": "Tindakan gagal. Periksa isian lalu coba lagi.",
       "lastOwner": "Tidak dapat mengubah peran satu-satunya Owner aktif.",
-      "searchPlaceholder": "Cari nama atau email",
+      "searchPlaceholder": "Cari nama, email, atau username",
       "filterRoleAll": "Semua peran",
       "filterOutletAll": "Semua outlet",
       "inviteButton": "Undang anggota",
@@ -928,10 +940,12 @@
       "actionChangeAccess": "Ubah peran/outlet",
       "actionChangeAccessShort": "Ubah akses",
       "actionReset": "Terbitkan kode atur ulang",
-      "actionSetPin": "Atur PIN terminal",
-      "actionSetPinShort": "Atur PIN",
-      "actionResetPin": "Reset PIN terminal & buka kunci",
-      "actionResetPinShort": "Reset PIN",
+      "actionDeletePin": "Hapus PIN",
+      "actionDeletePinShort": "Hapus PIN",
+      "deletePin": {
+        "title": "Hapus PIN {{name}}?",
+        "desc": "Anggota tidak bisa login di kasir sampai menetapkan PIN baru di halaman Akun."
+      },
       "actionRemove": "Keluarkan dari {{tenant}}",
       "actionCancelInvite": "Batalkan undangan",
       "pinStatus": {
@@ -953,10 +967,16 @@
         "saved": "PIN terminal tersimpan dan akan turun ke perangkat outlet.",
         "save": "Simpan PIN"
       },
+      "username": {
+        "invalid": "Username harus 3–20 huruf kecil atau angka.",
+        "taken": "Username sudah dipakai."
+      },
       "invite": {
         "title": "Undang anggota",
         "emailLabel": "Email",
         "displayNameLabel": "Nama",
+        "usernameLabel": "Username (untuk login kasir)",
+        "usernameHint": "3–20 huruf kecil atau angka.",
         "roleLabel": "Peran",
         "rolePlaceholder": "Pilih peran",
         "allOutletsLabel": "Akses semua outlet",

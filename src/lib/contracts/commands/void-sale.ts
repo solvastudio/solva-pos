@@ -11,14 +11,5 @@ export const VoidSalePayloadV1 = z
     reason_text: z.string().trim().min(1).max(500),
   })
   .strict()
-  .superRefine((payload, ctx) => {
-    if (payload.void_approved_by === payload.voided_by) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['void_approved_by'],
-        message: 'void_approved_by must differ from voided_by',
-      })
-    }
-  })
 
 export type VoidSalePayloadV1 = z.infer<typeof VoidSalePayloadV1>

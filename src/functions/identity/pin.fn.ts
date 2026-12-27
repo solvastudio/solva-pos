@@ -1,35 +1,26 @@
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
-import { resetPin, setPin } from '~/modules/identity/public'
+import { deletePin, getOwnPinStatus, setOwnPin } from '~/modules/identity/public'
 import type { MutationActionResult } from '~/modules/identity/shared'
-import { requirePermission } from '~/server/auth/auth-middleware'
+import { authMiddleware, requirePermission } from '~/server/auth/auth-middleware'
 import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
-const pinMutationInputSchema = z.object({
-  userId: z.string().uuid(),
-  pin: z.string().min(1).max(12),
-})
+export const getOwnPinStatusFn = createServerFn({ method: 'GET' })
+  .middleware([publicErrorMiddleware, authMiddleware])
+  .handler(async ({ context }) => getOwnPinStatus(context.auth))
 
-export const setPinFn = createServerFn({ method: 'POST' })
-  .validator((raw: unknown) => pinMutationInputSchema.parse(raw))
-  .middleware([publicErrorMiddleware, requirePermission('user.manage')])
-  .handler(
-    async ({
-      data,
-      context,
-    }): Promise<MutationActionResult<{ userId: string; pinEpoch: number }>> => {
-      return runValidatedAction(() => setPin(context.auth, data))
-    },
+export const setOwnPinFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) =>
+    z.object({ password: z.string().min(1).max(128), pin: z.string().min(1).max(12) }).parse(raw),
+  )
+  .middleware([publicErrorMiddleware, authMiddleware])
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ pinEpoch: number }>> =>
+    runValidatedAction(() => setOwnPin(context.auth, data)),
   )
 
-export const resetPinFn = createServerFn({ method: 'POST' })
-  .validator((raw: unknown) => pinMutationInputSchema.parse(raw))
+export const deletePinFn = createServerFn({ method: 'POST' })
+  .validator((raw: unknown) => z.object({ userId: z.string().uuid() }).parse(raw))
   .middleware([publicErrorMiddleware, requirePermission('user.manage')])
-  .handler(
-    async ({
-      data,
-      context,
-    }): Promise<MutationActionResult<{ userId: string; pinEpoch: number }>> => {
-      return runValidatedAction(() => resetPin(context.auth, data))
-    },
+  .handler(async ({ data, context }): Promise<MutationActionResult<{ userId: string }>> =>
+    runValidatedAction(() => deletePin(context.auth, data)),
   )

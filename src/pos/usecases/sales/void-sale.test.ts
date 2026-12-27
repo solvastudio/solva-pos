@@ -122,34 +122,26 @@ async function seedEnvAndSale() {
 }
 
 describe('pos/usecases/sales/void-sale', () => {
-  it('voids PAID sale in same open shift, keeps invoiceNo, queues valid VoidSale with FinalizeSale dependency, and rejects duplicate/self-approval', async () => {
+  it('voids PAID sale in same open shift, keeps invoiceNo, queues valid VoidSale with FinalizeSale dependency, and allows self-approval', async () => {
     const { db, saleId, invoiceNo, now } = await seedEnvAndSale()
-
-    await expect(
-      voidSale(db, {
-        saleId,
-        requesterId: STAFF,
-        approverId: STAFF,
-        reasonCode: 'MISTAKE',
-        reasonText: 'Wrong item',
-      }),
-    ).rejects.toMatchObject({ code: 'SELF_APPROVAL_FORBIDDEN' } satisfies Partial<VoidSaleError>)
 
     const voided = await voidSale(
       db,
       {
         saleId,
         requesterId: STAFF,
-        approverId: SUP,
+        approverId: STAFF,
         reasonCode: 'MISTAKE',
         reasonText: 'Wrong item',
       },
       { nowMs: now },
     )
 
+    expect(voided.void_approved_by).toBe(voided.voided_by)
+
     expect(voided.status).toBe('VOID')
     expect(voided.invoice_no).toBe(invoiceNo)
-    expect(voided.void_approved_by).toBe(SUP)
+    expect(voided.void_approved_by).toBe(STAFF)
 
     const outbox = await db.outbox_command.toArray()
     const voidCmd = outbox.find((c) => c.type === 'VoidSale')

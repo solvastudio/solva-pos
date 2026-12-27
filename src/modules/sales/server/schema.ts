@@ -127,10 +127,6 @@ export const sale = pgTable(
       'ck_sale__void_fields',
       sql`${t.status} <> 'VOID' OR (${t.voidedAt} IS NOT NULL AND ${t.voidedBy} IS NOT NULL AND ${t.voidApprovedBy} IS NOT NULL AND ${t.voidReasonText} IS NOT NULL)`,
     ),
-    check(
-      'ck_sale__void_approver_distinct',
-      sql`${t.voidApprovedBy} IS NULL OR ${t.voidApprovedBy} <> ${t.voidedBy}`,
-    ),
     check('ck_sale__price_tax_mode', sql.raw(`price_tax_mode IN (${sqlInList(PRICE_TAX_MODE)})`)),
     check('ck_sale__tax_profile', sql.raw(`tax_profile IN (${sqlInList(TAX_PROFILE)})`)),
     check('ck_sale__tax_rate', sql`${t.taxRate} >= 0 AND ${t.taxRate} <= 100`),
@@ -435,7 +431,6 @@ export const creditNote = pgTable(
     check('ck_credit_note__cn_seq', sql`${t.cnSeq} > 0`),
     check('ck_credit_note__cn_conflict_idx', sql`${t.cnConflictIdx} >= 0`),
     check('ck_credit_note__status', sql.raw(`status IN (${sqlInList(CREDIT_NOTE_STATUS)})`)),
-    check('ck_credit_note__approver_distinct', sql`${t.approvedBy} <> ${t.createdBy}`),
     check(
       'ck_credit_note__price_tax_mode',
       sql.raw(`price_tax_mode IN (${sqlInList(PRICE_TAX_MODE)})`),

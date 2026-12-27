@@ -7,6 +7,7 @@ import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import { addItem, createEmptyCart } from '../domain/cart'
 import { printShiftRecap } from '../usecases/print/print-shift-recap'
 import { finalizeSale } from '../usecases/sales/finalize-sale'
+import { closeShift } from '../usecases/shift/close-shift'
 import { openShift } from '../usecases/shift/open-shift'
 import { VirtualPrinterAdapter } from './adapters/virtual'
 import { PrintQueueWorker } from './print-queue'
@@ -156,6 +157,7 @@ describe('pos/printing/print-queue', () => {
     const now = () => Date.parse('2026-11-20T07:05:00.000Z')
     await openShift(db, { openingCash: 100_000, staffId: STAFF }, { nowMs: now })
     const shift = (await db.shift.toArray())[0]!
+    await closeShift(db, { countedCash: 100_000, staffId: STAFF }, { nowMs: now })
 
     const job = await printShiftRecap(db, shift.id)
     const adapter = new VirtualPrinterAdapter({ profileId: 'escpos-58' })

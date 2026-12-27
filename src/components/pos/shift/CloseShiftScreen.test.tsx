@@ -124,7 +124,7 @@ describe('CloseShiftScreen (SCR-P13, strict blind count)', () => {
       expect(screen.getByText('\u2212Rp2,100')).toBeTruthy()
     })
 
-    await user.click(screen.getByRole('button', { name: 'Print recap' }))
+    await user.click(screen.getByRole('button', { name: 'Print' }))
     await waitFor(async () => {
       expect((await db.print_job.toArray()).map((j) => j.kind)).toContain('SHIFT_RECAP')
     })

@@ -8,6 +8,7 @@ import { appUser, memberCode, outlet, role, userOutlet } from './schema'
 export interface MemberAppUserRow {
   id: string
   displayName: string
+  username: string | null
   membershipStatus: string
   isActive: boolean
 }
@@ -43,6 +44,7 @@ export async function listMemberAppUsers(
     .select({
       id: appUser.id,
       displayName: appUser.displayName,
+      username: appUser.username,
       membershipStatus: appUser.membershipStatus,
       isActive: appUser.isActive,
     })
@@ -250,6 +252,7 @@ export async function findActiveMemberTarget(
 ): Promise<{
   id: string
   displayName: string
+  username: string | null
   membershipStatus: string
   isActive: boolean
 } | null> {
@@ -257,6 +260,7 @@ export async function findActiveMemberTarget(
     .select({
       id: appUser.id,
       displayName: appUser.displayName,
+      username: appUser.username,
       membershipStatus: appUser.membershipStatus,
       isActive: appUser.isActive,
     })

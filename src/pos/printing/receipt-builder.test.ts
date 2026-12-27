@@ -453,6 +453,8 @@ describe('pos/printing/receipt-builder', () => {
       expectedCash: toMoney(600_000),
       paidSaleCount: 1,
       voidSaleCount: 0,
+      returnCount: 0,
+      movements: [],
       nonCashTotal: toMoney(0),
       methods: [],
     }
@@ -581,6 +583,8 @@ describe('pos/printing/receipt-builder', () => {
         expectedCash: toMoney(500_000),
         paidSaleCount: 0,
         voidSaleCount: 0,
+        returnCount: 0,
+        movements: [],
         nonCashTotal: toMoney(0),
         methods: [],
       },

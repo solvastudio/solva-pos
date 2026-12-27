@@ -7,6 +7,8 @@ import {
 } from '~/lib/contracts'
 import { runtimeIdGenerator as cycleIdGen } from '~/lib/runtime-id'
 import { getMeta, setMeta } from '../data/meta.repo'
+import { addShiftClosedNotice } from '../data/shift-notice.repo'
+import { applyForceClosedShift, getOpenShiftForRegister } from '../data/shift.repo'
 import { getOutboxQueueSummary } from '../data/outbox.repo'
 import { applyStockSnapshot } from '../data/stock.repo'
 import { clearPullStageCycle, stagePullRows } from '../data/pull-stage.repo'
@@ -114,6 +116,7 @@ export async function runIncrementalPull(
   ])
   const stockEtag = stockMeta?.etag ?? null
   const billsEtag = billsMeta?.etag ?? null
+  const openShift = deviceMeta ? await getOpenShiftForRegister(opts.db, deviceMeta.register_id) : null
 
   while (true) {
     const res = await deviceFetch<unknown>('/api/pos/v1/pull', {
@@ -130,6 +133,7 @@ export async function runIncrementalPull(
         attention_ids: queue.attentionIds,
         stock_etag: stockEtag,
         bills_etag: billsEtag,
+        ...(openShift ? { open_shift_id: openShift.id } : {}),
         // Included cleanly so whichever page finishes (`has_more: false`) persists DeviceReport.
         report,
       },
@@ -232,6 +236,26 @@ export async function runIncrementalPull(
             ctx: { reason: 'bills_snapshot_apply' },
           }).catch(() => {}),
         )
+      }
+      if (parsed.closed_shift) {
+        try {
+          const closed = await applyForceClosedShift(opts.db, parsed.closed_shift)
+          if (closed) {
+            await addShiftClosedNotice(opts.db, {
+              user_id: closed.opened_by,
+              shift_id: closed.id,
+              closed_by_name: parsed.closed_shift.closed_by_name,
+              counted_cash: parsed.closed_shift.counted_cash,
+              variance: parsed.closed_shift.variance,
+            })
+          }
+        } catch {
+          void logDevice(opts.db, {
+            level: 'warn',
+            code: 'SYNC_FAILED',
+            ctx: { reason: 'force_closed_shift_apply' },
+          }).catch(() => {})
+        }
       }
 
       return {

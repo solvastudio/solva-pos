@@ -6,7 +6,7 @@ import { loginStaffPin, waitOutboxAllAcked } from './helpers/pos'
 import {
   createF5Tenant,
   F5_OWNER_PASSWORD,
-  F5_WAITER_NAME,
+  F5_WAITER_USERNAME,
   F5_WAITER_PIN,
   f5PairingCodeFor,
 } from './helpers/seed-f5'
@@ -24,7 +24,7 @@ test.describe('F5-L07 R-04 orphan bill on revoked device (RSK-04)', () => {
     const wCtx = await browser.newContext()
     const wPage = await wCtx.newPage()
     await pairDeviceViaUi(wPage, t.slug, wCode, 'HP Waiter Hilang')
-    await loginStaffPin(wPage, F5_WAITER_NAME, F5_WAITER_PIN)
+    await loginStaffPin(wPage, F5_WAITER_USERNAME, F5_WAITER_PIN)
 
     await wPage.getByRole('button', { name: /M05/ }).click()
     await wPage.getByRole('button', { name: 'Buka bill baru di meja ini' }).click()

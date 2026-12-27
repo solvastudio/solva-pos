@@ -15,6 +15,13 @@ function extractPayloadId(cmd: OutboxCommandRow, key: string): string | null {
   return typeof id === 'string' && id.length > 0 ? id : null
 }
 
+/** Reads an id that sits directly on a flat payload (VoidSale, CloseShift). */
+function extractFlatId(cmd: OutboxCommandRow, key: string): string | null {
+  if (!cmd.payload || typeof cmd.payload !== 'object') return null
+  const id = (cmd.payload as Record<string, unknown>)[key]
+  return typeof id === 'string' && id.length > 0 ? id : null
+}
+
 /**
  * Mirrors an ACKed / manually-accepted outbox command outcome onto its corresponding
  * local Dexie document (`sale`, `credit_note`, `shift`, `cash_movement`), including
@@ -55,12 +62,7 @@ export async function projectCommandAckToDocumentTx(
   }
 
   if (cmd.type === 'VoidSale') {
-    const payloadObj =
-      cmd.payload && typeof cmd.payload === 'object'
-        ? ((cmd.payload as Record<string, unknown>).void as Record<string, unknown> | undefined)
-        : undefined
-    const saleId =
-      payloadObj && typeof payloadObj.sale_id === 'string' ? payloadObj.sale_id : null
+    const saleId = extractFlatId(cmd, 'sale_id')
     if (!saleId) return
     const existing = await saleTable.get(saleId)
     if (!existing) return
@@ -95,12 +97,7 @@ export async function projectCommandAckToDocumentTx(
   }
 
   if (cmd.type === 'CloseShift') {
-    const payloadObj =
-      cmd.payload && typeof cmd.payload === 'object'
-        ? ((cmd.payload as Record<string, unknown>).close as Record<string, unknown> | undefined)
-        : undefined
-    const shiftId =
-      payloadObj && typeof payloadObj.shift_id === 'string' ? payloadObj.shift_id : null
+    const shiftId = extractFlatId(cmd, 'shift_id')
     if (!shiftId) return
     const existing = await shiftTable.get(shiftId)
     if (!existing) return

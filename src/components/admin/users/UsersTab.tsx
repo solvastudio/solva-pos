@@ -24,7 +24,7 @@ import { memberColumns } from './member-columns'
 import { FILTER_ALL, MemberFilterBar } from './MemberFilterBar'
 import { MemberRowActions, type MemberActionKind } from './MemberRowActions'
 import { PendingInvitesSection } from './PendingInvitesSection'
-import { PinDialog } from './PinDialog'
+import { DeletePinDialog } from './DeletePinDialog'
 
 export interface UsersTabProps {
   tenantSlug: string
@@ -277,10 +277,14 @@ export function UsersTab({
       ) : null}
 
       {action?.kind === 'pin' ? (
-        <PinDialog
-          tenantSlug={tenantSlug}
+        <DeletePinDialog
           target={action.member}
-          onOpenChange={(open) => !open && closeAction()}
+          onClose={closeAction}
+          onDeleted={() => {
+            invalidateMemberQueries()
+            closeAction()
+            toast.show({ tone: 'success', message: t('admin.users.saved') })
+          }}
         />
       ) : null}
 

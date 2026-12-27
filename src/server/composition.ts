@@ -32,6 +32,7 @@ import {
   __clearOperationActivityPortForTests,
   __clearOutletCreatedHooksForTests,
   extendCredentialIfNeeded,
+  getAppUserDisplayName,
   identityFeedSources,
   registerCategoryTaxPort,
   registerEnrollmentCounterProvider,
@@ -65,15 +66,19 @@ import {
 import {
   __clearShiftRecapSalesPortForTests,
   closeShiftCommandHandler,
+  correctOpeningCashCommandHandler,
   countOpenShiftsInOutlet,
   countOpenShiftsInTenant,
+  findForceClosedShift,
   openShiftCommandHandler,
   recordCashMovementCommandHandler,
   registerShiftRecapSalesPort,
 } from '~/modules/shift/public'
 import {
+  __clearClosedShiftReaderForTests,
   __clearOutletBillsReaderForTests,
   __clearOutletStockReaderForTests,
+  registerClosedShiftReader,
   registerOutletBillsReader,
   registerOutletStockReader,
   __clearCommandHandlersForTests,
@@ -115,6 +120,7 @@ export function composeServer(): void {
   registerCommandHandler(voidSaleCommandHandler)
   registerCommandHandler(finalizeCreditNoteCommandHandler)
   registerCommandHandler(openShiftCommandHandler)
+  registerCommandHandler(correctOpeningCashCommandHandler)
   registerCommandHandler(recordCashMovementCommandHandler)
   registerCommandHandler(closeShiftCommandHandler)
   registerCommandHandler(appendBillEventsCommandHandler)
@@ -172,6 +178,24 @@ export function composeServer(): void {
   registerOutletBillsReader({
     read: (tx, input) => getBillsSnapshot(tx, input),
   })
+  // Back-office forced-close reader for pull (BR-SHF-012).
+  registerClosedShiftReader({
+    read: async (tx, input) => {
+      const closed = await findForceClosedShift(tx, input)
+      if (!closed) return null
+      const closedByName = closed.forceClosedBy
+        ? await getAppUserDisplayName(tx, input.tenantId, closed.forceClosedBy)
+        : null
+      return {
+        shift_id: input.shiftId,
+        closed_at: new Date(closed.closedAt).toISOString(),
+        counted_cash: closed.countedCash,
+        expected_cash: closed.expectedCash,
+        variance: closed.variance,
+        closed_by_name: closedByName,
+      }
+    },
+  })
   registerRecipeCostReaderPort((tx, tenantId, skuIds) =>
     readTenantSkuAverageCosts(tx, tenantId, skuIds),
   )
@@ -195,6 +219,7 @@ function clearRegistries(): void {
   __clearBillPortForTests()
   __clearOutletStockReaderForTests()
   __clearOutletBillsReaderForTests()
+  __clearClosedShiftReaderForTests()
   registerRecipeCostReaderPort(null)
 }
 

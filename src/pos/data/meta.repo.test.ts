@@ -30,6 +30,7 @@ describe('pos/data/meta.repo', () => {
       cursor: { version: 42, id: '0192f1c2-0000-7000-8000-000000000001' },
       catalog_cursor: 7,
       snapshot_version: 'snap-1',
+      shift_closed_notice: [],
       clock: {
         offset_ms: 1200,
         offset_at: '2026-11-20T01:00:00.000Z',

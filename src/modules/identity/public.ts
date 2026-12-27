@@ -148,6 +148,7 @@ export {
   getOutletLogoMeta,
   getRegisterHandoverTarget,
   getRegisterPendingCommandCount,
+  getRegisterSyncSummary,
   getRegisterRecoveryContext,
   getTaxRateHistory,
   isDeviceActiveInTenant,
@@ -176,7 +177,8 @@ export {
   type CategoryTaxPort,
 } from './server/category-tax.port'
 export { requireActorAnyPermission, requireActorPermission } from './server/code-crypto'
-export { resetPin, setPin } from './server/pin.service'
+export { getAppUserDisplayName } from './server/app-user.repo'
+export { deletePin, getOwnPinStatus, setOwnPin } from './server/pin.service'
 export { reportPinStateCommandHandler } from './server/report-pin-state.command'
 export { uploadOutletLogo } from './server/logo.service'
 export {

@@ -16,6 +16,8 @@ import { Banknote } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
 import { observeCashMovementsForShift } from '~/pos/data/cash-movement.repo'
+import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
+import { useShiftStale } from '~/pos/hooks/use-shift-stale'
 import type { CashMovementRecord } from '~/pos/db/types'
 import { recordCashMovement } from '~/pos/usecases/shift/record-cash-movement'
 
@@ -57,6 +59,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
   }, [shell.db, shiftId])
 
   const hasPermission = shell.sessionStaff?.permissions.has('cash.in_out') ?? false
+  const stale = useShiftStale(shell.db, shell.openShift, shell.outlet)
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -117,6 +120,8 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
           <Card className="border-warning-line bg-warning-soft p-4 text-body text-warning-ink">
             {t('pos.cash.noPermissionBanner')}
           </Card>
+        ) : stale ? (
+          <StaleShiftNotice />
         ) : (
           <Card className="p-4">
             <form className="flex flex-col gap-4" onSubmit={(e) => void handleSubmit(e)}>

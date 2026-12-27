@@ -1,7 +1,13 @@
 import '@tanstack/react-start/server-only'
+import { verifyPassword } from 'better-auth/crypto'
 import { appendAudit } from '~/modules/audit/public'
 import { writeMaster, type MasterWriter } from '~/modules/sync/public'
-import { withTenant, type TenantTx } from '~/server/db'
+import {
+  checkLogin,
+  recordLoginFailure,
+  recordLoginSuccess,
+} from '~/server/auth/rate-limit/login-limiter'
+import { withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { nowIsoFrom } from '~/server/service-deps'
 import { validatePin } from '../domain/pin-policy'
@@ -14,10 +20,12 @@ import {
 import { DEFAULT_ARGON2ID_PARAMS, deriveVerifier, generateSalt16, staffPinHash } from './kdf'
 import {
   bumpUserAndOutletsVersion,
+  findAppUserById,
 } from './app-user.repo'
-import { listMemberOutletAssignments, type MemberAssignmentDbRow } from './member-directory.repo'
+import { findAuthUserEmailById, findCredentialPasswordHash } from './auth-account.repo'
+import { assertActorMayActOnMember } from './member-act-guard'
 import {
-  findAppUserActiveForPin,
+  deleteUserPinCredential,
   findMaxStaffPinEpoch,
   findUserPinCredential,
   listActiveCredentialsForOutlet,
@@ -28,17 +36,6 @@ import {
   upsertUserPinCredential,
   type UserPinCredentialRow,
 } from './pin.repo'
-
-function isMemberWithinActorScope(
-  assignments: readonly Pick<MemberAssignmentDbRow, 'outletId'>[],
-  actorOutletIds: readonly string[] | null | undefined,
-): boolean {
-  if (actorOutletIds === null) return true
-  if (!Array.isArray(actorOutletIds) || actorOutletIds.length === 0) return false
-  if (assignments.length === 0) return false
-  const allowed = new Set(actorOutletIds)
-  return assignments.every((a) => a.outletId !== null && allowed.has(a.outletId))
-}
 
 /**
  * Derives or updates `staff_pin` rows across all active devices in the user's assigned outlets,
@@ -132,14 +129,14 @@ export async function deriveStaffPinsForDevice(
   )
 }
 
-async function applySetOrResetPin(
-  actor: IdentityAuthActor,
-  input: { userId: string; pin: string },
-  deps?: IdentityServiceDeps,
-): Promise<{ userId: string; pinEpoch: number }> {
-  requireActorPermission(actor, 'user.manage')
+export interface PreparedPin {
+  readonly kdfSalt: Buffer
+  readonly verifier: Buffer
+}
 
-  const policy = validatePin(input.pin)
+/** Validates the PIN policy and runs the slow hash. */
+export async function preparePin(pin: string): Promise<PreparedPin> {
+  const policy = validatePin(pin)
   if (!policy.ok) {
     const msgKey =
       policy.reason === 'WEAK'
@@ -150,56 +147,182 @@ async function applySetOrResetPin(
     throw new AppError('VALIDATION_FAILED', msgKey)
   }
 
-  const nowIso = nowIsoFrom(deps)
   const kdfSalt = generateSalt16()
-  const verifier = await deriveVerifier(input.pin, kdfSalt, DEFAULT_ARGON2ID_PARAMS, 'ARGON2ID')
+  const verifier = await deriveVerifier(pin, kdfSalt, DEFAULT_ARGON2ID_PARAMS, 'ARGON2ID')
+  return { kdfSalt, verifier }
+}
+
+/**
+ * Stores a new PIN for one member and derives it to their devices. Callers decide who may do this.
+ * Must run inside `writeMaster`.
+ */
+export async function storeUserPin(
+  tx: TenantTx,
+  w: MasterWriter,
+  params: {
+    tenantId: string
+    userId: string
+    userLabel: string
+    prepared: PreparedPin
+    setBy: string
+    nowIso: string
+  },
+): Promise<number> {
+  const existing = await findUserPinCredential(tx, params.tenantId, params.userId)
+  const deliveredEpoch = await findMaxStaffPinEpoch(tx, params.tenantId, params.userId)
+  const pinEpoch = Math.max(existing?.pinEpoch ?? 0, deliveredEpoch) + 1
+
+  await upsertUserPinCredential(tx, {
+    tenantId: params.tenantId,
+    userId: params.userId,
+    kdfAlgo: 'ARGON2ID',
+    kdfParams: DEFAULT_ARGON2ID_PARAMS,
+    kdfSalt: params.prepared.kdfSalt,
+    verifier: params.prepared.verifier,
+    pinEpoch,
+    pinSetAt: params.nowIso,
+    pinSetBy: params.setBy,
+  })
+
+  const nextCred: UserPinCredentialRow = {
+    userId: params.userId,
+    tenantId: params.tenantId,
+    kdfAlgo: 'ARGON2ID',
+    kdfParams: DEFAULT_ARGON2ID_PARAMS,
+    kdfSalt: params.prepared.kdfSalt,
+    verifier: params.prepared.verifier,
+    pinEpoch,
+  }
+
+  await bumpUserAndOutletsVersion(tx, w, params.userId, params.nowIso)
+  await deriveStaffPinsForUser(tx, w, {
+    tenantId: params.tenantId,
+    userId: params.userId,
+    nowIso: params.nowIso,
+    credential: nextCred,
+  })
+
+  await appendAudit(
+    tx,
+    {
+      action: 'pin.reset',
+      entityType: 'user_pin_credential',
+      entityId: params.userId,
+      entityLabel: params.userLabel,
+      rootEntityType: 'app_user',
+      rootEntityId: params.userId,
+      beforeData: existing ? { epoch: existing.pinEpoch } : null,
+      afterData: { epoch: pinEpoch },
+      actorUserId: params.setBy,
+      occurredAt: params.nowIso,
+    },
+    { newId: () => identityIdGen.newId(), nowIso: () => params.nowIso },
+  )
+
+  return pinEpoch
+}
+
+/** A signed-in member sets their own POS PIN, confirmed with their account password (BR-AUT-003). */
+export async function setOwnPin(
+  actor: IdentityAuthActor,
+  input: { password: string; pin: string },
+  deps?: IdentityServiceDeps,
+): Promise<{ pinEpoch: number }> {
+  const nowIso = nowIsoFrom(deps)
+  const nowMs = Date.parse(nowIso)
 
   return withTenant(actor.tenantId, async (tx) => {
-    const user = await findAppUserActiveForPin(tx, actor.tenantId, input.userId)
-    if (!user || user.membershipStatus !== 'ACTIVE' || !user.isActive) {
+    const profile = await findAppUserById(tx, actor.tenantId, actor.appUserId)
+    if (
+      !profile ||
+      profile.deletedAt !== null ||
+      !profile.isActive ||
+      profile.membershipStatus !== 'ACTIVE' ||
+      !profile.authUserId
+    ) {
+      throw new AppError('FORBIDDEN', 'Member cannot set a PIN')
+    }
+
+    const email = await findAuthUserEmailById(tx, profile.authUserId)
+    const storedHash = await findCredentialPasswordHash(tx, profile.authUserId)
+    if (!email || !storedHash) {
+      throw new AppError('FORBIDDEN', 'Member cannot set a PIN')
+    }
+
+    const loginCheck = await checkLogin({
+      email,
+      slug: actor.tenantSlug,
+      nowMs,
+    })
+    if (!loginCheck.allowed) {
+      throw new AppError('RATE_LIMITED', 'error.RATE_LIMITED.action')
+    }
+
+    const valid = await verifyPassword({ hash: storedHash, password: input.password })
+    if (!valid) {
+      await recordLoginFailure({ email, slug: actor.tenantSlug, nowMs })
+      throw new AppError('VALIDATION_FAILED', 'account.pin.wrongPassword')
+    }
+    recordLoginSuccess(email)
+
+    // Argon2 is costly on purpose: only spend it on a caller who passed the checks above.
+    const prepared = await preparePin(input.pin)
+
+    const { result: pinEpoch } = await writeMaster(tx, { actorUserId: actor.appUserId }, (w) =>
+      storeUserPin(tx, w, {
+        tenantId: actor.tenantId,
+        userId: actor.appUserId,
+        userLabel: profile.displayName,
+        prepared,
+        setBy: actor.appUserId,
+        nowIso,
+      }),
+    )
+
+    return { pinEpoch }
+  })
+}
+
+export async function getOwnPinStatus(
+  actor: IdentityAuthActor,
+): Promise<{ username: string | null; hasPin: boolean }> {
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const profile = await findAppUserById(tx, actor.tenantId, actor.appUserId)
+    const cred = await findUserPinCredential(tx, actor.tenantId, actor.appUserId)
+    return {
+      username: profile?.username ?? null,
+      hasPin: cred !== null,
+    }
+  })
+}
+
+export async function deletePin(
+  actor: IdentityAuthActor,
+  input: { userId: string },
+  deps?: IdentityServiceDeps,
+): Promise<{ userId: string }> {
+  requireActorPermission(actor, 'user.manage')
+  const nowIso = nowIsoFrom(deps)
+
+  return withTenant(actor.tenantId, async (tx) => {
+    const user = await findAppUserById(tx, actor.tenantId, input.userId)
+    if (!user || user.deletedAt !== null) {
       throw new AppError('VALIDATION_FAILED', 'admin.users.memberInactive')
     }
-
-    const assignments = (await listMemberOutletAssignments(tx, actor.tenantId)).filter(
-      (a) => a.userId === input.userId,
-    )
-    if (!isMemberWithinActorScope(assignments, actor.outletIds)) {
-      throw new AppError('FORBIDDEN', 'Target member is outside your outlet scope')
-    }
+    await assertActorMayActOnMember(tx, actor, input.userId)
 
     const existing = await findUserPinCredential(tx, actor.tenantId, input.userId)
-    const deliveredEpoch = await findMaxStaffPinEpoch(tx, actor.tenantId, input.userId)
-    const pinEpoch = Math.max(existing?.pinEpoch ?? 0, deliveredEpoch) + 1
-
-    await upsertUserPinCredential(tx, {
-      tenantId: actor.tenantId,
-      userId: input.userId,
-      kdfAlgo: 'ARGON2ID',
-      kdfParams: DEFAULT_ARGON2ID_PARAMS,
-      kdfSalt,
-      verifier,
-      pinEpoch,
-      pinSetAt: nowIso,
-      pinSetBy: actor.appUserId,
-    })
-
-    const nextCred: UserPinCredentialRow = {
-      userId: input.userId,
-      tenantId: actor.tenantId,
-      kdfAlgo: 'ARGON2ID',
-      kdfParams: DEFAULT_ARGON2ID_PARAMS,
-      kdfSalt,
-      verifier,
-      pinEpoch,
+    if (!existing) {
+      return { userId: input.userId }
     }
 
     await writeMaster(tx, { actorUserId: actor.appUserId }, async (w) => {
+      await deleteUserPinCredential(tx, actor.tenantId, input.userId)
       await bumpUserAndOutletsVersion(tx, w, input.userId, nowIso)
       await deriveStaffPinsForUser(tx, w, {
         tenantId: actor.tenantId,
         userId: input.userId,
         nowIso,
-        credential: nextCred,
       })
       return true
     })
@@ -207,36 +330,20 @@ async function applySetOrResetPin(
     await appendAudit(
       tx,
       {
-        action: 'pin.reset',
+        action: 'pin.deleted',
         entityType: 'user_pin_credential',
         entityId: input.userId,
         entityLabel: user.displayName,
         rootEntityType: 'app_user',
         rootEntityId: input.userId,
-        beforeData: existing ? { epoch: existing.pinEpoch } : null,
-        afterData: { epoch: pinEpoch },
+        beforeData: { epoch: existing.pinEpoch },
+        afterData: null,
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
       },
       { newId: () => identityIdGen.newId(), nowIso: () => nowIso },
     )
 
-    return { userId: input.userId, pinEpoch }
+    return { userId: input.userId }
   })
-}
-
-export async function setPin(
-  actor: IdentityAuthActor,
-  input: { userId: string; pin: string },
-  deps?: IdentityServiceDeps,
-): Promise<{ userId: string; pinEpoch: number }> {
-  return applySetOrResetPin(actor, input, deps)
-}
-
-export async function resetPin(
-  actor: IdentityAuthActor,
-  input: { userId: string; pin: string },
-  deps?: IdentityServiceDeps,
-): Promise<{ userId: string; pinEpoch: number }> {
-  return applySetOrResetPin(actor, input, deps)
 }

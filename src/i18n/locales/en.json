@@ -67,6 +67,22 @@
     "languageDesc": "Choose the interface language for your admin account.",
     "languageSaved": "Language preference saved.",
     "passwordTitle": "Change password",
+    "pin": {
+      "title": "POS PIN",
+      "username": "Username",
+      "set": "PIN is set",
+      "unset": "No PIN set",
+      "hint": "Your PIN signs you in at the POS.",
+      "password": "Account password",
+      "pin": "New PIN (6 digits)",
+      "repeat": "Repeat PIN",
+      "save": "Save PIN",
+      "saved": "POS PIN saved.",
+      "wrongPassword": "Wrong password.",
+      "length": "The PIN must be exactly 6 digits.",
+      "weak": "Do not use one repeated digit or a sequence.",
+      "mismatch": "PINs do not match."
+    },
     "password": {
       "current": "Current password",
       "new": "New password",
@@ -241,7 +257,8 @@
     "shift": {
       "open_close": "Open and close shift",
       "view_variance": "View shift cash variance",
-      "force_close": "Force-close another cashier's shift"
+      "force_close": "Force-close another cashier's shift",
+      "correct_opening": "Approve opening cash corrections"
     },
     "cash": {
       "in_out": "Record cash in / cash out"
@@ -280,7 +297,7 @@
       "manage": "Manage tenant feature flags"
     },
     "screen": {
-      "unlock_override": "Unlock locked POS terminals"
+      "unlock_override": "Shift supervisor: close another cashier's shift and open their drawer"
     },
     "customer": {
       "view_phone": "View full customer phone numbers"
@@ -338,7 +355,15 @@
     "passwordHint": "No account yet? Create a new password. Already have an account? Enter your password.",
     "submit": "Join",
     "done": "Done. Please sign in to {{tenant}}.",
-    "toLogin": "Go to sign in"
+    "toLogin": "Go to sign in",
+    "pinLabel": "POS PIN (optional)",
+    "pinHint": "A 6-digit PIN signs you in at the POS. You can set it later on the Account page.",
+    "pinRepeatLabel": "Repeat PIN",
+    "pinLength": "The PIN must be exactly 6 digits.",
+    "pinWeak": "Do not use one repeated digit or a sequence.",
+    "pinMismatch": "PINs do not match.",
+    "username": "Your POS username: {{username}}",
+    "continue": "Continue"
   },
   "reset": {
     "title": "Reset password — {{tenant}}",
@@ -454,10 +479,10 @@
     },
     "login": {
       "title": "Staff Sign In",
-      "subtitle": "Select your name and enter your 6 digit PIN.",
-      "selectStaff": "Choose staff",
-      "selectedStaffLabel": "Signing in as {{name}}",
-      "changeStaff": "Switch staff",
+      "subtitle": "Enter your username and PIN.",
+      "usernameLabel": "Username",
+      "usernameRequired": "Enter your username.",
+      "wrongCredentials": "Wrong username or PIN.",
       "pinDotsAria": "{{count}} of {{max}} digits entered",
       "pinEnteredCount": "{{count}} digits",
       "pinWrong": "Incorrect PIN. Remaining attempts: {{n}}.",
@@ -479,19 +504,17 @@
       "title": "Screen Locked",
       "subtitle": "Locked for {{name}} at {{tenant}} due to inactivity. Cart and current order are preserved.",
       "unlockHint": "Enter {{name}}'s PIN to continue where you left off.",
-      "overrideButton": "Manager override (Close shift only)",
-      "overrideTitle": "Unlock override — close shift",
-      "overrideWarning": "Active cart drafts on this screen will be discarded. You will be taken directly to the close shift screen.",
-      "overrideConfirmLabel": "Confirm discard cart & close shift"
+      "otherUser": "Another user",
+      "shiftOwner": "Shift opened by {{name}}"
     },
     "supervisor": {
       "title": "Supervisor PIN Approval",
-      "approverLabel": "Choose supervisor",
+      "selfTitle": "Confirm action",
+      "approverLabel": "Approver username",
       "reasonLabel": "Reason",
       "reasonPlaceholder": "Enter reason (required)",
       "reasonRequired": "Reason is required.",
       "noEligible": "No supervisor in this outlet is eligible to approve this action.",
-      "selfForbidden": "Supervisor must differ from the requesting cashier.",
       "missingPermission": "Selected staff does not have approval permission.",
       "limitExceeded": "Selected staff's discount limit is below the requested discount.",
       "pinLabel": "Terminal PIN (6 digits)",
@@ -533,6 +556,30 @@
     },
     "shift": {
       "openTitle": "Open Shift",
+      "staleTitle": "The business day has changed. Close this shift before new transactions.",
+      "correctOpening": "Correct opening cash",
+      "newOpeningLabel": "Correct amount",
+      "correctHasActivity": "There is activity already; the opening cash cannot change.",
+      "correctUnchanged": "Same as before.",
+      "correctFailed": "Could not correct the opening cash.",
+      "correctSaved": "Opening cash updated.",
+      "correctNext": "Continue",
+      "countedRequired": "Enter the amount (0 is allowed).",
+      "printOpeningAsk": "Print opening shift slip?",
+      "printRecapAsk": "Print closing shift recap?",
+      "print": "Print",
+      "skipPrint": "No",
+      "closedNotice": {
+        "title": "Your shift has been closed",
+        "body": "Closed by {{name}}. Counted cash {{counted}}.",
+        "variance": "Variance {{variance}}.",
+        "ok": "Got it",
+        "unknownCloser": "a supervisor"
+      },
+      "previous": {
+        "title": "Previous shifts",
+        "reprint": "Reprint recap"
+      },
       "openSubtitle": "Enter your opening cash drawer amount before starting sales.",
       "cashierLabel": "Cashier",
       "outletLabel": "Outlet",
@@ -718,6 +765,8 @@
       "totalLabel": "Total",
       "voidButton": "Void Invoice",
       "voidDisabledClosedShift": "Shift is already closed — issue a return instead.",
+      "returnDisabledNotOwner": "Only the shift owner can process a return.",
+      "voidDisabledNotOwner": "Only the shift owner can void.",
       "voidDisabledAlreadyVoid": "This invoice is already void.",
       "voidDisabledHasReturn": "This invoice has a return — it cannot be voided.",
       "voidSuccess": "Invoice {{invoiceNo}} voided.",
@@ -814,6 +863,14 @@
     "closeShift": {
       "title": "Shift & Cash Control",
       "overviewTitle": "Active Shift",
+      "ownerLabel": "Opened by",
+      "countedRequired": "Enter the counted cash (0 is allowed).",
+      "helpCount": "Help count",
+      "openBills_one": "There is {{count}} open bill. It can be paid in the next shift.",
+      "openBills_other": "There are {{count}} open bills. They can be paid in the next shift.",
+      "unsent_one": "There is {{count}} unsent item.",
+      "unsent_other": "There are {{count}} unsent items.",
+      "othersShift": "{{name}} opened this shift. Only {{name}} can take payments until it is closed.",
       "openedAtLabel": "Opened",
       "openingCashLabel": "Opening float",
       "cashSalesLabel": "Cash sales (paid)",
@@ -875,6 +932,7 @@
       "jobKindRECEIPT": "Receipt",
       "jobKindREPRINT": "Reprint",
       "jobKindCREDIT_NOTE": "Credit note",
+      "jobKindSHIFT_OPENING": "Shift opening slip",
       "jobKindSHIFT_RECAP": "Shift recap",
       "jobKindCASH_DRAWER": "Cash drawer",
       "jobKindTEST": "Test page",
@@ -955,6 +1013,7 @@
         "VoidSale": "Void sale {{ref}}",
         "FinalizeCreditNote": "Return {{ref}}",
         "OpenShift": "Open shift {{ref}}",
+        "CorrectOpeningCash": "Correct opening cash {{ref}}",
         "CloseShift": "Close shift {{ref}}",
         "RecordCashMovement": "Cash movement {{ref}}",
         "AppendAudit": "Audit {{ref}}",
@@ -1120,6 +1179,12 @@
     "customer": "Customer: {{name}}",
     "refSuffix": " ({{ref}})",
     "shiftRecapTitle": "SHIFT RECAP",
+    "shiftOpeningTitle": "SHIFT OPENING",
+    "closedBy": "Closed by: {{name}}",
+    "saleCount": "Transaction Count",
+    "voidCount": "Void Count",
+    "returnCount": "Return Count",
+    "movementsHeader": "Cash In/Out Details",
     "openingCash": "Opening Float",
     "cashSales": "Cash Sales",
     "cashIn": "Cash In",

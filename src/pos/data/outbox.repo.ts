@@ -455,12 +455,12 @@ function extractSafeReferenceLabel(row: OutboxCommandRow): string {
       const cn = payload.credit_note as Record<string, unknown> | undefined
       if (typeof cn?.cn_no === 'string' && cn.cn_no) return cn.cn_no
     } else if (row.type === 'VoidSale') {
-      const voidObj = payload.void as Record<string, unknown> | undefined
-      if (typeof voidObj?.sale_id === 'string') return voidObj.sale_id.slice(-8)
-    } else if (row.type === 'OpenShift' || row.type === 'CloseShift') {
-      const sec = (payload.shift ?? payload.close) as Record<string, unknown> | undefined
-      const sid = sec?.id ?? sec?.shift_id
-      if (typeof sid === 'string') return sid.slice(-8)
+      if (typeof payload.sale_id === 'string') return payload.sale_id.slice(-8)
+    } else if (row.type === 'OpenShift') {
+      const shift = payload.shift as Record<string, unknown> | undefined
+      if (typeof shift?.id === 'string') return shift.id.slice(-8)
+    } else if (row.type === 'CloseShift' || row.type === 'CorrectOpeningCash') {
+      if (typeof payload.shift_id === 'string') return payload.shift_id.slice(-8)
     } else if (row.type === 'RecordCashMovement') {
       const mov = payload.movement as Record<string, unknown> | undefined
       if (typeof mov?.direction === 'string') return mov.direction

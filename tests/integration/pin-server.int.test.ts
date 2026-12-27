@@ -16,10 +16,10 @@ import {
   getTenantAuthMetadataBySlug,
   listMembers,
   listRolesWithPermissions,
+  deletePin,
   redeemInvite,
-  resetPin,
   revokeDevice,
-  setPin,
+  setOwnPin,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
@@ -36,7 +36,6 @@ import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
 import { closePools, withTenant } from '~/server/db'
 import { resetEnvForTests } from '~/server/env'
-import { ownerClient, withClient } from './helpers/db'
 import { uniqueSlug } from './helpers/tenants'
 
 const idGen = createIdGenerator({
@@ -166,10 +165,19 @@ async function setupPinTenant(prefix: string) {
     roleCodes: ['MANAGER'],
   }
 
+  const staffActor: IdentityAuthActor = {
+    ...ownerActor,
+    appUserId: inv1.appUserId,
+    roleCodes: ['CASHIER'],
+    permissions: new Set(),
+    outletIds: [out1.id],
+  }
+
   return {
     tenantId: created.tenantId,
     slug,
     ownerActor,
+    staffActor,
     mgr2Actor,
     out1,
     out2,
@@ -224,21 +232,26 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     const dev3 = await enrollDevice({ slug: env.slug, code: p3.code, device_name: 'Dev3' }, '10.1.1.3', { minDelayMs: 0 })
 
     // Weak PIN and wrong length rejected
-    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '111111' })).rejects.toMatchObject({
+    await expect(setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '111111' })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
-    await expect(setPin(env.ownerActor, { userId: env.staff1Id, pin: '4827' })).rejects.toMatchObject({
+    await expect(setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '4827' })).rejects.toMatchObject({
       code: 'VALIDATION_FAILED',
     })
 
-    // OUT02 Manager cannot set PIN for OUT01 Cashier
-    await expect(setPin(env.mgr2Actor, { userId: env.staff1Id, pin: '482719' })).rejects.toMatchObject({
+    // Wrong password rejected
+    await expect(setOwnPin(env.staffActor, { password: 'WrongPassword!', pin: '482719' })).rejects.toMatchObject({
+      code: 'VALIDATION_FAILED',
+    })
+
+    // Staff sets own PIN '482719' -> epoch 1
+    const res1 = await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '482719' })
+    expect(res1.pinEpoch).toBe(1)
+
+    // OUT02 Manager cannot delete PIN for OUT01 Cashier
+    await expect(deletePin(env.mgr2Actor, { userId: env.staff1Id })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     })
-
-    // Owner sets PIN '482719' for OUT01 Cashier -> epoch 1
-    const res1 = await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
-    expect(res1.pinEpoch).toBe(1)
 
     // Verifier is stored as non-plaintext Argon2id bytes; sentinel '482719' nowhere in DB or audit
     await withTenant(env.tenantId, async (tx) => {
@@ -346,7 +359,7 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
       registerType: 'CASHIER',
     }
 
-    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
+    await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '482719' })
 
     // Report lock_tier = 3 at device_seq = 5 -> persisted + pin.locked audit
     const rLocked = await processPush(
@@ -410,8 +423,8 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     const membersLocked = await listMembers(env.ownerActor)
     expect(membersLocked.find((m) => m.appUserId === env.staff1Id)?.pinStatus).toBe('locked')
 
-    // Manager resets PIN -> epoch bumps to 2, listMembers immediately reports 'active' again
-    const rReset = await resetPin(env.ownerActor, { userId: env.staff1Id, pin: '739105' })
+    // Staff sets a new PIN -> epoch bumps to 2, listMembers immediately reports 'active' again
+    const rReset = await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '739105' })
     expect(rReset.pinEpoch).toBe(2)
     const membersAfterReset = await listMembers(env.ownerActor)
     expect(membersAfterReset.find((m) => m.appUserId === env.staff1Id)?.pinStatus).toBe('active')
@@ -449,17 +462,12 @@ describe('PIN server lifecycle, device-scoped derivation, feed isolation, Report
     const env = await setupPinTenant('pin-epoch')
     const pairing = await createPairingCode(env.ownerActor, env.reg1.id)
     await enrollDevice({ slug: env.slug, code: pairing.code, device_name: 'DevE' }, '10.1.2.1', { minDelayMs: 0 })
-    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
-    await setPin(env.ownerActor, { userId: env.staff1Id, pin: '739105' })
+    await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '482719' })
+    await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '739105' })
 
-    await withClient(ownerClient, async (client) => {
-      await client.query('BEGIN')
-      await client.query(`SELECT set_config('app.tenant_id', $1, true)`, [env.tenantId])
-      await client.query('DELETE FROM user_pin_credential WHERE user_id = $1', [env.staff1Id])
-      await client.query('COMMIT')
-    })
+    await deletePin(env.ownerActor, { userId: env.staff1Id })
 
-    const res = await setPin(env.ownerActor, { userId: env.staff1Id, pin: '482719' })
+    const res = await setOwnPin(env.staffActor, { password: 'StaffPassword123!', pin: '482719' })
     expect(res.pinEpoch).toBe(3)
   })
 })

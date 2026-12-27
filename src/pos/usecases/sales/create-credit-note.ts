@@ -20,6 +20,7 @@ import {
 } from '../../domain/credit-note-draft'
 import { effectivePrefix } from '../../domain/invoice-prefix'
 import { checkReturnEligibility } from '../../domain/return-eligibility'
+import { isOthersShift } from '../../domain/shift-access'
 import { withResourceLock } from '../../locks/resource-lock'
 import { trustedNowMs } from '../../session/device-state'
 import { kickActiveSync } from '../../sync'
@@ -49,12 +50,6 @@ export async function createCreditNote(
   input: CreateCreditNoteInput,
   deps: { nowMs?: () => number; newId?: () => string } = {},
 ): Promise<CreateCreditNoteResult> {
-  if (input.approverId === input.staffId) {
-    throw new CreateCreditNoteError(
-      'SELF_APPROVAL_FORBIDDEN',
-      'Supervisor approving return must differ from requester',
-    )
-  }
   if (!input.reasonCode.trim()) {
     throw new CreateCreditNoteError('REASON_REQUIRED', 'Return reason is required')
   }
@@ -92,6 +87,9 @@ export async function createCreditNote(
           'SHIFT_REQUIRED',
           'A return requires an open shift on this register',
         )
+      }
+      if (isOthersShift(openShift, input.staffId)) {
+        throw new CreateCreditNoteError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
       }
 
       const nowMs = (deps.nowMs ?? Date.now)()

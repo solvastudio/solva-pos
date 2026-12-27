@@ -17,10 +17,10 @@ import {
   waitOutboxAllAcked,
 } from './helpers/pos'
 import {
-  F3_CASHIER_NAME,
+  F3_CASHIER_USERNAME,
   F3_CASHIER_PIN,
   F3_PRODUCTS,
-  F3_SUPERVISOR_NAME,
+  F3_SUPERVISOR_USERNAME,
   F3_SUPERVISOR_PIN,
   createF3Tenant,
   pairingCodeFor,
@@ -41,7 +41,7 @@ test.describe('F3-K01 full offline scenario', () => {
     page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE_ERR', m.text().slice(0, 500)) })
 
     await pairDeviceViaUi(page, t.slug, code, 'E2E Kasir K01')
-    await loginStaffPin(page, F3_CASHIER_NAME, F3_CASHIER_PIN)
+    await loginStaffPin(page, F3_CASHIER_USERNAME, F3_CASHIER_PIN)
     await page.waitForFunction(() => Boolean((window as { __solva?: unknown }).__solva), { timeout: 15_000 })
     await expect
       .poll(() => page.evaluate(() => window.__solva!.catalog.count()), { timeout: 20_000 })
@@ -84,7 +84,7 @@ test.describe('F3-K01 full offline scenario', () => {
     await page.getByRole('button', { name: 'Retur Barang', exact: true }).click({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Jumlah retur +', exact: true }).first().click({ timeout: 15_000 })
     await page.getByRole('button', { name: 'Proses Retur', exact: true }).click({ timeout: 15_000 })
-    await approveWithSupervisor(page, F3_SUPERVISOR_NAME, F3_SUPERVISOR_PIN)
+    await approveWithSupervisor(page, F3_SUPERVISOR_USERNAME, F3_SUPERVISOR_PIN)
     await expect(page.getByText('Nota Kredit Diterbitkan')).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: 'Kembali ke Riwayat', exact: true }).click({ timeout: 10_000 }).catch(() => undefined)
 

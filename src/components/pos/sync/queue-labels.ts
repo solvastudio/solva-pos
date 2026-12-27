@@ -10,6 +10,8 @@ export function formatQueueTypeLabel(t: TFunction, type: string, ref: string): s
       return t('pos.queue.types.FinalizeCreditNote', { ref })
     case 'OpenShift':
       return t('pos.queue.types.OpenShift', { ref })
+    case 'CorrectOpeningCash':
+      return t('pos.queue.types.CorrectOpeningCash', { ref })
     case 'CloseShift':
       return t('pos.queue.types.CloseShift', { ref })
     case 'RecordCashMovement':

@@ -227,6 +227,7 @@
         "byCashierTitle": "Breakdown by Cashier",
         "colMethod": "Method",
         "colCashier": "Cashier",
+        "colClosedBy": "Closed by",
         "colAmount": "Amount",
         "emptyTitle": "No sales found in this range"
       },
@@ -234,6 +235,7 @@
         "title": "Shift Recap & Cash Variance Report",
         "colRegister": "Register",
         "colCashier": "Cashier",
+        "colClosedBy": "Closed by",
         "colOpenedClosed": "Opened / Closed",
         "colOpeningCash": "Opening Cash",
         "colCashSales": "Cash Sales",
@@ -304,6 +306,7 @@
         "colDiff": "Diff",
         "colLineGross": "Line Gross",
         "colCashier": "Cashier",
+        "colClosedBy": "Closed by",
         "colPhone": "Customer Phone",
         "colFlag": "Flag",
         "colDetail": "Details",
@@ -393,13 +396,18 @@
         "saveButton": "Save Annotation"
       },
       "forceClose": {
+        "closedElsewhere": "This shift was closed first. Your count was not saved.",
         "notOpen": "This shift is already closed. Reload the page.",
         "button": "Emergency Close Shift",
         "dialogTitle": "Emergency Force-Close Shift",
         "countedCashLabel": "Manual counted drawer cash (Rp)",
         "reasonLabel": "Emergency reason (required)",
         "confirmButton": "Force-Close Shift",
-        "successToast": "Shift force-closed."
+        "successToast": "Shift force-closed.",
+        "lastSync": "Last device sync: {{time}}. Pending transactions then: {{count}}. Late transactions will still be counted.",
+        "neverSynced": "This device has never synced.",
+        "countedRequired": "Enter the counted cash (0 is allowed).",
+        "reasonRequired": "Enter a reason."
       }
     },
     "audit": {
@@ -598,6 +606,7 @@
         "role_deleted": "Role deleted",
         "permission_changed": "Role permissions changed",
         "pin_reset": "PIN reset",
+        "pin_deleted": "PIN removed",
         "pin_locked": "PIN locked",
         "member_invited": "Member invited",
         "member_invite_canceled": "Invite canceled",
@@ -625,6 +634,9 @@
         "stocktake_posted": "Stocktake posted",
         "stocktake_canceled": "Stocktake draft canceled",
         "shift_force_closed": "Shift force-closed",
+        "shift_closed_by_non_owner": "Shift closed by another member",
+        "shift_opening_corrected": "Opening cash corrected",
+        "shift_force_close_conflict": "Device count after forced close",
         "shift_variance": "Shift cash variance",
         "cash_movement": "Cash in/out",
         "gap_explained": "Invoice gap explained",
@@ -910,7 +922,7 @@
       "saved": "Changes saved.",
       "failed": "Action failed. Check your input and try again.",
       "lastOwner": "You cannot remove the last active Owner.",
-      "searchPlaceholder": "Search name or email",
+      "searchPlaceholder": "Search name, email, or username",
       "filterRoleAll": "All roles",
       "filterOutletAll": "All outlets",
       "inviteButton": "Invite member",
@@ -928,10 +940,12 @@
       "actionChangeAccess": "Edit role & outlets",
       "actionChangeAccessShort": "Edit access",
       "actionReset": "Issue reset code",
-      "actionSetPin": "Set terminal PIN",
-      "actionSetPinShort": "Set PIN",
-      "actionResetPin": "Reset terminal PIN & unlock",
-      "actionResetPinShort": "Reset PIN",
+      "actionDeletePin": "Remove PIN",
+      "actionDeletePinShort": "Remove PIN",
+      "deletePin": {
+        "title": "Remove PIN for {{name}}?",
+        "desc": "The member cannot sign in at the POS until they set a new PIN on their Account page."
+      },
       "actionRemove": "Remove from {{tenant}}",
       "actionCancelInvite": "Cancel invitation",
       "pinStatus": {
@@ -953,10 +967,16 @@
         "saved": "Terminal PIN saved and synced to active outlet devices.",
         "save": "Save PIN"
       },
+      "username": {
+        "invalid": "Username must be 3–20 lowercase letters or digits.",
+        "taken": "Username is already taken."
+      },
       "invite": {
         "title": "Invite member",
         "emailLabel": "Email",
         "displayNameLabel": "Display name",
+        "usernameLabel": "Username (for POS sign-in)",
+        "usernameHint": "3–20 lowercase letters or digits.",
         "roleLabel": "Role",
         "rolePlaceholder": "Choose role",
         "allOutletsLabel": "Access all outlets",

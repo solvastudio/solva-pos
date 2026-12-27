@@ -73,7 +73,12 @@ export async function retryFailedPrintJob(
   nowIso: string = new Date().toISOString(),
 ): Promise<void> {
   if (job.kind === 'CASH_DRAWER') return
-  if (job.kind === 'PREBILL' || job.kind === 'TEST' || job.kind === 'SHIFT_RECAP') {
+  if (
+    job.kind === 'PREBILL' ||
+    job.kind === 'TEST' ||
+    job.kind === 'SHIFT_OPENING' ||
+    job.kind === 'SHIFT_RECAP'
+  ) {
     await requeueFailedPrintJob(db, job.id, nowIso)
     return
   }

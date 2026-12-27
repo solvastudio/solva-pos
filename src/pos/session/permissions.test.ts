@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ROLE_DEFAULTS } from '~/modules/identity/domain/default-roles'
-import { deniedRedirect, pagePermitted } from './permissions'
+import { deniedRedirect, ownerRedirect, pagePermitted } from './permissions'
 import type { StaffSessionContext } from './session'
 
 function staffOf(permissions: readonly string[]): StaffSessionContext {
@@ -50,5 +50,22 @@ describe('pos/session/permissions page gate (BR-AUT-009)', () => {
   it('never sends anyone to Sell on a waiter register, which would loop', async () => {
     const waiterRegister = { isWaiter: true, fnbEnabled: async () => false }
     expect(await deniedRedirect('/toko/pos/tables', staffOf(['sale.create']), waiterRegister)).toBe('more')
+  })
+
+  it("keeps everyone but the owner off the screens that write to someone else's shift (BR-SHF-011)", () => {
+    const shift = { opened_by: 'owner' }
+    for (const path of ['/toko/pos/sell', '/toko/pos/pay', '/toko/pos/cash', '/toko/pos/return/s1']) {
+      expect(ownerRedirect(path, role('CASHIER'), shift)).toBe('shift')
+      expect(ownerRedirect(path, role('SUPERVISOR'), shift)).toBe('shift')
+      expect(ownerRedirect(path, staffOf(['sale.create']), shift)).toBe('more')
+      expect(ownerRedirect(path, { ...role('CASHIER'), staffId: 'owner' }, shift)).toBeNull()
+      expect(ownerRedirect(path, role('CASHIER'), null)).toBeNull()
+    }
+    // Closing is the one exception: a supervisor may do it for the owner.
+    expect(ownerRedirect('/toko/pos/shift/close', role('SUPERVISOR'), shift)).toBeNull()
+    expect(ownerRedirect('/toko/pos/shift/close', role('CASHIER'), shift)).toBe('shift')
+    for (const path of ['/toko/pos/shift', '/toko/pos/tables', '/toko/pos/history']) {
+      expect(ownerRedirect(path, role('CASHIER'), shift)).toBeNull()
+    }
   })
 })

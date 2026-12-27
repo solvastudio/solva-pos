@@ -269,4 +269,33 @@ describe('members-admin & role integration (tenant_member_emails, scopes, role l
     expect(roleAfterRegrant.permissions).toContain('discount.manual')
     expect(roleAfterRegrant.version).toBeGreaterThan(roleAfterRevoke.version)
   })
+
+  it('keeps usernames unique on invite and on change (BR-AUT-003)', async () => {
+    const t = await bootstrapTenant(uniqueSlug('memu'))
+    const cashier = (await listRolesWithPermissions(t.actor)).find((r) => r.code === 'CASHIER')!
+    const invite = (displayName: string, username: string) =>
+      createInvite(t.actor, {
+        email: `${uniqueSlug('u')}@example.test`,
+        displayName,
+        username,
+        roleId: cashier.id,
+        outletIds: null,
+      })
+
+    const juan = await invite('Juan One', 'juan')
+    // A pending invite already holds its username.
+    await expect(invite('Juan Two', 'Juan')).rejects.toMatchObject({ message: 'admin.users.username.taken' })
+    await invite('Rama', 'rama')
+
+    const change = (username: string) =>
+      changeMemberRoleAndOutlets(t.actor, {
+        appUserId: juan.appUserId,
+        username,
+        assignments: [{ outletId: null, roleId: cashier.id }],
+      })
+    await expect(change('rama')).rejects.toMatchObject({ message: 'admin.users.username.taken' })
+    await change('juan2')
+    const member = (await listMembers(t.actor)).find((m) => m.appUserId === juan.appUserId)
+    expect(member?.username).toBe('juan2')
+  })
 })

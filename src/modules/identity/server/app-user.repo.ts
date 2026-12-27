@@ -3,6 +3,7 @@ import { and, eq, inArray, isNull, ne, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { NoTenantTx, TenantTx } from '~/server/db'
 import { OWNER_ROLE_CODE } from '../domain/default-roles'
+import { usernameStem } from '../domain/username'
 import { lower } from './repo-utils'
 import { appUser, outlet, role, userOutlet } from './schema'
 
@@ -11,6 +12,7 @@ export interface AppUserDetailRow {
   tenantId: string
   authUserId: string | null
   displayName: string
+  username: string | null
   isActive: boolean
   membershipStatus: string
   deletedAt: string | null
@@ -27,6 +29,7 @@ export async function findAppUserById(
       tenantId: appUser.tenantId,
       authUserId: appUser.authUserId,
       displayName: appUser.displayName,
+      username: appUser.username,
       isActive: appUser.isActive,
       membershipStatus: appUser.membershipStatus,
       deletedAt: appUser.deletedAt,
@@ -55,6 +58,7 @@ export async function findNonDeletedAppUserByAuthUserId(
       tenantId: appUser.tenantId,
       authUserId: appUser.authUserId,
       displayName: appUser.displayName,
+      username: appUser.username,
       isActive: appUser.isActive,
       membershipStatus: appUser.membershipStatus,
       deletedAt: appUser.deletedAt,
@@ -100,6 +104,43 @@ export async function existsActiveDisplayName(
   return rows.length > 0
 }
 
+/** True when another active member of the tenant already signs in with this username. */
+export async function existsActiveUsername(
+  tx: TenantTx,
+  tenantId: string,
+  username: string,
+  exceptAppUserId?: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: appUser.id })
+    .from(appUser)
+    .where(
+      and(
+        eq(appUser.tenantId, tenantId),
+        eq(appUser.username, username),
+        eq(appUser.isActive, true),
+        isNull(appUser.deletedAt),
+        exceptAppUserId ? ne(appUser.id, exceptAppUserId) : undefined,
+      ),
+    )
+    .limit(1)
+  return rows.length > 0
+}
+
+/** First free username derived from a display name: `juan`, `juan2`, `juan3`, ... */
+export async function nextFreeUsername(
+  tx: TenantTx,
+  tenantId: string,
+  displayName: string,
+): Promise<string> {
+  const stem = usernameStem(displayName)
+  let candidate = stem
+  for (let n = 2; await existsActiveUsername(tx, tenantId, candidate); n += 1) {
+    candidate = `${stem}${n}`
+  }
+  return candidate
+}
+
 export async function findTenantRoleById(
   tx: TenantTx,
   tenantId: string,
@@ -137,13 +178,14 @@ export async function countValidTenantOutlets(
 export async function insertPendingAppUserRow(
   tx: TenantTx,
   writer: MasterWriter,
-  params: { id: string; displayName: string; nowIso: string },
+  params: { id: string; displayName: string; username: string; nowIso: string },
 ): Promise<void> {
   await tx.insert(appUser).values({
     tenantId: writer.tenantId,
     id: params.id,
     authUserId: null,
     displayName: params.displayName,
+    username: params.username,
     isActive: true,
     membershipStatus: 'PENDING',
     version: writer.version,
@@ -197,6 +239,19 @@ export async function bumpAppUserVersion(
         isNull(appUser.deletedAt),
       ),
     )
+}
+
+/** Caller bumps the row version in the same write (bumpAppUserVersion). */
+export async function setAppUserUsername(
+  tx: TenantTx,
+  writer: MasterWriter,
+  appUserId: string,
+  username: string | null,
+): Promise<void> {
+  await tx
+    .update(appUser)
+    .set({ username })
+    .where(and(eq(appUser.tenantId, writer.tenantId), eq(appUser.id, appUserId)))
 }
 
 /** Bumps the version of every live outlet assignment of a user so devices re-pull them. */
@@ -410,4 +465,17 @@ export async function listOrphanPendingAppUsers(
 export async function listActiveTenantIds(tx: NoTenantTx | TenantTx): Promise<string[]> {
   const res = await tx.execute(sql`SELECT id FROM list_active_tenants()`)
   return res.rows.map((r) => lower((r as { id: unknown }).id))
+}
+
+export async function getAppUserDisplayName(
+  tx: TenantTx,
+  tenantId: string,
+  userId: string,
+): Promise<string | null> {
+  const rows = await tx
+    .select({ displayName: appUser.displayName })
+    .from(appUser)
+    .where(and(eq(appUser.tenantId, tenantId), eq(appUser.id, userId)))
+    .limit(1)
+  return rows[0]?.displayName ?? null
 }

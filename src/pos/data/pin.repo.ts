@@ -7,6 +7,7 @@ import { groupBy } from '~/lib/group-by'
 export interface PosStaffSummary {
   readonly userId: string
   readonly displayName: string
+  readonly username: string | null
   readonly roleCodes: readonly string[]
   readonly roleNames: readonly string[]
   readonly permissions: readonly string[]
@@ -84,6 +85,7 @@ export async function listPosStaffWithPins(
     out.push({
       userId: user.id,
       displayName: user.display_name,
+      username: user.username ?? null,
       roleCodes,
       roleNames,
       permissions: [...permSet],
@@ -190,18 +192,4 @@ export async function loadStaffSessionSummary(
 ): Promise<PosStaffSummary | null> {
   const all = await listPosStaffWithPins(db, outletId)
   return all.find((s) => s.userId === staffId) ?? null
-}
-
-/**
- * Counts and deletes any local `cart_draft` rows when a screen unlock override forces
- * closing the previous cashier's shift (`screen.unlock_override`).
- */
-export async function discardOpenCartDrafts(db: SolvaDb): Promise<number> {
-  return db.transaction('rw', db.cart_draft, async () => {
-    const count = await db.cart_draft.count()
-    if (count > 0) {
-      await db.cart_draft.clear()
-    }
-    return count
-  })
 }

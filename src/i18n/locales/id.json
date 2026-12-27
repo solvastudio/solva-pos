@@ -67,6 +67,22 @@
     "languageDesc": "Pilih bahasa antarmuka untuk akun admin Anda.",
     "languageSaved": "Preferensi bahasa disimpan.",
     "passwordTitle": "Ubah kata sandi",
+    "pin": {
+      "title": "PIN kasir",
+      "username": "Username",
+      "set": "PIN sudah diatur",
+      "unset": "PIN belum diatur",
+      "hint": "PIN dipakai untuk login di kasir.",
+      "password": "Password akun",
+      "pin": "PIN baru (6 digit)",
+      "repeat": "Ulangi PIN",
+      "save": "Simpan PIN",
+      "saved": "PIN kasir berhasil disimpan.",
+      "wrongPassword": "Password salah.",
+      "length": "PIN harus tepat 6 digit angka.",
+      "weak": "PIN tidak boleh angka yang sama semua atau berurutan.",
+      "mismatch": "PIN tidak sama."
+    },
     "password": {
       "current": "Kata sandi saat ini",
       "new": "Kata sandi baru",
@@ -241,7 +257,8 @@
     "shift": {
       "open_close": "Buka dan tutup shift kasir",
       "view_variance": "Lihat selisih kas shift",
-      "force_close": "Tutup paksa shift kasir lain"
+      "force_close": "Tutup paksa shift kasir lain",
+      "correct_opening": "Setujui koreksi modal awal shift"
     },
     "cash": {
       "in_out": "Catat kas masuk / kas keluar"
@@ -280,7 +297,7 @@
       "manage": "Kelola flag fitur tenant"
     },
     "screen": {
-      "unlock_override": "Buka kunci layar kasir terkunci"
+      "unlock_override": "Atasan shift: tutup shift dan buka laci milik kasir lain"
     },
     "customer": {
       "view_phone": "Lihat nomor telepon pelanggan utuh"
@@ -338,7 +355,15 @@
     "passwordHint": "Belum punya akun? Buat kata sandi baru. Sudah punya akun? Masukkan kata sandi Anda.",
     "submit": "Gabung",
     "done": "Selesai. Silakan masuk ke {{tenant}}.",
-    "toLogin": "Buka halaman masuk"
+    "toLogin": "Buka halaman masuk",
+    "pinLabel": "PIN kasir (boleh dikosongkan)",
+    "pinHint": "PIN 6 digit dipakai untuk login di kasir. Bisa diatur nanti di halaman Akun.",
+    "pinRepeatLabel": "Ulangi PIN",
+    "pinLength": "PIN harus tepat 6 digit angka.",
+    "pinWeak": "PIN tidak boleh angka yang sama semua atau berurutan.",
+    "pinMismatch": "PIN tidak sama.",
+    "username": "Username kasir Anda: {{username}}",
+    "continue": "Lanjut"
   },
   "reset": {
     "title": "Atur ulang kata sandi — {{tenant}}",
@@ -454,10 +479,10 @@
     },
     "login": {
       "title": "Masuk Staf",
-      "subtitle": "Pilih nama Anda lalu masukkan PIN 6 digit.",
-      "selectStaff": "Pilih staf",
-      "selectedStaffLabel": "Masuk sebagai {{name}}",
-      "changeStaff": "Ganti staf",
+      "subtitle": "Masukkan username dan PIN.",
+      "usernameLabel": "Username",
+      "usernameRequired": "Username wajib diisi.",
+      "wrongCredentials": "Username atau PIN salah.",
       "pinDotsAria": "{{count}} dari {{max}} digit terisi",
       "pinEnteredCount": "{{count}} digit",
       "pinWrong": "PIN salah. Sisa percobaan: {{n}}.",
@@ -479,19 +504,17 @@
       "title": "Layar Terkunci",
       "subtitle": "Terkunci untuk {{name}} di {{tenant}} karena tidak aktif. Keranjang dan bill tetap utuh.",
       "unlockHint": "Masukkan PIN {{name}} untuk melanjutkan.",
-      "overrideButton": "Buka oleh manager (Hanya tutup shift)",
-      "overrideTitle": "Buka kunci oleh manager — tutup shift",
-      "overrideWarning": "Draf keranjang yang aktif di layar akan dibuang, lalu langsung diarahkan ke penutupan shift.",
-      "overrideConfirmLabel": "Konfirmasi buang keranjang & tutup shift"
+      "otherUser": "User lain",
+      "shiftOwner": "Shift dibuka oleh {{name}}"
     },
     "supervisor": {
       "title": "Persetujuan PIN Supervisor",
-      "approverLabel": "Pilih penyetuju",
+      "selfTitle": "Konfirmasi tindakan",
+      "approverLabel": "Username penyetuju",
       "reasonLabel": "Alasan",
       "reasonPlaceholder": "Masukkan alasan (wajib)",
       "reasonRequired": "Alasan wajib diisi.",
       "noEligible": "Tidak ada supervisor di outlet ini yang berwenang menyetujui tindakan ini.",
-      "selfForbidden": "Penyetuju harus berbeda dari kasir peminta.",
       "missingPermission": "Staf yang dipilih tidak memiliki izin persetujuan.",
       "limitExceeded": "Batas diskon staf yang dipilih di bawah persentase yang diminta.",
       "pinLabel": "PIN terminal (6 digit)",
@@ -533,6 +556,30 @@
     },
     "shift": {
       "openTitle": "Buka Shift",
+      "staleTitle": "Tanggal sudah berganti. Tutup shift ini dulu sebelum transaksi baru.",
+      "correctOpening": "Koreksi modal awal",
+      "newOpeningLabel": "Modal awal yang benar",
+      "correctHasActivity": "Sudah ada transaksi; modal awal tidak bisa diubah.",
+      "correctUnchanged": "Nilai sama dengan sebelumnya.",
+      "correctFailed": "Gagal mengoreksi modal awal.",
+      "correctSaved": "Modal awal diperbarui.",
+      "correctNext": "Lanjut",
+      "countedRequired": "Isi nominalnya (boleh 0).",
+      "printOpeningAsk": "Cetak slip buka shift?",
+      "printRecapAsk": "Cetak rekap tutup shift?",
+      "print": "Cetak",
+      "skipPrint": "Tidak",
+      "closedNotice": {
+        "title": "Shift Anda sudah ditutup",
+        "body": "Ditutup oleh {{name}}. Uang terhitung {{counted}}.",
+        "variance": "Selisih {{variance}}.",
+        "ok": "Mengerti",
+        "unknownCloser": "atasan"
+      },
+      "previous": {
+        "title": "Shift sebelumnya",
+        "reprint": "Cetak ulang rekap"
+      },
       "openSubtitle": "Masukkan modal kas awal di laci sebelum mulai berjualan.",
       "cashierLabel": "Kasir",
       "outletLabel": "Outlet",
@@ -718,6 +765,8 @@
       "totalLabel": "Total",
       "voidButton": "Void Invoice",
       "voidDisabledClosedShift": "Setelah tutup shift, koreksi pakai retur.",
+      "returnDisabledNotOwner": "Hanya pemilik shift yang bisa retur.",
+      "voidDisabledNotOwner": "Hanya pemilik shift yang bisa void.",
       "voidDisabledAlreadyVoid": "Invoice ini sudah dibatalkan (void).",
       "voidDisabledHasReturn": "Invoice ini sudah diretur — tidak bisa di-void.",
       "voidSuccess": "Invoice {{invoiceNo}} di-void.",
@@ -814,6 +863,14 @@
     "closeShift": {
       "title": "Shift & Tutup Kasir",
       "overviewTitle": "Shift Aktif",
+      "ownerLabel": "Dibuka oleh",
+      "countedRequired": "Isi uang yang dihitung (boleh 0).",
+      "helpCount": "Bantu hitung",
+      "openBills_one": "Ada {{count}} bill terbuka. Bill bisa dibayar di shift berikutnya.",
+      "openBills_other": "Ada {{count}} bill terbuka. Bill bisa dibayar di shift berikutnya.",
+      "unsent_one": "Ada {{count}} data belum terkirim.",
+      "unsent_other": "Ada {{count}} data belum terkirim.",
+      "othersShift": "Shift dibuka oleh {{name}}. Hanya {{name}} yang bisa bertransaksi sampai shift ditutup.",
       "openedAtLabel": "Dibuka",
       "openingCashLabel": "Modal awal",
       "cashSalesLabel": "Penjualan tunai (lunas)",
@@ -875,6 +932,7 @@
       "jobKindRECEIPT": "Struk",
       "jobKindREPRINT": "Cetak ulang",
       "jobKindCREDIT_NOTE": "Nota kredit",
+      "jobKindSHIFT_OPENING": "Slip buka shift",
       "jobKindSHIFT_RECAP": "Rekap shift",
       "jobKindCASH_DRAWER": "Laci kas",
       "jobKindTEST": "Uji cetak",
@@ -955,6 +1013,7 @@
         "VoidSale": "Void penjualan {{ref}}",
         "FinalizeCreditNote": "Retur {{ref}}",
         "OpenShift": "Buka shift {{ref}}",
+        "CorrectOpeningCash": "Koreksi modal awal {{ref}}",
         "CloseShift": "Tutup shift {{ref}}",
         "RecordCashMovement": "Kas masuk/keluar {{ref}}",
         "AppendAudit": "Audit {{ref}}",
@@ -1120,6 +1179,12 @@
     "customer": "Pelanggan: {{name}}",
     "refSuffix": " ({{ref}})",
     "shiftRecapTitle": "REKAP SHIFT",
+    "shiftOpeningTitle": "BUKA SHIFT",
+    "closedBy": "Ditutup oleh: {{name}}",
+    "saleCount": "Jumlah Transaksi",
+    "voidCount": "Jumlah Void",
+    "returnCount": "Jumlah Retur",
+    "movementsHeader": "Rincian Kas Masuk/Keluar",
     "openingCash": "Modal Awal",
     "cashSales": "Penjualan Tunai",
     "cashIn": "Kas Masuk",

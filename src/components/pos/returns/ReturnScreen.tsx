@@ -9,6 +9,7 @@ import { useReturnSource } from '~/components/pos/returns/use-return-source'
 import { Button } from '~/components/ui/Button'
 import type { BootResult } from '~/pos/boot/boot'
 import { checkReturnEligibility } from '~/pos/domain/return-eligibility'
+import { useShiftStale } from '~/pos/hooks/use-shift-stale'
 import { ReturnInvoiceForm } from './ReturnInvoiceForm'
 import { ReturnLookupPanel } from './ReturnLookupPanel'
 import { returnFormErrors } from './return-form-errors'
@@ -71,11 +72,13 @@ export function ReturnScreen({
     })
   }, [source, todayBusinessDate, outletReady])
 
+  const stale = useShiftStale(shell.db, shell.openShift, shell.outlet)
   const { lineErrors, formErrors } = returnFormErrors(t, {
     locale,
     lines: source?.lines ?? [],
     qtyDrafts: draft.qtyDrafts,
     hasOpenShift: Boolean(shell.openShift),
+    shiftStale: stale,
     eligibility,
     hasRefundMethod: Boolean(draft.activeRefundMethod),
     selectedCount: draft.selectedLineInputs.length,

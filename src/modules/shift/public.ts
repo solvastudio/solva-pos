@@ -4,10 +4,12 @@ export { cashCashier, cashMovement } from './server/schema'
 export {
   countOpenShiftsInOutlet,
   countOpenShiftsInTenant,
+  findForceClosedShift,
   getShiftForCommand,
   type ShiftCommandSummary,
 } from './server/shift.repo'
 export { openShiftCommandHandler } from './server/open-shift.command'
+export { correctOpeningCashCommandHandler } from './server/correct-opening-cash.command'
 export { recordCashMovementCommandHandler } from './server/cash-movement.command'
 export { closeShiftCommandHandler } from './server/close-shift.command'
 export { recomputeRecapIfClosed, recomputeShiftRecap } from './server/recap.service'

@@ -639,3 +639,14 @@ export function observeChildBillsByParent(
 ): Observable<BillRecord[]> {
   return liveQuery(() => listChildBillsByParent(db, parentBillId))
 }
+
+/** Business date the bill was first opened on: split children inherit it from the first parent. */
+export async function getBillOriginDate(db: SolvaDb, bill: BillRecord): Promise<string> {
+  let origin = bill
+  while (origin.parent_bill_id) {
+    const parent = await db.bill.get(origin.parent_bill_id)
+    if (!parent) break
+    origin = parent
+  }
+  return origin.business_date
+}

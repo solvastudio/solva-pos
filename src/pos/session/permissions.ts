@@ -16,6 +16,7 @@ export const POS_ACTION_PERMISSIONS = {
   cashMovement: 'cash.in_out',
   viewShiftVariance: 'shift.view_variance',
   forceCloseShift: 'shift.force_close',
+  correctOpening: 'shift.correct_opening',
   unlockOverride: 'screen.unlock_override',
   viewCustomerPhone: 'customer.view_phone',
 } as const satisfies Record<string, PermissionCode>
@@ -60,4 +61,20 @@ export async function deniedRedirect(
   if (!register.isWaiter && can('createSale', staff)) return 'sell'
   if (pagePermitted('/pos/tables', staff) && (register.isWaiter || (await register.fnbEnabled()))) return 'tables'
   return 'more'
+}
+
+const OWNER_ONLY_SCREENS = new Set(['sell', 'pay', 'cash', 'return'])
+
+/** Where to send `staff` from a page that only the shift owner may use, or null when allowed (BR-SHF-011). */
+export function ownerRedirect(
+  path: string,
+  staff: StaffSessionContext,
+  shift: { opened_by: string } | null,
+): 'shift' | 'more' | null {
+  if (!shift || shift.opened_by === staff.staffId) return null
+  const [screen = '', sub] = (path.split('/pos/')[1] ?? '').split('/')
+  const blocked =
+    OWNER_ONLY_SCREENS.has(screen) || (screen === 'shift' && sub === 'close' && !can('unlockOverride', staff))
+  if (!blocked) return null
+  return can('openCloseShift', staff) ? 'shift' : 'more'
 }

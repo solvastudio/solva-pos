@@ -317,6 +317,7 @@ export const appUser = pgTable(
     ...stdMColumns(),
     authUserId: text('auth_user_id'),
     displayName: text('display_name').notNull(),
+    username: text('username'),
     preferredLocale: text('preferred_locale'),
     isActive: boolean('is_active').notNull().default(true),
     membershipStatus: text('membership_status').notNull().default('ACTIVE'),
@@ -332,6 +333,9 @@ export const appUser = pgTable(
     uniqueIndex('uq_app_user__tenant_display_name')
       .on(t.tenantId, t.displayName)
       .where(sql`${t.deletedAt} IS NULL AND ${t.isActive}`),
+    uniqueIndex('uq_app_user__tenant_username')
+      .on(t.tenantId, t.username)
+      .where(sql`${t.deletedAt} IS NULL AND ${t.isActive}`),
     uniqueIndex('uq_app_user__tenant_auth_user')
       .on(t.tenantId, t.authUserId)
       .where(sql`${t.authUserId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
@@ -340,6 +344,7 @@ export const appUser = pgTable(
       .where(sql`${t.authUserId} IS NOT NULL AND ${t.deletedAt} IS NULL`),
     check('ck_app_user__version', sql`${t.version} > 0`),
     check('ck_app_user__display_name_len', sql`char_length(${t.displayName}) BETWEEN 1 AND 80`),
+    check('ck_app_user__username_format', sql`${t.username} ~ '^[a-z0-9]{3,20}$'`),
     check('ck_app_user__preferred_locale', sql`${t.preferredLocale} IN ('id-ID', 'en-US')`),
     check('ck_app_user__membership_status', sql`${t.membershipStatus} IN ('PENDING', 'ACTIVE')`),
     check(

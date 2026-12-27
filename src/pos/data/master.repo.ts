@@ -140,6 +140,10 @@ export async function listActiveStaff(db: SolvaDb): Promise<AppUserRecord[]> {
   return rows.filter((r) => r.is_active && !r.deleted_at)
 }
 
+export async function getStaffById(db: SolvaDb, userId: string): Promise<AppUserRecord | null> {
+  return (await db.app_user.get(userId)) ?? null
+}
+
 export async function listTaxRateHistory(db: SolvaDb): Promise<TaxRateHistoryRecord[]> {
   const rows = await db.tax_rate_history.toArray()
   return rows.filter((r) => !r.deleted_at)

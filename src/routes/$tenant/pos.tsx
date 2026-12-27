@@ -12,7 +12,7 @@ import { getCachedBootPos, invalidateBootPosCache } from '~/pos/hooks/use-boot'
 import { createIdleLockController } from '~/pos/session/idle-lock'
 import { isRouteForbiddenForWaiter, isWaiterRegister } from '~/pos/session/nav'
 import { clearSession, getSessionState } from '~/pos/session/session'
-import { deniedRedirect } from '~/pos/session/permissions'
+import { deniedRedirect, ownerRedirect } from '~/pos/session/permissions'
 import type { SyncController } from '~/pos/sync'
 import type { PersistentUpdateController } from '~/pos/sync/update-manager'
 import { clearBootCrashHistory } from '~/pwa/boot-guard'
@@ -95,6 +95,13 @@ export const Route = createFileRoute('/$tenant/pos')({
       })
       if (home) {
         throw redirect({ href: `/${cleanSlug}/pos/${home}` })
+      }
+      // Dynamic on purpose: this file is in the initial POS bundle, the Dexie repo must not be.
+      const { getOpenShiftForRegister } = await import('~/pos/data/shift.repo')
+      const open = await getOpenShiftForRegister(bootResult.db, bootResult.device.register_id)
+      const target = ownerRedirect(path, staff, open)
+      if (target) {
+        throw redirect({ href: `/${cleanSlug}/pos/${target}` })
       }
     }
 

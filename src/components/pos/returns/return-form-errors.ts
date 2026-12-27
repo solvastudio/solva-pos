@@ -19,6 +19,8 @@ export function returnFormErrors(
     lines: readonly NormalizedLine[]
     qtyDrafts: Readonly<Record<string, string>>
     hasOpenShift: boolean
+    /** The open shift belongs to an earlier business date and must be closed first. */
+    shiftStale: boolean
     eligibility: ReturnEligibilityResult | null
     hasRefundMethod: boolean
     selectedCount: number
@@ -50,6 +52,7 @@ export function returnFormErrors(
     formErrors.push({ field, focusId: 'return-submit', message })
 
   if (!input.hasOpenShift) atSubmit('shift', t('pos.return.errorShiftRequired'))
+  else if (input.shiftStale) atSubmit('shift', t('pos.shift.staleTitle'))
   if (eligibility && !eligibility.ok) {
     atSubmit(
       'eligibility',

@@ -13,7 +13,7 @@ import {
 } from './helpers/pos'
 import {
   createDualTaxTenant,
-  DUAL_TAX_CASHIER_NAME,
+  DUAL_TAX_CASHIER_USERNAME,
   DUAL_TAX_CASHIER_PIN,
   DUAL_TAX_PRODUCTS,
   dualTaxPairingCode,
@@ -32,7 +32,7 @@ test.describe('F6 dual-tax PPN_PB1 cashier flow', () => {
     const page = await ctx.newPage()
 
     await pairDeviceViaUi(page, t.slug, code, 'E2E Kasir Dual')
-    await loginStaffPin(page, DUAL_TAX_CASHIER_NAME, DUAL_TAX_CASHIER_PIN)
+    await loginStaffPin(page, DUAL_TAX_CASHIER_USERNAME, DUAL_TAX_CASHIER_PIN)
     await page.waitForFunction(() => Boolean((window as { __solva?: unknown }).__solva), { timeout: 15_000 })
     await expect
       .poll(() => page.evaluate(() => window.__solva!.catalog.count()), { timeout: 20_000 })

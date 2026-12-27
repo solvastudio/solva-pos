@@ -6,9 +6,9 @@ import { pairDeviceViaUi } from './helpers/device'
 import { loginStaffPin, openShiftUi, waitOutboxAllAcked } from './helpers/pos'
 import {
   createF5Tenant,
-  F5_CASHIER_NAME,
+  F5_CASHIER_USERNAME,
   F5_CASHIER_PIN,
-  F5_WAITER_NAME,
+  F5_WAITER_USERNAME,
   F5_WAITER_PIN,
   f5PairingCodeFor,
 } from './helpers/seed-f5'
@@ -32,10 +32,10 @@ test.describe('F5-K05 waiter handover -> cashier accept & pay', () => {
     const cPage = await cashierCtx.newPage()
 
     await pairDeviceViaUi(wPage, t.slug, wCode, 'HP Waiter')
-    await loginStaffPin(wPage, F5_WAITER_NAME, F5_WAITER_PIN)
+    await loginStaffPin(wPage, F5_WAITER_USERNAME, F5_WAITER_PIN)
 
     await pairDeviceViaUi(cPage, t.slug, cCode, 'Kasir POS01')
-    await loginStaffPin(cPage, F5_CASHIER_NAME, F5_CASHIER_PIN)
+    await loginStaffPin(cPage, F5_CASHIER_USERNAME, F5_CASHIER_PIN)
     await openShiftUi(cPage, 500_000)
 
     // Waiter offline: handover button must be disabled with reason (EC-058)

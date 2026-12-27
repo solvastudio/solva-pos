@@ -68,6 +68,45 @@ export async function findShiftFullById(
   }
 }
 
+export async function findForceClosedShift(
+  tx: TenantTx,
+  input: { tenantId: string; registerId: string; shiftId: string },
+): Promise<{
+  closedAt: string
+  countedCash: number
+  expectedCash: number | null
+  variance: number | null
+  forceClosedBy: string | null
+} | null> {
+  const rows = await tx
+    .select({
+      closedAt: cashCashier.closedAt,
+      countedCash: cashCashier.countedCash,
+      expectedCash: cashCashier.expectedCash,
+      variance: cashCashier.variance,
+      forceClosedBy: cashCashier.forceClosedBy,
+    })
+    .from(cashCashier)
+    .where(
+      and(
+        eq(cashCashier.tenantId, input.tenantId),
+        eq(cashCashier.registerId, input.registerId),
+        eq(cashCashier.id, input.shiftId),
+        eq(cashCashier.status, 'FORCE_CLOSED'),
+      ),
+    )
+    .limit(1)
+  const row = rows[0]
+  if (!row || !row.closedAt || row.countedCash === null) return null
+  return {
+    closedAt: row.closedAt,
+    countedCash: row.countedCash,
+    expectedCash: row.expectedCash,
+    variance: row.variance,
+    forceClosedBy: row.forceClosedBy,
+  }
+}
+
 export async function findOpenShiftIdByRegister(
   tx: TenantTx,
   tenantId: string,
@@ -177,6 +216,16 @@ export async function insertCashMovementRow(
   })
 }
 
+export async function updateOpeningCashRow(
+  tx: TenantTx,
+  params: { shiftId: string; openingCash: number },
+): Promise<void> {
+  await tx
+    .update(cashCashier)
+    .set({ openingCash: params.openingCash })
+    .where(eq(cashCashier.id, params.shiftId))
+}
+
 export async function updateCloseShiftRow(
   tx: TenantTx,
   params: {
@@ -189,6 +238,7 @@ export async function updateCloseShiftRow(
     expectedCashDevice: number
     varianceDevice: number
     closeNote: string | null
+    closedBy: string | null
   },
 ): Promise<void> {
   await tx
@@ -203,6 +253,7 @@ export async function updateCloseShiftRow(
       expectedCashDevice: params.expectedCashDevice,
       varianceDevice: params.varianceDevice,
       closeNote: params.closeNote,
+      closedBy: params.closedBy,
     })
     .where(eq(cashCashier.id, params.shiftId))
 }

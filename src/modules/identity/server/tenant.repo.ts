@@ -8,6 +8,7 @@ import {
   type BusinessType,
 } from '../domain/business-type'
 import { OWNER_ROLE_CODE, ROLE_DEFAULTS } from '../domain/default-roles'
+import { usernameStem } from '../domain/username'
 import { organization, session } from './auth-schema'
 import {
   appUser,
@@ -186,6 +187,7 @@ export async function seedDefaultTenantMasterRows(
     id: params.ownerAppUserId,
     authUserId: null,
     displayName: params.ownerDisplayName,
+    username: usernameStem(params.ownerDisplayName),
     isActive: true,
     membershipStatus: 'PENDING',
     version: writer.version,

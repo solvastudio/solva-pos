@@ -16,7 +16,6 @@ import {
   getTenantAuthMetadataBySlug,
   listRolesWithPermissions,
   redeemInvite,
-  setPin,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
@@ -635,8 +634,8 @@ describe('pull identity master feeds integration', () => {
       email: `yaya-${slug}@example.test`,
       code: inv.code,
       password: 'YayaPassword123!',
+      pin: '482915',
     })
-    await setPin(fx.actor, { userId: inv.appUserId, pin: '482915' })
 
     const pAfter = await handlePull(
       fx.syncDev1,

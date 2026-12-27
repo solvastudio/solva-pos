@@ -1,3 +1,4 @@
+import { normalizeUsername } from '~/modules/identity/shared'
 import type { StaffPinStateRecord } from '../db/types'
 import { applyEpoch, createInitialPinState, isLocked, type PinLockEvaluation } from './pin-state'
 import type { VerifyPinResult } from './pin-verify'
@@ -45,4 +46,14 @@ export function pinFailureMessage(res: Extract<VerifyPinResult, { ok: false }>):
   }
   if (res.reason === 'CRYPTO_FAILED') return { key: 'pos.login.cryptoFailed', params: { ref: 'APP_ERROR' } }
   return { key: 'pos.login.pinWrong', params: { n: res.remaining } }
+}
+
+/** Staff signing in with `raw` as username; null when nobody on this device uses it. */
+export function findStaffByUsername<T extends { username: string | null }>(
+  staff: readonly T[],
+  raw: string,
+): T | null {
+  const username = normalizeUsername(raw)
+  if (!username) return null
+  return staff.find((s) => s.username === username) ?? null
 }

@@ -12,7 +12,7 @@ import {
   startNewSale,
   waitOutboxAllAcked,
 } from './helpers/pos'
-import { F3_CASHIER_NAME, F3_CASHIER_PIN, F3_PRODUCTS, createF3Tenant, pairingCodeFor } from './helpers/seed-f3'
+import { F3_CASHIER_USERNAME, F3_CASHIER_PIN, F3_PRODUCTS, createF3Tenant, pairingCodeFor } from './helpers/seed-f3'
 
 test.use({ locale: 'id-ID' })
 
@@ -34,7 +34,7 @@ test.describe('F4 POS stock estimate (FR-POS-011, BR-STK-005)', () => {
     const ctx = await browser.newContext()
     const page = await ctx.newPage()
     await pairDeviceViaUi(page, t.slug, code, 'E2E Kasir F4-EST')
-    await loginStaffPin(page, F3_CASHIER_NAME, F3_CASHIER_PIN)
+    await loginStaffPin(page, F3_CASHIER_USERNAME, F3_CASHIER_PIN)
     await page.waitForFunction(() => Boolean((window as { __solva?: unknown }).__solva), { timeout: 15_000 })
     await expect
       .poll(() => page.evaluate(() => window.__solva!.catalog.count()), { timeout: 20_000 })

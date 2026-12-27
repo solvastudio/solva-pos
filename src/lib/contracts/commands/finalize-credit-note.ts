@@ -43,15 +43,6 @@ export const CreditNoteHeaderV1Schema = z
     rounding: zMoney,
   })
   .strict()
-  .superRefine((cn, ctx) => {
-    if (cn.approved_by === cn.created_by) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['approved_by'],
-        message: 'approved_by must differ from created_by',
-      })
-    }
-  })
 
 export const CreditNoteLineV1Schema = z
   .object({

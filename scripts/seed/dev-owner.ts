@@ -194,15 +194,15 @@ async function main(): Promise<number> {
         appUserId = String(appUserRes.rows[0]!.id).toLowerCase()
         await client.query(
           `UPDATE app_user
-           SET is_active = true, membership_status = 'ACTIVE', display_name = $1, version = $2, updated_at = now()
+           SET is_active = true, membership_status = 'ACTIVE', username = COALESCE(username, 'owner'), display_name = $1, version = $2, updated_at = now()
            WHERE tenant_id = $3 AND id = $4`,
           [displayName, masterVersion, tenantId, appUserId],
         )
       } else {
         appUserId = idGen.newId()
         await client.query(
-          `INSERT INTO app_user (tenant_id, id, auth_user_id, display_name, is_active, membership_status, version)
-           VALUES ($1, $2, $3, $4, true, 'ACTIVE', $5)`,
+          `INSERT INTO app_user (tenant_id, id, auth_user_id, display_name, username, is_active, membership_status, version)
+           VALUES ($1, $2, $3, $4, 'owner', true, 'ACTIVE', $5)`,
           [tenantId, appUserId, authUserId, displayName, masterVersion],
         )
       }

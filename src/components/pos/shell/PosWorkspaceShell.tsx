@@ -18,6 +18,7 @@ import {
   ShoppingCart,
 } from '~/components/ui/icons'
 import { cn } from '~/lib/cn'
+import { ShiftClosedNotice } from '~/components/pos/shift/ShiftClosedNotice'
 import { usePosFnbEnabled } from '~/pos/hooks/use-pos-fnb-enabled'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { buildPosNavSpecs, type PosNavItemSpec, type PosNavKey } from '~/pos/session/nav'
@@ -88,6 +89,7 @@ export function PosWorkspaceShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-app md:h-dvh md:overflow-hidden">
+      <ShiftClosedNotice tenantSlug={cleanSlug} />
       <header className="sticky top-0 z-header flex h-topbar shrink-0 items-center justify-between gap-2 border-b border-line bg-surface px-3 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <TenantBadge variant="compact" name={tenantName} slug={cleanSlug} />

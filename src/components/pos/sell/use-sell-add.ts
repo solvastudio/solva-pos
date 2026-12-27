@@ -25,9 +25,10 @@ export function useSellAdd(input: {
   setSearchQuery: (value: string) => void
   filteredItems: readonly SellCatalogItem[]
   setFeedbackError: (message: string | null) => void
+  blockedMessage?: string | null
   dialogs: Pick<SellDialogState, 'setVariantModal' | 'setOpenPriceModal'>
 }) {
-  const { db, outletId, catalog, searchQuery, setSearchQuery, filteredItems, setFeedbackError } = input
+  const { db, outletId, catalog, searchQuery, setSearchQuery, filteredItems, setFeedbackError, blockedMessage = null } = input
   const { setVariantModal, setOpenPriceModal } = input.dialogs
   const { uomOptionsBySku, catalogItems, categoryTax, priceMap } = catalog
   const { t } = useTranslation()
@@ -35,6 +36,10 @@ export function useSellAdd(input: {
   const handleResolvedAdd = useCallback(
     (resolved: ResolvedCartItem) => {
       setFeedbackError(null)
+      if (blockedMessage) {
+        setFeedbackError(blockedMessage)
+        return
+      }
       const taxCheck = resolveItemTax(posCartStore.getState().cart.config.taxProfile, resolved)
       if (!taxCheck.ok) {
         setFeedbackError(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
@@ -49,7 +54,7 @@ export function useSellAdd(input: {
         setFeedbackError(String(t(addItemErrorKey(res.error) as never, { name: resolved.itemName } as never)))
       }
     },
-    [setFeedbackError, setOpenPriceModal, t],
+    [blockedMessage, setFeedbackError, setOpenPriceModal, t],
   )
 
   const noteUnknownBarcode = useCallback(

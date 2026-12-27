@@ -98,10 +98,11 @@ describe('UsersTab invite form validation', () => {
       {
         appUserId: 'user-1',
         displayName: 'Ari',
+        username: 'ari',
         email: 'ari@example.test',
         membershipStatus: 'ACTIVE',
         isActive: true,
-        pinStatus: 'unset',
+        pinStatus: 'active',
         assignments: [
           {
             outletId: null,
@@ -120,7 +121,7 @@ describe('UsersTab invite form validation', () => {
     const row = await screen.findByRole('row', { name: /ari@example\.test/i })
     const inRow = within(row)
     expect(inRow.getByText('All outlets').className).toContain('whitespace-nowrap')
-    expect(inRow.getByRole('button', { name: 'Set PIN' })).toBeTruthy()
+    expect(inRow.getByRole('button', { name: 'Remove PIN' })).toBeTruthy()
     expect(inRow.getByRole('button', { name: 'Edit access' })).toBeTruthy()
     expect(inRow.getByRole('button', { name: 'Issue reset code' })).toBeTruthy()
     expect(inRow.getByRole('button', { name: 'Remove from Acme' })).toBeTruthy()

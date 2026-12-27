@@ -19,7 +19,7 @@ import { computeBillTotals } from '../domain/bill-totals'
 import { buildConfigSnapshot } from '../domain/config-snapshot'
 import { computeLocalShiftRecap } from '../domain/local-shift-recap'
 import { buildPrebillDoc } from './prebill'
-import { buildCreditNoteReceipt, buildReceipt, buildShiftRecap, buildTestPage } from './receipt-builder'
+import { buildCreditNoteReceipt, buildReceipt, buildShiftOpening, buildShiftRecap, buildTestPage } from './receipt-builder'
 import type { ReceiptDoc } from './receipt-doc'
 
 /** The document of a job cannot be built; the message is the reason code. */
@@ -54,6 +54,18 @@ async function testPageDoc(
   })
 }
 
+async function shiftOpeningDoc(ctx: PrintContext): Promise<ReceiptDoc | null> {
+  const shift = await getShiftById(ctx.db, ctx.job.entity_id)
+  if (!shift) return null
+  return buildShiftOpening({
+    shift,
+    outlet: ctx.outlet,
+    registerCode: ctx.register?.code ?? '',
+    cashierName: ctx.staffName(shift.opened_by),
+    locale: ctx.locale,
+  })
+}
+
 async function shiftRecapDoc(ctx: PrintContext): Promise<ReceiptDoc | null> {
   const shift = await getShiftById(ctx.db, ctx.job.entity_id)
   if (!shift) return null
@@ -67,6 +79,10 @@ async function shiftRecapDoc(ctx: PrintContext): Promise<ReceiptDoc | null> {
     shift,
     recap: computeLocalShiftRecap({ shift, sales, salePayments, cashMovements, creditNoteRefunds }),
     outlet: ctx.outlet,
+    closerName:
+      shift.closed_by && shift.closed_by !== shift.opened_by
+        ? ctx.staffName(shift.closed_by)
+        : undefined,
     registerCode: ctx.register?.code ?? '',
     cashierName: ctx.staffName(shift.opened_by),
     locale: ctx.locale,
@@ -191,6 +207,7 @@ export async function resolveReceiptDocForJob(
     staffName: (staffId) => staff.get(staffId) ?? staffId,
   }
 
+  if (job.kind === 'SHIFT_OPENING') return shiftOpeningDoc(ctx)
   if (job.kind === 'SHIFT_RECAP') return shiftRecapDoc(ctx)
   if (job.kind === 'CREDIT_NOTE' || job.entity_type === 'CREDIT_NOTE') return creditNoteDoc(ctx)
   if (job.kind === 'PREBILL' && job.entity_type === 'BILL') return prebillDoc(ctx)

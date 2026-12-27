@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseCommandPayload } from '~/lib/contracts'
 import { toMoney } from '~/lib/kernel'
-import { setMeta } from '../../data/meta.repo'
+import { getMeta, setMeta } from '../../data/meta.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../../db/solva-db'
 import { addItem, createEmptyCart, setLineDiscount } from '../../domain/cart'
 import { createCreditNote } from '../sales/create-credit-note'
@@ -210,5 +210,48 @@ describe('pos/usecases/shift/close-shift (V-21, blind count lock)', () => {
     await expect(
       closeShift(db, { countedCash: 1_782_100, staffId: STAFF }),
     ).rejects.toMatchObject({ code: 'SHIFT_NOT_OPEN' } satisfies Partial<CloseShiftError>)
+  })
+
+  it('queues the audit and the owner notice together with a close by someone else (BR-SHF-011)', async () => {
+    const db = await openTenantDb(T1)
+    await setMeta(db, 'device', {
+      device_id: DEV,
+      credential: 'c',
+      credential_expires_at: '2027-01-01T00:00:00.000Z',
+      tenant_id: T1,
+      slug: 'demo',
+      register_id: REG,
+      outlet_id: OUT,
+      register_type: 'CASHIER',
+    })
+    await db.outlet.put({
+      id: OUT,
+      legal_entity_id: LE,
+      code: 'OUT01',
+      name: 'Outlet 01',
+      timezone: 'Asia/Jakarta',
+      day_cutoff_time: '04:00',
+      price_tax_mode: 'EXCLUSIVE',
+      deleted_at: null,
+    })
+    await db.app_user.put({ id: SUP, display_name: 'Sinta', is_active: true, deleted_at: null })
+    const now = () => Date.parse('2026-11-20T08:00:00.000Z')
+    const { id: shiftId } = await openShift(db, { openingCash: 100_000, staffId: STAFF }, { nowMs: now }).then(
+      async () => (await db.shift.toArray())[0]!,
+    )
+
+    await expect(closeShift(db, { countedCash: 100_000, staffId: SUP }, { nowMs: now })).rejects.toMatchObject({
+      code: 'SHIFT_NOT_OWNED',
+    } satisfies Partial<CloseShiftError>)
+    await closeShift(db, { countedCash: 100_000, staffId: SUP, canCloseOthers: true }, { nowMs: now })
+
+    const outbox = await db.outbox_command.toArray()
+    const close = outbox.find((c) => c.type === 'CloseShift')!
+    const audit = outbox.find((c) => c.type === 'AppendAudit')!
+    expect((audit.payload as { entry: { action: string } }).entry.action).toBe('shift.closed_by_non_owner')
+    expect(audit.depends_on).toEqual([close.id])
+    expect(await getMeta(db, 'shift_closed_notice')).toEqual([
+      { user_id: STAFF, shift_id: shiftId, closed_by_name: 'Sinta', counted_cash: 100_000, variance: 0 },
+    ])
   })
 })

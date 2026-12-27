@@ -69,6 +69,12 @@ export {
   type OutletStockReader,
 } from './server/stock-snapshot.service'
 export {
+  __clearClosedShiftReaderForTests,
+  readClosedShift,
+  registerClosedShiftReader,
+  type ClosedShiftReader,
+} from './server/closed-shift.port'
+export {
   __clearOutletBillsReaderForTests,
   buildBillsSnapshot,
   registerOutletBillsReader,

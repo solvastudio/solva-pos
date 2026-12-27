@@ -32,6 +32,7 @@ const OUTLETS = [
 const MEMBER: MemberDirectoryView = {
   appUserId: 'user-1',
   displayName: 'Budi',
+  username: 'budi',
   email: 'budi@example.test',
   membershipStatus: 'ACTIVE',
   isActive: true,
@@ -99,6 +100,7 @@ describe('EditMemberAccessDialog (one role per member)', () => {
     expect(changeMock).toHaveBeenCalledWith({
       data: {
         appUserId: 'user-1',
+        username: MEMBER.username,
         assignments: [
           { outletId: 'out-1', roleId: 'role-cashier' },
           { outletId: 'out-2', roleId: 'role-cashier' },

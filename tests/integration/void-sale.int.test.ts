@@ -385,7 +385,7 @@ describe('VoidSale command integration (BR-INV-005, HELD dependency, shift recap
       expect(Number(shRow.rows[0]!.recap_cash_sales)).toBe(0)
     })
 
-    // Approver == voided_by rejected at Zod layer
+    // Approver == voided_by is now accepted at the schema/contract layer (BR-AUT-007)
     const selfApproveCmd: PushCommandEnvelope = {
       id: idGen.newId(),
       type: 'VoidSale',
@@ -399,7 +399,7 @@ describe('VoidSale command integration (BR-INV-005, HELD dependency, shift recap
         voided_by: env.actor.appUserId,
         void_approved_by: env.actor.appUserId,
         reason_code: 'SELF',
-        reason_text: 'Self approve not allowed',
+        reason_text: 'Self approve allowed',
       },
     }
     const rSelf = await processPush(
@@ -407,10 +407,7 @@ describe('VoidSale command integration (BR-INV-005, HELD dependency, shift recap
       { sent_at_device: '2026-11-20T21:05:00.000Z', clock_offset_ms: 0, commands: [selfApproveCmd] },
       { schemaVersion: 1, appVersion: 'v0.1.0', syncProtocol: 1, requestRef: 'v-self' },
     )
-    expect(rSelf.results[0]).toMatchObject({
-      outcome: 'ATTENTION',
-      reason_class: 'STRUCTURAL',
-      reason_code: 'VALIDATION_FAILED',
-    })
+    const selfRes = rSelf.results[0]
+    expect(selfRes && 'reason_code' in selfRes ? selfRes.reason_code : null).not.toBe('VALIDATION_FAILED')
   })
 })

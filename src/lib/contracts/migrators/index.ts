@@ -24,6 +24,7 @@ export const MIGRATORS: CommandMigratorMap = {
   VoidSale: { 1: identityStep },
   FinalizeCreditNote: { 1: identityStep },
   OpenShift: { 1: identityStep },
+  CorrectOpeningCash: { 1: identityStep },
   RecordCashMovement: { 1: identityStep },
   CloseShift: { 1: identityStep },
   AppendAudit: { 1: identityStep },

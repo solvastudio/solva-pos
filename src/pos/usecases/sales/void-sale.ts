@@ -17,6 +17,7 @@ import type { SolvaDb } from '../../db/solva-db'
 import type { SaleRecord } from '../../db/types'
 import { withResourceLock } from '../../locks/resource-lock'
 import { trustedNowMs } from '../../session/device-state'
+import { isOthersShift } from '../../domain/shift-access'
 import { kickActiveSync } from '../../sync'
 
 export type VoidSaleErrorCode =
@@ -26,7 +27,7 @@ export type VoidSaleErrorCode =
   | 'ALREADY_VOIDED'
   | 'HAS_CREDIT_NOTE'
   | 'SHIFT_CLOSED'
-  | 'SELF_APPROVAL_FORBIDDEN'
+  | 'SHIFT_NOT_OWNED'
   | 'REASON_REQUIRED'
 
 export class VoidSaleError extends Error {
@@ -59,12 +60,6 @@ export async function voidSale(
   input: VoidSaleInput,
   deps: VoidSaleDeps = {},
 ): Promise<SaleRecord> {
-  if (input.approverId === input.requesterId) {
-    throw new VoidSaleError(
-      'SELF_APPROVAL_FORBIDDEN',
-      'Supervisor approving void must differ from requester',
-    )
-  }
   const cleanReason = input.reasonText.trim()
   if (!cleanReason || !input.reasonCode.trim()) {
     throw new VoidSaleError('REASON_REQUIRED', 'Void reason is required')
@@ -105,6 +100,9 @@ export async function voidSale(
           'SHIFT_CLOSED',
           'After shift closes, corrections must use return/credit note',
         )
+      }
+      if (isOthersShift(openShift, input.requesterId)) {
+        throw new VoidSaleError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
       }
 
       const [clock, outlet, finalizeCmdId] = await Promise.all([

@@ -60,7 +60,7 @@ describe('pos/session/approval (BR-AUT-007, BR-DSC-003)', () => {
       { id: 'uo-s', user_id: SUP_ID, outlet_id: OUTLET_ID, role_id: 'role-sup', deleted_at: null },
     ])
 
-    // Self-approval rejected
+    // Self-approval allowed when approver holds the permission (BR-AUT-007)
     const selfRes = await requestSupervisorApproval(db, {
       outletId: OUTLET_ID,
       deviceId: DEVICE_ID,
@@ -72,7 +72,7 @@ describe('pos/session/approval (BR-AUT-007, BR-DSC-003)', () => {
       trustedNowMs: T0,
       maxSeenMs: T0,
     })
-    expect(selfRes).toEqual({ approved: false, reason: 'SELF_APPROVAL_FORBIDDEN' })
+    expect(selfRes).toEqual({ approved: true, approverId: SUP_ID, displayName: 'Supervisor' })
 
     // Missing permission rejected (Supervisor does not have return.approve)
     const noPerm = await requestSupervisorApproval(db, {

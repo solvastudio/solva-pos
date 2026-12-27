@@ -3,14 +3,13 @@ import { loadStaffSessionSummary } from '../data/pin.repo'
 import type { SolvaDb } from '../db/solva-db'
 import { verifyStaffPin, type VerifyPinResult, type VerifyStaffPinDeps } from './pin-verify'
 
-export type ApprovalPermission = 'discount.approve' | 'return.approve' | 'sale.void'
+export type ApprovalPermission = 'discount.approve' | 'return.approve' | 'sale.void' | 'shift.correct_opening'
 
 export type ApprovalResult =
   | { readonly approved: true; readonly approverId: string; readonly displayName: string }
   | {
       readonly approved: false
       readonly reason:
-        | 'SELF_APPROVAL_FORBIDDEN'
         | 'APPROVER_NOT_FOUND'
         | 'MISSING_PERMISSION'
         | 'DISCOUNT_LIMIT_EXCEEDED'
@@ -19,8 +18,7 @@ export type ApprovalResult =
     }
 
 /**
- * Verifies local supervisor PIN override per BR-AUT-007 & BR-DSC-003:
- * - Rejects self-approval (`approverId === requesterId`).
+ * Verifies local supervisor PIN override per BR-AUT-006/007 & BR-DSC-003:
  * - Confirms approver has the required permission and sufficient `discountLimitPct` if `requestedPct` given.
  * - Verifies PIN through `verifyStaffPin` (counting attempts on the approver's own counter).
  * Caller records the corresponding `enqueueAudit` entry upon approval.
@@ -41,10 +39,6 @@ export async function requestSupervisorApproval(
   },
   deps?: VerifyStaffPinDeps,
 ): Promise<ApprovalResult> {
-  if (input.approverId === input.requesterId) {
-    return { approved: false, reason: 'SELF_APPROVAL_FORBIDDEN' }
-  }
-
   const approver = await loadStaffSessionSummary(db, input.approverId, input.outletId)
   if (!approver) {
     return { approved: false, reason: 'APPROVER_NOT_FOUND' }

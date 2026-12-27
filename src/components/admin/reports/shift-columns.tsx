@@ -8,6 +8,11 @@ import { ShiftVarianceCell } from './ShiftVarianceCell'
 export function shiftCashResultColumns(t: TFunction, locale: LocaleId): DataTableColumn<ShiftReportRow>[] {
   return [
     {
+      id: 'closedBy',
+      header: t('admin.report.shifts.colClosedBy'),
+      cell: (r) => r.closedByName ?? t('common.dash'),
+    },
+    {
       id: 'countedCash',
       header: t('admin.report.shifts.colCountedCash'),
       align: 'right',

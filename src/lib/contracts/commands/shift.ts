@@ -53,8 +53,22 @@ export const CloseShiftPayloadV1 = z
     expected_cash_device: zMoney,
     variance_device: zMoney,
     close_note: z.string().max(300).nullable(),
+    closed_by: zUuid.optional(),
   })
   .strict()
+
+export const CorrectOpeningCashPayloadV1 = z
+  .object({
+    shift_id: zUuid,
+    opening_cash: zMoneyNonNeg,
+    previous_opening_cash: zMoneyNonNeg,
+    corrected_by: zUuid,
+    approved_by: zUuid,
+    corrected_at: zIso,
+  })
+  .strict()
+
+export type CorrectOpeningCashPayloadV1 = z.infer<typeof CorrectOpeningCashPayloadV1>
 
 export type OpenShiftPayloadV1 = z.infer<typeof OpenShiftPayloadV1>
 export type RecordCashMovementPayloadV1 = z.infer<typeof RecordCashMovementPayloadV1>

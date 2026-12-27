@@ -444,7 +444,34 @@ export interface BuildShiftRecapInput {
   readonly outlet: Pick<OutletRecord, 'name' | 'address' | 'phone' | 'timezone'>
   readonly registerCode: string
   readonly cashierName: string
+  readonly closerName?: string
   readonly locale: LocaleId
+}
+
+export function buildShiftOpening(input: {
+  readonly shift: ShiftRecord
+  readonly outlet: Pick<OutletRecord, 'name' | 'address' | 'phone' | 'timezone'>
+  readonly registerCode: string
+  readonly cashierName: string
+  readonly locale: LocaleId
+}): ReceiptDoc {
+  const t = i18next.getFixedT(input.locale)
+  const tz = (input.shift.outlet_timezone || input.outlet.timezone || 'Asia/Jakarta') as OutletTimezone
+  const nodes: ReceiptNode[] = [
+    { t: 'text', text: t('receipt.shiftOpeningTitle'), align: 'center', bold: true },
+    { t: 'text', text: input.outlet.name, align: 'center' },
+    { t: 'sep' },
+    { t: 'text', text: t('receipt.registerLabel', { code: input.registerCode }) },
+  ]
+  appendDateCashierNodes(nodes, input.locale, input.shift.occurred_at, tz, input.cashierName)
+  nodes.push(
+    { t: 'sep' },
+    { t: 'row', left: t('receipt.openingCash'), right: formatNumberPlain(input.shift.opening_cash, input.locale) },
+    { t: 'sep' },
+    { t: 'feed', lines: 3 },
+    { t: 'cut' },
+  )
+  return nodes
 }
 
 /**
@@ -467,6 +494,9 @@ export function buildShiftRecap(input: BuildShiftRecapInput): ReceiptDoc {
     tz,
     input.cashierName,
   )
+  if (input.closerName) {
+    nodes.push({ t: 'text', text: t('receipt.closedBy', { name: input.closerName }) })
+  }
   nodes.push(
     { t: 'sep' },
     { t: 'row', left: t('receipt.openingCash'), right: formatNumberPlain(input.recap.openingCash, input.locale) },
@@ -474,7 +504,21 @@ export function buildShiftRecap(input: BuildShiftRecapInput): ReceiptDoc {
     { t: 'row', left: t('receipt.cashIn'), right: formatNumberPlain(input.recap.cashInTotal, input.locale) },
     { t: 'row', left: t('receipt.cashOut'), right: formatNumberPlain(input.recap.cashOutTotal, input.locale) },
     { t: 'row', left: t('receipt.cashRefunds'), right: formatNumberPlain(input.recap.cashRefundsTotal, input.locale) },
+    { t: 'row', left: t('receipt.saleCount'), right: String(input.recap.paidSaleCount) },
+    { t: 'row', left: t('receipt.voidCount'), right: String(input.recap.voidSaleCount) },
+    { t: 'row', left: t('receipt.returnCount'), right: String(input.recap.returnCount) },
   )
+  if (input.recap.movements.length > 0) {
+    nodes.push({ t: 'sep' })
+    nodes.push({ t: 'text', text: t('receipt.movementsHeader'), bold: true })
+    for (const m of input.recap.movements) {
+      nodes.push({
+        t: 'row',
+        left: m.reasonText,
+        right: `${m.direction === 'IN' ? '+' : '-'}${formatNumberPlain(m.amount, input.locale)}`,
+      })
+    }
+  }
 
   const countSubmitted = input.shift.status !== 'OPEN' && input.shift.counted_cash !== null
   if (countSubmitted) {

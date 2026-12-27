@@ -71,10 +71,6 @@ export const auditLog = pgTable(
     index('ix_audit_log__tenant_outlet_seq').on(t.tenantId, t.outletId, t.chainSeq),
     index('ix_audit_log__tenant_occurred').on(t.tenantId, t.occurredAt),
     check('ck_audit_log__chain_seq', sql`${t.chainSeq} > 0`),
-    check(
-      'ck_audit_log__approver_not_actor',
-      sql`${t.approverUserId} IS NULL OR ${t.approverUserId} <> ${t.actorUserId}`,
-    ),
     check('ck_audit_log__action', sql`${t.action} ~ '^[a-z_.]{3,60}$'`),
     check('ck_audit_log__schema_version', sql`${t.schemaVersion} > 0`),
     check('ck_audit_log__app_version_len', sql`char_length(${t.appVersion}) <= 30`),

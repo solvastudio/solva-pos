@@ -16,6 +16,8 @@ import type { BootResult } from '~/pos/boot/boot'
 import { listCreditNotesBySale } from '~/pos/data/credit-note.repo'
 import { checkInvoiceOnServer, type ServerReturnCheck } from '~/pos/data/remote-invoice'
 import { getSaleWithDetails } from '~/pos/data/sale.repo'
+import { isOthersShift } from '~/pos/domain/shift-access'
+import { useShiftStale } from '~/pos/hooks/use-shift-stale'
 import type { CreditNoteRecord, SaleLineRecord, SalePaymentRecord, SaleRecord } from '~/pos/db/types'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { kickActiveSync } from '~/pos/sync'
@@ -82,9 +84,11 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
     }
   }, [shell.db, saleId])
 
+  const isOwner = !isOthersShift(shell.openShift, shell.sessionStaff?.staffId)
+  const stale = useShiftStale(shell.db, shell.openShift, shell.outlet)
   const sameOpenShift = Boolean(sale && shell.openShift && sale.shift_id === shell.openShift.id)
   const hasReturn = creditNotes.length > 0 || serverHasReturn
-  const canVoid = Boolean(sale && sale.status === 'PAID' && sameOpenShift && !hasReturn)
+  const canVoid = Boolean(sale && sale.status === 'PAID' && sameOpenShift && !hasReturn && isOwner)
   const voidDisabledReason = !sale
     ? ''
     : sale.status === 'VOID'
@@ -93,6 +97,17 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
         ? t('pos.history.voidDisabledHasReturn')
         : !sameOpenShift
           ? t('pos.history.voidDisabledClosedShift')
+          : !isOwner
+            ? t('pos.history.voidDisabledNotOwner')
+            : ''
+
+  const returnDisabledReason =
+    sale?.status !== 'PAID'
+      ? ''
+      : !isOwner
+        ? t('pos.history.returnDisabledNotOwner')
+        : stale
+          ? t('pos.shift.staleTitle')
           : ''
 
   async function handleVoidClick() {
@@ -189,6 +204,7 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
                   type="button"
                   variant="secondary"
                   size="md"
+                  disabled={Boolean(returnDisabledReason)}
                   leadingIcon={<Undo2 className="size-4" />}
                   onClick={() =>
                     void shell.navigate({ to: '/$tenant/pos/return/$saleId', params: { saleId: sale.id } })
@@ -229,6 +245,9 @@ export function SaleDetailScreen({ tenant, saleId, bootResult }: SaleDetailScree
 
             {!canVoid && voidDisabledReason ? (
               <p className="text-caption text-ink-soft">{voidDisabledReason}</p>
+            ) : null}
+            {returnDisabledReason ? (
+              <p className="text-caption text-ink-soft">{returnDisabledReason}</p>
             ) : null}
 
             {errorMsg ? <p className="text-body text-danger-ink">{errorMsg}</p> : null}

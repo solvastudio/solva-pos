@@ -42,6 +42,7 @@ export const cashCashier = pgTable(
     forceClosedBy: uuidId('force_closed_by'),
     forceCloseReasonText: text('force_close_reason_text'),
     closeNote: text('close_note'),
+    closedBy: uuidId('closed_by'),
   },
   (t) => [
     unique('uq_cash_cashier__tenant_id_id').on(t.tenantId, t.id),

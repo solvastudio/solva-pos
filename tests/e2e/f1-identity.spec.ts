@@ -138,6 +138,7 @@ test.describe('F1-K07 K11 K12: Request ID logging, rate limits, global identity 
       const modalInputs = adminPage.locator('[role="dialog"] input')
       await modalInputs.nth(0).fill(dewiEmail)
       await modalInputs.nth(1).fill('Dewi Staff')
+      await modalInputs.nth(2).fill('dewistaff')
       const roleSelect = adminPage.locator('[role="dialog"] select').first()
       const roleOpts = await roleSelect.locator('option').all()
       for (const opt of roleOpts) {
@@ -171,6 +172,8 @@ test.describe('F1-K07 K11 K12: Request ID logging, rate limits, global identity 
       )
       await dewiPage.locator('form button[type="submit"]').click()
       expect((await joinResPromise).status()).toBe(200)
+      // The join page shows the POS sign-in details before moving on.
+      await dewiPage.getByRole('link', { name: /^(Lanjut|Continue)$/ }).click()
       await dewiPage.waitForURL(
         (url) => url.pathname.startsWith('/acme/admin') && !url.pathname.endsWith('/login'),
         { timeout: 10_000 },

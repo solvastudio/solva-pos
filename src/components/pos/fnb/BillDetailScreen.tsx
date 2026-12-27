@@ -14,6 +14,7 @@ import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions
 import { Button } from '~/components/ui/Button'
 import { useToast } from '~/components/ui/Toast'
 import type { BootResult } from '~/pos/boot/boot'
+import { isOthersShift } from '~/pos/domain/shift-access'
 import { can } from '~/pos/session/permissions'
 import {
   addBillItem,
@@ -115,7 +116,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     pendingOutboxCount,
     device,
     isOnline,
-    hasOpenShift: Boolean(shell.openShift),
+    hasOpenShift: Boolean(shell.openShift) && !isOthersShift(shell.openShift, shell.sessionStaff?.staffId),
     taxLookup,
   })
 

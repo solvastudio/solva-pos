@@ -12,12 +12,14 @@ import { getOpenShiftForRegister } from '../../data/shift.repo'
 import type { SolvaDb } from '../../db/solva-db'
 import type { CashMovementRecord } from '../../db/types'
 import { withResourceLock } from '../../locks/resource-lock'
+import { isOthersShift } from '../../domain/shift-access'
 import { trustedNowMs } from '../../session/device-state'
 import { kickActiveSync } from '../../sync'
 
 export type RecordCashMovementErrorCode =
   | 'DEVICE_NOT_PAIRED'
   | 'SHIFT_REQUIRED'
+  | 'SHIFT_NOT_OWNED'
   | 'INVALID_AMOUNT'
   | 'REASON_REQUIRED'
 
@@ -63,6 +65,9 @@ export async function recordCashMovement(
       const shift = await getOpenShiftForRegister(db, device.register_id)
       if (!shift) {
         throw new RecordCashMovementError('SHIFT_REQUIRED', 'Open shift is required')
+      }
+      if (isOthersShift(shift, input.staffId)) {
+        throw new RecordCashMovementError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
       }
 
       const [clock, outlet, openShiftCmdId] = await Promise.all([

@@ -113,12 +113,6 @@ function validateInput(input: AuditEntryInput): void {
     throw new AppError('VALIDATION_FAILED', err instanceof Error ? err.message : 'Sensitive field rejected')
   }
 
-  const actorUserId = input.actorUserId ?? null
-  const approverUserId = input.approverUserId ?? null
-  if (actorUserId !== null && approverUserId !== null && actorUserId === approverUserId) {
-    throw new AppError('VALIDATION_FAILED', 'Approver must be different from actor')
-  }
-
   if (input.channel != null && !isAuditChannel(input.channel)) {
     throw new AppError('VALIDATION_FAILED', `Unknown audit channel: "${input.channel}"`)
   }

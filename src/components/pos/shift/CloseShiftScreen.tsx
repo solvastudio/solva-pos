@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
@@ -8,15 +8,20 @@ import { Card } from '~/components/ui/Card'
 import { Chip } from '~/components/ui/Chip'
 import { Dialog } from '~/components/ui/Dialog'
 import { EmptyState } from '~/components/ui/EmptyState'
+import { Field } from '~/components/ui/Field'
 import { Input } from '~/components/ui/Input'
 import { MoneyInput } from '~/components/ui/MoneyInput'
 import { useToast } from '~/components/ui/Toast'
-import { Check, Clock } from '~/components/ui/icons'
+import { Check, CircleAlert, Clock } from '~/components/ui/icons'
 import { formatMoney, toMoney } from '~/lib/kernel'
 import type { BootResult } from '~/pos/boot/boot'
+import { listLocalBills } from '~/pos/data/bill.repo'
+import { getOutboxQueueSummary } from '~/pos/data/outbox.repo'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
+import { can } from '~/pos/session/permissions'
 import { printShiftRecap } from '~/pos/usecases/print/print-shift-recap'
 import { closeShift, type CloseShiftResult } from '~/pos/usecases/shift/close-shift'
+import { DenominationHelper } from './DenominationHelper'
 
 export interface CloseShiftScreenProps {
   tenant: string
@@ -30,11 +35,32 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
   const shell = usePosShellActions(tenant, bootResult)
 
   const [countedCash, setCountedCash] = useState<number | null>(null)
+  const [countedError, setCountedError] = useState<string | null>(null)
   const [closeNote, setCloseNote] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [printAskOpen, setPrintAskOpen] = useState(false)
+  const [openBillsCount, setOpenBillsCount] = useState(0)
+  const [unsentCount, setUnsentCount] = useState(0)
   const [submitting, setSubmitting] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [closedResult, setClosedResult] = useState<CloseShiftResult | null>(null)
+
+  useEffect(() => {
+    if (!shell.db || !shell.device || !shell.openShift) return
+    const db = shell.db
+    const registerId = shell.device.register_id
+    let cancelled = false
+    void Promise.all([listLocalBills(db), getOutboxQueueSummary(db)])
+      .then(([bills, summary]) => {
+        if (cancelled) return
+        setOpenBillsCount(bills.filter((b) => b.status === 'OPEN' && b.lease_register_id === registerId).length)
+        setUnsentCount(summary.pending)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [shell.db, shell.device, shell.openShift])
 
   async function handleConfirmClose() {
     if (!shell.db || !shell.sessionStaff || countedCash === null || countedCash < 0) return
@@ -45,9 +71,11 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
         countedCash,
         staffId: shell.sessionStaff.staffId,
         closeNote: closeNote.trim() || null,
+        canCloseOthers: can('unlockOverride'),
       })
       setConfirmOpen(false)
       setClosedResult(res)
+      setPrintAskOpen(true)
     } catch (err) {
       setConfirmOpen(false)
       setErrorMsg(err instanceof Error ? err.message : t('pos.closeShift.errorGeneric'))
@@ -192,18 +220,47 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
           <Card className="flex flex-col gap-4 p-5">
             <p className="text-body text-ink-soft">{t('pos.closeShift.blindHint')}</p>
 
-            <div className="flex flex-col gap-1">
-              <label className="text-label font-medium text-ink" htmlFor="counted-cash-input">
-                {t('pos.closeShift.countedInputLabel')}
-              </label>
+            {openBillsCount > 0 || unsentCount > 0 ? (
+              <div className="flex flex-col gap-1 rounded-control border border-warning-solid bg-warning-soft p-3 text-body-sm text-warning-ink">
+                {openBillsCount > 0 ? (
+                  <div className="flex items-start gap-2">
+                    <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>{t('pos.closeShift.openBills', { count: openBillsCount })}</span>
+                  </div>
+                ) : null}
+                {unsentCount > 0 ? (
+                  <div className="flex items-start gap-2">
+                    <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <span>{t('pos.closeShift.unsent', { count: unsentCount })}</span>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <Field
+              label={t('pos.closeShift.countedInputLabel')}
+              htmlFor="counted-cash-input"
+              error={countedError ?? undefined}
+            >
               <MoneyInput
                 id="counted-cash-input"
                 value={countedCash}
-                onChange={setCountedCash}
+                error={Boolean(countedError)}
+                onChange={(val) => {
+                  setCountedCash(val)
+                  if (val !== null) setCountedError(null)
+                }}
                 disabled={submitting}
                 ariaLabel={t('pos.closeShift.countedInputLabel')}
               />
-            </div>
+            </Field>
+
+            <DenominationHelper
+              onTotal={(total) => {
+                setCountedCash(total)
+                setCountedError(null)
+              }}
+            />
 
             <div className="flex flex-col gap-1">
               <label className="text-label font-medium text-ink" htmlFor="close-note-input">
@@ -225,8 +282,15 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
               variant="primary"
               size="xl"
               fullWidth
-              disabled={countedCash === null || countedCash < 0 || submitting}
-              onClick={() => setConfirmOpen(true)}
+              disabled={submitting}
+              onClick={() => {
+                if (countedCash === null || countedCash < 0) {
+                  setCountedError(t('pos.closeShift.countedRequired'))
+                  document.getElementById('counted-cash-input')?.focus()
+                  return
+                }
+                setConfirmOpen(true)
+              }}
             >
               {t('pos.closeShift.submitButton')}
             </Button>
@@ -262,6 +326,31 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
               {t('pos.closeShift.confirmSubmit')}
             </Button>
           </div>
+        }
+      >
+        {null}
+      </Dialog>
+      <Dialog
+        open={printAskOpen && Boolean(closedResult)}
+        onOpenChange={setPrintAskOpen}
+        title={t('pos.shift.printRecapAsk')}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" size="md" onClick={() => setPrintAskOpen(false)}>
+              {t('pos.shift.skipPrint')}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                setPrintAskOpen(false)
+                if (closedResult) void handlePrintRecap(closedResult.shift.id)
+              }}
+            >
+              {t('pos.shift.print')}
+            </Button>
+          </>
         }
       >
         {null}

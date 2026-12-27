@@ -12,12 +12,14 @@ import {
   type PendingInviteItem,
   type ReissueInviteResult,
 } from '~/modules/identity/public'
+import { type MutationActionResult } from '~/modules/identity/shared'
 import { authMiddleware } from '~/server/auth/auth-middleware'
-import { publicErrorMiddleware } from '../middleware'
+import { publicErrorMiddleware, runValidatedAction } from '../middleware'
 
 const createInviteInputSchema = z.object({
   email: z.string().trim().email().max(254),
   displayName: z.string().trim().min(1).max(80),
+  username: z.string().max(20).optional(),
   roleId: z.string().uuid(),
   outletIds: z.array(z.string().uuid()).min(1).nullable(),
   existingAppUserId: z.string().uuid().optional(),
@@ -30,8 +32,8 @@ const appUserIdInputSchema = z.object({
 export const createInviteFn = createServerFn({ method: 'POST' })
   .validator((raw: unknown) => createInviteInputSchema.parse(raw))
   .middleware([publicErrorMiddleware, authMiddleware])
-  .handler(async ({ data, context }): Promise<CreateInviteResult> => {
-    return createInvite(context.auth, data)
+  .handler(async ({ data, context }): Promise<MutationActionResult<CreateInviteResult>> => {
+    return runValidatedAction(() => createInvite(context.auth, data))
   })
 
 export const listPendingInvitesFn = createServerFn({ method: 'GET' })

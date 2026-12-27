@@ -20,13 +20,8 @@ export interface EnqueueAuditInput {
   occurredAtDeviceIso?: string
 }
 
-/**
- * Validates and appends a signed/canonical `AppendAudit` outbox command inside a short transaction.
- */
-export async function enqueueAudit(
-  db: SolvaDb,
-  input: EnqueueAuditInput,
-): Promise<OutboxCommandRow> {
+/** Validates an audit entry for writers that queue it inside their own data transaction. */
+export function buildAudit(input: EnqueueAuditInput): { id: string; payload: AppendAuditPayloadV1 } {
   const entryId = auditIdGen.newId()
   const occurredAtDevice = input.occurredAtDeviceIso ?? input.occurredAtIso
 
@@ -49,11 +44,22 @@ export async function enqueueAudit(
     },
   })
 
+  return { id: entryId, payload }
+}
+
+/**
+ * Validates and appends a signed/canonical `AppendAudit` outbox command inside a short transaction.
+ */
+export async function enqueueAudit(
+  db: SolvaDb,
+  input: EnqueueAuditInput,
+): Promise<OutboxCommandRow> {
+  const { payload } = buildAudit(input)
   return enqueueCommandStandalone(db, {
     type: 'AppendAudit',
     payload,
     schemaVersion: SCHEMA_VERSION,
     registerId: input.registerId,
-    createdAtDevice: occurredAtDevice,
+    createdAtDevice: input.occurredAtDeviceIso ?? input.occurredAtIso,
   })
 }

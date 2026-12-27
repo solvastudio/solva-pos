@@ -14,11 +14,14 @@ export function memberColumns(
       stickyFirst: true,
       sortValue: (row) => row.displayName,
       cell: (row) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <span>{row.displayName}</span>
-          {row.membershipStatus === 'PENDING' ? (
-            <Chip status="invite_pending" label={t('admin.users.pendingBadge')} size="sm" />
-          ) : null}
+        <div className="flex flex-col">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{row.displayName}</span>
+            {row.membershipStatus === 'PENDING' ? (
+              <Chip status="invite_pending" label={t('admin.users.pendingBadge')} size="sm" />
+            ) : null}
+          </div>
+          {row.username ? <span className="text-body-sm text-ink-soft">{row.username}</span> : null}
         </div>
       ),
     },

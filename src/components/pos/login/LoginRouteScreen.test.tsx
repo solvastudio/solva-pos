@@ -15,7 +15,9 @@ const loginState = vi.hoisted(() => ({
   clockMeta: null,
   registerLabel: undefined,
   // A locked screen preselects this staff member, so the keypad is ready at once.
-  idleLockStaffId: 'u1',
+  idleLockStaffId: 'u1' as string | null,
+  openShiftOwner: null as { userId: string; name: string } | null,
+  loaded: true,
   reload: async () => {},
   clearIdleLock: () => {},
 }))
@@ -24,7 +26,6 @@ vi.mock('~/components/pos/login/use-login-state', () => ({ useLoginState: () => 
 vi.mock('~/components/layout/PosShell', () => ({
   PosShell: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }))
-vi.mock('~/components/pos/SupervisorPinDialog', () => ({ SupervisorPinDialog: () => <p>override</p> }))
 vi.mock('~/hooks/use-tenant-navigate', () => ({ useTenantNavigate: () => vi.fn() }))
 vi.mock('~/pos/data/meta.repo', () => ({ getMeta: vi.fn(async () => undefined), setMeta: async () => {} }))
 vi.mock('~/pos/sync', () => ({ kickActiveSync: vi.fn() }))
@@ -85,12 +86,30 @@ describe('LoginRouteScreen PIN entry', () => {
     expect(verifyStaffPin).toHaveBeenCalledTimes(1)
   })
 
-  it('ignores the keyboard behind the supervisor override dialog', async () => {
+  it('names the shift owner on the lock screen only when it is someone else', () => {
+    loginState.openShiftOwner = { userId: 'u2', name: 'Juan' }
+    render(<LoginRouteScreen tenant="acme" bootResult={bootResult} />)
+    expect(screen.getByText('Shift opened by Juan')).toBeTruthy()
+    cleanup()
+
+    loginState.openShiftOwner = { userId: 'u1', name: 'Dewi' }
+    render(<LoginRouteScreen tenant="acme" bootResult={bootResult} />)
+    expect(screen.queryByText(/Shift opened by/)).toBeNull()
+    loginState.openShiftOwner = null
+  })
+
+  it('says that no staff has a PIN yet, and never names the owner on the sign-in form', () => {
+    const { staff } = loginState
+    loginState.idleLockStaffId = null
+    loginState.staff = []
+    loginState.openShiftOwner = { userId: 'u2', name: 'Juan' }
     render(<LoginRouteScreen tenant="acme" bootResult={bootResult} />)
 
-    fireEvent.click(screen.getByRole('button', { name: /manager override/i }))
-    await screen.findByText('override')
-    typeDigits('482719')
-    expect(submits()).toBe(0)
+    expect(screen.getByText(/staff members with a terminal PIN/)).toBeTruthy()
+    expect(screen.queryByText(/Shift opened by/)).toBeNull()
+
+    loginState.idleLockStaffId = 'u1'
+    loginState.staff = staff
+    loginState.openShiftOwner = null
   })
 })

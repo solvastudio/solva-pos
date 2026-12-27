@@ -43,24 +43,18 @@ export function MemberRowActions({
           </Button>
         ) : (
           <>
-            <Tooltip
-              content={
-                row.pinStatus === 'unset'
-                  ? t('admin.users.actionSetPin')
-                  : t('admin.users.actionResetPin')
-              }
-            >
-              <Button
-                variant="ghost"
-                size="md"
-                className="px-2.5"
-                onClick={() => onAction('pin', row)}
-              >
-                {row.pinStatus === 'unset'
-                  ? t('admin.users.actionSetPinShort')
-                  : t('admin.users.actionResetPinShort')}
-              </Button>
-            </Tooltip>
+            {row.pinStatus !== 'unset' ? (
+              <Tooltip content={t('admin.users.actionDeletePin')}>
+                <Button
+                  variant="ghost"
+                  size="md"
+                  className="px-2.5"
+                  onClick={() => onAction('pin', row)}
+                >
+                  {t('admin.users.actionDeletePinShort')}
+                </Button>
+              </Tooltip>
+            ) : null}
             <Tooltip content={t('admin.users.actionChangeAccess')}>
               <Button
                 variant="ghost"

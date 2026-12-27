@@ -18,6 +18,7 @@ import type { BootResult } from '~/pos/boot/boot'
 import { can } from '~/pos/session/permissions'
 import { usePrinter } from '~/pos/hooks/use-printer'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
+import { canOpenDrawer as canOpenDrawerForShift } from '~/pos/domain/shift-access'
 
 export interface MoreScreenProps {
   tenant: string
@@ -39,7 +40,14 @@ export function MoreScreen({ tenant, bootResult }: MoreScreenProps) {
   const isWaiter = shell.device?.register_type === 'WAITER'
   const canOpenDrawer =
     !isWaiter &&
-    Boolean(shell.sessionStaff?.permissions.has('drawer.open')) &&
+    Boolean(
+      shell.sessionStaff &&
+        canOpenDrawerForShift({
+          permissions: shell.sessionStaff.permissions,
+          shift: shell.openShift,
+          staffId: shell.sessionStaff.staffId,
+        }),
+    ) &&
     printer.capabilities.canOpenDrawer
 
   async function handleManualDrawer() {

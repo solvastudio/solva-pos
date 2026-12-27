@@ -44,6 +44,7 @@ export const WAITER_FORBIDDEN_TYPES: ReadonlySet<string> = new Set<CommandType>(
   'FinalizeCreditNote',
   'OpenShift',
   'CloseShift',
+  'CorrectOpeningCash',
   'RecordCashMovement',
   'VoidSale',
 ])

@@ -13,7 +13,12 @@ import {
 } from './fnb'
 import { ReportPinStatePayloadV1 } from './report-pin-state'
 import { ReportUnknownBarcodesPayloadV1 } from './report-unknown-barcodes'
-import { CloseShiftPayloadV1, OpenShiftPayloadV1, RecordCashMovementPayloadV1 } from './shift'
+import {
+  CloseShiftPayloadV1,
+  CorrectOpeningCashPayloadV1,
+  OpenShiftPayloadV1,
+  RecordCashMovementPayloadV1,
+} from './shift'
 import { VoidSalePayloadV1 } from './void-sale'
 
 export * from './append-audit'
@@ -45,6 +50,7 @@ export const COMMAND_PAYLOAD_SCHEMAS: Record<CommandType, Record<number, z.ZodTy
   VoidSale: { 1: VoidSalePayloadV1, 2: VoidSalePayloadV1 },
   FinalizeCreditNote: { 1: FinalizeCreditNotePayloadV1, 2: FinalizeCreditNotePayloadV1 },
   OpenShift: { 1: OpenShiftPayloadV1, 2: OpenShiftPayloadV1 },
+  CorrectOpeningCash: { 1: CorrectOpeningCashPayloadV1, 2: CorrectOpeningCashPayloadV1 },
   RecordCashMovement: { 1: RecordCashMovementPayloadV1, 2: RecordCashMovementPayloadV1 },
   CloseShift: { 1: CloseShiftPayloadV1, 2: CloseShiftPayloadV1 },
   AppendAudit: { 1: AppendAuditPayloadV1, 2: AppendAuditPayloadV1 },

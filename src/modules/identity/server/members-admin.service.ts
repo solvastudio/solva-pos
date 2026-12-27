@@ -9,6 +9,8 @@ import { assignmentOutletKey } from '../domain/assignment-key'
 import { OWNER_ROLE_CODE } from '../domain/default-roles'
 import {
   changeMemberRoleAndOutletsSchema,
+  isValidUsername,
+  normalizeUsername,
   type ChangeMemberRoleAndOutletsInput,
   type MemberDirectoryView,
 } from '../shared'
@@ -20,7 +22,9 @@ import {
 } from './code-crypto'
 import {
   bumpAppUserVersion,
+  setAppUserUsername,
   countActiveOwnersExcluding,
+  existsActiveUsername,
 } from './app-user.repo'
 import {
   findActiveMemberTarget,
@@ -101,7 +105,8 @@ export async function listMembers(
       if (searchTerm) {
         const nameMatch = user.displayName.toLowerCase().includes(searchTerm)
         const emailMatch = email ? email.toLowerCase().includes(searchTerm) : false
-        if (!nameMatch && !emailMatch) {
+        const usernameMatch = user.username ? user.username.toLowerCase().includes(searchTerm) : false
+        if (!nameMatch && !emailMatch && !usernameMatch) {
           continue
         }
       }
@@ -109,6 +114,7 @@ export async function listMembers(
       results.push({
         appUserId: user.id,
         displayName: user.displayName,
+        username: user.username,
         email,
         membershipStatus: user.membershipStatus === 'PENDING' ? 'PENDING' : 'ACTIVE',
         isActive: user.isActive,
@@ -232,6 +238,19 @@ export async function changeMemberRoleAndOutlets(
         .map((a) => a.roleId),
     )
 
+    let nextUsername = target.username
+    let usernameChanged = false
+    if (parsed.username !== undefined) {
+      const normalized = normalizeUsername(parsed.username)
+      if (normalized !== target.username) {
+        if (!isValidUsername(normalized)) {
+          throw new AppError('VALIDATION_FAILED', 'admin.users.username.invalid')
+        }
+        nextUsername = normalized
+        usernameChanged = true
+      }
+    }
+
     const { result: diff } = await writeMaster(
       tx,
       { actorUserId: actor.appUserId },
@@ -247,6 +266,13 @@ export async function changeMemberRoleAndOutlets(
           newId: () => identityIdGen.newId(),
           nowIso,
         })
+        if (usernameChanged) {
+          // Checked under the write lock, so two admins cannot take one username.
+          if (await existsActiveUsername(tx, actor.tenantId, nextUsername!, parsed.appUserId)) {
+            throw new AppError('VALIDATION_FAILED', 'admin.users.username.taken')
+          }
+          await setAppUserUsername(tx, w, parsed.appUserId, nextUsername)
+        }
         await bumpAppUserVersion(tx, w, parsed.appUserId, nowIso)
         await deriveStaffPinsForUser(tx, w, {
           tenantId: actor.tenantId,
@@ -264,8 +290,14 @@ export async function changeMemberRoleAndOutlets(
         entityType: 'app_user',
         entityId: parsed.appUserId,
         entityLabel: target.displayName,
-        beforeData: { assignments: diff.before },
-        afterData: { assignments: diff.after },
+        beforeData: {
+          assignments: diff.before,
+          ...(usernameChanged ? { username: target.username } : {}),
+        },
+        afterData: {
+          assignments: diff.after,
+          ...(usernameChanged ? { username: nextUsername } : {}),
+        },
         actorUserId: actor.appUserId,
         occurredAt: nowIso,
       },
@@ -289,6 +321,7 @@ export async function changeMemberRoleAndOutlets(
     return {
       appUserId: parsed.appUserId,
       displayName: target.displayName,
+      username: nextUsername,
       email,
       membershipStatus: isPending ? 'PENDING' : 'ACTIVE',
       isActive: target.isActive,

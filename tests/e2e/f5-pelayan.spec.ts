@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { pairDeviceViaUi } from './helpers/device'
 import { loginStaffPin } from './helpers/pos'
-import { createF5Tenant, F5_WAITER_NAME, F5_WAITER_PIN, f5PairingCodeFor } from './helpers/seed-f5'
+import { createF5Tenant, F5_WAITER_USERNAME, F5_WAITER_PIN, f5PairingCodeFor } from './helpers/seed-f5'
 
 test.use({ locale: 'id-ID' })
 
@@ -16,7 +16,7 @@ test.describe('F5-K05 WAITER register mode', () => {
     const ctx = await browser.newContext()
     const page = await ctx.newPage()
     await pairDeviceViaUi(page, t.slug, code, 'HP Pelayan')
-    await loginStaffPin(page, F5_WAITER_NAME, F5_WAITER_PIN)
+    await loginStaffPin(page, F5_WAITER_USERNAME, F5_WAITER_PIN)
 
     // Lands directly on /pos/tables without requiring open shift
     await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })
@@ -57,7 +57,7 @@ test.describe('F5-K05 WAITER register mode', () => {
     const ctx = await browser.newContext()
     const page = await ctx.newPage()
     await pairDeviceViaUi(page, t.slug, code, 'Tablet Kasir')
-    await loginStaffPin(page, F5_WAITER_NAME, F5_WAITER_PIN)
+    await loginStaffPin(page, F5_WAITER_USERNAME, F5_WAITER_PIN)
 
     // Login heads for the shift form, the page gate sends this role to the tables instead.
     await expect(page).toHaveURL(/\/pos\/tables/, { timeout: 15_000 })

@@ -15,7 +15,6 @@ import {
   getTenantAuthMetadataBySlug,
   listRolesWithPermissions,
   redeemInvite,
-  setPin,
   updateOutletTaxSettings,
   type IdentityAuthActor,
 } from '../../../src/modules/identity/public'
@@ -38,6 +37,7 @@ function jakartaToday(): string {
 }
 
 export const DUAL_TAX_CASHIER_NAME = 'Dewi'
+export const DUAL_TAX_CASHIER_USERNAME = 'dewi'
 export const DUAL_TAX_CASHIER_PIN = '482915'
 export const DUAL_TAX_PRODUCTS = {
   nasi: { code: 'NASI', name: 'Nasi', barcode: '8991110000011', price: 20_000, taxCode: 'PB1' as const },
@@ -130,6 +130,7 @@ export async function createDualTaxTenant(prefix: string): Promise<DualTaxTenant
   const cashierInvite = await createInvite(ownerActor, {
     email: cashierEmail,
     displayName: DUAL_TAX_CASHIER_NAME,
+    username: DUAL_TAX_CASHIER_USERNAME,
     roleId: cashierRole.id,
     outletIds: [outlet.id],
   })
@@ -140,8 +141,8 @@ export async function createDualTaxTenant(prefix: string): Promise<DualTaxTenant
     email: cashierEmail,
     code: cashierInvite.code,
     password: 'StaffPassword123!',
+    pin: DUAL_TAX_CASHIER_PIN,
   })
-  await setPin(ownerActor, { userId: cashierInvite.appUserId, pin: DUAL_TAX_CASHIER_PIN })
 
   return {
     tenantId: created.tenantId,

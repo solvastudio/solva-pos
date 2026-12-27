@@ -2,6 +2,8 @@ import { type IsoInstant } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getMeta } from '../../data/meta.repo'
 import { addPrintJob } from '../../data/print-job.repo'
+import { getOpenShiftForRegister } from '../../data/shift.repo'
+import { canOpenDrawer } from '../../domain/shift-access'
 import type { SolvaDb } from '../../db/solva-db'
 import type { PrintJobRecord } from '../../db/types'
 import { getSessionState } from '../../session/session'
@@ -34,6 +36,11 @@ export async function openDrawerManual(
   const device = await getMeta(db, 'device')
   if (!device) {
     throw new OpenDrawerError('DEVICE_NOT_PAIRED', 'Device is not paired')
+  }
+
+  const shift = await getOpenShiftForRegister(db, device.register_id)
+  if (sessionStaff && !canOpenDrawer({ permissions: sessionStaff.permissions, shift, staffId })) {
+    throw new OpenDrawerError('FORBIDDEN', 'Another member owns the open shift')
   }
 
   const [clock, locale] = await Promise.all([getMeta(db, 'clock'), getMeta(db, 'locale')])

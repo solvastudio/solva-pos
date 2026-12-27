@@ -12,6 +12,7 @@ import {
   Switch,
 } from '~/components/ui'
 import { createInviteFn } from '~/functions/identity/members.fn'
+import { isValidUsername } from '~/modules/identity/shared'
 
 type RoleList = Awaited<ReturnType<typeof import('~/functions/identity/role.fn').listRolesWithPermissionsFn>>
 type OutletList = Awaited<ReturnType<typeof import('~/functions/identity/org.fn').listOutletsFn>>
@@ -39,10 +40,12 @@ export function InviteMemberDialog({
   const formIdPrefix = useId()
   const invEmailId = `${formIdPrefix}-inv-email`
   const invNameId = `${formIdPrefix}-inv-name`
+  const invUsernameId = `${formIdPrefix}-inv-username`
   const invRoleSelectId = `${formIdPrefix}-inv-role`
 
   const [invEmail, setInvEmail] = useState('')
   const [invDisplayName, setInvDisplayName] = useState('')
+  const [invUsername, setInvUsername] = useState('')
   const [invRoleId, setInvRoleId] = useState(
     (roles.find((r) => !isRoleAssignable || isRoleAssignable(r)) ?? roles[0])?.id ?? '',
   )
@@ -58,12 +61,21 @@ export function InviteMemberDialog({
         data: {
           email: invEmail.trim(),
           displayName: invDisplayName.trim(),
+          username: invUsername,
           roleId: invRoleId,
           outletIds: invAllOutlets ? null : invOutletIds,
         },
       }),
     onSuccess: (res) => {
-      onCreated(res)
+      if (!res.ok) {
+        if (res.errorKey.startsWith('admin.users.username.')) {
+          setInviteFieldErrors({ username: t(res.errorKey as never) })
+        } else {
+          setInviteError(t('members.add.failed'))
+        }
+        return
+      }
+      onCreated(res.data)
     },
     onError: () => {
       setInviteError(t('members.add.failed'))
@@ -110,6 +122,13 @@ export function InviteMemberDialog({
       nextErrors.displayName = t('validation.fieldRequired', {
         field: t('admin.users.invite.displayNameLabel'),
       })
+    }
+    if (!invUsername) {
+      nextErrors.username = t('validation.fieldRequired', {
+        field: t('admin.users.invite.usernameLabel'),
+      })
+    } else if (!isValidUsername(invUsername)) {
+      nextErrors.username = t('admin.users.username.invalid')
     }
     if (!invRoleId) {
       nextErrors.roleId = t('validation.selectRequired', {
@@ -178,6 +197,27 @@ export function InviteMemberDialog({
               clearInviteFieldError('displayName')
             }}
             maxLength={80}
+          />
+        </Field>
+
+        <Field
+          label={t('admin.users.invite.usernameLabel')}
+          hint={t('admin.users.invite.usernameHint')}
+          htmlFor={invUsernameId}
+          error={inviteFieldErrors.username}
+        >
+          <Input
+            id={invUsernameId}
+            controlSize="md"
+            autoComplete="off"
+            autoCapitalize="none"
+            maxLength={20}
+            value={invUsername}
+            invalid={Boolean(inviteFieldErrors.username)}
+            onChange={(e) => {
+              setInvUsername(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))
+              clearInviteFieldError('username')
+            }}
           />
         </Field>
 

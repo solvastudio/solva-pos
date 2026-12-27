@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listOutlets } from '../data/master.repo'
 import { getMeta, setMeta } from '../data/meta.repo'
+import { getShiftById } from '../data/shift.repo'
 import { readPullStageForCycle } from '../data/pull-stage.repo'
 import { deleteTenantDbForTests, openTenantDb } from '../db/solva-db'
 import { createSyncClock } from './clock'
@@ -143,5 +144,70 @@ describe('pos/sync/puller (multi-page stage + crash resume + atomic commit)', ()
 
     expect(res).toEqual({ kind: 'full_resync_required', reason: 'CURSOR_BELOW_FLOOR' })
     expect(await getMeta(db, 'full_resync')).toBe(true)
+  })
+
+  it('closes the local shift the admin forced closed and leaves one notice for its owner (BR-SHF-013)', async () => {
+    const db = await openTenantDb(T1)
+    await seedDevice(db)
+    const shiftId = '0192a000-0000-7000-8000-00000000c001'
+    await db.shift.put({
+      id: shiftId,
+      tenant_id: T1,
+      outlet_id: OUT_1,
+      register_id: 'reg-1',
+      device_id: 'dev-1',
+      status: 'OPEN',
+      opening_cash: 100_000,
+      opened_by: 'cashier-1',
+      created_at_device: '2026-11-20T01:00:00.000Z',
+      occurred_at: '2026-11-20T01:00:00.000Z',
+      business_date: '2026-11-20',
+      closed_at: null,
+      counted_cash: null,
+      sync_status: 'SYNCED',
+    })
+    const page = () =>
+      new Response(
+        JSON.stringify({
+          server_time: '2026-11-20T06:00:00.000Z',
+          upper: 20,
+          tombstone_floor: 0,
+          rows: [],
+          next_cursor: null,
+          has_more: false,
+          max_schema_version: 1,
+          release: null,
+          closed_shift: {
+            shift_id: shiftId,
+            closed_at: '2026-11-20T05:00:00.000Z',
+            counted_cash: 90_000,
+            expected_cash: 100_000,
+            variance: -10_000,
+            closed_by_name: 'Admin',
+          },
+        }),
+        { status: 200 },
+      )
+    const pull = () =>
+      runIncrementalPull({
+        db,
+        clock: createSyncClock({ db }),
+        pushOk: true,
+        immediateApply: true,
+        fetch: (async () => page()) as unknown as typeof fetch,
+      })
+
+    expect((await pull()).kind).toBe('ok')
+    // The server keeps sending the block; a second pull must not add a second notice.
+    expect((await pull()).kind).toBe('ok')
+
+    expect(await getShiftById(db, shiftId)).toMatchObject({
+      status: 'FORCE_CLOSED',
+      counted_cash: 90_000,
+      variance_device: -10_000,
+    })
+    expect(await getMeta(db, 'shift_closed_notice')).toEqual([
+      { user_id: 'cashier-1', shift_id: shiftId, closed_by_name: 'Admin', counted_cash: 90_000, variance: -10_000 },
+    ])
   })
 })

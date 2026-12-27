@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { pairDeviceViaUi } from './helpers/device'
 import { loginStaffPin, openShiftUi, payAndFinish, scanBarcode } from './helpers/pos'
 import {
-  F3_CASHIER_NAME,
+  F3_CASHIER_USERNAME,
   F3_CASHIER_PIN,
   F3_PRODUCTS,
   createF3Tenant,
@@ -21,7 +21,7 @@ test.describe('F3 barcode lookup (FR-POS-017)', () => {
     const ctx = await browser.newContext()
     const page = await ctx.newPage()
     await pairDeviceViaUi(page, t.slug, code, 'E2E Kasir BK1')
-    await loginStaffPin(page, F3_CASHIER_NAME, F3_CASHIER_PIN)
+    await loginStaffPin(page, F3_CASHIER_USERNAME, F3_CASHIER_PIN)
     await page.waitForFunction(() => Boolean((window as { __solva?: unknown }).__solva), {
       timeout: 15_000,
     })

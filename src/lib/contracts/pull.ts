@@ -82,6 +82,7 @@ export const PullRequest = z
     stock_etag: z.string().regex(/^[0-9a-f]{16}$/).nullable().optional(),
     /** Etag of the last open-bills snapshot the client received; `null`/absent = none yet. */
     bills_etag: z.string().regex(/^[0-9a-f]{16}$/).nullable().optional(),
+    open_shift_id: z.uuid().optional(),
   })
   .strict()
 export type PullRequest = z.infer<typeof PullRequest>
@@ -105,6 +106,18 @@ export const PullResyncRequiredResponse = z.object({
   full_resync_required: z.literal(true),
   reason: z.enum(['CURSOR_BELOW_FLOOR', 'SCHEMA_INCOMPATIBLE']),
 })
+
+export const ClosedShiftBlockSchema = z
+  .object({
+    shift_id: z.uuid(),
+    closed_at: z.iso.datetime(),
+    counted_cash: z.number().int().min(0),
+    expected_cash: z.number().int().nullable(),
+    variance: z.number().int().nullable(),
+    closed_by_name: z.string().nullable(),
+  })
+  .strict()
+export type ClosedShiftBlock = z.infer<typeof ClosedShiftBlockSchema>
 
 /** Outlet stock snapshot (class P; BR-STK-005). Sent only on the last page and when the etag changes. */
 export const StockSnapshotBlockSchema = z.object({
@@ -246,6 +259,7 @@ export const PullPageSuccessResponse = z.object({
   manifest: PullManifestSchema.optional(),
   stock: z.union([z.literal('unchanged'), StockSnapshotBlockSchema]).optional(),
   bills: z.union([z.literal('unchanged'), BillsSnapshotBlockSchema]).optional(),
+  closed_shift: ClosedShiftBlockSchema.optional(),
 })
 
 export const PullResponse = z.union([PullResyncRequiredResponse, PullPageSuccessResponse])

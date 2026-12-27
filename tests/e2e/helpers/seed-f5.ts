@@ -23,7 +23,6 @@ import {
   listRolesWithPermissions,
   redeemInvite,
   savePaymentMethod,
-  setPin,
   updateOutletTaxSettings,
   type IdentityAuthActor,
 } from '../../../src/modules/identity/public'
@@ -47,8 +46,10 @@ function jakartaToday(): string {
 export const F5_OWNER_PASSWORD = 'Password123!'
 export const F5_STAFF_PASSWORD = 'StaffPassword123!'
 export const F5_CASHIER_NAME = 'Dewi'
+export const F5_CASHIER_USERNAME = 'dewi'
 export const F5_CASHIER_PIN = '482915'
 export const F5_WAITER_NAME = 'Rina'
+export const F5_WAITER_USERNAME = 'rina'
 export const F5_WAITER_PIN = '193847'
 
 export interface F5Tenant {
@@ -167,6 +168,7 @@ export async function createF5Tenant(prefix: string): Promise<F5Tenant> {
   const dewiInvite = await createInvite(ownerActor, {
     email: dewiEmail,
     displayName: F5_CASHIER_NAME,
+    username: F5_CASHIER_USERNAME,
     roleId: cashierRole.id,
     outletIds: [outlet.id],
   })
@@ -177,13 +179,14 @@ export async function createF5Tenant(prefix: string): Promise<F5Tenant> {
     email: dewiEmail,
     code: dewiInvite.code,
     password: F5_STAFF_PASSWORD,
+    pin: F5_CASHIER_PIN,
   })
-  await setPin(ownerActor, { userId: dewiInvite.appUserId, pin: F5_CASHIER_PIN })
 
   const rinaEmail = `rina-${slug}@example.test`
   const rinaInvite = await createInvite(ownerActor, {
     email: rinaEmail,
     displayName: F5_WAITER_NAME,
+    username: F5_WAITER_USERNAME,
     roleId: waiterRole.id,
     outletIds: [outlet.id],
   })
@@ -194,8 +197,8 @@ export async function createF5Tenant(prefix: string): Promise<F5Tenant> {
     email: rinaEmail,
     code: rinaInvite.code,
     password: F5_STAFF_PASSWORD,
+    pin: F5_WAITER_PIN,
   })
-  await setPin(ownerActor, { userId: rinaInvite.appUserId, pin: F5_WAITER_PIN })
 
   const tableM05 = await createTable(fnbActor, {
     outletId: outlet.id,

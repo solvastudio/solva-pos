@@ -6,6 +6,7 @@
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
 | Status dokumen | **Draft 1.21 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
 | Tanggal | 2026-12-26 |
+| Revisi 1.30 | **Login username + PIN, shift milik satu kasir, dan persetujuan berbasis izin (keputusan user 2026-12-27, KEP-47)**: semua staf lewat undangan email (BR-IDN-001); login terminal = username + PIN 6 digit yang ditetapkan staf sendiri (BR-AUT-003/005); persetujuan tanpa PIN bila peran sendiri sudah berizin dan penyetuju boleh peminta sendiri (BR-AUT-006/007); izin baru `shift.correct_opening` dan peran `screen.unlock_override` diperbarui (BR-AUT-009); kunci layar dengan tombol "User lain" (BR-AUT-015); kepemilikan shift, penutup shift, pemberitahuan pemilik, ganti tanggal bisnis, koreksi modal awal, blind count, bantu hitung, dan cetak slip/rekap shift (BR-SHF-003, BR-SHF-011..018); FR-AUT-003/007/010, FR-SHF-008..011; EC-260..263 |
 | Revisi 1.29 | **Menu stok back-office dipecah (keputusan user 2026-12-26)**: grup sidebar **Stok** berisi Saldo stok, Pengadaan, Kontrol stok, dan Produksi; pemegang `supplier.manage` dapat membuka halaman Supplier (BR-AUT-016); tombol "Catat barang rusak" pada Saldo memakai dokumen Penyesuaian stok yang sudah ada. Rincian tampilan di DESIGN SCR-A06. |
 | Revisi 1.28 | **PIN staf tepat 6 digit (keputusan user 2026-12-25, KEP-46)**: semua staf memakai PIN 6 digit (BR-AUT-003); PIN lama dihapus lewat migrasi pra-rilis dan diisi ulang admin; layar login POS memverifikasi otomatis pada digit ke-6, dialog persetujuan supervisor tetap memakai tombol; dialog PIN admin meminta PIN diulang; parameter Argon2id dikalibrasi pada tablet Android kelas bawah dalam konfigurasi minimum OWASP (BR-AUT-004); risiko residual diperbarui (BR-AUT-014) |
 | Revisi 1.27 | **Barcode internal otomatis saat impor dan isi jumlah label (keputusan user 2026-12-20..22, KEP-45)**: pilihan centang pada impor `catalog.csv`/`uoms.csv` (BR-CAT-062); filter, "Isi jumlah", dan "Kosongkan semua" pada cetak label (BR-CAT-063); FR-CAT-043/044; EC-257..EC-259. Aturan hapus barcode pada impor (BR-CAT-035/038) tidak berubah. |
@@ -290,7 +291,7 @@ Matriks permission lengkap per role ada di BR-AUT-009. Nilai pada tabel ini dise
 | **`Retry-After`** | Petunjuk dari server berapa lama klien menunggu setelah respons `429` karena batas laju; klien mematuhinya tanpa menaikkan percobaan (BR-RLM-005). |
 | **Akun global (account)** | Identitas back-office: satu email unik se-sistem dan satu password; dapat menjadi anggota di banyak tenant (BR-IDN-001). |
 | **Keanggotaan tenant (membership)** | Hubungan akun dengan satu tenant beserta peran (dan penugasan outlet); dasar akses `/<slug>/admin` (BR-IDN-002). |
-| **Anggota PIN-only** | Anggota tenant tanpa akun back-office (tanpa email); hanya memakai PIN di terminal POS (BR-IDN-001). |
+| **Username** | Nama masuk di terminal POS, 3–20 huruf kecil/angka, unik per tenant (BR-AUT-003). |
 | **Kode undangan / kode reset** | Kode sekali pakai terikat email (undangan 72 jam, reset 24 jam) yang dibagikan penerbit secara manual; penerbit tidak pernah melihat atau menetapkan password (BR-IDN-004/005). |
 | **Kernel bersama** | Paket kecil tanpa logika bisnis spesifik modul (uang, kuantitas, pembulatan, ID, waktu) yang dipakai client dan server. |
 
@@ -805,7 +806,7 @@ Kondisi bisnis biasa (mis. "shift belum dibuka") **bukan** kode: tingkat (a) tan
 
 > Keputusan user 2026-11-19 (`DISEPAKATI`; OQ-35/36/37 dan detail identitas terjawab) — **perubahan besar model identitas back-office**, menggantikan "akun terpisah per tenant, password dan sesi terpisah" (rev. 1.01/1.03): **akun tetap global**, tetapi **sesi per slug** (login terpisah per tenant). Tanpa kode di PRD.
 
-**BR-IDN-001 — Identitas global + keanggotaan per tenant (`DISEPAKATI`).** Plugin *organization* Better Auth: **satu email = satu akun global** (email **unik se-sistem**), **satu password**; **keanggotaan per tenant dengan peran** (dan penugasan outlet). Login back-office **hanya dengan email + password** (tanpa username). **Staf tanpa email memakai PIN di POS** dan **tidak memiliki akun back-office** (**anggota PIN-only**: keanggotaan tanpa tautan akun, BR-AUT-003). Anggota yang memiliki akun dapat login `/admin` sesuai perannya dan tetap dapat memakai PIN di POS. **Email tidak disalin ke data anggota tenant**: ia dibaca lewat identitas global dan **hanya tampil bagi anggota tenant itu** (BR-IDN-012).
+**BR-IDN-001 — Identitas global + keanggotaan per tenant (`DISEPAKATI`).** Plugin *organization* Better Auth: **satu email = satu akun global** (email **unik se-sistem**), **satu password**; **keanggotaan per tenant dengan peran** (dan penugasan outlet). Login back-office **hanya dengan email + password** (tanpa username). **Semua staf terminal masuk lewat undangan email** (keputusan user 2026-12-27): tidak ada anggota tanpa akun yang dibuat langsung. Anggota yang belum menukar undangan tidak dapat memakai terminal. Anggota yang memiliki akun dapat login `/admin` sesuai perannya dan tetap dapat memakai PIN di POS. **Email tidak disalin ke data anggota tenant**: ia dibaca lewat identitas global dan **hanya tampil bagi anggota tenant itu** (BR-IDN-012).
 
 **BR-IDN-002 — Login di-scope slug, keanggotaan diperiksa, sesi per slug (`DISEPAKATI`, OQ-37 terjawab).** (1) Autentikasi email + password; (2) server memeriksa **keanggotaan akun pada tenant slug** halaman itu; (3) **bukan anggota** → **pesan generik yang sama persis dengan kredensial salah** (anti-enumerasi; tidak membocorkan keberadaan akun maupun tenant). Keanggotaan **diperiksa pada setiap permintaan** `/<slug>/admin` (bukan hanya saat login) dan konteks RLS diset dari keanggotaan terverifikasi. **Cookie sesi per slug** (`Path=/<slug>`): **login terpisah per tenant**; **logout hanya mengakhiri sesi tenant itu**; dua tenant di satu browser membutuhkan dua login (email dan password sama). Ganti atau reset password **memaksa keluar semua sesi akun** (seluruh slug), karena akunnya global.
 *Contoh:* `ani@example.id` (Kasir `acme`, Owner `beta`) login di `/beta/admin` → Owner `beta`; membuka `/acme/admin` → diminta login (cookie `Path=/beta` tidak terkirim ke `/acme`) → Kasir `acme`. Logout di `/beta/admin` → `/acme/admin` tetap login. `citra@example.id` (hanya `acme`) di `/beta/admin` → pesan sama dengan password salah.
@@ -931,7 +932,7 @@ Tenant 1─* AuditLog (append-only)
 | `device` | id, register_id, credential_hash, enrolled_at, last_sync_at, revoked_at | Dicabut → ditolak saat online berikutnya |
 | `pairing_code` | code, register_id, expires_at, used_at | Sekali pakai, hanya online |
 | `account` | id, email (**unik se-sistem**), password_hash, status | Identitas global back-office; tanpa username (BR-IDN-001) |
-| `tenant_member` | id, tenant_id, account_id (**kosong = anggota PIN-only**; tetap tersimpan setelah anggota dikeluarkan sebagai penunjuk jejak audit), nama, role_id, status (termasuk `KELUAR`); **tanpa salinan email** | Keanggotaan per tenant; unik per (tenant, account); satu tenant minimal satu Owner (BR-IDN-006) |
+| `tenant_member` | id, tenant_id, account_id (tetap tersimpan setelah anggota dikeluarkan sebagai penunjuk jejak audit), nama, username (untuk login terminal, BR-AUT-003), role_id, status (termasuk `KELUAR`); **tanpa salinan email** | Keanggotaan per tenant; unik per (tenant, account); satu tenant minimal satu Owner (BR-IDN-006) |
 | `tenant_invitation` | tenant_id, email, role_id, kode (hash), kedaluwarsa, dipakai_pada, dibuat_oleh | Undangan tanpa email, sekali pakai; **baris dibersihkan 7 hari setelah kedaluwarsa atau terpakai**; undangan aktif ikut dihitung sebagai keanggotaan untuk aturan reset (BR-IDN-004/005) |
 | `role`, `permission`, `role_permission` | role bisa dikonfigurasi; batas diskon per role | BR-AUT-009 |
 | `user_outlet` | member_id, outlet_id, role_id | Penugasan staf ke outlet |
@@ -1515,7 +1516,7 @@ S2 = 117.450 · SC = 5.873 · B = 123.323 · PB1 diekstrak = R(123.323 × 10/110
 
 **BR-SHF-002 — Buka shift (`DISEPAKATI`).** Kasir login PIN → mengisi **modal awal** (integer rupiah) → shift `OPEN`. Dapat dilakukan **offline**.
 
-**BR-SHF-003 — Pergantian kasir (`DISEPAKATI`).** Pergantian kasir di device yang sama = **tutup shift lalu buka shift baru**.
+**BR-SHF-003 — Pergantian kasir (`DISEPAKATI`).** Pergantian kasir di device yang sama = **tutup shift lalu buka shift baru**. Lihat BR-SHF-011.
 
 **BR-SHF-004 — Kas masuk/keluar (`DISEPAKATI`).** Dicatat dengan nominal dan alasan wajib; bisa offline; masuk ke audit log.
 
@@ -1538,11 +1539,27 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 
 **BR-SHF-010 — Tanpa shift tidak ada transaksi (`DIUSULKAN`).** Checkout, pembuatan open bill, pembayaran, retur (**semua** metode refund, `DISEPAKATI`, user 2026-12-16), dan kas masuk/keluar mensyaratkan shift terbuka pada register itu. **Pengecualian (`DISEPAKATI`, BR-FNB-011):** register berjenis **`PELAYAN`** tidak memerlukan shift untuk membuat/mengubah open bill, void item, pra-bill, dan serah-terima; register `PELAYAN` tidak memiliki shift, pembayaran, kas, maupun retur. Pembayaran bill yang diterima dari serah-terima tetap butuh shift terbuka di register kasir penerima.
 
+**BR-SHF-011 — Shift milik satu kasir (`DISEPAKATI`, keputusan user 2026-12-27).** Hanya pemilik shift (yang membukanya) yang boleh bayar, void, retur, dan kas masuk/keluar pada register itu. Pengguna lain boleh login, melihat riwayat, cetak ulang, antrean, pengaturan printer, menambah item bill, pra-bill, dan serah terima. Buka laci manual saat shift terbuka: pemilik, atau pengguna dengan `drawer.open` **dan** `screen.unlock_override`.
+
+**BR-SHF-012 — Penutup shift (`DISEPAKATI`, keputusan user 2026-12-27).** Pemilik; atau pengguna dengan `screen.unlock_override` di terminal; atau back-office dengan `shift.force_close`. Penutup dicatat. Toko yang sering tanpa atasan dapat memberi `screen.unlock_override` ke peran buatan sendiri (mis. kasir senior). Tutup dari back-office: tampilkan waktu sync terakhir terminal, uang terhitung dan alasan wajib; transaksi terlambat tetap diterima dan rekap dihitung ulang; terminal mengetahuinya saat sync. Bila terminal (offline) juga mengirim `CloseShift`, **hitungan back-office tetap berlaku** dan hitungan terminal dicatat di audit.
+
+**BR-SHF-013 — Pemberitahuan pemilik (`DISEPAKATI`, keputusan user 2026-12-27).** Bila shift ditutup orang lain, pemilik melihat sekali: siapa, uang terhitung, selisih.
+
+**BR-SHF-014 — Ganti tanggal bisnis (`DISEPAKATI`, keputusan user 2026-12-27).** Bila tanggal bisnis sudah berganti, shift lama harus ditutup sebelum transaksi baru. Keranjang yang sedang dikerjakan boleh diselesaikan, dan bill yang dibuka sebelum tanggal berganti (termasuk bill hasil split dan item yang ditambahkan ke bill itu) tetap boleh dibayar di shift lama. Void atas penjualan shift itu tetap boleh sampai shift ditutup; retur, penjualan baru, dan kas masuk/keluar menunggu shift baru.
+
+**BR-SHF-015 — Koreksi modal awal (`DISEPAKATI`, keputusan user 2026-12-27).** Hanya selagi shift belum punya penjualan, retur, atau kas masuk/keluar; oleh pemilik dengan persetujuan `shift.correct_opening` (BR-AUT-006); nilai lama dan baru dicatat audit.
+
+**BR-SHF-016 — Angka tersembunyi (`DISEPAKATI`, keputusan user 2026-12-27).** Selagi shift terbuka, terminal hanya menampilkan jam buka dan modal awal; total penjualan/kas hanya untuk `shift.view_variance`.
+
+**BR-SHF-017 — Bantuan tutup shift (`DISEPAKATI`, keputusan user 2026-12-27).** Hitung per pecahan opsional (tidak disimpan); peringatan open bill dan transaksi belum terkirim tidak menghalangi.
+
+**BR-SHF-018 — Cetak shift (`DISEPAKATI`, keputusan user 2026-12-27).** Setelah buka dan setelah tutup, terminal bertanya apakah slip dicetak. Rekap tutup memuat ringkasan kas, jumlah transaksi/void/retur, dan rincian kas masuk/keluar beserta alasan. Cetak ulang oleh pemilik atau `shift.view_variance`. Tanpa tanda tangan. Printer gagal tidak menghalangi.
+
 ### 7.8 Retur, Refund & Nota Kredit (KEP-04)
 
 **BR-RTR-001 — Dokumen terpisah (`DISEPAKATI`).** Retur/refund **wajib merujuk invoice asal** dan menghasilkan dokumen **nota kredit** dengan seri sendiri per register (BR-INV-010). Invoice asal **tidak diubah**.
 
-**BR-RTR-002 — Persetujuan (`DISEPAKATI`).** Wajib **PIN supervisor** (diverifikasi lokal, dicatat di audit: siapa yang menyetujui) dan alasan.
+**BR-RTR-002 — Persetujuan (`DISEPAKATI`).** Wajib persetujuan sesuai BR-AUT-006 (dicatat di audit: siapa yang menyetujui) dan alasan.
 
 **BR-RTR-003 — Jendela retur (`DISEPAKATI`).** **3 bulan** (= retensi lokal). Dihitung sebagai 3 bulan **kalender** dari `business_date` invoice (`DIUSULKAN`); bila tanggal tidak ada di bulan tujuan dipakai hari terakhir bulan itu. *Contoh:* invoice `business_date` 2026-08-31 → batas retur **2026-11-30**; invoice 2026-08-15 → batas 2026-11-15.
 
@@ -1570,19 +1587,19 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 
 ### 7.9 Autentikasi, Otorisasi & Perangkat (KEP-05)
 
-**BR-AUT-001 — Back-office (`DISEPAKATI`; model identitas global: user 2026-11-19, BR-IDN).** Better Auth dengan plugin *organization*: **satu email = satu akun global** (email **unik se-sistem**, satu password) dengan **keanggotaan per tenant** berperan; login **hanya dengan email + password** (tanpa username); login tetap **di-scope slug** dan setelah autentikasi server memeriksa keanggotaan akun pada tenant slug itu (BR-IDN-002). **Menggantikan** model "akun terpisah per tenant" (rev. 1.01/1.03) dan dukungan username (rev. 0.96). Staf tanpa email (mis. kasir) **tidak memiliki akun back-office**: mereka hanya memakai **PIN di terminal** (BR-AUT-003). Tanpa email di MVP: tanpa pengiriman/verifikasi email dan tanpa "Lupa kata sandi" mandiri (BR-IDN-003).
+**BR-AUT-001 — Back-office (`DISEPAKATI`; model identitas global: user 2026-11-19, BR-IDN).** Better Auth dengan plugin *organization*: **satu email = satu akun global** (email **unik se-sistem**, satu password) dengan **keanggotaan per tenant** berperan; login **hanya dengan email + password** (tanpa username); login tetap **di-scope slug** dan setelah autentikasi server memeriksa keanggotaan akun pada tenant slug itu (BR-IDN-002). **Menggantikan** model "akun terpisah per tenant" (rev. 1.01/1.03) dan dukungan username (rev. 0.96). Tanpa email di MVP: tanpa pengiriman/verifikasi email dan tanpa "Lupa kata sandi" mandiri (BR-IDN-003).
 
 **BR-AUT-002 — Device enrollment (`DISEPAKATI`; parameter `DIUSULKAN`).** Owner/manager membuat register dan **kode pairing** di back-office (online). Kode: sekali pakai, 8 karakter, kedaluwarsa 15 menit; dapat dipindai dari **QR** (alamat `<DOMAIN>/<slug>/pos` + kode pada fragmen `#`, BR-TEN-007) **atau diketik manual**. Device memasukkan kode → server menerbitkan **device credential berumur panjang** (usulan 180 hari bergulir, diperbarui tiap sync sukses) yang **bisa dicabut**. Enrollment hanya bisa online.
 
-**BR-AUT-003 — Login staf (`DISEPAKATI`).** Staf memilih namanya lalu memasukkan **PIN tepat 6 digit** (panjang: `DISEPAKATI`, keputusan user 2026-12-25, KEP-46; `DIUSULKAN`: pemilihan nama, sehingga PIN tidak perlu unik antar staf). Berlaku untuk semua role. PIN ditetapkan admin di back-office dengan isian diulang; PIN yang semua angkanya sama atau berurutan naik/turun ditolak. Di layar login POS dan layar terkunci, PIN diverifikasi otomatis pada digit ke-6; dialog persetujuan supervisor tetap memakai tombol konfirmasi.
+**BR-AUT-003 — Login staf (`DISEPAKATI`; keputusan user 2026-12-27, KEP-47).** Staf mengetik **username** dan **PIN tepat 6 digit** (panjang: keputusan user 2026-12-25, KEP-46). Terminal **tidak menampilkan daftar nama staf**. Username 3–20 huruf kecil/angka, tidak peka huruf besar/kecil, unik per tenant, diisi dan dapat diubah admin. **PIN ditetapkan oleh staf sendiri**: saat menukar undangan (opsional) atau di halaman Akun (wajib password akun). Admin hanya dapat **menghapus** PIN. PIN yang semua angkanya sama atau berurutan naik/turun ditolak. Gagal login menampilkan "Username atau PIN salah" tanpa sisa percobaan. PIN diverifikasi otomatis pada digit ke-6; dialog persetujuan memakai tombol konfirmasi.
 
 **BR-AUT-004 — Penyimpanan PIN (`DISEPAKATI`).** Hash lambat (PBKDF2 / Argon2 WASM) dengan **salt per device**; hash + permission disinkron ke device. Target waktu verifikasi 250–500 ms di tablet Android kelas bawah (keputusan user 2026-12-25, KEP-46). Parameter KDF dikalibrasi di perangkat itu, **tidak boleh di bawah konfigurasi minimum Argon2id anjuran OWASP**; bila konfigurasi tersebut masih lebih lambat dari target, kelambatan diterima.
 
-**BR-AUT-005 — Batas percobaan (`DISEPAKATI` keberadaan; angka `DIUSULKAN`; anti-manipulasi: user 2026-11-18/19, BR-RLM-010).** 5 kegagalan berturut-turut → terkunci 5 menit; 5 kegagalan berikutnya → 15 menit; total 15 kegagalan → terkunci sampai **reset oleh supervisor/manager** (yang berizin). Penghitung disimpan lokal dan ikut disinkron. **Hitungan percobaan bersifat monotonik** (hanya naik sampai di-reset, dicatat **sebelum** PIN diverifikasi); **jeda memakai jam monotonik** yang **tidak dapat dimundurkan lewat tanggal tablet** (BR-AUT-013); **reset total** hanya oleh supervisor/manager; status **dilaporkan ke server saat online**. Ini **bukan** perlindungan terhadap penyerang mahir yang memegang perangkat (BR-AUT-014): serangan itu dilawan hash lambat + HMAC per device, bukan penghitung.
+**BR-AUT-005 — Batas percobaan (`DISEPAKATI` keberadaan; angka `DIUSULKAN`; anti-manipulasi: user 2026-11-18/19, BR-RLM-010).** 5 kegagalan berturut-turut → terkunci 5 menit; 5 kegagalan berikutnya → 15 menit; total 15 kegagalan → terkunci sampai PIN **diganti oleh staf itu sendiri** di halaman Akun (dengan password akun); manager berizin dapat menghapus PIN agar staf menetapkan yang baru. Penghitung disimpan lokal dan ikut disinkron. **Hitungan percobaan bersifat monotonik** (hanya naik sampai di-reset, dicatat **sebelum** PIN diverifikasi); **jeda memakai jam monotonik** yang **tidak dapat dimundurkan lewat tanggal tablet** (BR-AUT-013); status **dilaporkan ke server saat online**. Ini **bukan** perlindungan terhadap penyerang mahir yang memegang perangkat (BR-AUT-014): serangan itu dilawan hash lambat + HMAC per device, bukan penghitung.
 
-**BR-AUT-006 — Aksi sensitif (`DISEPAKATI`).** Void, diskon di atas batas role, refund/retur, dan override lainnya butuh **PIN supervisor yang diverifikasi lokal** dan **dicatat di audit log, termasuk siapa penyetujunya**.
+**BR-AUT-006 — Aksi sensitif (`DISEPAKATI`; keputusan user 2026-12-27).** Void, diskon di atas batas role, refund/retur, dan koreksi modal awal memerlukan **izin**. Bila peran pengguna yang sedang login **sudah memiliki izin dan batasnya**, aksi berjalan **tanpa PIN**. Bila tidak, diperlukan **username + PIN atasan** yang diverifikasi lokal. **Alasan** tetap wajib (kecuali diatur lain) dan **penyetuju selalu dicatat**.
 
-**BR-AUT-007 — Penyetuju ≠ peminta (`DIUSULKAN`).** Penyetuju harus pengguna **berbeda** dari peminta dan memiliki permission + batas yang memadai.
+**BR-AUT-007 — Penyetuju boleh peminta sendiri (`DISEPAKATI`; keputusan user 2026-12-27).** Bila peminta memiliki izin dan batas yang memadai, penyetuju = peminta, dan dicatat demikian. Pemisahan tugas diatur tenant lewat izin peran.
 
 **BR-AUT-008 — Lease offline 7 hari (`DISEPAKATI`).** Setelah **7 hari** tanpa sync sukses, device **terkunci** (tidak ada login/transaksi baru) sampai sync berhasil. Peringatan muncul 24 jam sebelumnya (`DIUSULKAN`). Antrean pending tetap dapat diekspor saat terkunci. Satu "sync sukses" = push tanpa kegagalan transien + pull selesai.
 
@@ -1593,7 +1610,8 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 | Buat transaksi (retail) / bayar | Y | Y | Y | Y | — | — | — |
 | Buat/ubah open bill, tambah item | Y | Y | Y | Y | Y | — | — |
 | Serahkan bill ke kasir (di register `PELAYAN` atau `KASIR`) / terima bill (hanya di register `KASIR`), BR-FNB-012 | Y | Y | Y | Y (terima) | Y (serahkan) | — | — |
-| `screen.unlock_override` (buka kunci layar oleh bukan staf yang sama, hanya untuk pergantian kasir; BR-AUT-015) | Y | Y | Y | — | — | — | — |
+| `screen.unlock_override` (atasan shift: menutup shift milik orang lain dan membuka laci kas pada shift orang lain; BR-SHF-011/012) | Y | Y | Y | — | — | — | — |
+| `shift.correct_opening` (menyetujui koreksi modal awal, BR-SHF-015) | Y | Y | Y | — | — | — | — |
 | Void item pada open bill (sebelum bayar, wajib alasan) | Y | Y | Y | Y | Y | — | — |
 | Diskon manual | Y | B | B | B | — | — | — |
 | `discount.approve` (setujui di atas batas) | Y | Y | Y | — | — | — | — |
@@ -1633,13 +1651,13 @@ Kas diharapkan = 500.000 + 1.250.000 + 200.000 − 150.000 − 17.900 = **1.782.
 **BR-AUT-014 — Risiko residual PIN (`DIUSULKAN`).** Ruang PIN 6 digit (satu juta kombinasi) tetap kecil; bila hash di IndexedDB diekstrak, PIN dapat di-brute-force offline. HMAC per device tidak menambah perlindungan pada kasus ini karena salt-nya tersimpan bersama hash; yang memperlambat hanya biaya KDF. Admin yang menetapkan PIN mengetahui PIN staf, termasuk PIN supervisor, sehingga jejak persetujuan tidak sepenuhnya membuktikan pelakunya. Keduanya diterima bersama RSK-05.
 
 **BR-AUT-015 — Kunci layar otomatis (idle-lock) (`DISEPAKATI`: 10 menit; state tidak hilang; timer berhenti saat pembayaran/dialog PIN supervisor — keputusan user, DOQ-14; pembuka kunci, permission override, penyimpanan draf, dan audit: `DISEPAKATI`, OQ-S19..S23).**
-1. **Kunci otomatis setelah 10 menit tanpa aktivitas** (sentuhan, tombol, atau scan) di `/pos`: layar kembali ke pilih staf + PIN (BR-AUT-003). **Kunci manual** juga tersedia pada menu pengguna. Berbeda dari penguncian device akibat lease offline (BR-AUT-008).
+1. **Kunci otomatis setelah 10 menit tanpa aktivitas** (sentuhan, tombol, atau scan) di `/pos`: layar terkunci meminta PIN staf itu (BR-AUT-003). **Kunci manual** juga tersedia pada menu pengguna. Berbeda dari penguncian device akibat lease offline (BR-AUT-008).
 2. **Tidak ada yang hilang:** shift, keranjang, open bill, dan input yang sedang diisi tersimpan lokal; **draf keranjang disimpan lokal dan tidak disinkron ke server**; setelah PIN benar kerja dilanjutkan di titik yang sama.
 3. **Pengatur waktu berhenti sementara** saat **pembayaran sedang berlangsung** atau **dialog PIN supervisor terbuka**, dan mulai lagi setelah selesai.
-4. **Siapa yang boleh membuka kunci:** **staf yang sama** (yang sesinya aktif saat terkunci). Bila staf itu tidak ada, pengguna dengan permission **`screen.unlock_override`** (**Supervisor, Manager, Owner**) dapat membuka dengan PIN-nya **hanya untuk pergantian kasir (tutup shift)** — bukan untuk melanjutkan keranjang atau transaksi atas nama orang lain. Draf keranjang milik staf yang digantikan **dibuang** saat shift ditutup (belum bernomor, tanpa efek keuangan); open bill F&B tetap dimiliki device.
-5. **Audit:** hanya **override supervisor** (pembukaan oleh bukan staf yang sama, termasuk draf yang dibuang) dan **penguncian karena PIN salah berulang** (BR-AUT-005) yang masuk audit log; kunci/buka biasa oleh staf yang sama **tidak** diaudit (hanya log operasional, BR-LOG).
+4. **Membuka kunci:** staf yang sama memasukkan PIN. Orang lain memakai tombol **User lain** lalu login dengan username + PIN miliknya; draf keranjang staf yang terkunci **tetap tersimpan**. Menutup shift orang lain mengikuti BR-SHF-012.
+5. **Audit:** penguncian karena PIN salah berulang (BR-AUT-005) masuk audit log; kunci/buka biasa tidak diaudit.
 6. Seluruhnya bekerja **offline** (PIN diverifikasi lokal); percobaan PIN salah memakai penghitung BR-AUT-005.
-*Contoh:* kasir Dewi mengisi keranjang 3 item lalu idle 10 menit → layar PIN; PIN benar → keranjang utuh. Saat ia meminta diskon Rp7.000 dan dialog PIN supervisor terbuka, pengatur waktu berhenti. Lain waktu Dewi pulang dengan layar terkunci; Supervisor Budi membuka dengan PIN-nya: hanya "Tutup shift" tersedia; ia menghitung kas (blind) dan menutup shift Dewi; draf keranjang Dewi dibuang; audit mencatat "override buka kunci oleh Budi, shift Dewi ditutup, 1 draf dibuang".
+*Contoh:* kasir Dewi mengisi keranjang 3 item lalu idle 10 menit → layar PIN; PIN benar → keranjang utuh. Saat ia meminta diskon Rp7.000 dan dialog PIN supervisor terbuka, pengatur waktu berhenti. Lain waktu Dewi pulang dengan layar terkunci; Supervisor Budi menekan **User lain**, login, lalu menutup shift Dewi (BR-SHF-012); draf keranjang Dewi tetap tersimpan.
 
 **BR-AUT-016 — Cakupan outlet, delegasi manajemen anggota, dan izin master data (`DISEPAKATI`, keputusan user, sesi tinjauan RBAC).**
 1. **Dua sumbu terpisah:** *permission* menentukan aksi; `user_outlet` menentukan cakupan outlet. Master data tenant-wide (produk, kategori, UoM, varian, pemasok) dikelola pemegang permission **tanpa** syarat akses seluruh outlet; produk baru tetap tenant-wide dan otomatis tersedia di semua outlet aktif. Tetap khusus akses seluruh outlet: harga default (tanpa outlet), flag fitur, pembuatan outlet dan badan hukum, serta pengelolaan role. Ekspor CSV (BR-CAT-041) tidak mensyaratkan akses seluruh outlet: pengguna yang dibatasi outlet dapat mengekspor keempat berkas, tetapi berkas matriks hanya memuat kolom outlet dalam cakupannya dan `prices.csv` tanpa kolom `default_price`.
@@ -2161,7 +2179,7 @@ Kembali                 37.500
 ### FLOW-02 — Login Staf (termasuk offline)
 
 1. D memeriksa **lease offline**: `waktu_terkoreksi − sync_sukses_terakhir ≤ 7 hari`; bila tidak → layar "Sambungkan ke internet" (BR-AUT-008). D juga memeriksa jam mundur (BR-AUT-013).
-2. Staf memilih namanya dan memasukkan PIN.
+2. Staf mengetik username dan memasukkan PIN; perangkat tidak menampilkan daftar nama staf (BR-AUT-003).
 3. D menghitung hash lambat (salt device) dan membandingkannya dengan hash lokal. Cocok → sesi lokal dibuka dengan permission staf. Gagal → penghitung gagal +1; mencapai ambang → kunci (BR-AUT-005).
 4. Bila online, D membuka sinkronisasi (FLOW-14/15) di latar belakang.
 5. Pencabutan staf yang terjadi di server **belum terlihat** sampai D sync berikutnya (BR-AUT-010).
@@ -2556,7 +2574,7 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-112 | Mengeluarkan atau menurunkan Owner terakhir | Ditolak: tenant minimal satu Owner (BR-IDN-006) | Owner tunggal `acme` tidak dapat dikeluarkan |
 | EC-113 | Kode undangan salah, kedaluwarsa, atau terpakai | Pesan generik yang sama; dibatasi per IP dan per slug (BR-IDN-004) | Kode `K7Q2M-9XD4R` setelah 72 jam → pesan generik |
 | EC-114 | Penerima undangan memasukkan password salah untuk akun yang sudah ada | Pesan generik sama; keanggotaan tidak dibuat; dihitung ke batas login (BR-IDN-004) | Ani salah password → tidak menjadi Kasir `acme` |
-| EC-115 | Staf non-email (PIN-only) mencoba login `/admin` | Tidak memiliki akun; hanya PIN di terminal (BR-IDN-001) | Kasir tanpa email hanya masuk di POS |
+| EC-115 | Anggota yang belum menukar undangan mencoba login terminal | Tidak memiliki akun aktif atau PIN; tidak dapat login `/admin` maupun POS (BR-IDN-001) | Undangan belum ditukar → tidak bisa masuk di POS |
 | EC-116 | Pengundang membandingkan respons untuk email yang sudah/belum punya akun | Respons identik; tidak membocorkan keberadaan akun (BR-IDN-004) | `ani@` dan `baru@` → respons sama |
 | EC-117 | Owner menerbitkan kode reset untuk akun satu-tenant | Diizinkan: kode reset sekali pakai, terikat email, 24 jam; penerima menetapkan password sendiri; tanpa password sementara; diaudit; semua sesi akun dipaksa keluar (BR-IDN-005) | Budi → `citra@example.id` (hanya `acme`) |
 | EC-118 | Akun multi-tenant mengganti passwordnya sendiri | Berlaku untuk semua tenant; sesi lain dipaksa keluar (BR-IDN-005) | Ani ganti password → `acme` dan `beta` memakai yang baru |
@@ -2711,6 +2729,10 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | EC-257 | Centang barcode otomatis aktif untuk barang pabrik yang kolom barcodenya belum diisi | Barang mendapat barcode internal; barcode pabrik baru dikenali kasir setelah didaftarkan lewat impor "Ubah" atau layar produk (BR-CAT-062) | Mi instan tanpa barcode → `2000000000015` |
 | EC-258 | Impor "Ubah" hanya menulis barcode pabrik untuk barang yang sudah punya barcode internal | Barcode internal dihapus (BR-CAT-035) dan muncul di daftar "akan dihapus"; stiker lama tidak terbaca; untuk mempertahankannya tulis `pabrik\|internal` | `8991001000002\|2000000000015` |
 | EC-259 | Barcode ditambahkan ke barang sasaran antara pratinjau dan commit | Commit ditolak seluruhnya dengan pesan data berubah sejak pratinjau | Admin lain menekan "Buat barcode internal" di layar produk |
+| EC-260 | Kasir B login saat shift A masih terbuka di register itu | B tidak bisa bertransaksi (bayar, void, retur, kas) dan diarahkan ke halaman Shift sampai A ditutup (BR-SHF-011) | A buka shift → B login → diarahkan ke Shift |
+| EC-261 | Admin menutup paksa shift sementara tablet offline juga mengirim `CloseShift` | Hitungan admin tetap berlaku; hitungan tablet dicatat di audit `shift.force_close_conflict`; tablet tidak menampilkan error (BR-SHF-012) | Admin tutup Rp500.000, tablet offline tutup Rp480.000 |
+| EC-262 | Tanggal bisnis berganti saat keranjang terisi atau ada bill terbuka | Keranjang yang sedang dikerjakan dan bill lama (termasuk hasil split) tetap boleh dibayar di shift lama; transaksi baru, retur, dan kas menunggu shift baru (BR-SHF-014) | Shift 27 Des masih buka lewat jam potong 28 Des |
+| EC-263 | PIN dikosongkan saat menerima undangan di `/join` | Anggota tidak bisa login di terminal sampai PIN diatur di halaman Akun dengan password akun (BR-AUT-003) | Terima undangan tanpa PIN → login POS ditolak |
 
 ---
 
@@ -2736,14 +2758,14 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 |---|---|---|---|---|---|
 | FR-AUT-001 | Login back-office **hanya email** + password (Better Auth, identitas global + keanggotaan; tanpa username) | P0 | F1 | Kredensial salah → ditolak; sesi SSR hanya dapat mengakses tenant tempat akun menjadi anggota; email unik se-sistem (BR-TEN-003, BR-IDN-001) | BR-AUT-001 |
 | FR-AUT-002 | Kelola anggota, role (buat, duplikasi, ganti nama, hapus role kustom), permission, batas diskon per role, penugasan outlet | P0 | F1 | Perubahan batas diskon tersinkron ke device pada sync berikutnya dan tercatat di audit | BR-AUT-009/012 |
-| FR-AUT-003 | Login PIN 6 digit di terminal (offline) | P0 | F3 | PIN benar → sesi terbuka tanpa jaringan; salah 5× berturut → terkunci 5 menit | BR-AUT-003..005 |
+| FR-AUT-003 | Login username + PIN 6 digit di terminal (offline) | P0 | F3 | PIN benar → sesi terbuka tanpa jaringan; salah 5× berturut → terkunci 5 menit | BR-AUT-003..005 |
 | FR-AUT-004 | Hash PIN lambat + salt per device; hash & permission disinkron | P0 | F3 | Hash PIN yang sama menghasilkan nilai berbeda di dua device | BR-AUT-004 |
-| FR-AUT-005 | Persetujuan PIN supervisor (diverifikasi lokal) untuk void, diskon > batas, retur | P0 | F3 | Diskon Rp7.000 pada bill 130.500 (Kasir 5%) memicu PIN; audit memuat peminta & penyetuju; peminta ≠ penyetuju | BR-DSC-003, BR-AUT-006/007 |
+| FR-AUT-005 | Persetujuan sesuai BR-AUT-006 (tanpa PIN bila sudah berizin, atau username + PIN atasan) untuk void, diskon > batas, retur, koreksi modal | P0 | F3 | Diskon Rp7.000 pada bill 130.500 (Kasir 5%) memicu dialog; audit memuat peminta & penyetuju | BR-DSC-003, BR-AUT-006/007 |
 | FR-AUT-006 | Lease offline 7 hari + deteksi jam mundur | P0 | F3 | Hari ke-8 tanpa sync → device terkunci; jam mundur >5 menit → terkunci | BR-AUT-008/013 |
-| FR-AUT-007 | Reset PIN & buka kunci oleh supervisor/manager | P1 | F3 | Reset tercatat audit; PIN lama tidak berlaku setelah sync | BR-AUT-005 |
+| FR-AUT-007 | Admin menghapus PIN; staf menetapkan PIN sendiri | P1 | F3 | Penghapusan tercatat audit; PIN lama tidak berlaku setelah sync | BR-AUT-003/005 |
 | FR-AUT-008 | Pencabutan staf/device efektif saat device online | P0 | F3 | Setelah staf dinonaktifkan dan device sync → login staf itu ditolak | BR-AUT-010 |
 | FR-AUT-009 | Kunci layar otomatis 10 menit tanpa aktivitas + kunci manual; state tidak hilang (draf keranjang disimpan lokal, tidak disinkron); pengatur waktu berhenti saat pembayaran/dialog PIN supervisor | P0 | F3 | Keranjang 3 item, idle 10 menit → layar PIN; PIN benar → keranjang utuh; dialog PIN supervisor terbuka 12 menit → tidak terkunci | BR-AUT-015 |
-| FR-AUT-010 | Pembukaan kunci oleh staf yang sama; override dengan permission `screen.unlock_override` (Supervisor, Manager, Owner) hanya untuk pergantian kasir (tutup shift), draf dibuang; audit override dan PIN salah berulang saja | P0 | F3 | Budi (Supervisor) membuka layar Dewi → hanya "Tutup shift"; audit "override buka kunci"; kunci/buka biasa tidak tercatat di audit | BR-AUT-015 |
+| FR-AUT-010 | Buka kunci oleh staf yang sama; tombol User lain untuk login orang lain | P0 | F3 | Budi menekan User lain pada layar Dewi → login sebagai Budi; draf Dewi tetap tersimpan | BR-AUT-015 |
 
 ### 10.3 Device & Register (FR-DEV)
 
@@ -2872,13 +2894,17 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 | FR-SHF-005 | Tutup shift darurat oleh manager | P1 | F3 | Status `FORCE_CLOSED` + alasan + audit | BR-SHF-009 |
 | FR-SHF-006 | Pergantian kasir = tutup lalu buka | P0 | F3 | Tidak ada dua shift terbuka | BR-SHF-003 |
 | FR-SHF-007 | Pengecualian shift untuk register `PELAYAN` (open bill, pra-bill, void item, serah-terima); pembayaran/kas/retur tetap butuh shift di register `KASIR` | P0 | F5 | HP waiter tanpa shift dapat membuat open bill; pembayaran bill yang diterima di POS01 tanpa shift terbuka ditolak | BR-SHF-010, BR-FNB-011 |
+| FR-SHF-008 | Hanya pemilik shift bertransaksi | P0 | F3 | Kasir lain login saat shift terbuka → dialihkan dari Jual/Bayar/Kas/Retur | BR-SHF-011 |
+| FR-SHF-009 | Atasan menutup shift orang lain; penutup tercatat; pemilik diberi tahu | P0 | F3 | Penutup tercatat di `closed_by` / audit; pemilik melihat pemberitahuan sekali | BR-SHF-012/013 |
+| FR-SHF-010 | Koreksi modal awal | P0 | F3 | Hanya sebelum ada aktivitas, butuh izin `shift.correct_opening`, nilai lama diaudit | BR-SHF-015 |
+| FR-SHF-011 | Cetak slip buka, rekap tutup, dan cetak ulang | P0 | F3 | Dialog konfirmasi cetak saat buka/tutup; cetak ulang oleh pemilik atau `shift.view_variance` | BR-SHF-018 |
 
 ### 10.9 Retur (FR-RTR)
 
 | ID | Requirement | Pri | Fase | Kriteria Penerimaan | Rujukan |
 |---|---|---|---|---|---|
 | FR-RTR-001 | Nota kredit merujuk invoice asal; seri sendiri tanpa celah | P0 | F3 | `OUT01-POS02-NK-1126-000001` berurutan; invoice asal tidak berubah | BR-RTR-001, BR-INV-010 |
-| FR-RTR-002 | PIN supervisor + alasan | P0 | F3 | Tanpa PIN tidak bisa disimpan | BR-RTR-002 |
+| FR-RTR-002 | Persetujuan sesuai BR-AUT-006 + alasan | P0 | F3 | Tanpa persetujuan/alasan tidak bisa disimpan | BR-RTR-002 |
 | FR-RTR-003 | Jendela 3 bulan kalender | P0 | F3 | Invoice 2026-08-31 dapat diretur sampai 2026-11-30 | BR-RTR-003 |
 | FR-RTR-004 | Offline hanya untuk invoice di device; lainnya butuh online | P0 | F3 | Invoice register lain offline → ditolak dengan alasan | BR-RTR-004 |
 | FR-RTR-005 | Perhitungan nilai dari angka tersimpan, retur terakhir mengambil sisa | P0 | F3 | 3 unit @10.000 → 3.333 + 3.333 + 3.334 | BR-RTR-006 |
@@ -3660,6 +3686,7 @@ Sub-pertanyaan: apakah **modifier/add-on** juga memerlukan status tersedia/habis
 | KEP-44 | **Produksi bahan setengah jadi** (rev. 1.26, keputusan user 2026-12-19): bahan setengah jadi = SKU produk `RETAIL` ber-`track_stock` yang memiliki resep produksi (BOM) aktif, tanpa tipe produk baru dan tanpa kolom flag di `product`; Dokumen Produksi admin-only online (`DRAFT → POSTED`, draft dapat dibatalkan dengan alasan) mengubah stok bahan menjadi stok barang jadi dengan biaya satuan = nilai bahan ÷ hasil aktual; posting ditolak bila stok kurang atau biaya bahan belum diketahui; koreksi lewat Penyesuaian Produksi | `DISEPAKATI` | BR-STK-053..057, BR-RCP-001 |
 | KEP-45 | **Barcode internal otomatis saat impor dan isi jumlah label** (rev. 1.27, keputusan user 2026-12-20..22): centang pada impor `catalog.csv`/`uoms.csv` (kosong secara awal; hanya untuk barang tanpa barcode; Menu F&B dan barang nonaktif dilewati); aturan hapus barcode pada impor tidak berubah; cetak label mendapat filter, "Isi jumlah" untuk semua hasil filter (batas 2.400), dan "Kosongkan semua"; keduanya dirilis bersamaan | `DISEPAKATI` | BR-CAT-062, BR-CAT-063 |
 | KEP-46 | **PIN staf tepat 6 digit** (rev. 1.28, keputusan user 2026-12-25): semua role; PIN lama dihapus (pra-rilis); verifikasi otomatis di layar login, tombol di dialog supervisor; isian PIN diulang di admin; penguncian 5/10/15 dan aturan PIN lemah tidak berubah; kalibrasi Argon2id di tablet Android kelas bawah dalam minimum OWASP | `DISEPAKATI` | BR-AUT-003, BR-AUT-004, BR-AUT-014 |
+| KEP-47 | **Login username + PIN, shift milik satu kasir, persetujuan berbasis izin** (rev. 1.30, keputusan user 2026-12-27): login terminal = username + PIN; PIN ditetapkan staf sendiri; shift milik satu kasir; aksi sensitif tanpa PIN atasan bila peran sendiri sudah berizin | `DISEPAKATI` | BR-IDN-001, BR-AUT-003/005/006/007/009/015, BR-SHF-003/011..018 |
 | KEP-42 | **Pemilih SKU untuk ribuan barang** (rev. 1.25, keputusan user 2026-12-18): dialog dengan pencarian di server, 50 hasil per halaman, aturan cari per kata (nama, kode produk, kode SKU, label varian, barcode persis), pilih banyak, scan di dalam dialog, batas baris dokumen dihitung di dalam dialog; tanpa migrasi dan tanpa indeks baru | `DISEPAKATI` | BR-CAT-058 |
 | KEP-41 | **Pencarian katalog dan barcode tak peka huruf** (rev. 1.24, keputusan user 2026-12-18): `barcode_key` huruf kecil (A–Z saja) di server, device, dan CSV; satu aturan pencarian untuk daftar produk, matriks, ekspor, dan label (barcode persis, kode SKU substring); petunjuk "Cocok"; indeks trigram | `DISEPAKATI` | BR-CAT-026/056/057 |
 | KEP-39 | **Retur dan void** (rev. 1.22, keputusan user 2026-12-16): void diblokir bila ada nota kredit; semua retur wajib shift; refund metode asal dibatasi nominal non-tunai; nota kredit terlihat di POS; cek server 8 detik; terima manual tiga penolakan retur dengan catatan | `DISEPAKATI` | BR-INV-005, BR-SHF-010, BR-RTR-007, BR-RTR-010..012, FR-RTR-008..010 |

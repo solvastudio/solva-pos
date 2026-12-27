@@ -186,6 +186,9 @@ async function seedReturnDb() {
 }
 
 beforeEach(async () => {
+  // Same business date as the seeded shift; a later date blocks returns (BR-SHF-014).
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(Date.parse('2026-11-20T09:10:00.000Z'))
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
   await changeLocale('en-US')
 })
@@ -195,6 +198,7 @@ afterEach(async () => {
   cleanup()
   clearSession()
   vi.restoreAllMocks()
+  vi.useRealTimers()
   await deleteTenantDbForTests(T1)
 })
 
@@ -302,6 +306,25 @@ describe('ReturnScreen (SCR-P11)', () => {
 
     expect(await screen.findByText('Exceeds the remaining 1.')).toBeTruthy()
     expect(screen.queryByText('Remaining quantity was not checked with the server.')).toBeNull()
+  })
+
+  it('asks to close a shift left over from an earlier business date (BR-SHF-014)', async () => {
+    const user = userEvent.setup()
+    const { bootResult, saleId } = await seedReturnDb()
+    vi.setSystemTime(Date.parse('2026-11-22T09:00:00.000Z'))
+
+    await renderWithRouter(
+      <ToastProvider>
+        <ReturnScreen tenant="demo" saleId={saleId} bootResult={bootResult} />
+      </ToastProvider>,
+      { url: `/demo/pos/return/${saleId}`, tenant: { id: T1, slug: 'demo', name: 'Demo' } },
+    )
+
+    await user.click(await screen.findByRole('button', { name: 'Return qty +' }))
+    await user.click(screen.getByRole('button', { name: 'Process Return' }))
+
+    expect(await screen.findByText(/business day has changed/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'approve-stub' })).toBeNull()
   })
 
   it('reloads the invoice when another tab returned it first (BR-RTR-009)', async () => {

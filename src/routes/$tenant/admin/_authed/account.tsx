@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LangToggle } from '~/components/layout/LangToggle'
+import { PosPinCard } from '~/components/admin/account/PosPinCard'
 import { Button, Card, Check, CircleAlert, Field, Input } from '~/components/ui'
 import { setPreferredLocaleFn } from '~/functions/auth/session.fn'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
@@ -242,6 +243,8 @@ function AdminAccountPage() {
           </div>
         </form>
       </Card>
+
+      <PosPinCard tenantSlug={slug} />
     </div>
   )
 }

@@ -92,6 +92,7 @@ async function shiftsCsv(actor: ReportActorContext, filter: ReportFilter, deps?:
     business_date: (r) => r.businessDate,
     register: (r) => r.registerLabel,
     cashier: (r) => r.cashierName,
+    closed_by: (r) => r.closedByName ?? '',
     opened_at: (r) => r.openedAt,
     closed_at: (r) => r.closedAt ?? '',
     opening_cash: (r) => r.openingCash,

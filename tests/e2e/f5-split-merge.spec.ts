@@ -6,7 +6,7 @@ import { pairDeviceViaUi } from './helpers/device'
 import { loginStaffPin, openShiftUi, waitOutboxAllAcked } from './helpers/pos'
 import {
   createF5Tenant,
-  F5_CASHIER_NAME,
+  F5_CASHIER_USERNAME,
   F5_CASHIER_PIN,
   f5PairingCodeFor,
 } from './helpers/seed-f5'
@@ -25,7 +25,7 @@ test.describe('F5-L05 merge bills & equal split -> 3 paid shares + parent CLOSED
     const page = await ctx.newPage()
 
     await pairDeviceViaUi(page, t.slug, cCode, 'Kasir SplitMerge')
-    await loginStaffPin(page, F5_CASHIER_NAME, F5_CASHIER_PIN)
+    await loginStaffPin(page, F5_CASHIER_USERNAME, F5_CASHIER_PIN)
     await openShiftUi(page, 500_000)
 
     await page.getByRole('navigation', { name: 'Navigasi Kasir' }).first().getByRole('link', { name: 'Meja' }).click()

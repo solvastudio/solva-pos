@@ -33,6 +33,16 @@ export const META_SCHEMAS = {
   last_success_sync_at: z.string().min(1).nullable(),
   /** Device time of the last unknown-barcode report put in the outbox (BR-CAT-031). Local only. */
   unknown_barcode_last_flush_at: z.string().min(1).nullable(),
+  /** Shifts closed by someone else, shown once to their owner on this device (BR-SHF-013). Local only. */
+  shift_closed_notice: z.array(
+    z.object({
+      user_id: z.string(),
+      shift_id: z.string(),
+      closed_by_name: z.string().nullable(),
+      counted_cash: z.number().int(),
+      variance: z.number().int().nullable(),
+    }),
+  ),
   /** Last stock snapshot metadata: etag for the next request and the estimate reference. */
   stock_snapshot_meta: z
     .object({
@@ -304,6 +314,7 @@ export interface ShiftRecord extends IdRecord {
   business_date: string
   outlet_timezone?: string
   closed_at: string | null
+  closed_by?: string | null
   closed_at_device?: string | null
   count_submitted_at?: string | null
   counted_cash: number | null
@@ -564,6 +575,7 @@ export interface PrintJobRecord {
     | 'REPRINT'
     | 'CREDIT_NOTE'
     | 'PREBILL'
+    | 'SHIFT_OPENING'
     | 'SHIFT_RECAP'
     | 'CASH_DRAWER'
     | 'TEST'
@@ -602,6 +614,7 @@ export interface CashMasterRecord extends IdRecord {
 
 export interface AppUserRecord extends IdRecord {
   display_name: string
+  username?: string | null
   is_active: boolean
   deleted_at: string | null
 }

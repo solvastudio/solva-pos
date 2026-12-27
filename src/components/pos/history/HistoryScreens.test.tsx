@@ -266,7 +266,7 @@ describe('HistoryListScreen & SaleDetailScreen (SCR-P10)', () => {
     const inDialog = within(dialog)
     expect(await inDialog.findByLabelText('Void reason')).toBeTruthy()
     expect(inDialog.getByLabelText('Reason')).toBeTruthy()
-    expect(inDialog.getByLabelText('Choose supervisor')).toBeTruthy()
+    expect(inDialog.getByLabelText('Approver username')).toBeTruthy()
   })
 
   it('filters Today by actual outlet business date even when an older shift is still open', async () => {

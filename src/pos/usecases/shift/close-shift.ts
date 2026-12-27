@@ -11,6 +11,7 @@ import { cashVariance } from '~/lib/sales-calc'
 import { listCashMovementsForShift } from '../../data/cash-movement.repo'
 import { listCreditNoteRefundsForShift } from '../../data/credit-note.repo'
 import { getMeta, setMeta } from '../../data/meta.repo'
+import { getStaffById } from '../../data/master.repo'
 import { listSalePaymentsForShift, listSalesForShift } from '../../data/sale.repo'
 import {
   commitCloseShiftTransaction,
@@ -24,13 +25,16 @@ import {
   computeLocalShiftRecap,
   type LocalShiftRecap,
 } from '../../domain/local-shift-recap'
+import { isOthersShift } from '../../domain/shift-access'
 import { withResourceLock } from '../../locks/resource-lock'
 import { trustedNowMs } from '../../session/device-state'
 import { kickActiveSync } from '../../sync'
+import { buildAudit } from '../audit/enqueue-audit'
 
 export type CloseShiftErrorCode =
   | 'DEVICE_NOT_PAIRED'
   | 'SHIFT_NOT_OPEN'
+  | 'SHIFT_NOT_OWNED'
   | 'INVALID_AMOUNT'
   | 'COUNT_LOCKED'
 
@@ -57,6 +61,7 @@ export async function closeShift(
     countedCash: number
     staffId: string
     closeNote?: string | null
+    canCloseOthers?: boolean
   },
   deps: { nowMs?: () => number; newId?: () => string } = {},
 ): Promise<CloseShiftResult> {
@@ -80,6 +85,9 @@ export async function closeShift(
       }
       if (shift.count_submitted_at) {
         throw new CloseShiftError('COUNT_LOCKED', 'Physical cash count is already locked')
+      }
+      if (isOthersShift(shift, input.staffId) && !input.canCloseOthers) {
+        throw new CloseShiftError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
       }
 
       const [clock, sales, salePayments, cashMovements, creditNoteRefunds] =
@@ -126,6 +134,7 @@ export async function closeShift(
         expected_cash_device: recap.expectedCash,
         variance_device: variance,
         close_note: cleanNote,
+        closed_by: input.staffId,
       })
 
       let varianceAudit: { id: string; payload: AppendAuditPayloadV1 } | null = null
@@ -155,6 +164,31 @@ export async function closeShift(
         }
       }
 
+      let closedByOther: Parameters<typeof commitCloseShiftTransaction>[1]['closedByOther'] = null
+      if (input.staffId !== shift.opened_by) {
+        const closer = await getStaffById(db, input.staffId)
+        closedByOther = {
+          notice: {
+            user_id: shift.opened_by,
+            shift_id: shift.id,
+            closed_by_name: closer?.display_name ?? null,
+            counted_cash: input.countedCash,
+            variance,
+          },
+          audit: buildAudit({
+            action: 'shift.closed_by_non_owner',
+            entityType: 'shift',
+            entityId: shift.id,
+            registerId: device.register_id,
+            actorUserId: input.staffId,
+            afterData: { shift_owner_id: shift.opened_by, counted_cash: input.countedCash },
+            businessDate: shift.business_date,
+            occurredAtIso: closedAt,
+            occurredAtDeviceIso: closedAtDevice,
+          }),
+        }
+      }
+
       try {
         const closedShift = await commitCloseShiftTransaction(db, {
           shiftId: shift.id,
@@ -166,9 +200,11 @@ export async function closeShift(
           closedAt,
           closedAtDevice,
           closeNote: cleanNote,
+          closedBy: input.staffId,
           commandId,
           payload,
           varianceAudit,
+          closedByOther,
           dependsOnIds,
         })
 

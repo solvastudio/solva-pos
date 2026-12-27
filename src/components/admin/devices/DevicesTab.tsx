@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button, DataTable, Plus, TabletSmartphone } from '~/components/ui'
+import { Button, DataTable, Plus, TabletSmartphone, useToast } from '~/components/ui'
 import { listOpenShiftsForAdminFn } from '~/functions/shift/force-close.fn'
 import type { CreatePairingCodeResult, DeviceView } from '~/modules/identity/shared'
 import { devicesQueryOptions, registersQueryOptions } from '~/queries/identity.queries'
@@ -30,6 +30,16 @@ export function DevicesTab({ tenantSlug }: DevicesTabProps) {
   const [revokeTarget, setRevokeTarget] = useState<DeviceView | null>(null)
   const [recoverTarget, setRecoverTarget] = useState<DeviceView | null>(null)
   const [forceCloseShiftId, setForceCloseShiftId] = useState<string | null>(null)
+
+  const toast = useToast()
+  const forceCloseShift = openShifts.find((s) => s.id === forceCloseShiftId) ?? null
+  // The terminal (or another admin) closed it while the dialog was open.
+  const closedElsewhere = forceCloseShiftId !== null && forceCloseShift === null
+  useEffect(() => {
+    if (!closedElsewhere) return
+    setForceCloseShiftId(null)
+    toast.show({ tone: 'warning', message: t('admin.attention.forceClose.closedElsewhere') })
+  }, [closedElsewhere, t, toast])
 
   const openShiftByRegister = useMemo(() => {
     const map = new Map<string, string>()
@@ -121,7 +131,7 @@ export function DevicesTab({ tenantSlug }: DevicesTabProps) {
       />
       <ForceCloseShiftDialog
         tenantSlug={tenantSlug}
-        shiftId={forceCloseShiftId}
+        shift={forceCloseShift}
         onClose={() => setForceCloseShiftId(null)}
       />
     </section>

@@ -129,6 +129,7 @@ export const COMMAND_TYPE = [
   'VoidSale',
   'FinalizeCreditNote',
   'OpenShift',
+  'CorrectOpeningCash',
   'RecordCashMovement',
   'CloseShift',
   'AppendBillEvents',

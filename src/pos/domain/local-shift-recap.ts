@@ -25,6 +25,8 @@ export interface LocalShiftRecap {
   expectedCash: Money
   paidSaleCount: number
   voidSaleCount: number
+  returnCount: number
+  movements: ReadonlyArray<{ direction: 'IN' | 'OUT'; amount: Money; reasonText: string }>
   nonCashTotal: Money
   methods: MethodRecapSummary[]
 }
@@ -99,13 +101,24 @@ export function computeLocalShiftRecap(input: {
 
   const cashRefunds: Money[] = []
   let cashRefundNum = 0
+  const creditNoteIds = new Set<string>()
   for (const r of input.creditNoteRefunds) {
     if (r.shift_id !== input.shift.id) continue
+    creditNoteIds.add(r.credit_note_id)
     if (r.method_kind === 'CASH') {
       cashRefunds.push(toMoney(r.amount_applied))
       cashRefundNum += r.amount_applied
     }
   }
+
+  const movements = input.cashMovements
+    .filter((m) => m.shift_id === input.shift.id)
+    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
+    .map((m) => ({
+      direction: m.direction,
+      amount: toMoney(m.amount),
+      reasonText: m.reason_text,
+    }))
 
   const exp = expectedCash({
     openingFloat: toMoney(input.shift.opening_cash),
@@ -124,6 +137,8 @@ export function computeLocalShiftRecap(input: {
     expectedCash: exp,
     paidSaleCount: paidSaleIds.size,
     voidSaleCount,
+    returnCount: creditNoteIds.size,
+    movements,
     nonCashTotal: toMoney(nonCashNum),
     methods: [...byMethod.values()].map((m) => ({
       methodCode: m.methodCode,

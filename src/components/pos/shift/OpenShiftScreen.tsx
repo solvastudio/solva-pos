@@ -3,8 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { OpenShiftForm } from '~/components/pos/shift/OpenShiftForm'
+import { Button } from '~/components/ui/Button'
+import { Dialog } from '~/components/ui/Dialog'
+import { useToast } from '~/components/ui/Toast'
 import type { BootResult } from '~/pos/boot/boot'
 import { getOutlet, listRegisters } from '~/pos/data/master.repo'
+import { kickActivePrintQueue } from '~/pos/printing/runtime'
+import { printShiftOpening } from '~/pos/usecases/print/print-shift-recap'
 import { openShift } from '~/pos/usecases/shift/open-shift'
 import { reportLoadFailure } from '~/pos/state/load-failure'
 
@@ -15,12 +20,14 @@ export interface OpenShiftScreenProps {
 
 export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
   const { t } = useTranslation()
+  const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
 
   const [outletName, setOutletName] = useState('')
   const [registerName, setRegisterName] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const [openedShiftId, setOpenedShiftId] = useState<string | null>(null)
 
   const mandatoryUpdateBlocked =
     bootResult.kind === 'READY' && bootResult.state.kind === 'UPDATE_REQUIRED'
@@ -55,7 +62,11 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         openingCash,
         staffId: shell.sessionStaff.staffId,
       })
-      if (res.ok || res.reason === 'SHIFT_ALREADY_OPEN') {
+      if (res.ok) {
+        setOpenedShiftId(res.shift.id)
+        return
+      }
+      if (res.reason === 'SHIFT_ALREADY_OPEN') {
         void shell.navigate({ to: '/$tenant/pos/sell' })
         return
       }
@@ -93,6 +104,58 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         errorMessage={errorMessage}
         onSubmit={handleOpenShift}
       />
+
+      <Dialog
+        open={Boolean(openedShiftId)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setOpenedShiftId(null)
+            void shell.navigate({ to: '/$tenant/pos/sell' })
+          }
+        }}
+        title={t('pos.shift.printOpeningAsk')}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              size="md"
+              onClick={() => {
+                setOpenedShiftId(null)
+                void shell.navigate({ to: '/$tenant/pos/sell' })
+              }}
+            >
+              {t('pos.shift.skipPrint')}
+            </Button>
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => {
+                const shiftId = openedShiftId
+                setOpenedShiftId(null)
+                if (shell.db && shiftId) {
+                  void printShiftOpening(shell.db, shiftId)
+                    .then(() => {
+                      void kickActivePrintQueue()
+                    })
+                    .catch(() => {
+                      showToast({ tone: 'danger', message: t('pos.closeShift.printRecapFailed') })
+                    })
+                    .finally(() => {
+                      void shell.navigate({ to: '/$tenant/pos/sell' })
+                    })
+                } else {
+                  void shell.navigate({ to: '/$tenant/pos/sell' })
+                }
+              }}
+            >
+              {t('pos.shift.print')}
+            </Button>
+          </>
+        }
+      >
+        {null}
+      </Dialog>
     </PosWorkspaceShell>
   )
 }

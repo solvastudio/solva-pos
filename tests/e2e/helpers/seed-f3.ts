@@ -15,7 +15,6 @@ import {
   listRolesWithPermissions,
   redeemInvite,
   savePaymentMethod,
-  setPin,
   updateOutletTaxSettings,
   type IdentityAuthActor,
 } from '../../../src/modules/identity/public'
@@ -49,6 +48,8 @@ export const F3_CASHIER_PIN = '482915'
 export const F3_SUPERVISOR_PIN = '659031'
 export const F3_CASHIER_NAME = 'Dewi'
 export const F3_SUPERVISOR_NAME = 'Sari'
+export const F3_CASHIER_USERNAME = 'dewi'
+export const F3_SUPERVISOR_USERNAME = 'sari'
 
 export const F3_PRODUCTS = {
   kopi: { code: 'KOPI', name: 'Kopi Hitam', barcode: '8990000000011', price: 18500 },
@@ -159,6 +160,7 @@ export async function createF3Tenant(prefix: string): Promise<F3Tenant> {
   const cashierInvite = await createInvite(ownerActor, {
     email: cashierEmail,
     displayName: F3_CASHIER_NAME,
+    username: F3_CASHIER_USERNAME,
     roleId: cashierRole.id,
     outletIds: [outlet.id],
   })
@@ -169,11 +171,13 @@ export async function createF3Tenant(prefix: string): Promise<F3Tenant> {
     email: cashierEmail,
     code: cashierInvite.code,
     password: F3_STAFF_PASSWORD,
+    pin: F3_CASHIER_PIN,
   })
   const supervisorEmail = `sari-${slug}@example.test`
   const supervisorInvite = await createInvite(ownerActor, {
     email: supervisorEmail,
     displayName: F3_SUPERVISOR_NAME,
+    username: F3_SUPERVISOR_USERNAME,
     roleId: managerRole.id,
     outletIds: [outlet.id],
   })
@@ -184,10 +188,8 @@ export async function createF3Tenant(prefix: string): Promise<F3Tenant> {
     email: supervisorEmail,
     code: supervisorInvite.code,
     password: F3_STAFF_PASSWORD,
+    pin: F3_SUPERVISOR_PIN,
   })
-
-  await setPin(ownerActor, { userId: cashierInvite.appUserId, pin: F3_CASHIER_PIN })
-  await setPin(ownerActor, { userId: supervisorInvite.appUserId, pin: F3_SUPERVISOR_PIN })
 
   const catalog = await seedF3Catalog(created.tenantId, ownerActor.appUserId)
 

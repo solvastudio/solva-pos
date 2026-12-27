@@ -11,6 +11,8 @@ import { Select } from '~/components/ui/Select'
 import { useToast } from '~/components/ui/Toast'
 import { Archive, Printer } from '~/components/ui/icons'
 import { usePrinter, type PrinterConfig } from '~/pos/hooks/use-printer'
+import { canOpenDrawer as canOpenDrawerForShift } from '~/pos/domain/shift-access'
+import { useShift } from '~/pos/hooks/use-shift'
 import type { AdapterKind, PrinterState } from '~/pos/printing/adapters/types'
 import {
   columnsForPaperWidth,
@@ -102,8 +104,16 @@ export function PrinterCard({ shell }: { shell: ReturnType<typeof usePosShellAct
     }
   }
 
+  const { openShift } = useShift(shell.db, shell.device?.register_id ?? null)
   const canManualDrawer =
-    Boolean(shell.sessionStaff?.permissions.has('drawer.open')) &&
+    Boolean(
+      shell.sessionStaff &&
+        canOpenDrawerForShift({
+          permissions: shell.sessionStaff.permissions,
+          shift: openShift,
+          staffId: shell.sessionStaff.staffId,
+        }),
+    ) &&
     adapter !== 'browser-print'
 
   return (

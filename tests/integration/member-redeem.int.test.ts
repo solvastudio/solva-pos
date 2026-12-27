@@ -178,7 +178,7 @@ describe('uniform code redemption (/join & /reset), transactions and rate limits
       { minResponseMs: 0 },
     )
     expect(joinResA.status).toBe(200)
-    expect(await joinResA.json()).toEqual({ ok: true, next: `/${slugA}/admin` })
+    expect(await joinResA.json()).toEqual({ ok: true, next: `/${slugA}/admin`, username: expect.any(String) })
     const cookieHeaderA = joinResA.headers.getSetCookie().find((c) => c.startsWith(`solva_s_${slugA}.session_token=`))
     expect(cookieHeaderA).toContain(`Path=/${slugA}`)
 
@@ -217,7 +217,7 @@ describe('uniform code redemption (/join & /reset), transactions and rate limits
       { minResponseMs: 0 },
     )
     expect(joinResB.status).toBe(200)
-    expect(await joinResB.json()).toEqual({ ok: true, next: `/${slugB}/admin` })
+    expect(await joinResB.json()).toEqual({ ok: true, next: `/${slugB}/admin`, username: expect.any(String) })
   })
 
   it('scenario 3: returns uniform 400 payload and timing across every invalid failure reason', async () => {

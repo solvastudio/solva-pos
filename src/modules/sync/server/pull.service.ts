@@ -21,6 +21,7 @@ import type { SyncDeviceIdentity } from '../domain/command-types'
 import type { FeedScope } from '../domain/feed-types'
 import { FULL_RESYNC_ENTITY_ORDER } from '../shared'
 import { buildBillsSnapshot } from './bills-snapshot.service'
+import { readClosedShift } from './closed-shift.port'
 import { getDeviceStatusPort } from './device-status-port'
 import { getFeedSources, type FeedSource } from './feed-registry'
 import {
@@ -165,6 +166,7 @@ export async function handlePull(
   let manifestCounts: Record<string, number> | undefined
   let stockPayload: StockSnapshotBlock | 'unchanged' | undefined
   let billsPayload: BillsSnapshotBlock | 'unchanged' | undefined
+  let closedShiftPayload: import('~/lib/contracts').ClosedShiftBlock | undefined
 
   if (isLastPage) {
     const sources = getFeedSources()
@@ -193,7 +195,14 @@ export async function handlePull(
         nowIso,
         clientSchemaVersion: meta.schemaVersion,
       })
-      return { updates, counts, stock, bills }
+      const closedShift = req.open_shift_id
+        ? await readClosedShift(tx, {
+            tenantId: device.tenantId,
+            registerId: device.registerId,
+            shiftId: req.open_shift_id,
+          })
+        : null
+      return { updates, counts, stock, bills, closedShift }
     })
     if (!cachedCounts) {
       setCachedManifestCounts(countsKey, summary.counts)
@@ -205,6 +214,9 @@ export async function handlePull(
     }
     if (summary.bills) {
       billsPayload = req.bills_etag === summary.bills.etag ? 'unchanged' : summary.bills.block
+    }
+    if (summary.closedShift) {
+      closedShiftPayload = summary.closedShift
     }
   }
 
@@ -248,6 +260,7 @@ export async function handlePull(
           manifest: { counts: manifestCounts ?? {} },
           ...(stockPayload !== undefined ? { stock: stockPayload } : {}),
           ...(billsPayload !== undefined ? { bills: billsPayload } : {}),
+          ...(closedShiftPayload !== undefined ? { closed_shift: closedShiftPayload } : {}),
         }
       : {}),
   }

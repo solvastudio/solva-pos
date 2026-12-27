@@ -3,13 +3,13 @@ import voidSaleFixture from '../../../../tests/fixtures/contracts/v1/VoidSale.js
 import { VoidSalePayloadV1 } from './void-sale'
 
 describe('contracts/commands/void-sale (v1)', () => {
-  it('accepts valid VoidSale fixture and rejects self-approval or empty reason', () => {
+  it('accepts valid VoidSale fixture and self-approval, rejects empty reason', () => {
     const valid = voidSaleFixture as Record<string, unknown>
     expect(VoidSalePayloadV1.parse(valid)).toEqual(valid)
 
     const selfApprove = structuredClone(valid)
     selfApprove.void_approved_by = selfApprove.voided_by
-    expect(() => VoidSalePayloadV1.parse(selfApprove)).toThrow()
+    expect(VoidSalePayloadV1.parse(selfApprove)).toEqual(selfApprove)
 
     const emptyReason = structuredClone(valid)
     emptyReason.reason_text = '   '

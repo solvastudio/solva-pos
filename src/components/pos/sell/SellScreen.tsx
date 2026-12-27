@@ -4,6 +4,8 @@ import { CartPanel } from '~/components/pos/sell/CartPanel'
 import { buildCatalogSearchIndex, matchesCatalogQuery } from '~/components/pos/sell/catalog-search-index'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
+import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
+import { useShiftStale } from '~/pos/hooks/use-shift-stale'
 import { ProductGrid } from '~/components/pos/sell/ProductGrid'
 import { neighbourLineId } from '~/components/pos/sell/scan-item'
 import { SearchBar } from '~/components/pos/sell/SearchBar'
@@ -36,6 +38,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
 
   const cart = useCart((s) => s.cart)
   const lines = useCartLines()
+  const stale = useShiftStale(db, openShift, shell.outlet)
   const selectedLineId = useSelectedCartLineId()
   const totals = useCartTotals()
 
@@ -85,6 +88,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     setSearchQuery,
     filteredItems,
     setFeedbackError,
+    blockedMessage: stale && lines.length === 0 ? t('pos.shift.staleTitle') : null,
     dialogs,
   })
 
@@ -138,6 +142,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
       <div className="flex min-h-0 flex-1 flex-col md:flex-row md:overflow-hidden">
         <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 p-3 sm:p-4">
           {!openShift ? <NoShiftBanner /> : null}
+          {stale ? <StaleShiftNotice /> : null}
 
           {configBlocked ? (
             <div

@@ -60,6 +60,16 @@ export async function findUserPinCredential(
   }
 }
 
+export async function deleteUserPinCredential(
+  tx: TenantTx,
+  tenantId: string,
+  userId: string,
+): Promise<void> {
+  await tx
+    .delete(userPinCredential)
+    .where(and(eq(userPinCredential.tenantId, tenantId), eq(userPinCredential.userId, userId)))
+}
+
 /** Highest epoch ever handed to devices for this user, tombstoned rows included. */
 export async function findMaxStaffPinEpoch(
   tx: TenantTx,

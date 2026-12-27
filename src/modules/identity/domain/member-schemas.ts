@@ -7,6 +7,7 @@ export const memberOutletAssignmentSchema = z.object({
 
 export const changeMemberRoleAndOutletsSchema = z.object({
   appUserId: z.string().uuid(),
+  username: z.string().max(20).optional(),
   assignments: z.array(memberOutletAssignmentSchema).min(1),
 })
 
@@ -26,6 +27,7 @@ export type MemberPinStatus = 'unset' | 'active' | 'locked'
 export interface MemberDirectoryView {
   appUserId: string
   displayName: string
+  username: string | null
   email: string | null
   membershipStatus: 'ACTIVE' | 'PENDING'
   isActive: boolean
