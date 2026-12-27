@@ -74,7 +74,6 @@ describe('pos/data/bill-split.repo', () => {
     const added = await addBillItem(db, {
       billId: opened.bill.id,
       item: MENU_ITEM,
-      isAvailable: true,
       qtyInput: '3',
       modifiers: [{ modifier_id: MOD1, name: 'Sambal', price_delta: toMoney(2000), qty: 1 }],
       staffId: STAFF1,

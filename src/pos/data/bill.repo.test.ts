@@ -117,7 +117,6 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
     const added = await addBillItem(db, {
       billId: opened.bill.id,
       item: SAMPLE_MENU_ITEM,
-      isAvailable: true,
       qtyInput: '2',
       modifiers: [{ modifier_id: MOD1, name: 'Extra Sambal', price_delta: toMoney(2000), qty: 1 }],
       staffId: STAFF1,
@@ -168,7 +167,6 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
         {
           billId: opened.bill.id,
           item: SAMPLE_MENU_ITEM,
-          isAvailable: true,
           staffId: STAFF1,
         },
         {
@@ -191,7 +189,7 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
     await db.bill.update(opened.bill.id, { lease_device_id: DEV2 })
 
     await expect(
-      addBillItem(db, { billId: opened.bill.id, item: SAMPLE_MENU_ITEM, isAvailable: true, staffId: STAFF1 }),
+      addBillItem(db, { billId: opened.bill.id, item: SAMPLE_MENU_ITEM, staffId: STAFF1 }),
     ).rejects.toMatchObject({ code: 'READ_ONLY_OTHER' })
   })
 
@@ -213,7 +211,6 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
               const r = await addBillItem(db, {
                 billId: opened.bill.id,
                 item: SAMPLE_MENU_ITEM,
-                isAvailable: true,
                 staffId: STAFF1,
               })
               lastActiveItemId = r.itemId
@@ -277,8 +274,8 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
     const b1 = await openBill(db, { tableId: TABLE1, staffId: STAFF1 })
     const b2 = await openBill(db, { tableId: TABLE2, staffId: STAFF1 })
 
-    await addBillItem(db, { billId: b1.bill.id, item: SAMPLE_MENU_ITEM, isAvailable: true, staffId: STAFF1, qtyInput: '2' })
-    await addBillItem(db, { billId: b2.bill.id, item: SAMPLE_MENU_ITEM, isAvailable: true, staffId: STAFF1, qtyInput: '1' })
+    await addBillItem(db, { billId: b1.bill.id, item: SAMPLE_MENU_ITEM, staffId: STAFF1, qtyInput: '2' })
+    await addBillItem(db, { billId: b2.bill.id, item: SAMPLE_MENU_ITEM, staffId: STAFF1, qtyInput: '1' })
 
     const merged = await mergeBillsLocal(db, {
       targetBillId: b1.bill.id,

@@ -1,7 +1,6 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
-import { resolveCatalogPrice, skuUomKey } from '~/components/pos/sell/catalog-pricing'
+import { buildCartItemForSku, variantOptions } from '~/components/pos/sell/cart-item'
 import { addItemErrorKey, scanToCartItem } from '~/components/pos/sell/scan-item'
 import type { SellCatalogItem } from '~/components/pos/sell/types'
 import type { SellCatalog } from '~/components/pos/sell/use-sell-catalog'
@@ -103,14 +102,7 @@ export function useSellAdd(input: {
         return
       }
       if (item.skus.length > 1) {
-        const options = item.skus.map((sku) => ({
-          sku,
-          price: resolveCatalogPrice(
-            item.product,
-            priceMap.get(skuUomKey(sku.id, item.product.base_uom_id)),
-          ),
-        }))
-        setVariantModal({ product: item.product, options })
+        setVariantModal({ product: item.product, options: variantOptions(item.product, item.skus, priceMap) })
         return
       }
       addItemForSku(item.product, item.defaultSku, item.price)

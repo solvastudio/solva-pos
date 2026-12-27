@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canAccept, canAddItem, canEditBill, canHandOver, canPay } from './bill-guards'
+import { canAccept, canEditBill, canHandOver, canPay } from './bill-guards'
 
 describe('pos/domain/bill-guards', () => {
   it('evaluates canEditBill across OPEN, CLOSED, READ_ONLY_OTHER, READ_ONLY_PENDING', () => {
@@ -95,11 +95,5 @@ describe('pos/domain/bill-guards', () => {
         },
       ),
     ).toBe(false)
-
-    expect(canAddItem(false)).toEqual({
-      ok: false,
-      reason: 'ITEM_UNAVAILABLE',
-      messageKey: 'pos.bill.itemUnavailable',
-    })
   })
 })

@@ -91,12 +91,3 @@ export function canPay(
   if (bill.split_mode !== 'EQUAL' && ctx.activeItemCount <= 0) return false
   return true
 }
-
-export function canAddItem(
-  isAvailable: boolean,
-): { readonly ok: true } | { readonly ok: false; readonly reason: 'ITEM_UNAVAILABLE'; readonly messageKey: 'pos.bill.itemUnavailable' } {
-  if (!isAvailable) {
-    return { ok: false, reason: 'ITEM_UNAVAILABLE', messageKey: 'pos.bill.itemUnavailable' }
-  }
-  return { ok: true }
-}

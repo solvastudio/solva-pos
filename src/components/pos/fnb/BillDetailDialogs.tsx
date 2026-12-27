@@ -15,10 +15,7 @@ import {
   setBillTable,
   voidBillItem,
 } from '~/pos/data/bill.repo'
-import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
-import type { SaleConfigSnapshot } from '~/lib/sales-calc'
 import type { CartDiscount, ResolvedCartItem } from '~/pos/domain/cart'
-import { resolveItemTax } from '~/pos/domain/item-tax'
 import type { buildBillDiscountCart } from './bill-panel-items'
 import type { useBillDetailData } from './useBillDetailData'
 import type { useBillDetailDerived } from './useBillDetailDerived'
@@ -55,7 +52,6 @@ export interface BillDetailDialogsProps {
   catalogItems: BillData['catalogItems']
   uomOptionsBySku: BillData['uomOptionsBySku']
   categoryTax: BillData['categoryTax']
-  taxProfile?: SaleConfigSnapshot['taxProfile']
   tables: BillData['tables']
   roleLimitPct: BillData['roleLimitPct']
   cashierRegisters: BillDerived['cashierRegisters']
@@ -66,6 +62,7 @@ export interface BillDetailDialogsProps {
     resolved: ResolvedCartItem,
     opts?: { openPriceOverride?: number; modifiers?: BillItemModifierInput[]; qtyInput?: string; note?: string },
   ) => Promise<void>
+  addPickedSku: (resolved: ResolvedCartItem, openPriceOverride?: number) => Promise<void>
   handleConfirmHandover: ReturnType<typeof useBillHandover>['handleConfirmHandover']
 }
 
@@ -82,7 +79,6 @@ export function BillDetailDialogs({
   catalogItems,
   uomOptionsBySku,
   categoryTax,
-  taxProfile = 'NONE',
   tables,
   roleLimitPct,
   cashierRegisters,
@@ -90,6 +86,7 @@ export function BillDetailDialogs({
   busyAction,
   setErrorBanner,
   addResolvedToBill,
+  addPickedSku,
   handleConfirmHandover,
 }: BillDetailDialogsProps) {
   const { t } = useTranslation()
@@ -139,17 +136,7 @@ export function BillDetailDialogs({
                 setErrorBanner(t('pos.sell.uomMissing', { name: parentItem.product.name }))
                 return
               }
-              const taxCheck = resolveItemTax(taxProfile, resolved)
-              if (!taxCheck.ok) {
-                setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
-                return
-              }
-              const groups = await listProductModifierGroupsWithOptions(db, parentItem.product.id)
-              if (groups.length > 0) {
-                setModModal({ mode: 'ADD', resolved, groups })
-              } else {
-                await addResolvedToBill(resolved)
-              }
+              await addPickedSku(resolved)
             }}
           />
         ) : null}
@@ -158,14 +145,14 @@ export function BillDetailDialogs({
           <LazyOpenPriceDialog
             open={true}
             productName={openPriceItem.itemName}
-            initialPrice={null}
+            initialPrice={openPriceItem.price.kind === 'OPEN_PRICE' ? openPriceItem.price.suggested : null}
             onOpenChange={(o) => {
               if (!o) setOpenPriceItem(null)
             }}
             onConfirm={async (price) => {
               const target = openPriceItem
               setOpenPriceItem(null)
-              await addResolvedToBill(target, { openPriceOverride: price })
+              await addPickedSku(target, price)
             }}
           />
         ) : null}

@@ -8,7 +8,7 @@ import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
 import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
-import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
+import { buildCartItemForSku, variantOptions } from '~/components/pos/sell/cart-item'
 import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { chosenByProduct } from '~/components/pos/sell/chosen-products'
@@ -27,13 +27,11 @@ import { isOthersShift } from '~/pos/domain/shift-access'
 import { can } from '~/pos/session/permissions'
 import {
   addBillItem,
-  BillRepoError,
   cancelBill,
   changeBillItemQty,
   printPrebill,
 } from '~/pos/data/bill.repo'
 import { listProductModifierGroupsWithOptions } from '~/pos/data/table.repo'
-import { canAddItem } from '~/pos/domain/bill-guards'
 import type { ResolvedCartItem } from '~/pos/domain/cart'
 import { resolveItemTax } from '~/pos/domain/item-tax'
 import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
@@ -210,20 +208,34 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       await addBillItem(db, {
         billId,
         item: resolved,
-        isAvailable: canAddItem(true).ok,
         qtyInput: opts?.qtyInput ?? '1',
         openPriceOverride: opts?.openPriceOverride,
         modifiers: opts?.modifiers ?? [],
         note: opts?.note,
         staffId: sessionStaff.staffId,
       })
-    } catch (err) {
-      if (err instanceof BillRepoError && err.code === 'ITEM_UNAVAILABLE') {
-        setErrorBanner(t('pos.bill.itemUnavailable'))
-      } else {
-        setErrorBanner(t('pos.pay.errorGeneric'))
-      }
+    } catch {
+      setErrorBanner(t('pos.pay.errorGeneric'))
     }
+  }
+
+  /** Tax check, price prompt, modifiers, add: the same for a product card and a picked variant. */
+  async function addPickedSku(resolved: ResolvedCartItem, openPriceOverride?: number) {
+    if (!db) return
+    if (!resolveItemTax(effectiveConfig.config.taxProfile, resolved).ok) {
+      setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
+      return
+    }
+    if (resolved.price.kind === 'OPEN_PRICE' && openPriceOverride === undefined) {
+      setOpenPriceItem(resolved)
+      return
+    }
+    const groups = await listProductModifierGroupsWithOptions(db, resolved.productId)
+    if (groups.length > 0) {
+      setModModal({ mode: 'ADD', resolved, openPriceOverride, groups })
+      return
+    }
+    await addResolvedToBill(resolved, { openPriceOverride })
   }
 
   const mayEditBill = can('editBill')
@@ -234,15 +246,8 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       setErrorBanner(t('pos.bill.noPermission'))
       return
     }
-    const uomId = item.baseUom?.id ?? item.product.base_uom_id
     if (item.skus.length > 1) {
-      setVariantModal({
-        product: item.product,
-        options: item.skus.map((s) => ({
-          sku: s,
-          price: priceMap.get(`${s.id}::${uomId}`) ?? { kind: 'NO_PRICE' },
-        })),
-      })
+      setVariantModal({ product: item.product, options: variantOptions(item.product, item.skus, priceMap) })
       return
     }
     const resolved = buildCartItemForSku(
@@ -256,21 +261,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
       setErrorBanner(t('pos.sell.uomMissing', { name: item.product.name }))
       return
     }
-    const taxCheck = resolveItemTax(effectiveConfig.config.taxProfile, resolved)
-    if (!taxCheck.ok) {
-      setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
-      return
-    }
-    if (item.price.kind === 'OPEN_PRICE') {
-      setOpenPriceItem(resolved)
-      return
-    }
-    const groups = await listProductModifierGroupsWithOptions(db, item.product.id)
-    if (groups.length > 0) {
-      setModModal({ mode: 'ADD', resolved, groups })
-      return
-    }
-    await addResolvedToBill(resolved)
+    await addPickedSku(resolved)
   }
 
   async function handleEditModifiers(item: BillPanelItemView) {
@@ -486,7 +477,6 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         catalogItems={catalogItems}
         uomOptionsBySku={uomOptionsBySku}
         categoryTax={categoryTax}
-        taxProfile={effectiveConfig.config.taxProfile}
         tables={tables}
         roleLimitPct={roleLimitPct}
         cashierRegisters={cashierRegisters}
@@ -494,6 +484,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         busyAction={busyAction}
         setErrorBanner={setErrorBanner}
         addResolvedToBill={addResolvedToBill}
+        addPickedSku={addPickedSku}
         handleConfirmHandover={handleConfirmHandover}
       />
       {phone && viewBill ? (

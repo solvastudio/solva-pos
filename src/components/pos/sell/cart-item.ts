@@ -1,7 +1,20 @@
 import { resolveEffectiveTax, type PriceResolution, type TaxCategoryNode } from '~/modules/catalog/shared'
 import type { ProductRecord, SkuRecord } from '~/pos/db/types'
 import type { ResolvedCartItem } from '~/pos/domain/cart'
+import { resolveCatalogPrice, skuUomKey } from './catalog-pricing'
 import type { SellSkuUomOption } from './types'
+
+/** Choices of the variant picker, priced the same way on the Sell and the Bill screen. */
+export function variantOptions(
+  product: ProductRecord,
+  skus: readonly SkuRecord[],
+  priceMap: ReadonlyMap<string, PriceResolution>,
+): { sku: SkuRecord; price: PriceResolution }[] {
+  return skus.map((sku) => ({
+    sku,
+    price: resolveCatalogPrice(product, priceMap.get(skuUomKey(sku.id, product.base_uom_id))),
+  }))
+}
 
 /**
  * Cart item of one SKU in the product's base unit. Returns null when the base unit has not synced yet:

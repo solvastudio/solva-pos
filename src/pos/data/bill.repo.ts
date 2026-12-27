@@ -12,7 +12,6 @@ import type {
   FnbTableRecord,
 } from '../db/types'
 import { DEVICE_SEQ_KEY, nextSeq } from './counter.repo'
-import { canAddItem } from '../domain/bill-guards'
 import { nextBillRef } from '../domain/bill-ref'
 import type { ResolvedCartItem } from '../domain/cart'
 import { enqueuePrintJob } from './print-job.repo'
@@ -166,7 +165,6 @@ export async function addBillItem(
     billId: string
     itemId?: string
     item: ResolvedCartItem
-    isAvailable: boolean
     qtyInput?: string
     openPriceOverride?: number
     modifiers?: readonly BillItemModifierInput[]
@@ -175,10 +173,6 @@ export async function addBillItem(
   },
   deps: BillMutationDeps = {},
 ): Promise<{ bill: BillRecord; itemId: string; event: BillEventEnvelopeV2 }> {
-  const availCheck = canAddItem(input.isAvailable)
-  if (!availCheck.ok) {
-    throw new BillRepoError('ITEM_UNAVAILABLE', 'Menu item is currently unavailable')
-  }
   if (input.item.price.kind === 'NO_PRICE') {
     throw new BillRepoError('NO_PRICE', 'Item has no active price')
   }

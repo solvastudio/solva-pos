@@ -8,7 +8,6 @@ export type BillRepoErrorCode =
   | 'READ_ONLY_PENDING'
   | 'BILL_CLOSED'
   | 'CANNOT_EDIT'
-  | 'ITEM_UNAVAILABLE'
   | 'NO_PRICE'
   | 'INVALID_PRICE'
   | 'INVALID_QTY'

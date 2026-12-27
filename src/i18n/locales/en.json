@@ -1111,7 +1111,6 @@
       "cancelBillButton": "Cancel bill",
       "changeTableButton": "Move table",
       "changeTableTitle": "Move Table",
-      "itemUnavailable": "Item is unavailable at this outlet. Existing items on the bill remain payable.",
       "pendingSyncBadge": "{{count}} pending event(s)",
       "syncedBadge": "All events synced",
       "readOnlyOther": "Held by another device — view only (updated {{time}}).",

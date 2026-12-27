@@ -1111,7 +1111,6 @@
       "cancelBillButton": "Batalkan bill",
       "changeTableButton": "Pindah meja",
       "changeTableTitle": "Pindah Meja",
-      "itemUnavailable": "Item tidak tersedia di outlet ini. Item yang sudah ada tetap dapat dibayar.",
       "pendingSyncBadge": "{{count}} perintah belum tersinkron",
       "syncedBadge": "Semua pesanan terkirim",
       "readOnlyOther": "Dipegang device lain — hanya lihat (diperbarui {{time}}).",

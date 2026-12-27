@@ -113,7 +113,6 @@ describe('pos/printing/print-queue', () => {
         allowFraction: false,
         price: { kind: 'PRICE', price: toMoney(10_000), source: 'DEFAULT' },
       },
-      isAvailable: true,
     })
     const adapter = new VirtualPrinterAdapter()
     const worker = new PrintQueueWorker({ db, getAdapter: () => adapter, retryDelaysMs: [] })
