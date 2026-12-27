@@ -6,7 +6,7 @@ import { useCurrentBack } from '~/hooks/use-current-back'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { useLang } from '~/hooks/use-lang'
 import { stockDocEditPath, stockDocListPath, stockDocNewPath } from '~/lib/admin-nav/stock-docs'
-import { formatMoney, formatQtyText, toMoney, type LocaleId } from '~/lib/kernel'
+import { formatMoney, formatQtyText, toMoney } from '~/lib/kernel'
 import { grrDetailQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
 import { StockDocPageHeader } from './StockDocPageHeader'
 import { StockDocSummary } from './StockDocSummary'
@@ -15,17 +15,13 @@ import {
   formatSkuLabel,
   useOutletOptions,
 } from './stock-shared'
+import { LineCostCells, LineCostHeaders } from './LineCostCells'
 
 export interface GrrDetailViewProps {
   id: string
   canViewCost: boolean
   /** The validated `?back` value of the page. */
   back: string | undefined
-}
-
-function formatSigned(n: number, locale: LocaleId): string {
-  const formatted = formatMoney(toMoney(n), locale)
-  return n > 0 ? `+${formatted}` : formatted
 }
 
 export function GrrDetailView({ id, canViewCost, back }: GrrDetailViewProps) {
@@ -102,13 +98,7 @@ export function GrrDetailView({ id, canViewCost, back }: GrrDetailViewProps) {
                   <th className="p-2">{t('admin.stock.colItem')}</th>
                   <th className="p-2 text-right">{t('admin.stock.grr.colQty')}</th>
                   <th className="p-2 text-right">{t('admin.stock.grr.colPpn')}</th>
-                  {canViewCost ? (
-                    <>
-                      <th className="p-2 text-right">{t('admin.stock.grr.colCost')}</th>
-                      <th className="p-2 text-right">{t('admin.stock.gra.toStock')}</th>
-                      <th className="p-2 text-right">{t('admin.stock.gra.toCogs')}</th>
-                    </>
-                  ) : null}
+                  {canViewCost ? <LineCostHeaders costLabel={t('admin.stock.grr.colCost')} /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -118,17 +108,11 @@ export function GrrDetailView({ id, canViewCost, back }: GrrDetailViewProps) {
                     <td className="p-2 text-right font-mono tabular-nums">{formatQtyText(l.qty, locale)}</td>
                     <td className="p-2 text-right font-mono tabular-nums">{fmt(l.ppnAlloc)}</td>
                     {canViewCost ? (
-                      <>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.costValue !== null ? fmt(l.costValue) : dash}
-                        </td>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.stockValueDelta !== null ? formatSigned(l.stockValueDelta, locale) : dash}
-                        </td>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.cogsDelta !== null ? formatSigned(l.cogsDelta, locale) : dash}
-                        </td>
-                      </>
+                      <LineCostCells
+                        cost={l.costValue !== null ? fmt(l.costValue) : dash}
+                        toStock={l.stockValueDelta}
+                        toCogs={l.cogsDelta}
+                      />
                     ) : null}
                   </tr>
                 ))}

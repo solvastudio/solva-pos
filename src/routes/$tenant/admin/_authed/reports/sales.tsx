@@ -8,8 +8,7 @@ import { BarChartSvg } from '~/components/admin/reports/BarChartSvg'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
 import { KpiCard } from '~/components/admin/reports/KpiCard'
 import { OptionSalesSection } from '~/components/admin/reports/OptionSalesSection'
-import { ReportBusy } from '~/components/admin/reports/ReportBusy'
-import { ReportFilters } from '~/components/admin/reports/ReportFilters'
+import { ReportToolbar } from '~/components/admin/reports/ReportToolbar'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Card, useToast, type DataTableColumn } from '~/components/ui'
@@ -314,35 +313,19 @@ function AdminSalesReportPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-h1 font-semibold text-ink">{t('admin.report.sales.title')}</h1>
 
-      <ReportFilters
+      <ReportToolbar
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={range.fromDraft}
-        to={range.toDraft}
-        rangeErrors={range.errors}
+        onOutletChange={setSelectedOutletId}
         groupBy={search.groupBy}
         showGroupBy={true}
-        loading={reportQuery.isFetching || exportMut.isPending}
-        busy={isBusy}
-        onOutletChange={setSelectedOutletId}
-        onFromChange={range.setFromDraft}
-        onToChange={range.setToDraft}
         onGroupByChange={changeGroupBy}
-        onResetRange={range.reset}
-        onSubmit={() => {
-          range.submit()
-        }}
+        range={range}
+        query={reportQuery}
+        exporting={exportMut.isPending}
+        busy={isBusy}
         onExportCsv={() => exportMut.mutate()}
       />
-
-      {isBusy ? (
-        <ReportBusy
-          loading={reportQuery.isFetching}
-          onRetry={() => {
-            void reportQuery.refetch()
-          }}
-        />
-      ) : null}
 
       {rpt ? (
         <BusyRegion busy={refreshing} className="flex flex-col gap-6">

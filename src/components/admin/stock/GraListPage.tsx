@@ -1,29 +1,17 @@
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { TenantPathLink } from '~/components/layout/TenantLink'
-import { Chip, type DataTableColumn } from '~/components/ui'
-import { useCurrentBack } from '~/hooks/use-current-back'
-import { useTranslate } from '~/hooks/use-translate'
-import { useCurrentTenant } from '~/hooks/use-current-tenant'
+import type { DataTableColumn } from '~/components/ui'
 import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import { useLang } from '~/hooks/use-lang'
-import { stockDocDetailPath, stockDocEditPath } from '~/lib/admin-nav/stock-docs'
 import {
   stockDocListQueryOf,
   type StockDocListSearch,
   type StockDocSearchPatch,
 } from '~/lib/filters/stock-docs'
-import { formatBusinessDate, formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
-import { graPageQueryOptions, stockSuppliersQueryOptions } from '~/queries/stock.queries'
+import { formatMoney, toMoney, type LocaleId } from '~/lib/kernel'
+import { graPageQueryOptions } from '~/queries/stock.queries'
 import { StockDocListView } from './StockDocListView'
-import { useStockOutletFilter } from './stock-docs-context'
+import { stockDocRows, useSupplierDocPage } from './stock-doc-page'
 import type { GraListRowView } from './stock-doc-types'
-import {
-  formatOutletName,
-  stockDocStatusChip,
-  stockDocStatusLabel,
-  useOutletOptions,
-} from './stock-shared'
 
 export interface GraListPageProps {
   search: StockDocListSearch
@@ -39,40 +27,16 @@ function formatSigned(n: number, locale: LocaleId): string {
 export function GraListPage({ search, canViewCost, onSearchChange }: GraListPageProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
-  const translate = useTranslate()
-  const { slug } = useCurrentTenant()
-  const outlets = useOutletOptions()
-  const back = useCurrentBack()
-  const [outletId, setOutletId] = useStockOutletFilter()
-
-  const suppliersQuery = useQuery(stockSuppliersQueryOptions(slug, true))
-  const suppliers = suppliersQuery.data ?? []
-  const { query: listQuery, busy } = useKeepPreviousQuery(
-    graPageQueryOptions(slug, stockDocListQueryOf(search, outletId)),
+  const doc = useSupplierDocPage<GraListRowView>('gr-adjustments')
+  const { query, busy } = useKeepPreviousQuery(
+    graPageQueryOptions(doc.slug, stockDocListQueryOf(search, doc.outletId)),
   )
-  const rows = listQuery.data?.rows ?? []
 
   const dash = t('common.dash')
   const columns: readonly DataTableColumn<GraListRowView>[] = [
-    {
-      id: 'docNo',
-      header: t('admin.stock.colDocNo'),
-      cell: (r) => (
-        <TenantPathLink
-          path={r.status === 'DRAFT' ? stockDocEditPath('gr-adjustments', r.id) : stockDocDetailPath('gr-adjustments', r.id)}
-          search={{ back }}
-          className="font-mono text-ink-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-        >
-          {r.docNo}
-        </TenantPathLink>
-      ),
-    },
-    { id: 'date', header: t('admin.stock.colDate'), cell: (r) => formatBusinessDate(r.businessDate, locale) },
-    {
-      id: 'outlet',
-      header: t('admin.stock.colOutlet'),
-      cell: (r) => formatOutletName(outlets, r.outletId, t('admin.stock.otherOutlet')),
-    },
+    doc.docNoColumn(),
+    doc.dateColumn,
+    doc.outletColumn,
     { id: 'grDocNo', header: t('admin.stock.gra.grRef'), cell: (r) => r.grDocNo },
     {
       id: 'reason',
@@ -94,33 +58,19 @@ export function GraListPage({ search, canViewCost, onSearchChange }: GraListPage
           },
         ]
       : []),
-    {
-      id: 'status',
-      header: t('admin.stock.colStatus'),
-      cell: (r) => <Chip status={stockDocStatusChip(r.status)} label={stockDocStatusLabel(translate, r.status)} size="sm" />,
-    },
+    doc.statusColumn,
   ]
 
   return (
     <StockDocListView<GraListRowView>
-      type="gr-adjustments"
+      {...doc.viewProps}
+      {...stockDocRows(query, busy)}
       idPrefix="gra"
       caption={t('admin.stock.tabGrAdjustments')}
       newLabel={t('admin.stock.gra.newAction')}
-      statuses={['DRAFT', 'POSTED', 'CANCELED']}
-      suppliers={suppliers}
       search={search}
-      outletId={outletId}
-      onOutletChange={setOutletId}
       onSearchChange={onSearchChange}
-      rows={rows}
-      total={listQuery.data?.total ?? 0}
-      window={listQuery.data?.window}
-      loading={listQuery.isLoading}
-      busy={busy}
       columns={columns}
-      getRowKey={(r) => r.id}
-      back={back}
     />
   )
 }

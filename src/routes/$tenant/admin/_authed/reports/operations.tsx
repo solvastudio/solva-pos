@@ -7,7 +7,6 @@ import { useLang } from '~/hooks/use-lang'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { BillReportTable } from '~/components/admin/fnb/BillReportTable'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { ReportBusy } from '~/components/admin/reports/ReportBusy'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
 import {
   buildOperationsTabRules,
@@ -15,7 +14,7 @@ import {
   type OperationsTabId,
 } from '~/components/admin/reports/operations-tabs'
 import { useOpsReportColumns } from '~/components/admin/reports/ops-report-columns'
-import { ReportFilters } from '~/components/admin/reports/ReportFilters'
+import { ReportToolbar } from '~/components/admin/reports/ReportToolbar'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Tabs, useToast, type TabItem } from '~/components/ui'
 import { listOutletOptionsFn } from '~/functions/identity/org.fn'
@@ -358,32 +357,16 @@ function AdminOperationsReportPage() {
     <div className="flex flex-col gap-6">
       <h1 className="text-h1 font-semibold text-ink">{t('admin.report.ops.title')}</h1>
 
-      <ReportFilters
+      <ReportToolbar
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={range.fromDraft}
-        to={range.toDraft}
-        rangeErrors={range.errors}
-        loading={reportQuery.isFetching || exportMut.isPending}
-        busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={range.setFromDraft}
-        onToChange={range.setToDraft}
-        onResetRange={range.reset}
-        onSubmit={() => {
-          range.submit()
-        }}
+        range={range}
+        query={reportQuery}
+        exporting={exportMut.isPending}
+        busy={isBusy}
         onExportCsv={() => exportMut.mutate()}
       />
-
-      {isBusy ? (
-        <ReportBusy
-          loading={reportQuery.isFetching}
-          onRetry={() => {
-            void reportQuery.refetch()
-          }}
-        />
-      ) : null}
 
       {sec && rpt ? (
         <BusyRegion busy={refreshing} className="flex flex-col gap-4">

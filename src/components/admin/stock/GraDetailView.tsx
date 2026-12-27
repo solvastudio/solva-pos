@@ -15,6 +15,7 @@ import {
   formatSkuLabel,
   useOutletOptions,
 } from './stock-shared'
+import { LineCostCells, LineCostHeaders } from './LineCostCells'
 
 export interface GraDetailViewProps {
   id: string
@@ -99,13 +100,7 @@ export function GraDetailView({ id, canViewCost, back }: GraDetailViewProps) {
                   <th className="p-2">{t('admin.stock.gra.colQtyMode')}</th>
                   <th className="p-2 text-right">{t('admin.stock.gra.colValueDelta')}</th>
                   <th className="p-2 text-right">{t('admin.stock.gra.colPpnDelta')}</th>
-                  {canViewCost ? (
-                    <>
-                      <th className="p-2 text-right">{t('admin.stock.gra.colCostDelta')}</th>
-                      <th className="p-2 text-right">{t('admin.stock.gra.toStock')}</th>
-                      <th className="p-2 text-right">{t('admin.stock.gra.toCogs')}</th>
-                    </>
-                  ) : null}
+                  {canViewCost ? <LineCostHeaders costLabel={t('admin.stock.gra.colCostDelta')} /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -124,17 +119,11 @@ export function GraDetailView({ id, canViewCost, back }: GraDetailViewProps) {
                     <td className="p-2 text-right font-mono tabular-nums">{formatSigned(l.valueDelta, locale)}</td>
                     <td className="p-2 text-right font-mono tabular-nums">{formatSigned(l.ppnDelta, locale)}</td>
                     {canViewCost ? (
-                      <>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.costDelta !== null ? formatSigned(l.costDelta, locale) : dash}
-                        </td>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.stockValueDelta !== null ? formatSigned(l.stockValueDelta, locale) : dash}
-                        </td>
-                        <td className="p-2 text-right font-mono tabular-nums">
-                          {l.cogsDelta !== null ? formatSigned(l.cogsDelta, locale) : dash}
-                        </td>
-                      </>
+                      <LineCostCells
+                        cost={l.costDelta !== null ? formatSigned(l.costDelta, locale) : dash}
+                        toStock={l.stockValueDelta}
+                        toCogs={l.cogsDelta}
+                      />
                     ) : null}
                   </tr>
                 ))}

@@ -5,8 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
-import { ReportBusy } from '~/components/admin/reports/ReportBusy'
-import { ReportFilters } from '~/components/admin/reports/ReportFilters'
+import { ReportToolbar } from '~/components/admin/reports/ReportToolbar'
 import { ReportRangeNote } from '~/components/admin/reports/ReportRangeNote'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { Card, Segmented, useToast, type DataTableColumn } from '~/components/ui'
@@ -175,51 +174,32 @@ function AdminPurchaseSummaryPage() {
         <p className="text-caption text-ink-soft">{t('admin.report.purchases.help')}</p>
       </div>
 
-      <ReportFilters
+      <ReportToolbar
         outlets={outletsQuery.data ?? []}
         selectedOutletId={selectedOutletId}
-        from={range.fromDraft}
-        to={range.toDraft}
-        rangeErrors={range.errors}
-        groupBy="DAY"
-        showGroupBy={false}
-        loading={reportQuery.isFetching || exportMut.isPending}
-        busy={isBusy}
         onOutletChange={setSelectedOutletId}
-        onFromChange={range.setFromDraft}
-        onToChange={range.setToDraft}
-        onGroupByChange={() => {}}
-        onResetRange={range.reset}
-        onSubmit={() => {
-          range.submit()
-        }}
+        range={range}
+        query={reportQuery}
+        exporting={exportMut.isPending}
+        busy={isBusy}
         onExportCsv={() => exportMut.mutate()}
-      />
-
-      <div>
-        <Segmented
-          size="md"
-          ariaLabel={t('admin.report.purchases.groupLabel')}
-          options={PURCHASE_SUMMARY_GROUP_BY.map((v) => ({
-            value: v,
-            label:
-              v === 'SUPPLIER'
-                ? t('admin.report.purchases.bySupplier')
-                : t('admin.report.purchases.bySku'),
-          }))}
-          value={search.by}
-          onChange={(v) => changeBy(v as PurchaseSummaryGroupBy)}
-        />
-      </div>
-
-      {isBusy ? (
-        <ReportBusy
-          loading={reportQuery.isFetching}
-          onRetry={() => {
-            void reportQuery.refetch()
-          }}
-        />
-      ) : null}
+      >
+        <div>
+          <Segmented
+            size="md"
+            ariaLabel={t('admin.report.purchases.groupLabel')}
+            options={PURCHASE_SUMMARY_GROUP_BY.map((v) => ({
+              value: v,
+              label:
+                v === 'SUPPLIER'
+                  ? t('admin.report.purchases.bySupplier')
+                  : t('admin.report.purchases.bySku'),
+            }))}
+            value={search.by}
+            onChange={(v) => changeBy(v as PurchaseSummaryGroupBy)}
+          />
+        </div>
+      </ReportToolbar>
 
       {rpt ? (
         <BusyRegion busy={refreshing} className="flex flex-col gap-6">
