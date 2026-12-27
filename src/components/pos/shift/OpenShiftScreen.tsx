@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { PosWorkspaceShell } from '~/components/pos/shell/PosWorkspaceShell'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { OpenShiftForm } from '~/components/pos/shift/OpenShiftForm'
+import { PreviousShifts } from '~/components/pos/shift/PreviousShifts'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
 import { useToast } from '~/components/ui/Toast'
@@ -104,6 +105,11 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
         errorMessage={errorMessage}
         onSubmit={handleOpenShift}
       />
+
+      {/* The Shift menu leads here while no shift is open, so past recaps are reprinted from here too. */}
+      <div className="mx-auto w-full max-w-md px-4 pb-4 empty:hidden">
+        <PreviousShifts shell={shell} />
+      </div>
 
       <Dialog
         open={Boolean(openedShiftId)}
