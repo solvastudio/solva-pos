@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useGoBack } from '~/hooks/use-return-to'
 import { useLang } from '~/hooks/use-lang'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -83,7 +84,7 @@ export function CloseShiftScreen({ tenant, bootResult }: CloseShiftScreenProps) 
       setPrintAskOpen(true)
     } catch (err) {
       setConfirmOpen(false)
-      setErrorMsg(err instanceof Error ? err.message : t('pos.closeShift.errorGeneric'))
+      setErrorMsg(t(reportActionError(err, 'pos.closeShift.errorGeneric')))
     } finally {
       setSubmitting(false)
     }

@@ -1160,6 +1160,15 @@
       "success": "Bill berhasil dipecah.",
       "failed": "Gagal memecah bill."
     },
+    "error": {
+      "billClosed": "Bill ini sudah ditutup atau dipindahkan. Kembali ke daftar meja.",
+      "billCannotEdit": "Bill ini tidak bisa diubah di perangkat ini sekarang.",
+      "itemGone": "Item ini sudah tidak ada di bill.",
+      "tableGone": "Meja tidak ditemukan. Sinkronkan lalu coba lagi.",
+      "shiftNotOwned": "Shift ini dibuka oleh anggota lain.",
+      "countLocked": "Hitungan kas sudah dikunci.",
+      "actionFailed": "Aksi gagal disimpan. Coba lagi."
+    },
     "merge": {
       "title": "Gabung ke Bill — {{ref}}",
       "subtitle": "Pilih bill terbuka di perangkat ini yang akan digabung ke bill aktif.",

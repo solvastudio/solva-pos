@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TableGrid } from '~/components/pos/fnb/TableGrid'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { InactiveUnitNotice } from '~/components/pos/shift/InactiveUnitNotice'
 import { ShellNotice } from '~/components/pos/shell/shell-slots'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
@@ -111,9 +112,13 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
       setOpenModalTable(null)
       void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: res.bill.id } })
     } catch (err) {
-      if (!(err instanceof BillRepoError && err.code === 'UNIT_INACTIVE')) throw err
-      setOpenModalTable(null)
-      showToast({ tone: 'danger', message: t('pos.table.inactiveNewBill') })
+      if (err instanceof BillRepoError && err.code === 'UNIT_INACTIVE') {
+        setOpenModalTable(null)
+        showToast({ tone: 'danger', message: t('pos.table.inactiveNewBill') })
+        return
+      }
+      // The dialog stays open, so what the cashier typed is not lost.
+      showToast({ tone: 'danger', message: t(reportActionError(err, 'pos.error.actionFailed')) })
     } finally {
       setCreatingBill(false)
     }

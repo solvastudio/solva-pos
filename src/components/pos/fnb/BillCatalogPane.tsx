@@ -14,11 +14,13 @@ export interface BillCatalogPaneProps {
   onBack: () => void
   searchQuery: string
   setSearchQuery: (query: string) => void
+  /** Enter in the search field: a typed barcode or the only result goes to the bill. */
+  onSubmitSearch: () => void
   categories: ReturnType<typeof useBillDetailData>['categories']
   selectedCategoryId: string | null
   setSelectedCategoryId: (categoryId: string | null) => void
   visibleGridItems: SellCatalogItem[]
-  handleSelectProduct: (item: SellCatalogItem) => Promise<void>
+  handleSelectProduct: (item: SellCatalogItem) => void
   loading: boolean
   /** The row holding the search field, watched for the floating search button (phone). */
   searchAreaRef?: (element: HTMLDivElement | null) => void
@@ -32,6 +34,7 @@ export function BillCatalogPane({
   onBack,
   searchQuery,
   setSearchQuery,
+  onSubmitSearch,
   categories,
   selectedCategoryId,
   setSelectedCategoryId,
@@ -70,7 +73,7 @@ export function BillCatalogPane({
           <SearchBar
             value={searchQuery}
             onChange={setSearchQuery}
-            onSubmitSearch={() => {}}
+            onSubmitSearch={onSubmitSearch}
             onActivate={onActivateSearch}
           />
         </div>
@@ -85,7 +88,7 @@ export function BillCatalogPane({
       <ProductGrid
         items={visibleGridItems}
         searchQuery={searchQuery}
-        onSelectItem={(it) => void handleSelectProduct(it)}
+        onSelectItem={handleSelectProduct}
         loading={loading}
         scrollParent={phone && main ? main : undefined}
       />

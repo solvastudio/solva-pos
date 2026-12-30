@@ -1,12 +1,11 @@
 import { lazy, Suspense } from 'react'
-import { useTranslation } from 'react-i18next'
 import type { BillItemModifierInput } from '~/lib/contracts'
 import { ChangeTableDialog } from '~/components/pos/fnb/ChangeTableDialog'
 import { HandoverDialog } from '~/components/pos/fnb/HandoverDialog'
 import { ModifierSheet } from '~/components/pos/fnb/ModifierSheet'
 import { VoidItemDialog } from '~/components/pos/fnb/VoidItemDialog'
 import type { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
-import { buildCartItemForSku } from '~/components/pos/sell/cart-item'
+import type { useItemPick } from '~/components/pos/sell/use-item-pick'
 import type { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import {
   setBillCustomer,
@@ -17,6 +16,7 @@ import {
 } from '~/pos/data/bill.repo'
 import type { CartDiscount, ResolvedCartItem } from '~/pos/domain/cart'
 import type { buildBillDiscountCart } from './bill-panel-items'
+import { useBillAction } from './use-bill-action'
 import type { useBillDetailData } from './useBillDetailData'
 import type { useBillDetailDerived } from './useBillDetailDerived'
 import type { useBillHandover } from './use-bill-handover'
@@ -49,19 +49,16 @@ export interface BillDetailDialogsProps {
   sessionStaff: Shell['sessionStaff']
   viewBill: BillDerived['viewBill']
   localBill: BillData['localBill']
-  catalogItems: BillData['catalogItems']
-  uomOptionsBySku: BillData['uomOptionsBySku']
-  categoryTax: BillData['categoryTax']
   tables: BillData['tables']
   roleLimitPct: BillData['roleLimitPct']
   cashierRegisters: BillDerived['cashierRegisters']
   dummyCartForDiscount: ReturnType<typeof buildBillDiscountCart>
   busyAction: boolean
-  setErrorBanner: (message: string | null) => void
   addResolvedToBill: (
     resolved: ResolvedCartItem,
     opts?: { openPriceOverride?: number; modifiers?: BillItemModifierInput[]; qtyInput?: string; note?: string },
   ) => Promise<void>
+  addItemForSku: ReturnType<typeof useItemPick>['addItemForSku']
   addPickedSku: (resolved: ResolvedCartItem, openPriceOverride?: number) => Promise<void>
   handleConfirmHandover: ReturnType<typeof useBillHandover>['handleConfirmHandover']
 }
@@ -76,20 +73,17 @@ export function BillDetailDialogs({
   sessionStaff,
   viewBill,
   localBill,
-  catalogItems,
-  uomOptionsBySku,
-  categoryTax,
   tables,
   roleLimitPct,
   cashierRegisters,
   dummyCartForDiscount,
   busyAction,
-  setErrorBanner,
   addResolvedToBill,
+  addItemForSku,
   addPickedSku,
   handleConfirmHandover,
 }: BillDetailDialogsProps) {
-  const { t } = useTranslation()
+  const runBillAction = useBillAction()
   const {
     variantModal,
     setVariantModal,
@@ -121,22 +115,9 @@ export function BillDetailDialogs({
             onOpenChange={(o) => {
               if (!o) setVariantModal(null)
             }}
-            onSelectSku={async (opt) => {
-              const parentItem = catalogItems.find((c) => c.product.id === variantModal.product.id)
+            onSelectSku={(opt) => {
               setVariantModal(null)
-              if (!parentItem || !db) return
-              const resolved = buildCartItemForSku(
-                parentItem.product,
-                opt.sku,
-                opt.price,
-                uomOptionsBySku.get(opt.sku.id) ?? [],
-                categoryTax,
-              )
-              if (!resolved) {
-                setErrorBanner(t('pos.sell.uomMissing', { name: parentItem.product.name }))
-                return
-              }
-              await addPickedSku(resolved)
+              addItemForSku(variantModal.product, opt.sku, opt.price)
             }}
           />
         ) : null}
@@ -152,7 +133,7 @@ export function BillDetailDialogs({
             onConfirm={async (price) => {
               const target = openPriceItem
               setOpenPriceItem(null)
-              await addPickedSku(target, price)
+              await runBillAction(() => addPickedSku(target, price))
             }}
           />
         ) : null}
@@ -167,12 +148,14 @@ export function BillDetailDialogs({
             onOpenChange={setCustomerOpen}
             onSave={(cust) => {
               if (!db || !sessionStaff) return
-              void setBillCustomer(db, {
-                billId,
-                customerName: cust?.name ?? null,
-                customerPhone: cust?.phone ?? null,
-                staffId: sessionStaff.staffId,
-              })
+              void runBillAction(() =>
+                setBillCustomer(db, {
+                  billId,
+                  customerName: cust?.name ?? null,
+                  customerPhone: cust?.phone ?? null,
+                  staffId: sessionStaff.staffId,
+                }),
+              )
             }}
           />
         ) : null}
@@ -210,13 +193,15 @@ export function BillDetailDialogs({
                   : disc.type === 'PERCENT'
                     ? { type: 'PERCENT' as const, pct: disc.pct ?? '0' }
                     : { type: 'NOMINAL' as const, input: disc.input ?? 0 }
-              void setBillDiscount(db, {
-                billId,
-                itemId: discountModalTarget.kind === 'ITEM' ? discountModalTarget.item.id : null,
-                discount: payloadDisc,
-                staffId: sessionStaff.staffId,
-                approval,
-              })
+              void runBillAction(() =>
+                setBillDiscount(db, {
+                  billId,
+                  itemId: discountModalTarget.kind === 'ITEM' ? discountModalTarget.item.id : null,
+                  discount: payloadDisc,
+                  staffId: sessionStaff.staffId,
+                  approval,
+                }),
+              )
             }}
           />
         ) : null}
@@ -251,12 +236,14 @@ export function BillDetailDialogs({
                 openPriceOverride: snapModal.openPriceOverride,
               })
             } else {
-              await setBillItemModifiers(db, {
-                billId,
-                itemId: snapModal.billItemId,
-                modifiers,
-                staffId: sessionStaff.staffId,
-              })
+              await runBillAction(() =>
+                setBillItemModifiers(db, {
+                  billId,
+                  itemId: snapModal.billItemId,
+                  modifiers,
+                  staffId: sessionStaff.staffId,
+                }),
+              )
             }
           }}
         />
@@ -273,12 +260,9 @@ export function BillDetailDialogs({
             if (!db || !sessionStaff) return
             const item = voidModalItem
             setVoidModalItem(null)
-            await voidBillItem(db, {
-              billId,
-              itemId: item.id,
-              reasonText,
-              staffId: sessionStaff.staffId,
-            })
+            await runBillAction(() =>
+              voidBillItem(db, { billId, itemId: item.id, reasonText, staffId: sessionStaff.staffId }),
+            )
           }}
         />
       ) : null}
@@ -290,7 +274,7 @@ export function BillDetailDialogs({
         currentTableId={viewBill?.table_id}
         onSelect={(tableId) => {
           if (!db || !sessionStaff) return
-          void setBillTable(db, { billId, tableId, staffId: sessionStaff.staffId })
+          void runBillAction(() => setBillTable(db, { billId, tableId, staffId: sessionStaff.staffId }))
         }}
       />
 

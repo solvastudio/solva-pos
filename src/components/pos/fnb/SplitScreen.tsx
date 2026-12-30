@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -186,7 +187,7 @@ export function SplitScreen({ tenant, billId, bootResult }: SplitScreenProps) {
         ignoreBlocker: true,
       })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('pos.split.failed'))
+      setErrorMsg(t(reportActionError(err, 'pos.split.failed')))
     } finally {
       setSubmitting(false)
     }

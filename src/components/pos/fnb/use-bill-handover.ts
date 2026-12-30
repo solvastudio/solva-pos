@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import type { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { useToast } from '~/components/ui/Toast'
 import { cancelBillHandoverClient, handOverBillClient } from '~/pos/sync/handover-client'
+import { reportActionError } from '~/components/pos/report-action-error'
 
 type PosShell = ReturnType<typeof usePosShellActions>
 
@@ -45,6 +46,8 @@ export function useBillHandover(input: BillHandoverInput) {
       }
       setHandoverOpen(false)
       onSyncNow()
+    } catch (err) {
+      setHandoverError(t(reportActionError(err, 'pos.handover.errorGeneric')))
     } finally {
       setBusyAction(false)
     }
@@ -65,6 +68,8 @@ export function useBillHandover(input: BillHandoverInput) {
       }
       showToast({ tone: 'success', message: t('pos.handover.canceledToast') })
       onSyncNow()
+    } catch (err) {
+      showToast({ tone: 'danger', message: t(reportActionError(err, 'pos.handover.errorGeneric')) })
     } finally {
       setBusyAction(false)
     }

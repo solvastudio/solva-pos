@@ -8,7 +8,7 @@ import { BillPanel } from '~/components/pos/fnb/BillPanel'
 import type { BillPanelItemView } from '~/components/pos/fnb/BillItemRow'
 import { useBillDetailModals } from '~/components/pos/fnb/use-bill-detail-modals'
 import { ChildBillList } from '~/components/pos/fnb/ChildBillList'
-import { buildCartItemForSku, variantOptions } from '~/components/pos/sell/cart-item'
+import { useItemPick } from '~/components/pos/sell/use-item-pick'
 import type { SellCatalogItem } from '~/components/pos/sell/types'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { chosenByProduct } from '~/components/pos/sell/chosen-products'
@@ -38,6 +38,8 @@ import { useBillTaxLookup } from '~/pos/hooks/use-bill-tax-lookup'
 import { useSyncState } from '~/pos/hooks/use-sync-state'
 import { kickActivePrintQueue } from '~/pos/printing/runtime'
 import { buildBillDiscountCart } from './bill-panel-items'
+import { useBillAction } from './use-bill-action'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { useBillDetailData } from './useBillDetailData'
 import { useBillDetailDerived } from './useBillDetailDerived'
 import { useBillHandover } from './use-bill-handover'
@@ -51,6 +53,7 @@ export interface BillDetailScreenProps {
 export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
+  const runBillAction = useBillAction()
   const shell = usePosShellActions(tenant, bootResult)
   const returnTo = useReturnTo(tenant)
   const { syncState } = useSyncState()
@@ -214,18 +217,14 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         note: opts?.note,
         staffId: sessionStaff.staffId,
       })
-    } catch {
-      setErrorBanner(t('pos.pay.errorGeneric'))
+    } catch (err) {
+      setErrorBanner(t(reportActionError(err, 'pos.error.actionFailed')))
     }
   }
 
-  /** Tax check, price prompt, modifiers, add: the same for a product card and a picked variant. */
+  /** Price prompt, modifiers, add: what a picked item goes through on a bill. */
   async function addPickedSku(resolved: ResolvedCartItem, openPriceOverride?: number) {
     if (!db) return
-    if (!resolveItemTax(effectiveConfig.config.taxProfile, resolved).ok) {
-      setErrorBanner(t('pos.sell.taxUnresolved', { name: resolved.itemName }))
-      return
-    }
     if (resolved.price.kind === 'OPEN_PRICE' && openPriceOverride === undefined) {
       setOpenPriceItem(resolved)
       return
@@ -238,30 +237,27 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
     await addResolvedToBill(resolved, { openPriceOverride })
   }
 
-  const mayEditBill = can('editBill')
+  const pick = useItemPick({
+    db,
+    outletId: device?.outlet_id ?? null,
+    catalog: { uomOptionsBySku, catalogItems, categoryTax, priceMap },
+    searchQuery: searchOpen ? fullQuery : searchQuery,
+    setSearchQuery: searchOpen ? setFullQuery : setSearchQuery,
+    filteredItems: searchOpen ? fullResults : visibleGridItems,
+    setFeedbackError: setErrorBanner,
+    blockedMessage: can('editBill') ? null : t('pos.bill.noPermission'),
+    openVariantPicker: setVariantModal,
+    taxProfile: () => effectiveConfig.config.taxProfile,
+    onResolved: (resolved) => void runBillAction(() => addPickedSku(resolved)),
+  })
 
-  async function handleSelectProduct(item: SellCatalogItem) {
-    if (!editCheck.ok || !db) return
-    if (!mayEditBill) {
-      setErrorBanner(t('pos.bill.noPermission'))
-      return
-    }
-    if (item.skus.length > 1) {
-      setVariantModal({ product: item.product, options: variantOptions(item.product, item.skus, priceMap) })
-      return
-    }
-    const resolved = buildCartItemForSku(
-      item.product,
-      item.defaultSku,
-      item.price,
-      uomOptionsBySku.get(item.defaultSku.id) ?? [],
-      categoryTax,
-    )
-    if (!resolved) {
-      setErrorBanner(t('pos.sell.uomMissing', { name: item.product.name }))
-      return
-    }
-    await addPickedSku(resolved)
+  // A read-only bill takes no item, however it was picked.
+  function selectProduct(item: SellCatalogItem) {
+    if (editCheck.ok) pick.handleSelectProduct(item)
+  }
+
+  function submitSearch() {
+    if (editCheck.ok) void pick.handleSearchSubmit()
   }
 
   async function handleEditModifiers(item: BillPanelItemView) {
@@ -320,7 +316,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             handoverStatus={viewBill.handover_status}
             handoverTargetLabel={targetRegObj?.name ?? targetRegObj?.code ?? null}
             editable={editCheck.ok}
-            itemsEditable={editCheck.ok && !isEqualShare && mayEditBill}
+            itemsEditable={editCheck.ok && !isEqualShare && can('editBill')}
             readOnlyReason={editCheck.ok ? null : editCheck.reason}
             shareBadge={
               isEqualShare && localBill?.bill.share_index && localBill?.bill.share_count
@@ -359,7 +355,7 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             isWaiter={device?.register_type === 'WAITER' || !can('createSale')}
             handoverAllowed={can('handoverBill')}
             voidAllowed={can('voidBillItem')}
-            cancelAllowed={mayEditBill}
+            cancelAllowed={can('editBill')}
             canPayBill={canPayBill}
             taxUnavailable={configState?.ok === false}
             handoverCheck={handoverCheck}
@@ -375,19 +371,17 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             }
             onChangeQty={(itemId, qty) => {
               if (!db || !sessionStaff) return
-              void changeBillItemQty(db, {
-                billId,
-                itemId,
-                qtyInput: qty,
-                staffId: sessionStaff.staffId,
-              })
+              void runBillAction(() =>
+                changeBillItemQty(db, { billId, itemId, qtyInput: qty, staffId: sessionStaff.staffId }),
+              )
             }}
-            onEditModifiers={(it) => void handleEditModifiers(it)}
+            onEditModifiers={(it) => void runBillAction(() => handleEditModifiers(it))}
             onOpenLineDiscount={(it) => setDiscountModalTarget({ kind: 'ITEM', item: it })}
             onRequestVoid={(it) => setVoidModalItem(it)}
             onPrintPrebill={() => {
               if (!db || !sessionStaff) return
-              void printPrebill(db, { billId, staffId: sessionStaff.staffId }).then(() => {
+              void runBillAction(async () => {
+                await printPrebill(db, { billId, staffId: sessionStaff.staffId })
                 void kickActivePrintQueue()
                 showToast({ tone: 'success', message: t('pos.bill.prebillSent') })
               })
@@ -399,9 +393,10 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
             onCancelHandover={() => void handleCancelHandover()}
             onCancelBill={() => {
               if (!db || !sessionStaff) return
-              void cancelBill(db, { billId, staffId: sessionStaff.staffId }).then(() =>
-                returnTo('/pos/tables'),
-              )
+              void runBillAction(async () => {
+                await cancelBill(db, { billId, staffId: sessionStaff.staffId })
+                await returnTo('/pos/tables')
+              })
             }}
             onPayBill={() => {
               void shell.navigate({ to: '/$tenant/pos/pay', search: { billId } })
@@ -433,12 +428,16 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
               returnTo('/pos/tables')
             }
             searchQuery={searchQuery}
-            setSearchQuery={setSearchQuery}
+            setSearchQuery={(value) => {
+              setErrorBanner(null)
+              setSearchQuery(value)
+            }}
+            onSubmitSearch={submitSearch}
             categories={tabCategories}
             selectedCategoryId={selectedCategoryId}
             setSelectedCategoryId={setSelectedCategoryId}
             visibleGridItems={visibleGridItems}
-            handleSelectProduct={handleSelectProduct}
+            handleSelectProduct={selectProduct}
             loading={!loaded}
             searchAreaRef={setSearchArea}
             onActivateSearch={
@@ -474,16 +473,13 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
         sessionStaff={sessionStaff}
         viewBill={viewBill}
         localBill={localBill}
-        catalogItems={catalogItems}
-        uomOptionsBySku={uomOptionsBySku}
-        categoryTax={categoryTax}
         tables={tables}
         roleLimitPct={roleLimitPct}
         cashierRegisters={cashierRegisters}
         dummyCartForDiscount={dummyCartForDiscount}
         busyAction={busyAction}
-        setErrorBanner={setErrorBanner}
         addResolvedToBill={addResolvedToBill}
+        addItemForSku={pick.addItemForSku}
         addPickedSku={addPickedSku}
         handleConfirmHandover={handleConfirmHandover}
       />
@@ -511,12 +507,9 @@ export function BillDetailScreen({ tenant, billId, bootResult }: BillDetailScree
               setErrorBanner(null)
               setFullQuery(value)
             }}
-            onSubmit={() => {
-              const only = fullResults.length === 1 ? fullResults[0] : undefined
-              if (only) void handleSelectProduct(only)
-            }}
+            onSubmit={submitSearch}
             results={fullResults}
-            onSelect={(item) => void handleSelectProduct(item)}
+            onSelect={selectProduct}
             errorMessage={errorBanner}
             chosen={chosen}
             summary={summary}

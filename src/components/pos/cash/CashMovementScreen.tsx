@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { LeaveGuard } from '~/components/pos/LeaveGuard'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
@@ -89,7 +90,7 @@ export function CashMovementScreen({ tenant, bootResult }: CashMovementScreenPro
       issues.reset()
       showToast({ tone: 'success', message: t('pos.cash.savedToast') })
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('pos.cash.errorGeneric'))
+      setErrorMsg(t(reportActionError(err, 'pos.cash.errorGeneric')))
     } finally {
       setSubmitting(false)
     }

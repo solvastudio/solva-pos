@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { useLang } from '~/hooks/use-lang'
+import { reportActionError } from '~/components/pos/report-action-error'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Card } from '~/components/ui/Card'
@@ -101,7 +102,7 @@ export function MergeScreen({ tenant, billId, bootResult }: MergeScreenProps) {
       showToast({ tone: 'success', message: t('pos.merge.success') })
       returnTo(`/pos/bill/${billId}`)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : t('pos.merge.failed'))
+      setErrorMsg(t(reportActionError(err, 'pos.merge.failed')))
     } finally {
       setSubmitting(false)
     }

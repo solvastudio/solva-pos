@@ -1160,6 +1160,15 @@
       "success": "Bill split successfully.",
       "failed": "Could not split bill."
     },
+    "error": {
+      "billClosed": "This bill was closed or moved. Go back to the table list.",
+      "billCannotEdit": "This bill cannot be changed on this device right now.",
+      "itemGone": "This item is no longer on the bill.",
+      "tableGone": "The table was not found. Sync and try again.",
+      "shiftNotOwned": "Another member opened this shift.",
+      "countLocked": "The cash count is already locked.",
+      "actionFailed": "The change was not saved. Try again."
+    },
     "merge": {
       "title": "Merge into Bill — {{ref}}",
       "subtitle": "Choose open bills on this device to merge into this bill.",
