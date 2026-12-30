@@ -9,7 +9,10 @@ import { Button } from '~/components/ui/Button'
 import { ErrorCodeBlock } from '~/components/ui/ErrorCodeBlock'
 import { useTenantNavigate } from '~/hooks/use-tenant-navigate'
 import type { BootResult } from '~/pos/boot/boot'
+import { InactiveUnitNotice } from '~/components/pos/shift/InactiveUnitNotice'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
+import { isShiftRestricted } from '~/pos/domain/unit-status'
+import { useUnitInactive } from '~/pos/hooks/use-unit-inactive'
 import { listActivePaymentMethods } from '~/pos/data/master.repo'
 import type { PaymentMethodRecord } from '~/pos/db/types'
 import type { DetailedPaymentEntry } from '~/pos/domain/build-finalize-payload'
@@ -57,6 +60,8 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
     openShift,
     taxLookup,
   })
+  const unitInactive = useUnitInactive(db, device)
+  const directBlocked = !billId && isShiftRestricted(openShift, unitInactive)
 
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodRecord[]>([])
   const [submitting, setSubmitting] = useState(false)
@@ -119,6 +124,8 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
       if (err instanceof FinalizeSaleError) {
         if (err.code === 'SHIFT_REQUIRED') {
           setErrorMessage(t('pos.pay.errorShiftRequired'))
+        } else if (err.code === 'SHIFT_RESTRICTED') {
+          setErrorMessage(t('pos.shift.restrictedSale'))
         } else if (err.code === 'PREFIX_NOT_CONFIGURED') {
           setErrorMessage(t('pos.pay.errorPrefixMissing'))
         } else if (err.code === 'STORAGE_FULL') {
@@ -204,7 +211,15 @@ export function PayRouteScreen({ tenant, billId, bootResult }: PayRouteScreenPro
           <StaleShiftNotice />
         </div>
       ) : null}
-      {!billBlocked && !unresolvedNames && !taxUnavailable && billLoaded && activeCart ? (
+      {directBlocked ? (
+        <div className="mx-auto flex w-full max-w-2xl flex-col items-start gap-3 p-4">
+          <Button type="button" variant="secondary" size="md" onClick={goBack}>
+            {t('pos.pay.backToCart')}
+          </Button>
+          <InactiveUnitNotice textKey="pos.shift.restrictedNotice" />
+        </div>
+      ) : null}
+      {!billBlocked && !directBlocked && !unresolvedNames && !taxUnavailable && billLoaded && activeCart ? (
         <PaymentScreen
           cart={activeCart}
           paymentMethods={paymentMethods}

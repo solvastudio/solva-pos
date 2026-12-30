@@ -116,5 +116,5 @@ export type VerifyChainStatus =
 
 export interface AuditFilterOptions {
   readonly actors: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly outlets: ReadonlyArray<{ readonly id: string; readonly name: string }>
+  readonly outlets: ReadonlyArray<{ readonly id: string; readonly name: string; readonly isActive: boolean }>
 }

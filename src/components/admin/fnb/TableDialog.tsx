@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { Button, Dialog, Field, Input, Select, Switch, useToast } from '~/components/ui'
 import { createTableFn, updateTableFn } from '~/functions/fnb/tables.fn'
 import type { OutletSummaryView } from '~/modules/catalog/shared'
@@ -27,7 +28,8 @@ export function TableDialog({
   const toast = useToast()
   const queryClient = useQueryClient()
 
-  const [outletId, setOutletId] = useState(defaultOutletId ?? outlets[0]?.id ?? '')
+  const fallbackOutletId = (outlets.find((o) => o.isActive !== false) ?? outlets[0])?.id ?? ''
+  const [outletId, setOutletId] = useState(defaultOutletId ?? fallbackOutletId)
   const [code, setCode] = useState('')
   const [area, setArea] = useState('')
   const [capacityStr, setCapacityStr] = useState('')
@@ -45,7 +47,7 @@ export function TableDialog({
       setSortOrderStr(String(editing.sortOrder))
       setIsActive(editing.isActive)
     } else {
-      setOutletId(defaultOutletId ?? outlets[0]?.id ?? '')
+      setOutletId(defaultOutletId ?? fallbackOutletId)
       setCode('')
       setArea('')
       setCapacityStr('')
@@ -53,7 +55,7 @@ export function TableDialog({
       setIsActive(true)
     }
     setErrorMsg(null)
-  }, [open, editing, defaultOutletId, outlets])
+  }, [open, editing, defaultOutletId, fallbackOutletId])
 
   const saveMut = useMutation({
     retry: 0,
@@ -132,7 +134,10 @@ export function TableDialog({
               ariaLabel={t('admin.tables.outletLabel')}
               value={outletId}
               onValueChange={setOutletId}
-              options={outlets.map((o) => ({ value: o.id, label: `${o.code} — ${o.name}` }))}
+              options={outlets.map((o) => ({
+                value: o.id,
+                label: outletOptionLabel(t, `${o.code} — ${o.name}`, o.isActive),
+              }))}
             />
           </Field>
         ) : null}

@@ -2,7 +2,12 @@ import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import { isUuid, mulQty, parseQty, proRate, subMoney, subQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import {
+  assertOutletActive,
+  getOutletTimezone,
+  requireActorPermission,
+  type IdentityAuthActor,
+} from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { auditInventoryEvent } from './audit'
@@ -121,6 +126,7 @@ export async function saveTransferDraft(
   }
   return withTenant(actor.tenantId, async (tx) => {
     await assertSameLegalEntity(tx, actor.tenantId, input.fromOutletId, input.toOutletId)
+    await assertOutletActive(tx, actor.tenantId, input.toOutletId, 'admin.stock.err.outletInactive')
     await assertNoMenuSkus(
       tx,
       actor.tenantId,
@@ -211,6 +217,7 @@ export async function sendTransfer(actor: IdentityAuthActor, id: string): Promis
       throw new AppError('VALIDATION_FAILED', 'admin.stock.err.transferSentOrCanceled')
     }
     await assertSameLegalEntity(tx, actor.tenantId, cur.fromOutletId, cur.toOutletId)
+    await assertOutletActive(tx, actor.tenantId, cur.toOutletId, 'admin.stock.err.outletInactive')
 
     const lines = await loadTransferLines(tx, actor.tenantId, id)
     if (lines.length === 0) throw new AppError('VALIDATION_FAILED', 'admin.stock.err.emptyTransfer')

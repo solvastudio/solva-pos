@@ -13,6 +13,7 @@ export type BillRepoErrorCode =
   | 'INVALID_QTY'
   | 'BILL_HAS_ACTIVE_ITEMS'
   | 'VOID_REASON_REQUIRED'
+  | 'UNIT_INACTIVE'
 
 export class BillRepoError extends Error {
   constructor(

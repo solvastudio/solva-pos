@@ -210,5 +210,6 @@ export const FLAG_CODE = [
   'SELISIH_TRANSFER',
   'TIPE_USAHA_BERUBAH',
   'VOID_DENGAN_RETUR',
+  'SHIFT_NONAKTIF',
 ] as const
 export type FlagCode = (typeof FLAG_CODE)[number]

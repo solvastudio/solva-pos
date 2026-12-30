@@ -288,10 +288,54 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     expect(axeRes.violations).toEqual([])
   })
 
+  it('PriceMatrix drops a phone outlet choice once that outlet is hidden again', async () => {
+    const user = userEvent.setup()
+    const matrix: PriceMatrixResult = {
+      outlets: [
+        { id: 'o1', code: 'OUT01', name: 'Outlet Open', isActive: true },
+        { id: 'o2', code: 'OUT02', name: 'Outlet Closed', isActive: false },
+      ],
+      canEditDefault: false,
+      total: 1,
+      page: 1,
+      pageSize: 100,
+      rows: [
+        {
+          productId: 'p1',
+          productCode: 'KP-1',
+          productName: 'Kopi',
+          categoryPath: 'Beverages',
+          isOpenPrice: false,
+          skuId: 's1',
+          skuCode: 'KP-1',
+          variantLabel: null,
+          uomId: 'u1',
+          uomCode: 'pcs',
+          uomName: 'Pieces',
+          isBase: true,
+          defaultPrice: null,
+          outletPrices: { o1: null, o2: null },
+        },
+      ],
+    }
+
+    await wrap(<PriceMatrix tenantSlug="acme" data={matrix} />)
+    const toggle = screen.getByRole('switch')
+    const phoneSelect = screen.getByRole('combobox')
+
+    await user.click(toggle)
+    await user.click(phoneSelect)
+    await user.click(screen.getByRole('option', { name: 'Outlet Closed' }))
+    expect(phoneSelect.textContent).toContain('Outlet Closed')
+
+    await user.click(toggle)
+    expect(phoneSelect.textContent).toContain('Outlet Open')
+  })
+
   it('PriceMatrix shows unset chip and sticky footer when cell changes', async () => {
     const user = userEvent.setup()
     const matrix: PriceMatrixResult = {
-      outlets: [{ id: 'o1', code: 'OUT01', name: 'Outlet 1' }],
+      outlets: [{ id: 'o1', code: 'OUT01', name: 'Outlet 1', isActive: true }],
       canEditDefault: true,
       total: 1,
       page: 1,
@@ -332,8 +376,8 @@ describe('catalog admin UI components (jsdom + axe)', () => {
     const user = userEvent.setup()
     const data: AvailabilityMatrixResult = {
       outlets: [
-        { id: 'o1', code: 'OUT01', name: 'Outlet 1' },
-        { id: 'o2', code: 'OUT02', name: 'Outlet 2' },
+        { id: 'o1', code: 'OUT01', name: 'Outlet 1', isActive: true },
+        { id: 'o2', code: 'OUT02', name: 'Outlet 2', isActive: true },
       ],
       scopedOutletIds: ['o1'],
       total: 1,

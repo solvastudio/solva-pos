@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, CircleAlert, Dialog, Field, Info, Input, Radio, Select, Switch } from '~/components/ui'
+import { DeactivationWarning, type DeactivationWarningProps } from '~/components/admin/DeactivationWarning'
 import type { OutletTimezoneValue, OutletView, PriceTaxMode, TaxProfile } from '~/modules/identity/shared'
 
 /** Everything the outlet form edits. */
@@ -48,6 +49,8 @@ export interface OutletFormDialogProps {
   formError: string | null
   /** Time zone or day cut-off differs from the saved outlet. */
   timeSettingsChanged: boolean
+  deactivating: boolean
+  deactivationCounts: DeactivationWarningProps['counts']
   entityOptions: ReadonlyArray<{ value: string; label: string }>
   tzOptions: ReadonlyArray<{ value: string; label: string }>
   taxProfileOptions: ReadonlyArray<{ value: TaxProfile; label: string }>
@@ -68,6 +71,8 @@ export function OutletFormDialog({
   hasIssue,
   formError,
   timeSettingsChanged,
+  deactivating,
+  deactivationCounts,
   entityOptions,
   tzOptions,
   taxProfileOptions,
@@ -265,13 +270,16 @@ export function OutletFormDialog({
         </div>
 
         {editing ? (
-          <div className="rounded-control border border-line bg-surface-subtle px-3 py-1">
-            <Switch
-              label={t('admin.settings.outlet.activeLabel')}
-              checked={isActive}
-              onCheckedChange={(v) => onChange({ isActive: v })}
-            />
-          </div>
+          <>
+            <div className="rounded-control border border-line bg-surface-subtle px-3 py-1">
+              <Switch
+                label={t('admin.settings.outlet.activeLabel')}
+                checked={isActive}
+                onCheckedChange={(v) => onChange({ isActive: v })}
+              />
+            </div>
+            {deactivating ? <DeactivationWarning counts={deactivationCounts} /> : null}
+          </>
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">

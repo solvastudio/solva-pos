@@ -360,6 +360,7 @@ export type DataFlagEntityType =
   | 'STOCK_MOVEMENT'
   | 'BILL'
   | 'TRANSFER_LINE'
+  | 'SHIFT'
 
 export type CreateDataFlagParams = {
   tenantId?: string

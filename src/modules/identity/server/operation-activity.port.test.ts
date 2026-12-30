@@ -6,7 +6,24 @@ import {
   OUTLET_IN_OPERATION_KEY,
   registerOperationActivityPort,
   TENANT_IN_OPERATION_KEY,
+  type OperationActivityPort,
 } from './operation-activity.port'
+
+const zero = async () => 0
+/** Registers a port in which everything not given counts as zero. */
+function register(counts: Partial<OperationActivityPort>) {
+  registerOperationActivityPort({
+    countOpenShiftsInOutlet: zero,
+    countOpenBillsInOutlet: zero,
+    countOpenShiftsInTenant: zero,
+    countOpenBillsInTenant: zero,
+    countOpenShiftsOnRegister: zero,
+    countOpenBillsOnRegister: zero,
+    countIncomingTransfers: zero,
+    countStockedSkus: zero,
+    ...counts,
+  })
+}
 
 describe('identity/server/operation-activity.port', () => {
   afterEach(() => {
@@ -14,7 +31,7 @@ describe('identity/server/operation-activity.port', () => {
   })
 
   it('allows changes when both shifts and bills are zero', async () => {
-    registerOperationActivityPort({
+    register({
       countOpenShiftsInOutlet: async () => 0,
       countOpenBillsInOutlet: async () => 0,
       countOpenShiftsInTenant: async () => 0,
@@ -25,7 +42,7 @@ describe('identity/server/operation-activity.port', () => {
   })
 
   it('rejects outlet change with OUTLET_IN_OPERATION when shifts or bills are open', async () => {
-    registerOperationActivityPort({
+    register({
       countOpenShiftsInOutlet: async () => 1,
       countOpenBillsInOutlet: async () => 0,
       countOpenShiftsInTenant: async () => 1,
@@ -37,7 +54,7 @@ describe('identity/server/operation-activity.port', () => {
       meta: { params: { shifts: '1', bills: '0' } },
     })
 
-    registerOperationActivityPort({
+    register({
       countOpenShiftsInOutlet: async () => 0,
       countOpenBillsInOutlet: async () => 2,
       countOpenShiftsInTenant: async () => 0,
@@ -51,7 +68,7 @@ describe('identity/server/operation-activity.port', () => {
   })
 
   it('rejects tenant change with OUTLET_IN_OPERATION and tenant message key', async () => {
-    registerOperationActivityPort({
+    register({
       countOpenShiftsInOutlet: async () => 0,
       countOpenBillsInOutlet: async () => 0,
       countOpenShiftsInTenant: async () => 1,
@@ -63,7 +80,7 @@ describe('identity/server/operation-activity.port', () => {
       meta: { params: { shifts: '1', bills: '0' } },
     })
 
-    registerOperationActivityPort({
+    register({
       countOpenShiftsInOutlet: async () => 0,
       countOpenBillsInOutlet: async () => 0,
       countOpenShiftsInTenant: async () => 0,

@@ -156,6 +156,9 @@ export async function previewRegisterRecovery(
       throw new AppError('VALIDATION_FAILED', 'Register not found')
     }
     requireActorPermission(actor, 'user.manage', { outletId: reg.outletId })
+    if (reg.unitInactive) {
+      throw new AppError('VALIDATION_FAILED', 'admin.devices.recover.unitInactive')
+    }
 
     const bd = businessDate(
       nowIso,
@@ -214,6 +217,9 @@ export async function recoverRegister(
       throw new AppError('VALIDATION_FAILED', 'Register not found')
     }
     requireActorPermission(actor, 'user.manage', { outletId: reg.outletId })
+    if (reg.unitInactive) {
+      throw new AppError('VALIDATION_FAILED', 'admin.devices.recover.unitInactive')
+    }
 
     const oldDeviceId = reg.activeDeviceId ?? reg.latestDeviceId
     if (!oldDeviceId) {

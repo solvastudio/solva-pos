@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
 import {
   changeInvoicePrefix,
   createRegister,
+  getRegisterDeactivationImpact,
   listRegisters,
   updateRegister,
 } from '~/modules/identity/public'
@@ -41,3 +43,10 @@ export const changeInvoicePrefixFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<MutationActionResult<RegisterView>> => {
     return runValidatedAction(() => changeInvoicePrefix(context.auth, data))
   })
+
+export const getRegisterDeactivationImpactFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => z.object({ registerId: z.string().uuid() }).parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('user.manage')])
+  .handler(async ({ data, context }) =>
+    getRegisterDeactivationImpact(context.auth, data.registerId),
+  )

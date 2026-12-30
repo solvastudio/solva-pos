@@ -365,4 +365,43 @@ describe('pos/data/bill.repo (atomic Dexie actions)', () => {
     expect(addedEvt.payload).toMatchObject({ product_type: 'MENU_FNB', track_stock: false })
     expect(() => AppendBillEventsPayloadV2.parse({ bill_id: b1.bill.id, events: [addedEvt] })).not.toThrow()
   })
+
+  it('guards openBill on inactive units while letting running shifts and existing bills continue (BR-SHF-019)', async () => {
+    const db = await seedPosDb()
+    await db.outlet.update(OUT1, { is_active: false })
+
+    // Inactive unit without a shift: cannot open a new bill.
+    await expect(openBill(db, { tableId: TABLE1, staffId: STAFF1 })).rejects.toMatchObject({
+      code: 'UNIT_INACTIVE',
+    })
+
+    // Inactive unit with a running (unrestricted) shift: can open a new bill.
+    await db.shift.put({
+      id: '01950000-0000-7000-8000-000000005101',
+      tenant_id: T1,
+      outlet_id: OUT1,
+      register_id: REG1,
+      device_id: DEV1,
+      status: 'OPEN',
+      opening_cash: 100_000,
+      opened_by: STAFF1,
+      created_at_device: '2026-11-25T09:00:00.000Z',
+      occurred_at: '2026-11-25T09:00:00.000Z',
+      business_date: '2026-11-25',
+      closed_at: null,
+      counted_cash: null,
+      sync_status: 'PENDING',
+    })
+    const opened = await openBill(db, { tableId: TABLE1, staffId: STAFF1 })
+    expect(opened.bill.status).toBe('OPEN')
+
+    // Adding items to an existing bill still works even under a restricted shift.
+    await db.shift.update('01950000-0000-7000-8000-000000005101', { restricted: true })
+    const added = await addBillItem(db, {
+      billId: opened.bill.id,
+      item: SAMPLE_MENU_ITEM,
+      staffId: STAFF1,
+    })
+    expect(added.itemId).toBeTruthy()
+  })
 })

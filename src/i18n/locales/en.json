@@ -441,6 +441,7 @@
         "INVALID": "Invalid or expired pairing code.",
         "RATE_LIMITED": "Too many attempts. Wait a few minutes.",
         "REGISTER_BUSY": "This register already has an active device. Ask a manager to revoke it first.",
+        "REGISTER_INACTIVE": "This register or outlet is inactive. Ask your manager.",
         "SUSPENDED": "Service for this tenant is currently unavailable.",
         "NETWORK": "Internet connection required. Try again.",
         "SERVER": "Could not complete pairing. Try again."
@@ -585,6 +586,9 @@
     "shift": {
       "openTitle": "Open Shift",
       "staleTitle": "The business day has changed. Close this shift before new transactions.",
+      "restrictedNotice": "This outlet or register is inactive. This shift takes no direct sales or new bills. Existing bills, returns and cash movements still work.",
+      "restrictedSale": "Restricted shift: direct sales are not available.",
+      "inactiveOpenNotice": "This outlet or register is inactive. A shift opened now is only for existing bills, returns and cash movements.",
       "correctOpening": "Correct opening cash",
       "newOpeningLabel": "Correct amount",
       "correctHasActivity": "There is activity already; the opening cash cannot change.",
@@ -1080,7 +1084,8 @@
       "billCountBadge": "{{count}} bills",
       "updatedAt": "updated {{time}}",
       "pickBillTitle": "Select Bill — {{table}}",
-      "openNewBillOnTable": "Open new bill on this table"
+      "openNewBillOnTable": "Open new bill on this table",
+      "inactiveNewBill": "This outlet or register is inactive. New bills cannot be opened."
     },
     "bill": {
       "title": "Open Bills",

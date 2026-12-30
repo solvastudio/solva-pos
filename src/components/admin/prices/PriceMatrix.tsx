@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ShowInactiveOutlets, useVisibleOutlets } from '~/components/admin/inactive-outlets'
 import {
   Button,
   Chip,
@@ -28,17 +29,22 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
   const prices = usePriceDrafts(qk.priceMatrix(tenantSlug))
   const { drafts, setDrafts, errorMsg, setErrorMsg, setCell, saveMut } = prices
   const cellVal = prices.cellValue
+  const shown = useVisibleOutlets(data.outlets)
   const [copyOpen, setCopyOpen] = useState(false)
-  const [copyFrom, setCopyFrom] = useState<string>('DEFAULT')
-  const [copyTo, setCopyTo] = useState<string>(data.outlets[0]?.id ?? '')
+  const [copyFromChoice, setCopyFrom] = useState<string>('DEFAULT')
+  const [copyToChoice, setCopyTo] = useState<string>('')
   const [incOpen, setIncOpen] = useState(false)
-  const [incTarget, setIncTarget] = useState<string>(
-    data.canEditDefault ? 'DEFAULT' : (data.outlets[0]?.id ?? ''),
-  )
+  const [incChoice, setIncTarget] = useState<string>(data.canEditDefault ? 'DEFAULT' : '')
   const [incPercent, setIncPercent] = useState('5')
-  const [mobileOutletId, setMobileOutletId] = useState<string>(
-    data.canEditDefault ? 'DEFAULT' : (data.outlets[0]?.id ?? ''),
-  )
+  const [mobileChoice, setMobileOutletId] = useState<string>(data.canEditDefault ? 'DEFAULT' : '')
+  // A choice that is hidden again must not keep receiving prices.
+  const firstShownId = shown.visible[0]?.id ?? ''
+  const pick = (id: string, fallback: string) =>
+    id === 'DEFAULT' || shown.visible.some((o) => o.id === id) ? id : fallback
+  const copyFrom = pick(copyFromChoice, 'DEFAULT')
+  const copyTo = pick(copyToChoice, firstShownId)
+  const incTarget = pick(incChoice, data.canEditDefault ? 'DEFAULT' : firstShownId)
+  const mobileOutletId = pick(mobileChoice, data.canEditDefault ? 'DEFAULT' : firstShownId)
   function applyCopy() {
     if (!copyTo || copyTo === copyFrom) {
       setCopyOpen(false)
@@ -86,7 +92,7 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
     ...(data.canEditDefault
       ? [{ value: 'DEFAULT', label: t('admin.prices.copyDefaultSource') }]
       : []),
-    ...data.outlets.map((o) => ({ value: o.id, label: o.name })),
+    ...shown.visible.map((o) => ({ value: o.id, label: o.name })),
   ]
 
   if (data.rows.length === 0) {
@@ -104,6 +110,7 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-body text-ink-soft">{t('admin.prices.auditNote')}</p>
         <div className="flex flex-wrap items-center gap-2">
+          <ShowInactiveOutlets state={shown} />
           <Button type="button" size="sm" variant="secondary" onClick={() => setCopyOpen(true)}>
             <Copy className="size-4" />
             {t('admin.prices.copyFromAction')}
@@ -185,7 +192,7 @@ export function PriceMatrix({ tenantSlug, data }: PriceMatrixProps) {
           outletPrices: r.outletPrices,
           isOpenPrice: r.isOpenPrice,
         }))}
-        outlets={data.outlets}
+        outlets={shown.visible}
         prices={prices}
         canEditDefault={data.canEditDefault}
         canEditOutlet={() => true}

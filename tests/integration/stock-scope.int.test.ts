@@ -198,12 +198,15 @@ describe('inventory outlet scope for list and detail reads, and supplier permiss
     })
     expect(draft.id).toBeTruthy()
 
-    // Inactive outlets are not offered.
+    // Inactive outlets stay listed with their status: they may still send stock out.
     await masterUpdate(
       t.tenantId,
       'UPDATE outlet SET is_active = false, version = $3 WHERE tenant_id = $1 AND id = $2',
       [t.tenantId, t.outletB],
     )
-    expect((await listTransferDestinations(managerA)).map((o) => o.code)).toEqual(['OUT01'])
+    expect((await listTransferDestinations(managerA)).map((o) => [o.code, o.isActive])).toEqual([
+      ['OUT01', true],
+      ['OUT02', false],
+    ])
   })
 })

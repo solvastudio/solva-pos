@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import {
   Button,
   Chip,
@@ -175,7 +176,10 @@ export function TablesTable({ tenantSlug, outlets, tables, loading = false }: Ta
             size="md"
             options={[
               { value: '', label: t('admin.tables.allOutlets') },
-              ...outlets.map((o) => ({ value: o.id, label: `${o.code} — ${o.name}` })),
+              ...outlets.map((o) => ({
+                value: o.id,
+                label: outletOptionLabel(t, `${o.code} — ${o.name}`, o.isActive),
+              })),
             ]}
           />
         </div>
@@ -213,7 +217,7 @@ export function TablesTable({ tenantSlug, outlets, tables, loading = false }: Ta
         onOpenChange={setDialogOpen}
         tenantSlug={tenantSlug}
         outlets={outlets}
-        defaultOutletId={selectedOutletId || outlets[0]?.id}
+        defaultOutletId={selectedOutletId || undefined}
         editing={editing}
       />
 

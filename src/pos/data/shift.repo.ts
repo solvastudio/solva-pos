@@ -9,6 +9,8 @@ import {
 } from '~/lib/contracts'
 import type { SolvaDb } from '../db/solva-db'
 import type { OutboxCommandRow, ShiftRecord } from '../db/types'
+import { isUnitInactive } from './master.repo'
+import { getMeta } from './meta.repo'
 import { enqueueCommand } from './outbox.repo'
 import { addShiftClosedNotice, type ShiftClosedNoticeEntry } from './shift-notice.repo'
 
@@ -38,6 +40,20 @@ export async function listClosedShiftsForRegister(
     .filter((s) => s.status !== 'OPEN')
     .toArray()
   return rows.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at)).slice(0, limit)
+}
+
+/**
+ * An active unit ends the restriction for good: if the unit is switched off again, this shift counts
+ * as one that was already running (BR-SHF-019).
+ */
+export async function liftShiftRestriction(db: SolvaDb): Promise<void> {
+  const device = await getMeta(db, 'device')
+  if (!device || (await isUnitInactive(db, device))) return
+  await db.shift
+    .where('register_id')
+    .equals(device.register_id)
+    .filter((s) => s.status === 'OPEN' && s.restricted === true)
+    .modify({ restricted: false })
 }
 
 export async function getOpenShiftForRegister(

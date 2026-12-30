@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { Button, Card, DateInput, Field, Select } from '~/components/ui'
 import type { ReportGroupBy } from '~/modules/reporting/shared'
@@ -8,6 +9,7 @@ export interface ReportOutletOption {
   readonly id: string
   readonly code: string
   readonly name: string
+  readonly isActive?: boolean
 }
 
 export interface ReportFiltersProps {
@@ -81,7 +83,7 @@ export function ReportFilters({
                 { value: '', label: t('admin.report.filterAllOutlets') },
                 ...outlets.map((o) => ({
                   value: o.id,
-                  label: `${o.code} — ${o.name}`,
+                  label: outletOptionLabel(t, `${o.code} — ${o.name}`, o.isActive),
                 })),
               ]}
             />

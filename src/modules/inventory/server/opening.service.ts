@@ -14,7 +14,12 @@ import {
   type Qty,
 } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import {
+  assertOutletActive,
+  getOutletTimezone,
+  requireActorPermission,
+  type IdentityAuthActor,
+} from '~/modules/identity/public'
 import { uuidList, withTenant, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { ZERO_QTY } from '../domain/costing'
@@ -203,6 +208,7 @@ function authorize(actor: IdentityAuthActor, outletId: string): void {
 export async function previewOpeningBalance(actor: IdentityAuthActor, input: OpeningInput): Promise<OpeningPreview> {
   authorize(actor, input.outletId)
   return previewInRollback<OpeningPreview>(actor.tenantId, async (tx) => {
+    await assertOutletActive(tx, actor.tenantId, input.outletId, 'admin.stock.err.outletInactive')
     const plan = await planLines(tx, actor.tenantId, input.outletId, input.lines)
     return {
       lines: plan.map(({ baseUomId: _baseUomId, ...line }) => line),
@@ -230,6 +236,7 @@ export async function postOpeningBalance(actor: IdentityAuthActor, input: Openin
       .from(grTable)
       .where(and(eq(grTable.tenantId, tenantId), eq(grTable.id, input.id), eq(grTable.kind, 'OPENING')))
     if (existing[0]) return { id: input.id, docNo: existing[0].docNo, applied: false }
+    await assertOutletActive(tx, tenantId, input.outletId, 'admin.stock.err.outletInactive')
 
     const bad = plan.find((p) => p.errorKey !== null)
     if (bad) throw new AppError('VALIDATION_FAILED', bad.errorKey!, { params: { item: bad.label } })

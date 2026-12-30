@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ShowInactiveOutlets, useVisibleOutlets } from '~/components/admin/inactive-outlets'
 import { useTranslate } from '~/hooks/use-translate'
 import { Button, Checkbox, Dialog, useToast } from '~/components/ui'
 import { setModifierOutletBlocksFn } from '~/functions/catalog/modifier.fn'
@@ -34,6 +35,7 @@ export function ModifierOutletDialog({
   const queryClient = useQueryClient()
   const { data: outlets = [] } = useQuery({ ...outletOptionsQueryOptions(tenantSlug), enabled: open })
 
+  const shown = useVisibleOutlets(outlets)
   const initialUnavailable = useMemo(
     () => new Set(modifier?.unavailableOutletIds ?? []),
     [modifier],
@@ -108,11 +110,12 @@ export function ModifierOutletDialog({
             {t('admin.modifier.outletSharedNote', { count: linkedProductCount })}
           </p>
         ) : null}
+        <ShowInactiveOutlets state={shown} />
         {outlets.length === 0 ? (
           <p className="text-body-sm text-ink-soft">{t('admin.modifier.outletNoneAvailable')}</p>
         ) : (
           <div className="flex flex-col gap-1">
-            {outlets.map((o) => (
+            {shown.visible.map((o) => (
               <Checkbox
                 key={o.id}
                 label={`${o.code} · ${o.name}`}

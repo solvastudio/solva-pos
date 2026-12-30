@@ -424,4 +424,51 @@ describe('pos/usecases/sales/finalize-sale (AD-14)', () => {
     )
     expect(ok.invoiceNo).toMatch(/-000001$/)
   })
+
+  it('blocks direct sales on a restricted shift while the unit is inactive, and allows normal or reactivated shifts (BR-SHF-019)', async () => {
+    const db = await seedPosEnv(true)
+    const opened = await openShift(db, { openingCash: 100_000, staffId: STAFF })
+    if (!opened.ok) throw new Error('expected shift open')
+
+    const cart = makeV04Cart('0192a000-0000-7000-8000-00000000f401')
+    const cashPay = [
+      {
+        methodId: PM_CASH,
+        methodCode: 'CASH',
+        methodName: 'Tunai',
+        kind: 'CASH' as const,
+        amount: toMoney(150_000),
+      },
+    ]
+
+    await db.outlet.update(OUT, { is_active: false })
+    await db.shift.update(opened.shift.id, { restricted: true })
+    const countersBefore = (await db.local_counter.toArray()).filter((c) => c.doc_type === 'INVOICE')
+    await expect(
+      finalizeSale(db, { cart, payments: cashPay, staffId: STAFF }),
+    ).rejects.toMatchObject({ code: 'SHIFT_RESTRICTED' } satisfies Partial<FinalizeSaleError>)
+    expect((await db.local_counter.toArray()).filter((c) => c.doc_type === 'INVOICE')).toEqual(
+      countersBefore,
+    )
+
+    // Unrestricted running shift may still sell while inactive.
+    await db.shift.update(opened.shift.id, { restricted: false })
+    const okUnrestricted = await finalizeSale(
+      db,
+      { cart, payments: cashPay, staffId: STAFF },
+      { nowMs: () => Date.parse('2026-11-18T12:00:00.000Z') },
+    )
+    expect(okUnrestricted.invoiceNo).toMatch(/-000001$/)
+
+    // Restricted shift lifts automatically when the unit becomes active again.
+    await db.shift.update(opened.shift.id, { restricted: true })
+    await db.outlet.update(OUT, { is_active: true })
+    const cart2 = makeV04Cart('0192a000-0000-7000-8000-00000000f402')
+    const okReactivated = await finalizeSale(
+      db,
+      { cart: cart2, payments: cashPay, staffId: STAFF },
+      { nowMs: () => Date.parse('2026-11-18T12:00:05.000Z') },
+    )
+    expect(okReactivated.invoiceNo).toMatch(/-000002$/)
+  })
 })

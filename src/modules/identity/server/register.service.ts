@@ -27,6 +27,7 @@ import {
   type IdentityAuthActor,
   type IdentityServiceDeps,
 } from './code-crypto'
+import { countRegisterLeftovers } from './operation-activity.port'
 import { findOutletById } from './outlet.repo'
 import {
   findPrefixOwner,
@@ -132,6 +133,9 @@ export async function createRegister(
     const outletRow = await findOutletById(tx, actor.tenantId, parsed.outletId)
     if (!outletRow) {
       throw new AppError('VALIDATION_FAILED', 'Outlet not found')
+    }
+    if (!outletRow.isActive) {
+      throw new AppError('VALIDATION_FAILED', 'admin.users.register.outletInactive')
     }
 
     const dupCode = await findRegisterByOutletAndCode(tx, actor.tenantId, parsed.outletId, parsed.code)
@@ -374,5 +378,24 @@ export async function changeInvoicePrefix(
 
     const prefixesAfter = await listPrefixRowsForRegisters(tx, actor.tenantId, [existing.id])
     return buildRegisterView({ ...existing, version }, prefixesAfter, nowIso)
+  })
+}
+
+export interface RegisterDeactivationImpact {
+  openShifts: number
+  openBills: number
+}
+
+export async function getRegisterDeactivationImpact(
+  actor: IdentityAuthActor,
+  registerId: string,
+): Promise<RegisterDeactivationImpact> {
+  return withTenantReadOnly(actor.tenantId, async (tx) => {
+    const existing = await findRegisterById(tx, actor.tenantId, registerId)
+    if (!existing) {
+      throw new AppError('VALIDATION_FAILED', 'Register not found')
+    }
+    requireActorPermission(actor, 'user.manage', { outletId: existing.outletId })
+    return countRegisterLeftovers(tx, actor.tenantId, registerId)
   })
 }

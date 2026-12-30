@@ -12,6 +12,7 @@ export type PairingErrorKey =
   | 'INVALID'
   | 'RATE_LIMITED'
   | 'REGISTER_BUSY'
+  | 'REGISTER_INACTIVE'
   | 'SUSPENDED'
   | 'NETWORK'
   | 'SERVER'

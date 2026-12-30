@@ -737,6 +737,22 @@ export async function countOpenBillsInOutlet(
   return Number(res.rows[0]?.cnt ?? 0)
 }
 
+/** OPEN bills currently leased by a single register (BR-TNT-006 deactivation warning). */
+export async function countOpenBillsOnRegister(
+  tx: TenantTx,
+  tenantId: string,
+  registerId: string,
+): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM bill
+    WHERE tenant_id = ${tenantId}::uuid
+      AND lease_register_id = ${registerId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
+}
+
 export async function updateBillHandoverPending(
   tx: TenantTx,
   params: {

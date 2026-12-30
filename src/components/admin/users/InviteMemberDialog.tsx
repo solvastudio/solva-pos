@@ -50,7 +50,8 @@ export function InviteMemberDialog({
     (roles.find((r) => !isRoleAssignable || isRoleAssignable(r)) ?? roles[0])?.id ?? '',
   )
   const [invAllOutlets, setInvAllOutlets] = useState(false)
-  const [invOutletIds, setInvOutletIds] = useState<string[]>(outlets[0]?.id ? [outlets[0].id] : [])
+  const firstActiveId = outlets.find((o) => o.isActive !== false)?.id
+  const [invOutletIds, setInvOutletIds] = useState<string[]>(firstActiveId ? [firstActiveId] : [])
   const [inviteFieldErrors, setInviteFieldErrors] = useState<Record<string, string>>({})
   const [inviteError, setInviteError] = useState<string | null>(null)
 

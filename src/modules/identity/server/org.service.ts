@@ -36,7 +36,7 @@ import {
   type IdentityAuthActor,
   type IdentityServiceDeps,
 } from './code-crypto'
-import { assertOutletNotInOperation } from './operation-activity.port'
+import { assertOutletNotInOperation, countOutletLeftovers } from './operation-activity.port'
 import {
   findLegalEntityById,
   findLegalEntityByNpwp,
@@ -282,14 +282,15 @@ export interface OutletOptionView {
   id: string
   code: string
   name: string
+  isActive: boolean
 }
 
-/** Outlets the actor may pick in filters (id, code, name only). Any signed-in member; limited to the actor's own outlets. */
+/** Outlets the actor may pick in filters (id, code, name, isActive only). Any signed-in member; limited to the actor's own outlets. */
 export async function listOutletOptions(actor: IdentityAuthActor): Promise<OutletOptionView[]> {
   const allowedOutletIds = actor.outletIds === null ? null : (actor.outletIds ?? [])
   return withTenantReadOnly(actor.tenantId, async (tx) => {
     const rows = await listOutletsRows(tx, actor.tenantId, allowedOutletIds)
-    return rows.map((row) => ({ id: row.id, code: row.code, name: row.name }))
+    return rows.map((row) => ({ id: row.id, code: row.code, name: row.name, isActive: row.isActive }))
   })
 }
 
@@ -488,4 +489,20 @@ export async function updateOutlet(
 
     return after
   })
+}
+
+export interface OutletDeactivationImpact {
+  openShifts: number
+  openBills: number
+  incomingTransfers: number
+  stockedSkus: number
+}
+
+/** Leftover work at an outlet, shown before it is switched off (BR-TNT-006). */
+export async function getOutletDeactivationImpact(
+  actor: IdentityAuthActor,
+  outletId: string,
+): Promise<OutletDeactivationImpact> {
+  requireActorPermission(actor, 'org.manage', { outletId })
+  return withTenantReadOnly(actor.tenantId, (tx) => countOutletLeftovers(tx, actor.tenantId, outletId))
 }

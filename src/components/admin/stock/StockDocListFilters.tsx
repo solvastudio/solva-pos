@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { Button, DateInput, Field, Input, Select } from '~/components/ui'
 import { useReportRangeDraft } from '~/hooks/use-report-range-draft'
 import { useTranslate } from '~/hooks/use-translate'
@@ -103,7 +104,10 @@ export function StockDocListFilters({
           onValueChange={onOutletChange}
           options={[
             { value: '', label: t('admin.stock.allOutlets') },
-            ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+            ...outlets.map((o) => ({
+              value: o.id,
+              label: outletOptionLabel(t, o.name || o.code, o.isActive),
+            })),
           ]}
         />
       </Field>

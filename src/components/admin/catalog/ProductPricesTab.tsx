@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { ShowInactiveOutlets, useVisibleOutlets } from '~/components/admin/inactive-outlets'
 import { PriceGridTable, PriceSaveFooter, usePriceDrafts, type PriceGridRow } from '~/components/admin/prices/price-grid'
 import { TriangleAlert } from '~/components/ui'
 import { useReportDirty } from '~/hooks/use-report-dirty'
@@ -24,6 +25,7 @@ export function ProductPricesTab({
 }: ProductPricesTabProps) {
   const { t } = useTranslation()
   const prices = usePriceDrafts(qk.productDetail(tenantSlug, detail.product.id))
+  const shown = useVisibleOutlets(detail.outlets)
   useReportDirty(Object.keys(prices.drafts).length > 0, onDirtyChange)
 
   const uomById = new Map(uoms.map((u) => [u.id, u]))
@@ -73,9 +75,11 @@ export function ProductPricesTab({
         </p>
       ) : null}
 
+      <ShowInactiveOutlets state={shown} />
+
       <PriceGridTable
         rows={rows}
-        outlets={detail.outlets}
+        outlets={shown.visible}
         prices={prices}
         canEditDefault={canEditDefault}
         canEditOutlet={(outletId) => allowedSet === null || allowedSet.has(outletId)}

@@ -301,6 +301,7 @@ export interface OutletSummaryView {
   id: string
   code: string
   name: string
+  isActive: boolean
 }
 
 /** Why a result row matched the search text, shown as "Cocok: …" (BR-CAT-057). */

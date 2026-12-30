@@ -9,6 +9,7 @@ export interface RegisterEnrollInfoRow {
   outletId: string
   outletCode: string
   outletName: string
+  outletIsActive: boolean
   outletTimezone: string
   outletDayCutoffTime: string
   code: string
@@ -69,6 +70,7 @@ export async function findRegisterWithOutletForDevice(
       outletId: cashMaster.outletId,
       outletCode: outlet.code,
       outletName: outlet.name,
+      outletIsActive: outlet.isActive,
       outletTimezone: outlet.timezone,
       outletDayCutoffTime: outlet.dayCutoffTime,
       code: cashMaster.code,

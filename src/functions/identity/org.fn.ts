@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start'
+import { z } from 'zod'
 import {
   createLegalEntity,
   createOutlet,
+  getOutletDeactivationImpact,
   listLegalEntities,
   listOutletOptions,
   listOutlets,
@@ -94,3 +96,8 @@ export const updateOutletFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }): Promise<MutationActionResult<OutletView>> => {
     return runValidatedAction(() => updateOutlet(context.auth, data))
   })
+
+export const getOutletDeactivationImpactFn = createServerFn({ method: 'GET' })
+  .validator((raw: unknown) => z.object({ outletId: z.string().uuid() }).parse(raw))
+  .middleware([publicErrorMiddleware, requirePermission('org.manage')])
+  .handler(async ({ data, context }) => getOutletDeactivationImpact(context.auth, data.outletId))

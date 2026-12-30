@@ -112,6 +112,7 @@ function AdminOperationsReportPage() {
     unavailableColumns,
     noRecipeColumns,
     fnbOnRetailColumns,
+    inactiveShiftColumns,
     openPriceColumns,
   } = useOpsReportColumns(locale)
 
@@ -120,6 +121,7 @@ function AdminOperationsReportPage() {
   const tabRules = buildOperationsTabRules({
     fnbEnabled,
     fnbOnRetailCount: sec?.fnbOnRetail.length,
+    inactiveShiftCount: sec?.inactiveShifts.length,
   })
   const { activeTab, setActiveTab } = useUrlTab<OperationsTabId>({
     rules: tabRules,
@@ -342,6 +344,32 @@ function AdminOperationsReportPage() {
                       })}
                       columns={fnbOnRetailColumns}
                       rows={sec.fnbOnRetail}
+                      getRowKey={(r) => r.flagId}
+                      emptyTitle={t('admin.report.ops.emptyTitle')}
+                    />
+                  </div>
+                ),
+              },
+            ]
+          : []),
+        ...(sec.inactiveShifts.length > 0
+          ? [
+              {
+                value: 'inactiveShifts',
+                label: t('admin.report.ops.tabInactiveShifts', {
+                  count: sec.inactiveShifts.length,
+                }),
+                content: (
+                  <div className="mt-4 flex flex-col gap-3">
+                    <p className="text-body-sm text-ink-soft">
+                      {t('admin.report.ops.inactiveShiftsHint')}
+                    </p>
+                    <DataTableCmp10
+                      caption={t('admin.report.ops.tabInactiveShifts', {
+                        count: sec.inactiveShifts.length,
+                      })}
+                      columns={inactiveShiftColumns}
+                      rows={sec.inactiveShifts}
                       getRowKey={(r) => r.flagId}
                       emptyTitle={t('admin.report.ops.emptyTitle')}
                     />

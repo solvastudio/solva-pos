@@ -183,6 +183,7 @@ describe('Admin F5 F&B UI components', () => {
             id: '11111111-1111-4111-8111-111111111111',
             code: 'OUT-01',
             name: 'Cabang Pusat',
+            isActive: true,
           },
         ]}
         tables={[

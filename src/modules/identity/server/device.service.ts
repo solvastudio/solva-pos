@@ -128,6 +128,9 @@ export async function createPairingCode(
     if (reg.status !== 'ACTIVE') {
       throw new AppError('VALIDATION_FAILED', 'admin.devices.registerInactive')
     }
+    if (!reg.outletIsActive) {
+      throw new AppError('VALIDATION_FAILED', 'admin.devices.outletInactive')
+    }
 
     await deleteUnusedPairingCodesForRegister(tx, actor.tenantId, registerId)
     await insertPairingCodeRow(tx, {
@@ -191,7 +194,7 @@ async function enrollDeviceInTx(
   }
 
   const reg = await findRegisterWithOutletForDevice(tx, tenantId, claimed.registerId)
-  if (!reg || reg.status !== 'ACTIVE') {
+  if (!reg || reg.status !== 'ACTIVE' || !reg.outletIsActive) {
     throw new EnrollConflictError('REGISTER_INACTIVE')
   }
 

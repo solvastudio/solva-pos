@@ -1,0 +1,6 @@
+ALTER TABLE "data_flag" DROP CONSTRAINT "ck_data_flag__flag_code";--> statement-breakpoint
+ALTER TABLE "data_flag" DROP CONSTRAINT "ck_data_flag__entity_type";--> statement-breakpoint
+ALTER TABLE "idempotency_command" DROP CONSTRAINT "ck_idempotency_command__type";--> statement-breakpoint
+ALTER TABLE "data_flag" ADD CONSTRAINT "ck_data_flag__flag_code" CHECK (flag_code IN ('HARGA_STALE', 'ITEM_NONAKTIF', 'ITEM_TIDAK_TERSEDIA', 'TARIF_BERBEDA', 'SELISIH_HITUNG', 'NOMOR_KONFLIK', 'STOK_MINUS', 'TANPA_RESEP', 'BILL_GANDA_MEJA', 'SELISIH_TRANSFER', 'TIPE_USAHA_BERUBAH', 'VOID_DENGAN_RETUR', 'SHIFT_NONAKTIF'));--> statement-breakpoint
+ALTER TABLE "data_flag" ADD CONSTRAINT "ck_data_flag__entity_type" CHECK ("data_flag"."entity_type" IN ('SALE', 'SALE_LINE', 'CREDIT_NOTE', 'STOCK_MOVEMENT', 'BILL', 'TRANSFER_LINE', 'SHIFT'));--> statement-breakpoint
+ALTER TABLE "idempotency_command" ADD CONSTRAINT "ck_idempotency_command__type" CHECK (command_type IN ('FinalizeSale', 'VoidSale', 'FinalizeCreditNote', 'OpenShift', 'CorrectOpeningCash', 'RecordCashMovement', 'CloseShift', 'AppendBillEvents', 'HandOverBill', 'AcceptBill', 'CancelBillHandover', 'AppendAudit', 'ReportPinState', 'ReportUnknownBarcodes'));

@@ -10,6 +10,7 @@ import {
   type OpsFlagLineRow,
   type OpsFnbOnRetailRow,
   type OpsGapInvoiceRow,
+  type OpsInactiveShiftRow,
   type OpsItemUnavailableRow,
   type OpsNomorKonflikRow,
   type OpsVoidDenganReturRow,
@@ -119,6 +120,7 @@ export async function queryOpsReport(
         orphanBills: [],
         duplicateBills: [],
         fnbOnRetail: [],
+        inactiveShifts: [],
       },
     }
   }
@@ -143,6 +145,7 @@ export async function queryOpsReport(
   const orphanBills = await queryOrphanBills(tx, input, outletIdSqlList)
   const duplicateBills = await queryDuplicateBills(tx, input, outletIdSqlList)
   const fnbOnRetail = await queryFnbOnRetail(tx, input, outletIdSqlList)
+  const inactiveShifts = await queryInactiveShifts(tx, input, outletIdSqlList)
 
   return {
     range: summarizeRanges(input.ranges),
@@ -160,6 +163,7 @@ export async function queryOpsReport(
       orphanBills,
       duplicateBills,
       fnbOnRetail,
+      inactiveShifts,
     },
   }
 }
@@ -1040,5 +1044,62 @@ async function queryFnbOnRetail(
     tableCode: r.table_code,
     billStatus: r.bill_status,
     leaseDeviceName: r.lease_device_name,
+  }))
+}
+
+type InactiveShiftDbRow = {
+  flag_id: string
+  outlet_id: string
+  outlet_code: string
+  business_date: string
+  shift_id: string
+  register_code: string | null
+  cashier_name: string
+  opening_cash: string | number
+  outlet_inactive: boolean
+  register_inactive: boolean
+}
+
+async function queryInactiveShifts(
+  tx: TenantTx,
+  input: OpsReportQueryInput,
+  outletIdSqlList: SQL,
+): Promise<OpsInactiveShiftRow[]> {
+  const res = await tx.execute<InactiveShiftDbRow>(sql`
+    SELECT
+      df.id AS flag_id,
+      df.outlet_id,
+      o.code AS outlet_code,
+      to_char(df.business_date, 'YYYY-MM-DD') AS business_date,
+      df.entity_id AS shift_id,
+      cm.code AS register_code,
+      COALESCE(u.display_name, s.created_by::text) AS cashier_name,
+      s.opening_cash,
+      COALESCE((df.detail->>'outlet_inactive')::boolean, false) AS outlet_inactive,
+      COALESCE((df.detail->>'register_inactive')::boolean, false) AS register_inactive
+    FROM data_flag df
+    JOIN outlet o ON o.tenant_id = df.tenant_id AND o.id = df.outlet_id
+    JOIN cash_cashier s ON s.tenant_id = df.tenant_id AND s.id = df.entity_id
+    LEFT JOIN cash_master cm ON cm.tenant_id = df.tenant_id AND cm.id = s.register_id
+    LEFT JOIN app_user u ON u.id = s.created_by
+    WHERE df.tenant_id = ${input.tenantId}::uuid
+      AND df.flag_code = 'SHIFT_NONAKTIF'
+      AND ${reportDateRangeSql('df', input.ranges)}
+      AND df.outlet_id IN (${outletIdSqlList})
+    ORDER BY df.business_date DESC, o.code ASC, cm.code ASC
+    LIMIT 1000
+  `)
+
+  return res.rows.map((r) => ({
+    flagId: r.flag_id,
+    outletId: r.outlet_id,
+    outletCode: r.outlet_code,
+    businessDate: r.business_date,
+    shiftId: r.shift_id,
+    registerCode: r.register_code,
+    cashierName: r.cashier_name,
+    openingCash: toSafeReportMoney(r.opening_cash),
+    outletInactive: r.outlet_inactive,
+    registerInactive: r.register_inactive,
   }))
 }

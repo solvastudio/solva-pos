@@ -146,7 +146,11 @@ export function useBillDetailDerived(input: BillDetailDerivedInput) {
   const cashierRegisters = useMemo(
     () =>
       registers.filter(
-        (r) => r.register_type === 'CASHIER' && r.id !== device?.register_id && !r.deleted_at,
+        (r) =>
+          r.register_type === 'CASHIER' &&
+          r.id !== device?.register_id &&
+          !r.deleted_at &&
+          r.status !== 'INACTIVE',
       ),
     [device?.register_id, registers],
   )

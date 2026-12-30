@@ -16,6 +16,7 @@ import {
   getTenantAuthMetadataBySlug,
   listDevices,
   redeemInvite,
+  updateOutlet,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
@@ -455,5 +456,17 @@ describe('Register recovery & gap annotation integration (BR-INV-007/008, V-29)'
     expect(res.createdGaps).toEqual([])
     const gaps = await listGaps(env.actor)
     expect(gaps).toHaveLength(0)
+  })
+
+  it('refuses recovery on an inactive outlet before revoking the old device (BR-TNT-006)', async () => {
+    const env = await setupRecoveryEnv(uniqueSlug('rec-inact'))
+    await updateOutlet(env.actor, { id: env.reg.outletId, isActive: false })
+
+    await expect(
+      recoverRegister(env.actor, { registerId: env.reg.id, reasonCode: 'LOST' }, { nowIso: RECOVERY_NOW }),
+    ).rejects.toThrow('admin.devices.recover.unitInactive')
+
+    const devices = await listDevices(env.actor)
+    expect(devices.find((d) => d.id === env.dev.device_id)?.revokedAt).toBeNull()
   })
 })

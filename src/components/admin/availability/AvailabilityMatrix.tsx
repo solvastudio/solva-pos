@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ShowInactiveOutlets, useVisibleOutlets } from '~/components/admin/inactive-outlets'
 import { Button, EmptyState, StickyFooter, Store, useToast } from '~/components/ui'
 import { saveAvailabilityFn } from '~/functions/catalog/catalog-write.fn'
 import type { AvailabilityMatrixResult, AvailabilityStatus } from '~/modules/catalog/shared'
@@ -44,7 +45,8 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const allowedSet = data.scopedOutletIds === null ? null : new Set(data.scopedOutletIds)
-  const editableOutlets = data.outlets.filter((o) => allowedSet === null || allowedSet.has(o.id))
+  const shown = useVisibleOutlets(data.outlets)
+  const editableOutlets = shown.visible.filter((o) => allowedSet === null || allowedSet.has(o.id))
 
   const drafts: Drafts = { prod: prodDrafts, sku: skuDrafts, clear: clearDrafts }
   const dirtyCount = Object.keys(prodDrafts).length + Object.keys(skuDrafts).length + clearDrafts.size
@@ -186,9 +188,11 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
         </p>
       ) : null}
 
+      <ShowInactiveOutlets state={shown} />
+
       <MobileAvailability
         rows={data.rows}
-        outlets={data.outlets}
+        outlets={shown.visible}
         allowedSet={allowedSet}
         drafts={drafts}
         productId={mobileProductId}
@@ -209,7 +213,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
               <th className="sticky top-0 left-12 z-20 min-w-44 max-w-64 bg-surface-subtle px-4 py-3 shadow-[inset_-1px_-1px_0_var(--color-line)]">
                 {t('admin.catalog.colName')}
               </th>
-              {data.outlets.map((o) => (
+              {shown.visible.map((o) => (
                 <th
                   key={o.id}
                   className="sticky top-0 z-sticky bg-surface-subtle px-4 py-3 whitespace-nowrap shadow-[inset_0_-1px_0_var(--color-line)]"
@@ -224,7 +228,7 @@ export function AvailabilityMatrix({ tenantSlug, data }: AvailabilityMatrixProps
               <AvailabilityProductRows
                 key={r.productId}
                 row={r}
-                outlets={data.outlets}
+                outlets={shown.visible}
                 allowedSet={allowedSet}
                 drafts={drafts}
                 selected={selectedProducts.has(r.productId)}

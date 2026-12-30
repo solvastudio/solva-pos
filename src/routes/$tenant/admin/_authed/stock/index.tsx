@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, stripSearchParams } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { useLang } from '~/hooks/use-lang'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { DataTableCmp10 } from '~/components/admin/reports/DataTableCmp10'
@@ -88,7 +89,10 @@ function AdminStockPage() {
   const report = reportQuery.data
   const outletOptions = [
     { value: '', label: t('admin.stock.allOutlets') },
-    ...(outletsQuery.data ?? []).map((o) => ({ value: o.id, label: o.name || o.code })),
+    ...(outletsQuery.data ?? []).map((o) => ({
+      value: o.id,
+      label: outletOptionLabel(t, o.name || o.code, o.isActive),
+    })),
   ]
 
   const columns: readonly DataTableColumn<R02Row>[] = [

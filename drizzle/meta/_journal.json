@@ -757,6 +757,13 @@
       "when": 1798331752628,
       "tag": "0107_correct_opening_cash",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1798553396574,
+      "tag": "0108_freezing_santa_claus",
+      "breakpoints": true
     }
   ]
 }

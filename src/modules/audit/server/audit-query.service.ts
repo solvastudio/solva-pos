@@ -228,13 +228,13 @@ export async function listAuditFilterOptions(
           ORDER BY u.display_name`,
     )
     const outletsRes = await tx.execute(
-      sql`SELECT id, name FROM outlet
+      sql`SELECT id, name, is_active FROM outlet
           WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL
           ORDER BY name`,
     )
-    const outlets = (outletsRes.rows as Array<{ id: string; name: string }>)
+    const outlets = (outletsRes.rows as Array<{ id: string; name: string; is_active: boolean }>)
       .filter((o) => scope === null || scope.includes(o.id.toLowerCase()))
-      .map((o) => ({ id: o.id.toLowerCase(), name: o.name }))
+      .map((o) => ({ id: o.id.toLowerCase(), name: o.name, isActive: o.is_active }))
     return {
       actors: (actorsRes.rows as Array<{ id: string; display_name: string }>).map((u) => ({
         id: u.id.toLowerCase(),

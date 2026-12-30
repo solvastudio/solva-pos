@@ -210,3 +210,15 @@ export async function listActivePaymentMethods(
     .filter((r) => r.is_active && !r.deleted_at)
     .sort((a, b) => a.sort_order - b.sort_order)
 }
+
+/** True when the paired outlet or register is switched off in the synced master data (BR-TNT-006). */
+export async function isUnitInactive(
+  db: SolvaDb,
+  device: { outlet_id: string; register_id: string },
+): Promise<boolean> {
+  const [outlet, register] = await Promise.all([
+    db.outlet.get(device.outlet_id),
+    db.cash_master.get(device.register_id),
+  ])
+  return outlet?.is_active === false || register?.status === 'INACTIVE'
+}

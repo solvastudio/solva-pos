@@ -1,5 +1,12 @@
 {
   "admin": {
+    "deactivation": {
+      "intro": "After saving: a shift that is already running can keep selling until it is closed. A shift opened afterwards takes no direct sales or new bills. Waiter devices affected by this stop opening new bills right away.",
+      "openShifts": "Open shifts: {{count}}",
+      "openBills": "Open bills: {{count}}",
+      "incomingTransfers": "Incoming transfers not yet received: {{count}}",
+      "stockedSkus": "Items still in stock: {{count}}"
+    },
     "skuPicker": {
       "titleIngredient": "Choose ingredients",
       "titleStock": "Choose items",
@@ -288,6 +295,13 @@
         "tabDuplicateBills": "Duplicate Table Bills ({{count}})",
         "tabFnbOnRetail": "F&B Bills on a Retail Tenant ({{count}})",
         "fnbOnRetailHint": "Bills were accepted from a device that has not yet followed the Retail business type. The data is valid and stored; check that device so it pulls the latest configuration.",
+        "tabInactiveShifts": "Shifts on inactive units ({{count}})",
+        "inactiveShiftsHint": "Shifts that reached the server while the outlet or register was inactive. A shift opened offline may have been opened before that. Their sales are still recorded.",
+        "colRegister": "Register",
+        "colOpeningCash": "Opening cash",
+        "colReason": "Reason",
+        "reasonOutletInactive": "Outlet inactive",
+        "reasonRegisterInactive": "Register inactive",
         "colDate": "Date",
         "colOutlet": "Outlet",
         "colInvoice": "Document No.",
@@ -904,6 +918,8 @@
         "priceExclusive": "Tax exclusive",
         "taxProfileLabel": "Tax profile",
         "activeLabel": "Outlet active",
+        "inactiveOption": "{{name}} (Inactive)",
+        "showInactive": "Show inactive outlets",
         "ppnRequiresPkp": "PPN tax profile requires a PKP legal entity.",
         "dualRequiresPkp": "The PPN + PB1 profile is only available for PKP legal entities.",
         "dualOnCreate": "A new outlet cannot start with PPN + PB1. Create it, set the category taxes, then activate it under Settings → Tax.",
@@ -1140,6 +1156,7 @@
         "waiterNoPrefix": "Waiter registers cannot have an invoice prefix.",
         "prefixTaken": "Prefix is already used by another register.",
         "codeTaken": "Register code is already used in this outlet.",
+        "outletInactive": "This outlet is inactive. New registers cannot be created.",
         "codeLocked": "Register code cannot be changed.",
         "typeLocked": "Register type cannot be changed."
       }
@@ -1169,6 +1186,7 @@
       "persistUNKNOWN": "Unknown",
       "actionRevoke": "Revoke",
       "registerInactive": "This register is inactive and cannot be paired.",
+      "outletInactive": "This outlet is inactive, so no new device can be paired.",
       "registerHasActiveDevice": "This register already has an active device.",
       "pairFailed": "Failed to generate pairing code.",
       "pairing": {
@@ -1199,6 +1217,7 @@
       "actionRecover": "Recover register",
       "recover": {
         "noPriorDevice": "This register has no previous device to recover from.",
+        "unitInactive": "This outlet or register is inactive, so it cannot be recovered.",
         "title": "Recover register {{register}}",
         "step1Title": "Step 1: Revoke old device",
         "step1Desc": "Device {{name}} will be revoked and can no longer sync. A replacement device will receive continuing sequence numbers upon enrollment.",
@@ -2484,6 +2503,7 @@
         "supplierSystemLocked": "The system supplier can't be deleted.",
         "transferSameOutlet": "The destination outlet must differ from the source outlet.",
         "transferNeedsLine": "The transfer must have at least one line.",
+        "outletInactive": "This outlet is inactive and cannot receive new stock.",
         "transferSentLocked": "This transfer has been sent and cannot be changed.",
         "transferSentOrCanceled": "This transfer is already sent or canceled.",
         "emptyTransfer": "An empty transfer cannot be sent.",

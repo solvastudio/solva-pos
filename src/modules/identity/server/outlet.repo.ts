@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { MasterWriter } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
-import { legalEntity, outlet, outletReceiptSetting } from './schema'
+import { cashMaster, legalEntity, outlet, outletReceiptSetting } from './schema'
 
 export interface OutletDbRow {
   id: string
@@ -95,6 +95,38 @@ export async function getOutletTimezone(
     throw new AppError('VALIDATION_FAILED', 'Outlet not found')
   }
   return row.timezone as 'Asia/Jakarta' | 'Asia/Makassar' | 'Asia/Jayapura'
+}
+
+/** Whether the outlet and the register are switched off (BR-TNT-006). Unknown rows count as active. */
+export async function getUnitInactivity(
+  tx: TenantTx,
+  tenantId: string,
+  outletId: string,
+  registerId: string,
+): Promise<{ outletInactive: boolean; registerInactive: boolean }> {
+  const outletRow = await findOutletById(tx, tenantId, outletId)
+  const registerRows = await tx
+    .select({ status: cashMaster.status })
+    .from(cashMaster)
+    .where(and(eq(cashMaster.tenantId, tenantId), eq(cashMaster.id, registerId)))
+    .limit(1)
+  return {
+    outletInactive: outletRow?.isActive === false,
+    registerInactive: registerRows[0]?.status === 'INACTIVE',
+  }
+}
+
+/** Rejects new inbound activity on an inactive outlet (BR-TNT-006). */
+export async function assertOutletActive(
+  tx: TenantTx,
+  tenantId: string,
+  outletId: string,
+  messageKey: string,
+): Promise<void> {
+  const row = await findOutletById(tx, tenantId, outletId)
+  if (row && !row.isActive) {
+    throw new AppError('VALIDATION_FAILED', messageKey)
+  }
 }
 
 /** True when any active outlet of the tenant charges PPN and PB1 together (BR-TAX-011). */

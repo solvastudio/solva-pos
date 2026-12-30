@@ -56,7 +56,8 @@ export function CreateRegisterDialog({
   const createPrefixId = `${formIdPrefix}-reg-prefix`
   const createLocaleId = `${formIdPrefix}-reg-locale`
 
-  const firstOutlet = outlets[0]
+  const activeOutlets = outlets.filter((o) => o.isActive !== false)
+  const firstOutlet = activeOutlets[0]
   const [outletId, setOutletId] = useState(firstOutlet?.id ?? '')
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
@@ -200,7 +201,7 @@ export function CreateRegisterDialog({
               handleOutletChange(v)
               clearCreateFieldError('outletId')
             }}
-            options={outlets.map((o) => ({ value: o.id, label: `${o.code} · ${o.name}` }))}
+            options={activeOutlets.map((o) => ({ value: o.id, label: `${o.code} · ${o.name}` }))}
             placeholder={t('admin.users.register.outletPlaceholder')}
             invalid={Boolean(createFieldErrors.outletId)}
             size="md"

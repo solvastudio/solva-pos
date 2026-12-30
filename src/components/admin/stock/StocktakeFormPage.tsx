@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { Button, DateInput, Field, Select, useToast } from '~/components/ui'
 import { createStocktakeFn } from '~/functions/inventory/stock-write.fn'
@@ -75,7 +76,10 @@ export function StocktakeFormPage({ initialOutletId, back }: StocktakeFormPagePr
               invalid={form.has('outlet')}
               options={[
                 { value: '', label: t('admin.stock.chooseOutlet') },
-                ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+                ...outlets.map((o) => ({
+                  value: o.id,
+                  label: outletOptionLabel(t, o.name || o.code, o.isActive),
+                })),
               ]}
               value={outletId}
               onValueChange={setOutletId}

@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DeactivationWarning } from '~/components/admin/DeactivationWarning'
 import {
   Button,
   CircleAlert,
@@ -12,7 +13,10 @@ import {
   Switch,
   useToast,
 } from '~/components/ui'
-import { updateRegisterFn } from '~/functions/identity/register.fn'
+import {
+  getRegisterDeactivationImpactFn,
+  updateRegisterFn,
+} from '~/functions/identity/register.fn'
 import type { PaperWidthMm, RegisterView } from '~/modules/identity/shared'
 import { qk } from '~/queries/keys'
 
@@ -44,6 +48,15 @@ export function EditRegisterDialog({
   const [editLocale, setEditLocale] = useState<string>(row.defaultLocale ?? LOCALE_FOLLOW_OUTLET)
   const [editFieldErrors, setEditFieldErrors] = useState<Record<string, string>>({})
   const [editError, setEditError] = useState<string | null>(null)
+
+  const deactivating = row.status === 'ACTIVE' && !editActive
+  const impactQuery = useQuery({
+    queryKey: ['admin', tenantSlug, 'register-deactivation', row.id],
+    queryFn: () => getRegisterDeactivationImpactFn({ data: { registerId: row.id } }),
+    enabled: deactivating,
+    // A shift or bill closed a moment ago must not still be counted.
+    staleTime: 0,
+  })
 
   const editMutation = useMutation({
     retry: 0,
@@ -153,6 +166,7 @@ export function EditRegisterDialog({
             onCheckedChange={setEditActive}
           />
         </div>
+        {deactivating ? <DeactivationWarning counts={impactQuery.data} /> : null}
 
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" size="md" onClick={onClose}>

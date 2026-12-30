@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { ExportCsvButton } from '~/components/admin/ExportCsvButton'
 import { Button, Card, Checkbox, DateInput, Field, Input, Select } from '~/components/ui'
 import { AUDIT_GROUPS, type AuditFilterOptions } from '~/modules/audit/shared'
@@ -66,7 +67,10 @@ export function AuditFilters({ value, onChange, options, onExport, onVerify, bus
               onValueChange={(v) => apply({ outletId: v })}
               options={[
                 { value: '', label: t('admin.audit.filter.outletAll') },
-                ...(options?.outlets ?? []).map((o) => ({ value: o.id, label: o.name })),
+                ...(options?.outlets ?? []).map((o) => ({
+                  value: o.id,
+                  label: outletOptionLabel(t, o.name, o.isActive),
+                })),
               ]}
             />
           </Field>

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { CsvImportButtons } from '~/components/admin/CsvImportButtons'
 import { downloadReportCsvFile } from '~/components/admin/reports/report-download'
 import { TenantLink } from '~/components/layout/TenantLink'
@@ -230,7 +231,12 @@ export function OpeningBalanceForm() {
             invalid={form.has('outlet')}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
-              ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+              ...outlets
+                .filter((o) => o.isActive !== false || o.id === outletId)
+                .map((o) => ({
+                  value: o.id,
+                  label: outletOptionLabel(t, o.name || o.code, o.isActive),
+                })),
             ]}
             value={outletId}
             onValueChange={(v) => {

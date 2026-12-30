@@ -20,6 +20,7 @@ import {
   appendBillEventsCommandHandler,
   countOpenBills,
   countOpenBillsInOutlet,
+  countOpenBillsOnRegister,
   fnbFeedSources,
   getBillForPayment,
   getBillsSnapshot,
@@ -58,6 +59,8 @@ import {
   applyReturnStock,
   applySaleStock,
   applyVoidStock,
+  countIncomingTransfers,
+  countStockedSkus,
   readOutletStockForSnapshot,
   readTenantSkuAverageCosts,
   listNonZeroStockBySkus,
@@ -69,6 +72,7 @@ import {
   correctOpeningCashCommandHandler,
   countOpenShiftsInOutlet,
   countOpenShiftsInTenant,
+  countOpenShiftsOnRegister,
   findForceClosedShift,
   openShiftCommandHandler,
   recordCashMovementCommandHandler,
@@ -157,6 +161,10 @@ export function composeServer(): void {
     countOpenBillsInOutlet,
     countOpenShiftsInTenant,
     countOpenBillsInTenant: countOpenBills,
+    countOpenShiftsOnRegister,
+    countOpenBillsOnRegister,
+    countIncomingTransfers,
+    countStockedSkus,
   })
   registerCategoryTaxPort({ listUntaxedCategoryNames })
   registerOutletCreatedHook((tx, w, outlet) =>

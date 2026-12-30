@@ -15,6 +15,7 @@ export {
   type OpsFlagLineRow,
   type OpsFnbOnRetailRow,
   type OpsGapInvoiceRow,
+  type OpsInactiveShiftRow,
   type OpsItemUnavailableRow,
   type OpsNomorKonflikRow,
   type OpsVoidDenganReturRow,

@@ -1,8 +1,8 @@
 import '@tanstack/react-start/server-only'
 import { sql } from 'drizzle-orm'
 import { parseCommandPayload, type OpenShiftPayloadV1 } from '~/lib/contracts'
-import { findMissingAppUserId, getOutletTimezone } from '~/modules/identity/public'
-import { CommandRejected, type CommandContext, type CommandHandler } from '~/modules/sync/public'
+import { findMissingAppUserId, getOutletTimezone, getUnitInactivity } from '~/modules/identity/public'
+import { CommandRejected, createDataFlag, type CommandContext, type CommandHandler } from '~/modules/sync/public'
 import type { TenantTx } from '~/server/db'
 import { findOpenShiftIdByRegister, insertOpenShiftRow } from './shift.repo'
 
@@ -70,6 +70,22 @@ export const openShiftCommandHandler: CommandHandler<OpenShiftPayloadV1, TenantT
         throw new CommandRejected('STRUCTURAL', 'VALIDATION_FAILED', `Duplicate shift id ${s.id}`)
       }
       throw err
+    }
+
+    // The shift is accepted as a fact; managers only need to see it (BR-SHF-019, AP-02).
+    const unit = await getUnitInactivity(tx, tenantId, ctx.device.outletId, ctx.device.registerId)
+    if (unit.outletInactive || unit.registerInactive) {
+      await createDataFlag(tx, {
+        tenantId,
+        outletId: ctx.device.outletId,
+        businessDate: s.business_date,
+        flagCode: 'SHIFT_NONAKTIF',
+        severity: 'WARN',
+        entityType: 'SHIFT',
+        entityId: s.id,
+        commandId: ctx.commandId,
+        detail: { outlet_inactive: unit.outletInactive, register_inactive: unit.registerInactive },
+      })
     }
 
     return { shift_id: s.id }

@@ -282,6 +282,7 @@ export interface OutletRecord extends IdRecord {
   service_charge_enabled?: boolean
   service_charge_rate?: string | number
   service_charge_taxable?: boolean
+  is_active?: boolean
   deleted_at: string | null
 }
 
@@ -321,6 +322,8 @@ export interface ShiftRecord extends IdRecord {
   expected_cash_device?: number | null
   variance_device?: number | null
   close_note?: string | null
+  /** Opened while the outlet or register was inactive: no direct sales or new bills (BR-SHF-019). */
+  restricted?: boolean
   sync_status: 'PENDING' | 'SYNCED' | 'FAILED'
 }
 
@@ -609,6 +612,7 @@ export interface CashMasterRecord extends IdRecord {
   register_type: string
   paper_width_mm?: 58 | 80
   invoice_prefix: string
+  status?: string
   deleted_at: string | null
 }
 

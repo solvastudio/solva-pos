@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ShowInactiveOutlets, useVisibleOutlets } from '~/components/admin/inactive-outlets'
 import { Button, Chip, Switch, TriangleAlert, useToast } from '~/components/ui'
 import { saveAvailabilityFn } from '~/functions/catalog/catalog-write.fn'
 import type { AdminProductDetail, AvailabilityStatus } from '~/modules/catalog/shared'
@@ -24,6 +25,7 @@ export function ProductAvailabilityTab({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const allowedSet = scopedOutletIds === null ? null : new Set(scopedOutletIds)
+  const shown = useVisibleOutlets(detail.outlets)
 
   const mut = useMutation({
     retry: 0,
@@ -58,8 +60,10 @@ export function ProductAvailabilityTab({
         </p>
       ) : null}
 
+      <ShowInactiveOutlets state={shown} />
+
       <div className="divide-y divide-line rounded-md border border-line bg-surface">
-        {detail.outlets.map((outlet) => {
+        {shown.visible.map((outlet) => {
           const editable = allowedSet === null || allowedSet.has(outlet.id)
           const prodRow = detail.availability.find(
             (a) => a.outletId === outlet.id && a.skuId === null,

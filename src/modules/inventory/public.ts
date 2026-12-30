@@ -26,6 +26,7 @@ export {
   type VoidStockInput,
   type VoidStockLine,
 } from './server/sale-stock.service'
+export { countIncomingTransfers, countStockedSkus } from './server/deactivation-impact.repo'
 export {
   applyAdjustment,
   applyIn,

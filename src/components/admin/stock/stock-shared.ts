@@ -81,7 +81,7 @@ export function useOutletOptions() {
   return query.data ?? []
 }
 
-/** Active outlets with their legal entity; the transfer form keeps only the source's legal entity (BR-TRF-005). */
+/** Every outlet with its legal entity and status; the transfer form filters the destinations (BR-TRF-005). */
 export function useTransferDestinations() {
   const { slug } = useCurrentTenant()
   const query = useQuery({

@@ -1,7 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { and, eq, sql } from 'drizzle-orm'
 import { addQty, mulRound, parseQty, toMoney } from '~/lib/kernel'
-import { requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import { assertOutletActive, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant } from '~/server/db'
 import { type GrAllocModeInput, type GrDiscountType } from '../domain/gr-costs'
@@ -41,6 +41,7 @@ export async function postGr(actor: IdentityAuthActor, id: string): Promise<GrPo
         applied: false,
       }
     }
+    await assertOutletActive(tx, actor.tenantId, cur.outletId, 'admin.stock.err.outletInactive')
 
     const headRows = await tx
       .select()

@@ -12,6 +12,7 @@ export interface OutletSummary {
   id: string
   code: string
   name: string
+  isActive: boolean
 }
 
 export interface RawProductSummaryRow {
@@ -67,7 +68,7 @@ export async function queryScopedOutlets(
       ? sql`TRUE`
       : sql`id = ANY(ARRAY[${uuidList(allowedOutletIds)}])`
   const res = await tx.execute(sql`
-    SELECT id, code, name
+    SELECT id, code, name, is_active
     FROM outlet
     WHERE tenant_id = ${tenantId}::uuid
       AND deleted_at IS NULL
@@ -75,8 +76,13 @@ export async function queryScopedOutlets(
     ORDER BY code ASC, name ASC, id ASC
   `)
   return res.rows.map((r) => {
-    const row = r as { id: string; code: string; name: string }
-    return { id: String(row.id), code: String(row.code), name: String(row.name) }
+    const row = r as { id: string; code: string; name: string; is_active: boolean }
+    return {
+      id: String(row.id),
+      code: String(row.code),
+      name: String(row.name),
+      isActive: Boolean(row.is_active),
+    }
   })
 }
 

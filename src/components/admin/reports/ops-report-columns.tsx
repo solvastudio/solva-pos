@@ -7,6 +7,7 @@ import type {
   OpsFlagLineRow,
   OpsFnbOnRetailRow,
   OpsGapInvoiceRow,
+  OpsInactiveShiftRow,
   OpsItemUnavailableRow,
   OpsNomorKonflikRow,
   OpsVoidDenganReturRow,
@@ -280,6 +281,39 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID') {
     },
   ]
 
+  const inactiveShiftColumns: readonly DataTableColumn<OpsInactiveShiftRow>[] = [
+    { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
+    { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
+    {
+      id: 'register',
+      header: t('admin.report.ops.colRegister'),
+      cell: (r) => <span className="font-mono">{r.registerCode ?? t('common.dash')}</span>,
+    },
+    { id: 'cashier', header: t('admin.report.ops.colCashier'), cell: (r) => r.cashierName },
+    {
+      id: 'openingCash',
+      header: t('admin.report.ops.colOpeningCash'),
+      align: 'right',
+      numeric: true,
+      cell: (r) => (
+        <span className="font-mono tabular-nums">
+          {formatMoney(toMoney(r.openingCash), locale)}
+        </span>
+      ),
+    },
+    {
+      id: 'reason',
+      header: t('admin.report.ops.colReason'),
+      cell: (r) =>
+        [
+          r.outletInactive ? t('admin.report.ops.reasonOutletInactive') : null,
+          r.registerInactive ? t('admin.report.ops.reasonRegisterInactive') : null,
+        ]
+          .filter(Boolean)
+          .join(', '),
+    },
+  ]
+
   const openPriceColumns: readonly DataTableColumn<OpsOpenPriceRow>[] = [
     { id: 'date', header: t('admin.report.ops.colDate'), cell: (r) => r.businessDate },
     { id: 'outlet', header: t('admin.report.ops.colOutlet'), cell: (r) => r.outletCode },
@@ -324,6 +358,7 @@ export function useOpsReportColumns(locale: 'en-US' | 'id-ID') {
     unavailableColumns,
     noRecipeColumns,
     fnbOnRetailColumns,
+    inactiveShiftColumns,
     openPriceColumns,
   }
 }

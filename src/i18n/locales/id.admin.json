@@ -1,5 +1,12 @@
 {
   "admin": {
+    "deactivation": {
+      "intro": "Sesudah disimpan: shift yang sedang berjalan tetap bisa berjualan sampai ditutup. Shift yang dibuka sesudahnya tidak bisa penjualan langsung atau bill baru. Perangkat pelayan yang ikut nonaktif langsung tidak bisa membuka bill baru.",
+      "openShifts": "Shift masih terbuka: {{count}}",
+      "openBills": "Bill masih terbuka: {{count}}",
+      "incomingTransfers": "Transfer masuk belum diterima: {{count}}",
+      "stockedSkus": "Barang masih bersaldo stok: {{count}}"
+    },
     "skuPicker": {
       "titleIngredient": "Pilih bahan",
       "titleStock": "Pilih barang",
@@ -288,6 +295,13 @@
         "tabDuplicateBills": "Bill Ganda Meja ({{count}})",
         "tabFnbOnRetail": "Bill F&B di Tenant Retail ({{count}})",
         "fnbOnRetailHint": "Bill diterima dari perangkat yang belum mengikuti tipe usaha Retail. Datanya tetap sah dan tersimpan; periksa perangkat tersebut agar menarik konfigurasi terbaru.",
+        "tabInactiveShifts": "Shift unit nonaktif ({{count}})",
+        "inactiveShiftsHint": "Shift yang sampai di server saat outlet atau register sudah nonaktif. Shift yang dibuka offline bisa jadi dibuka sebelum penonaktifan. Penjualannya tetap tercatat.",
+        "colRegister": "Register",
+        "colOpeningCash": "Modal awal",
+        "colReason": "Alasan",
+        "reasonOutletInactive": "Outlet nonaktif",
+        "reasonRegisterInactive": "Register nonaktif",
         "colDate": "Tanggal",
         "colOutlet": "Outlet",
         "colInvoice": "No. Dokumen",
@@ -904,6 +918,8 @@
         "priceExclusive": "Harga belum termasuk pajak",
         "taxProfileLabel": "Profil pajak",
         "activeLabel": "Outlet aktif",
+        "inactiveOption": "{{name}} (Nonaktif)",
+        "showInactive": "Tampilkan outlet nonaktif",
         "ppnRequiresPkp": "Profil PPN hanya tersedia untuk entitas hukum berstatus PKP.",
         "dualRequiresPkp": "Profil PPN + PB1 hanya tersedia untuk entitas hukum berstatus PKP.",
         "dualOnCreate": "Outlet baru tidak bisa langsung memakai PPN + PB1. Buat outletnya, atur pajak kategori, lalu aktifkan di Pengaturan → Pajak.",
@@ -1140,6 +1156,7 @@
         "waiterNoPrefix": "Register Pelayan tidak boleh memiliki prefiks.",
         "prefixTaken": "Prefiks sudah dipakai register lain.",
         "codeTaken": "Kode register sudah dipakai di outlet ini.",
+        "outletInactive": "Outlet ini nonaktif. Register baru tidak dapat dibuat.",
         "codeLocked": "Kode register tidak dapat diubah.",
         "typeLocked": "Jenis register tidak dapat diubah."
       }
@@ -1169,6 +1186,7 @@
       "persistUNKNOWN": "Belum diketahui",
       "actionRevoke": "Cabut",
       "registerInactive": "Register ini tidak aktif sehingga tidak dapat dipasangkan.",
+      "outletInactive": "Outlet ini nonaktif sehingga perangkat baru tidak dapat dipasangkan.",
       "registerHasActiveDevice": "Register ini sudah memiliki perangkat aktif.",
       "pairFailed": "Gagal membuat kode pairing.",
       "pairing": {
@@ -1199,6 +1217,7 @@
       "actionRecover": "Pulihkan register",
       "recover": {
         "noPriorDevice": "Kasir ini belum punya perangkat sebelumnya untuk dipulihkan.",
+        "unitInactive": "Outlet atau register ini nonaktif sehingga tidak dapat dipulihkan.",
         "title": "Pulihkan register {{register}}",
         "step1Title": "Langkah 1: Cabut perangkat lama",
         "step1Desc": "Perangkat {{name}} akan dicabut dan tidak bisa lagi mengirim transaksi. Anda dapat memasang perangkat baru dengan nomor seri berlanjut.",
@@ -2484,6 +2503,7 @@
         "supplierSystemLocked": "Supplier sistem \"Umum\" tidak dapat dihapus.",
         "transferSameOutlet": "Outlet tujuan harus berbeda dari outlet asal",
         "transferNeedsLine": "Transfer harus memiliki minimal satu baris",
+        "outletInactive": "Outlet ini nonaktif sehingga tidak dapat menerima stok baru.",
         "transferSentLocked": "Transfer sudah dikirim dan tidak dapat diubah",
         "transferSentOrCanceled": "Transfer sudah dikirim atau dibatalkan",
         "emptyTransfer": "Transfer kosong tidak dapat dikirim",

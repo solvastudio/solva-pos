@@ -113,6 +113,21 @@ describe('TransferForm', () => {
     expect(screen.queryByRole('option', { name: 'Outlet C' })).toBeNull()
   })
 
+  it('sends stock out of an inactive outlet but never into one (BR-TNT-006)', async () => {
+    const closed = { ...OUTLET_A, isActive: false }
+    optionsMock.mockResolvedValue([closed])
+    destinationsMock.mockResolvedValue([closed, OUTLET_B, { ...OUTLET_C, legalEntityId: 'le-1', isActive: false }])
+    const user = userEvent.setup()
+    await renderForm()
+
+    await user.click(await screen.findByRole('combobox', { name: 'From outlet' }))
+    await user.click(await screen.findByRole('option', { name: /Outlet A/ }))
+    await user.click(screen.getByRole('combobox', { name: 'To outlet' }))
+
+    expect(await screen.findByRole('option', { name: 'Outlet B' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: /Outlet C/ })).toBeNull()
+  })
+
   it('accepts comma-decimal qty in id-ID and submits canonical dot-decimal value', async () => {
     const user = userEvent.setup()
     await renderForm()

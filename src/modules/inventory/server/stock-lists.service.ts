@@ -37,18 +37,28 @@ export interface TransferDestinationView {
   readonly code: string
   readonly name: string
   readonly legalEntityId: string
+  readonly isActive: boolean
 }
 
-/** Active outlets (any scope) with their legal entity; the form keeps only outlets of the source's legal entity (BR-TRF-005). */
+/**
+ * All outlets (any scope) with their legal entity; the form keeps only outlets of the source's legal entity
+ * (BR-TRF-005). Inactive ones are included because they may still send stock out (BR-TNT-006).
+ */
 export async function listTransferDestinations(actor: IdentityAuthActor): Promise<TransferDestinationView[]> {
   requireActorPermission(actor, 'inventory.manage')
   return withTenant(actor.tenantId, async (tx) => {
-    const res = await tx.execute<{ id: string; code: string; name: string; legal_entity_id: string }>(sql`
-      SELECT id, code, name, legal_entity_id FROM outlet
-      WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL AND is_active
+    const res = await tx.execute<{ id: string; code: string; name: string; legal_entity_id: string; is_active: boolean }>(sql`
+      SELECT id, code, name, legal_entity_id, is_active FROM outlet
+      WHERE tenant_id = ${actor.tenantId}::uuid AND deleted_at IS NULL
       ORDER BY code, name
     `)
-    return res.rows.map((r) => ({ id: r.id, code: r.code, name: r.name, legalEntityId: r.legal_entity_id }))
+    return res.rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      name: r.name,
+      legalEntityId: r.legal_entity_id,
+      isActive: r.is_active,
+    }))
   })
 }
 

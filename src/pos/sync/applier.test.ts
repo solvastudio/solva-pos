@@ -252,4 +252,28 @@ describe('pos/sync/applier (atomic master apply & full resync swap)', () => {
     expect(JSON.stringify(logs)).toContain('availability_index_rebuild')
     rebuild.mockRestore()
   })
+
+  it('lifts a shift restriction for good once the pulled unit is active again (BR-SHF-019)', async () => {
+    const db = await openTenantDb(T1)
+    await setMeta(db, 'device', {
+      device_id: 'dev-1',
+      credential: 'cred-1',
+      credential_expires_at: '2027-01-01T00:00:00.000Z',
+      tenant_id: T1,
+      slug: 'demo',
+      register_id: OUT_2,
+      outlet_id: OUT_1,
+      register_type: 'CASHIER',
+    })
+    await db.table('outlet').put({ id: OUT_1, is_active: false, deleted_at: null })
+    await db.table('shift').put({ id: 'sh-1', register_id: OUT_2, status: 'OPEN', restricted: true })
+    const pull = () => applyPullCycle(db, { cycleId: 'none', finalCursor: null, catalogCursor: 0, immediate: true })
+
+    await pull()
+    expect((await db.table('shift').get('sh-1')).restricted).toBe(true)
+
+    await db.table('outlet').update(OUT_1, { is_active: true })
+    await pull()
+    expect((await db.table('shift').get('sh-1')).restricted).toBe(false)
+  })
 })

@@ -611,8 +611,8 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
 
     const allOpts = await listAuditFilterOptions(ownerIdentity)
     expect(allOpts.outlets).toEqual([
-      { id: outA.id.toLowerCase(), name: 'Outlet Alpha' },
-      { id: outB.id.toLowerCase(), name: 'Outlet Beta' },
+      { id: outA.id.toLowerCase(), name: 'Outlet Alpha', isActive: true },
+      { id: outB.id.toLowerCase(), name: 'Outlet Beta', isActive: true },
     ])
     expect(allOpts.actors.map((a) => a.id).sort()).toEqual(
       [ownerUserId, betaUserId, tenantLevelUserId].map((id) => id.toLowerCase()).sort(),
@@ -622,7 +622,9 @@ describe('audit query cursor pagination, filters, history, and sensitive masking
       ...ownerIdentity,
       outletIds: [outA.id.toLowerCase()],
     })
-    expect(scopedOpts.outlets).toEqual([{ id: outA.id.toLowerCase(), name: 'Outlet Alpha' }])
+    expect(scopedOpts.outlets).toEqual([
+      { id: outA.id.toLowerCase(), name: 'Outlet Alpha', isActive: true },
+    ])
 
     // Outlet-limited viewers do not learn who acted only in other outlets.
     expect(scopedOpts.actors.map((a) => a.id).sort()).toEqual(

@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import {
   Button,
@@ -177,7 +178,12 @@ export function ProductionForm({
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
-              ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+              ...outlets
+                .filter((o) => o.isActive !== false || o.id === state.outletId)
+                .map((o) => ({
+                  value: o.id,
+                  label: outletOptionLabel(t, o.name || o.code, o.isActive),
+                })),
             ]}
             value={state.outletId}
             onValueChange={(v) => setState((cur) => ({ ...cur, outletId: v }))}

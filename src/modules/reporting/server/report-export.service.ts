@@ -268,6 +268,17 @@ function opsBillRows(sections: OpsReportResult['sections']): OpsCsvRow[] {
       item_name: r.leaseDeviceName ?? '',
       detail: r.billStatus ?? '',
     })),
+    ...sections.inactiveShifts.map((r) => ({
+      section: 'SHIFT_NONAKTIF',
+      outlet_code: r.outletCode,
+      business_date: r.businessDate,
+      invoice_no: r.registerCode ?? r.shiftId,
+      item_name: r.cashierName,
+      amount: r.openingCash,
+      detail: [r.outletInactive ? 'outlet' : '', r.registerInactive ? 'register' : '']
+        .filter(Boolean)
+        .join('+'),
+    })),
   ]
 }
 

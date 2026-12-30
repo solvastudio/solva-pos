@@ -4,6 +4,7 @@ export { cashCashier, cashMovement } from './server/schema'
 export {
   countOpenShiftsInOutlet,
   countOpenShiftsInTenant,
+  countOpenShiftsOnRegister,
   findForceClosedShift,
   getShiftForCommand,
   type ShiftCommandSummary,

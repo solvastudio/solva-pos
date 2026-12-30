@@ -241,6 +241,7 @@ export async function getRegisterRecoveryContext(
   outletCode: string
   outletTimezone: string
   outletDayCutoffTime: string
+  unitInactive: boolean
   activeDeviceId: string | null
   latestDeviceId: string | null
 } | null> {
@@ -253,6 +254,8 @@ export async function getRegisterRecoveryContext(
       outletCode: outlet.code,
       outletTimezone: outlet.timezone,
       outletDayCutoffTime: outlet.dayCutoffTime,
+      outletIsActive: outlet.isActive,
+      registerStatus: cashMaster.status,
     })
     .from(cashMaster)
     .innerJoin(
@@ -285,6 +288,7 @@ export async function getRegisterRecoveryContext(
   const active = devRows.find((d) => d.revokedAt === null)
   return {
     ...reg,
+    unitInactive: !reg.outletIsActive || reg.registerStatus !== 'ACTIVE',
     activeDeviceId: active?.id ?? null,
     latestDeviceId: devRows[0]?.id ?? null,
   }

@@ -399,6 +399,20 @@ export interface OpsFnbOnRetailRow {
   readonly leaseDeviceName: string | null
 }
 
+/** A shift opened while its outlet or register was inactive (flag SHIFT_NONAKTIF). */
+export interface OpsInactiveShiftRow {
+  readonly flagId: string
+  readonly outletId: string
+  readonly outletCode: string
+  readonly businessDate: string
+  readonly shiftId: string
+  readonly registerCode: string | null
+  readonly cashierName: string
+  readonly openingCash: number
+  readonly outletInactive: boolean
+  readonly registerInactive: boolean
+}
+
 export interface OpsReportSections {
   readonly staleHarga: readonly OpsStaleHargaRow[]
   readonly itemNonaktifTarifBeda: readonly OpsFlagLineRow[]
@@ -414,6 +428,7 @@ export interface OpsReportSections {
   readonly orphanBills: readonly OpsOrphanBillRow[]
   readonly duplicateBills: readonly OpsDuplicateBillRow[]
   readonly fnbOnRetail: readonly OpsFnbOnRetailRow[]
+  readonly inactiveShifts: readonly OpsInactiveShiftRow[]
 }
 
 export interface OpsReportResult {

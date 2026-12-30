@@ -411,9 +411,9 @@ describe('org-admin integration (legal entities, outlets, scopes, tenant isolati
     const wide: IdentityAuthActor = { ...scoped, outletIds: null }
     const unscoped: IdentityAuthActor = { ...scoped, outletIds: undefined }
 
-    // Only id, code and name, and only the actor's own outlets.
+    // Only id, code, name and isActive, and only the actor's own outlets.
     expect(await listOutletOptions(scoped)).toEqual([
-      { id: out1.id, code: 'OUT01', name: 'Outlet 01' },
+      { id: out1.id, code: 'OUT01', name: 'Outlet 01', isActive: true },
     ])
     // Tenant-wide access sees every outlet.
     expect((await listOutletOptions(wide)).map((o) => o.code)).toEqual(['OUT01', 'OUT02'])

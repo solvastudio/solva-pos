@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import { useLang } from '~/hooks/use-lang'
@@ -172,7 +173,10 @@ export function UnknownBarcodesPanel({ tenantSlug }: UnknownBarcodesPanelProps) 
             onValueChange={setOutletId}
             options={[
               { value: '', label: t('admin.unknownBarcodes.allOutlets') },
-              ...outlets.map((o) => ({ value: o.id, label: `${o.code} — ${o.name}` })),
+              ...outlets.map((o) => ({
+                value: o.id,
+                label: outletOptionLabel(t, `${o.code} — ${o.name}`, o.isActive),
+              })),
             ]}
           />
         </Field>

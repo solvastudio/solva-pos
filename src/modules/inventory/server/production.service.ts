@@ -5,7 +5,12 @@ import { STOCK_DOC_PAGE_SIZE } from '~/lib/contracts/inventory'
 import { cmpQty, normalizeQty, parseQty, subMoney, toMoney, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
 import { getSkuProductTypes } from '~/modules/catalog/public'
-import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import {
+  assertOutletActive,
+  getOutletTimezone,
+  requireActorPermission,
+  type IdentityAuthActor,
+} from '~/modules/identity/public'
 import { uuidList, withTenant, withTenantReadOnly, type TenantTx } from '~/server/db'
 import { AppError } from '~/server/error-classify'
 import { nowIsoFrom } from '~/server/service-deps'
@@ -171,6 +176,7 @@ export async function saveProductionDraft(
 ): Promise<{ id: string; docNo: string }> {
   return withTenant(actor.tenantId, async (tx) => {
     requireActorPermission(actor, 'inventory.manage', { outletId: input.outletId })
+    await assertOutletActive(tx, actor.tenantId, input.outletId, 'admin.stock.err.outletInactive')
 
     const norm = await normalizeProductionInput(tx, actor.tenantId, input)
     const nowIso = new Date().toISOString()
@@ -283,6 +289,7 @@ async function postProductionCore(
       applied: false,
     }
   }
+  await assertOutletActive(tx, actor.tenantId, header.outlet_id, 'admin.stock.err.outletInactive')
   if (header.status !== 'DRAFT') fail('admin.stock.err.productionNotDraft')
 
   if (storedLines.length === 0) fail('admin.stock.err.emptyDocNotPostable')

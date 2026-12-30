@@ -94,4 +94,31 @@ describe('pos/usecases/shift/open-shift', () => {
     const neg = await openShift(db, { openingCash: -1, staffId: STAFF })
     expect(neg).toEqual({ ok: false, reason: 'INVALID_AMOUNT' })
   })
+
+  it('marks the shift restricted when the outlet is inactive (BR-SHF-019)', async () => {
+    const db = await seedPairedDevice()
+    await db.outlet.update(OUT, { is_active: false })
+
+    const res = await openShift(db, { openingCash: 100_000, staffId: STAFF })
+    expect(res.ok).toBe(true)
+    if (res.ok) expect(res.shift.restricted).toBe(true)
+  })
+
+  it('marks the shift restricted when only the register is inactive (BR-SHF-019)', async () => {
+    const db = await seedPairedDevice()
+    await db.cash_master.put({
+      id: REG,
+      outlet_id: OUT,
+      code: 'POS01',
+      name: 'Kasir 1',
+      register_type: 'CASHIER',
+      invoice_prefix: 'POS01',
+      status: 'INACTIVE',
+      deleted_at: null,
+    })
+
+    const res = await openShift(db, { openingCash: 100_000, staffId: STAFF })
+    expect(res.ok).toBe(true)
+    if (res.ok) expect(res.shift.restricted).toBe(true)
+  })
 })

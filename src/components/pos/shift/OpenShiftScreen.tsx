@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { useGoBack, useReturnTo } from '~/hooks/use-return-to'
 import { useTranslation } from 'react-i18next'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
+import { InactiveUnitNotice } from '~/components/pos/shift/InactiveUnitNotice'
 import { OpenShiftForm } from '~/components/pos/shift/OpenShiftForm'
+import { useUnitInactive } from '~/pos/hooks/use-unit-inactive'
 import { PreviousShifts } from '~/components/pos/shift/PreviousShifts'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -86,6 +88,8 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
     }
   }
 
+  const unitInactive = useUnitInactive(shell.db, shell.device)
+
   return (
     <>
       <div className="mx-auto w-full max-w-md px-4 pt-3 wide:hidden">
@@ -93,6 +97,11 @@ export function OpenShiftScreen({ tenant, bootResult }: OpenShiftScreenProps) {
           {t('common.back')}
         </Button>
       </div>
+      {unitInactive ? (
+        <div className="mx-auto w-full max-w-md px-4 pt-3">
+          <InactiveUnitNotice textKey="pos.shift.inactiveOpenNotice" />
+        </div>
+      ) : null}
       <OpenShiftForm
         staffName={shell.staffName}
         outletName={outletName || shell.tenantName}

@@ -12,6 +12,7 @@ import {
   getLegalEntity,
   getOutlet,
   getOutletReceiptSetting,
+  isUnitInactive,
   listRegisterPrefixes,
 } from '../../data/master.repo'
 import { getMeta, setMeta } from '../../data/meta.repo'
@@ -31,6 +32,7 @@ import type { CartState } from '../../domain/cart'
 import { buildConfigSnapshot } from '../../domain/config-snapshot'
 import { effectivePrefix } from '../../domain/invoice-prefix'
 import { isOthersShift } from '../../domain/shift-access'
+import { isShiftRestricted } from '../../domain/unit-status'
 import type { LockManagerLike } from '../../locks/instance-lock'
 import { withResourceLock } from '../../locks/resource-lock'
 import { isQuotaExceededError } from '../../maintenance/storage'
@@ -44,6 +46,7 @@ export type FinalizeSaleErrorCode =
   | 'WAITER_FORBIDDEN'
   | 'SHIFT_REQUIRED'
   | 'SHIFT_NOT_OWNED'
+  | 'SHIFT_RESTRICTED'
   | 'EMPTY_CART'
   | 'OUTLET_NOT_FOUND'
   | 'TAX_NOT_CONFIGURED'
@@ -152,6 +155,10 @@ export async function finalizeSale(
       }
       if (isOthersShift(shift, input.staffId)) {
         throw new FinalizeSaleError('SHIFT_NOT_OWNED', 'Another member owns the open shift')
+      }
+      // A bill payment carries billId; anything else is a direct sale (BR-SHF-019).
+      if (!input.cart.billId && isShiftRestricted(shift, await isUnitInactive(db, device))) {
+        throw new FinalizeSaleError('SHIFT_RESTRICTED', 'A restricted shift takes no direct sale')
       }
 
       const [outlet, clock, catalogCursor, receiptSetting, prefixes] = await Promise.all([

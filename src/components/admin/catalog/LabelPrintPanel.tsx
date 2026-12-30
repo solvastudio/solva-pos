@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { BusyRegion } from '~/components/admin/BusyRegion'
 import { useKeepPreviousQuery } from '~/hooks/use-keep-previous-query'
 import {
@@ -42,7 +43,8 @@ export function LabelPrintPanel({ tenantSlug, filters, onFiltersChange }: LabelP
 
   const { data: outlets = [] } = useQuery(outletOptionsQueryOptions(tenantSlug))
   const [selectedOutletId, setSelectedOutletId] = useState('')
-  const effectiveOutletId = selectedOutletId || outlets[0]?.id || ''
+  const defaultOutlet = outlets.find((o) => o.isActive !== false) ?? outlets[0]
+  const effectiveOutletId = selectedOutletId || defaultOutlet?.id || ''
 
   const [searchDraft, setSearchDraft] = useState(filters.q ?? '')
   // Keep the box in step with the URL when `?q=` changes from outside (menu link, Back).
@@ -202,7 +204,10 @@ export function LabelPrintPanel({ tenantSlug, filters, onFiltersChange }: LabelP
               setSelectedOutletId(nextOutlet)
               clearSelection()
             }}
-            options={outlets.map((o) => ({ value: o.id, label: `${o.code} — ${o.name}` }))}
+            options={outlets.map((o) => ({
+              value: o.id,
+              label: outletOptionLabel(t, `${o.code} — ${o.name}`, o.isActive),
+            }))}
           />
         </Field>
       </div>

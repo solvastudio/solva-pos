@@ -1,6 +1,8 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TableGrid } from '~/components/pos/fnb/TableGrid'
+import { InactiveUnitNotice } from '~/components/pos/shift/InactiveUnitNotice'
+import { ShellNotice } from '~/components/pos/shell/shell-slots'
 import { usePosShellActions } from '~/components/pos/shell/use-pos-shell-actions'
 import { Button } from '~/components/ui/Button'
 import { Dialog } from '~/components/ui/Dialog'
@@ -9,7 +11,9 @@ import { Input } from '~/components/ui/Input'
 import { useToast } from '~/components/ui/Toast'
 import type { BootResult } from '~/pos/boot/boot'
 import { can } from '~/pos/session/permissions'
-import { openBill } from '~/pos/data/bill.repo'
+import { BillRepoError, openBill } from '~/pos/data/bill.repo'
+import { canOpenNewBill } from '~/pos/domain/unit-status'
+import { useUnitInactive } from '~/pos/hooks/use-unit-inactive'
 import type { FnbTableRecord } from '~/pos/db/types'
 import { sumActiveLineGross } from '~/pos/domain/bill-totals'
 import { groupBillsByTable, type DerivedTableStatus } from '~/pos/domain/table-status'
@@ -24,6 +28,8 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
   const { t } = useTranslation()
   const { show: showToast } = useToast()
   const shell = usePosShellActions(tenant, bootResult)
+  const unitInactive = useUnitInactive(shell.db, shell.device)
+  const mayOpenNewBill = canOpenNewBill(shell.openShift, unitInactive)
   const { tables, localBills, snapshots, loaded } = useTablesAndBills(shell.db, shell.device?.outlet_id)
 
   const [selectedArea, setSelectedArea] = useState<string | null>(null)
@@ -66,6 +72,10 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
 
   function handleSelectTable(table: FnbTableRecord, derived: DerivedTableStatus) {
     if (derived.billCount === 0) {
+      if (!mayOpenNewBill) {
+        showToast({ tone: 'danger', message: t('pos.table.inactiveNewBill') })
+        return
+      }
       if (!can('editBill')) {
         showToast({ tone: 'danger', message: t('pos.bill.noPermission') })
         return
@@ -100,6 +110,10 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
       })
       setOpenModalTable(null)
       void shell.navigate({ to: '/$tenant/pos/bill/$billId', params: { billId: res.bill.id } })
+    } catch (err) {
+      if (!(err instanceof BillRepoError && err.code === 'UNIT_INACTIVE')) throw err
+      setOpenModalTable(null)
+      showToast({ tone: 'danger', message: t('pos.table.inactiveNewBill') })
     } finally {
       setCreatingBill(false)
     }
@@ -107,6 +121,13 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
 
   return (
     <>
+      {!mayOpenNewBill ? (
+        <ShellNotice>
+          <div className="shrink-0 px-3 pt-3 sm:px-4">
+            <InactiveUnitNotice textKey="pos.table.inactiveNewBill" />
+          </div>
+        </ShellNotice>
+      ) : null}
       {loaded ? (
         <TableGrid
           tables={tables}
@@ -193,20 +214,22 @@ export function TablesScreen({ tenant, bootResult }: TablesScreenProps) {
               </Button>
             ))}
 
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              onClick={() => {
-                const tbl = pickModal.table
-                setPickModal(null)
-                setCustomerName('')
-                setCustomerPhone('')
-                setOpenModalTable(tbl)
-              }}
-            >
-              {t('pos.table.openNewBillOnTable')}
-            </Button>
+            {mayOpenNewBill ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  const tbl = pickModal.table
+                  setPickModal(null)
+                  setCustomerName('')
+                  setCustomerPhone('')
+                  setOpenModalTable(tbl)
+                }}
+              >
+                {t('pos.table.openNewBillOnTable')}
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </Dialog>

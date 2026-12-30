@@ -18,6 +18,7 @@ import {
   RateLimitRejectedError,
   redeemInvite,
   revokeDevice,
+  updateRegister,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
@@ -231,5 +232,18 @@ describe('device-auth & endpoint integration (bearer verification, cache invalid
     }
     expect(parsed.ok).toBe(true)
     expect(typeof parsed.server_time).toBe('number')
+  })
+
+  it('keeps an inactive register syncing so it can push pending data and learn its status (BR-TNT-006)', async () => {
+    const t = await setupEnrolledDevice(uniqueSlug('dauth-inact'), 'CASHIER')
+    await updateRegister(t.actor, { id: t.register.id, status: 'INACTIVE' })
+    __clearDeviceAuthCacheForTests()
+
+    const ctx = await authenticateDevice(
+      new Request('http://localhost/api/pos/v1/ping', {
+        headers: { Authorization: `Bearer ${t.enrolled.credential}` },
+      }),
+    )
+    expect(ctx.registerId).toBe(t.register.id)
   })
 })

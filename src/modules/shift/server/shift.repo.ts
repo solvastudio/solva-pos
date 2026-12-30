@@ -345,6 +345,22 @@ export async function countOpenShiftsInOutlet(
   return Number(res.rows[0]?.cnt ?? 0)
 }
 
+/** OPEN shifts on a single register (BR-TNT-006 deactivation warning). */
+export async function countOpenShiftsOnRegister(
+  tx: TenantTx,
+  tenantId: string,
+  registerId: string,
+): Promise<number> {
+  const res = await tx.execute<{ cnt: number }>(sql`
+    SELECT count(*)::int AS cnt
+    FROM cash_cashier
+    WHERE tenant_id = ${tenantId}::uuid
+      AND register_id = ${registerId}::uuid
+      AND status = 'OPEN'
+  `)
+  return Number(res.rows[0]?.cnt ?? 0)
+}
+
 /** OPEN shifts across all outlets of the tenant (guards category/product tax changes). */
 export async function countOpenShiftsInTenant(tx: TenantTx, tenantId: string): Promise<number> {
   const res = await tx.execute<{ cnt: number }>(sql`

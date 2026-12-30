@@ -182,7 +182,7 @@ export const dataFlag = pgTable(
     check('ck_data_flag__severity', sql`${t.severity} IN ('INFO', 'WARN')`),
     check(
       'ck_data_flag__entity_type',
-      sql`${t.entityType} IN ('SALE', 'SALE_LINE', 'CREDIT_NOTE', 'STOCK_MOVEMENT', 'BILL', 'TRANSFER_LINE')`,
+      sql`${t.entityType} IN ('SALE', 'SALE_LINE', 'CREDIT_NOTE', 'STOCK_MOVEMENT', 'BILL', 'TRANSFER_LINE', 'SHIFT')`,
     ),
     check('ck_data_flag__status', sql`${t.status} IN ('OPEN', 'ACKNOWLEDGED', 'RESOLVED')`),
   ],

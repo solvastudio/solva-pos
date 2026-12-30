@@ -3,7 +3,12 @@ import { ZERO_QTY } from './gr-shared'
 import { and, eq, sql } from 'drizzle-orm'
 import { addQty, cmpQty, isUuid, mulQty, mulRound, parseQty, toMoney, type Money, type Qty } from '~/lib/kernel'
 import { runtimeIdGenerator as idGen } from '~/lib/runtime-id'
-import { getOutletTimezone, requireActorPermission, type IdentityAuthActor } from '~/modules/identity/public'
+import {
+  assertOutletActive,
+  getOutletTimezone,
+  requireActorPermission,
+  type IdentityAuthActor,
+} from '~/modules/identity/public'
 import { AppError } from '~/server/error-classify'
 import { withTenant, type TenantTx } from '~/server/db'
 import { computeGrCosts, GrCostError, type GrAllocModeInput, type GrCostInput, type GrCostResult, type GrDiscountType } from '../domain/gr-costs'
@@ -156,6 +161,7 @@ export function computeOrThrow(input: GrCostInput): GrCostResult {
 export async function saveGrDraft(actor: IdentityAuthActor, input: GrDraftInput): Promise<GrSaveResult> {
   requireActorPermission(actor, 'inventory.manage', { outletId: input.outletId })
   return withTenant(actor.tenantId, async (tx) => {
+    await assertOutletActive(tx, actor.tenantId, input.outletId, 'admin.stock.err.outletInactive')
     const lines = await deriveLines(tx, actor.tenantId, input.lines)
     await assertNoMenuSkus(
       tx,

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { DirtyBlocker } from '~/components/admin/DirtyBlocker'
 import { Button, DateInput, Field, QTY_INPUT_INVALID, QtyInput, Select, useToast } from '~/components/ui'
 import { lookupStockBarcodeFn } from '~/functions/inventory/stock-read.fn'
@@ -76,12 +77,15 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
   })
 
   const fromLegalEntityId = destinations.find((d) => d.id === fromId)?.legalEntityId
-  const validDestinations = destinations.filter((d) => d.id !== fromId && d.legalEntityId === fromLegalEntityId)
+  // An inactive outlet may send stock out but never receive it (BR-TNT-006).
+  const destinationsFrom = (sourceId: string, entityId: string | undefined) =>
+    destinations.filter((d) => d.id !== sourceId && d.legalEntityId === entityId && d.isActive !== false)
+  const validDestinations = destinationsFrom(fromId, fromLegalEntityId)
 
   const handleFromChange = (nextFromId: string) => {
     setFromId(nextFromId)
     const nextEntity = destinations.find((d) => d.id === nextFromId)?.legalEntityId
-    if (!destinations.some((d) => d.id === toId && d.id !== nextFromId && d.legalEntityId === nextEntity)) {
+    if (!destinationsFrom(nextFromId, nextEntity).some((d) => d.id === toId)) {
       setToId('')
     }
   }
@@ -151,7 +155,10 @@ export function TransferForm({ initial, onSaved, onClose }: TransferFormProps) {
             invalid={form.has('from')}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
-              ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+              ...outlets.map((o) => ({
+                value: o.id,
+                label: outletOptionLabel(t, o.name || o.code, o.isActive),
+              })),
             ]}
             value={fromId}
             onValueChange={handleFromChange}

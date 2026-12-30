@@ -13,8 +13,12 @@ import type {
 } from '../db/types'
 import { DEVICE_SEQ_KEY, nextSeq } from './counter.repo'
 import { nextBillRef } from '../domain/bill-ref'
+import { canOpenNewBill } from '../domain/unit-status'
 import type { ResolvedCartItem } from '../domain/cart'
+import { isUnitInactive } from './master.repo'
+import { getMeta } from './meta.repo'
 import { enqueuePrintJob } from './print-job.repo'
+import { getOpenShiftForRegister } from './shift.repo'
 import { BillRepoError } from './bill-errors'
 import { appendLocalEventsTx, billEvent, type BillMutationDeps } from './bill-local-write'
 import { groupBy } from '~/lib/group-by'
@@ -118,6 +122,17 @@ export async function openBill(
 ): Promise<{ bill: BillRecord; event: BillEventEnvelopeV2 }> {
   const newId = deps.newId ?? (() => defaultIdGen.newId())
   const billId = input.billId ?? newId()
+
+  const device = await getMeta(db, 'device')
+  if (device) {
+    const [shift, unitInactive] = await Promise.all([
+      getOpenShiftForRegister(db, device.register_id),
+      isUnitInactive(db, device),
+    ])
+    if (!canOpenNewBill(shift, unitInactive)) {
+      throw new BillRepoError('UNIT_INACTIVE', 'This outlet or register takes no new bill')
+    }
+  }
 
   const res = await appendLocalEventsTx(db, { ...deps, newId }, {
     billId,

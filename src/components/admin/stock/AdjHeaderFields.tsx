@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { Field, Select } from '~/components/ui'
 import { useCurrentTenant } from '~/hooks/use-current-tenant'
 import { STOCK_ADJUSTMENT_REASONS, type StockAdjustmentReason } from '~/modules/inventory/shared'
@@ -37,7 +38,10 @@ export function AdjHeaderFields({ state, onChange, errors }: AdjHeaderFieldsProp
           disabled={state.id !== null}
           options={[
             { value: '', label: t('admin.stock.chooseOutlet') },
-            ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+            ...outlets.map((o) => ({
+              value: o.id,
+              label: outletOptionLabel(t, o.name || o.code, o.isActive),
+            })),
           ]}
           value={state.outletId}
           onValueChange={(v) => onChange((cur) => ({ ...cur, outletId: v, productionOrderId: null }))}

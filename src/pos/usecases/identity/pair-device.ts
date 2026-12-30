@@ -12,6 +12,7 @@ export type PairDeviceError =
   | 'INVALID'
   | 'RATE_LIMITED'
   | 'REGISTER_BUSY'
+  | 'REGISTER_INACTIVE'
   | 'SUSPENDED'
   | 'NETWORK'
   | 'SERVER'
@@ -132,7 +133,8 @@ export async function pairDevice(
       return { ok: false, error: 'RATE_LIMITED', ref: apiErr.ref }
     }
     if (response.status === 409) {
-      return { ok: false, error: 'REGISTER_BUSY', ref: apiErr.ref }
+      const error = apiErr.code === 'REGISTER_INACTIVE' ? 'REGISTER_INACTIVE' : 'REGISTER_BUSY'
+      return { ok: false, error, ref: apiErr.ref }
     }
     if (response.status === 403 && apiErr.code === 'TENANT_SUSPENDED') {
       return { ok: false, error: 'SUSPENDED', ref: apiErr.ref }

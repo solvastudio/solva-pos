@@ -16,6 +16,7 @@ import {
   redeemInvite,
   revokeDevice,
   setTenantStatus,
+  updateOutlet,
   type IdentityAuthActor,
 } from '~/modules/identity/public'
 import { PERMISSION_CODES } from '~/modules/identity/shared'
@@ -339,5 +340,17 @@ describe('device-enroll integration (atomic pairing, V-41 rate limits, sentinel 
         { nowIso, minDelayMs: 0 },
       ),
     ).rejects.toBeInstanceOf(RateLimitRejectedError)
+  })
+
+  it('rejects a pairing code made before the outlet was deactivated (BR-TNT-006)', async () => {
+    const t = await setupTenantWithRegister(uniqueSlug('denr-inact'))
+    const pairing = await createPairingCode(t.actor, t.register.id)
+    await updateOutlet(t.actor, { id: t.outlet.id, isActive: false })
+
+    await expect(
+      enrollDevice({ slug: t.slug, code: pairing.code, device_name: 'Late Tablet' }, '10.9.0.1', {
+        minDelayMs: 0,
+      }),
+    ).rejects.toMatchObject({ reason: 'REGISTER_INACTIVE' })
   })
 })

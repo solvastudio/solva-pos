@@ -6,6 +6,7 @@ import {
 import { logDevice } from '../maintenance/device-log'
 import { getMeta, setMeta } from '../data/meta.repo'
 import { runAtomicPullApplyTx } from '../data/pull-stage.repo'
+import { liftShiftRestriction } from '../data/shift.repo'
 import { rebuildCatalogAvailabilityIndex } from '../db/catalog-index'
 import type { SolvaDb } from '../db/solva-db'
 import type { PullStageRow } from '../db/types'
@@ -98,10 +99,11 @@ export async function applyPullCycle(
     await setMeta(tx, 'stage', null)
     await stageTable.where('cycle_id').equals(opts.cycleId).delete()
   })
-
   if (catalogTouched) {
     await rebuildAvailabilityIndex(db)
   }
+  // Last, so a failed write here cannot skip the rebuild above.
+  await liftShiftRestriction(db)
 }
 
 /**
@@ -140,6 +142,7 @@ export async function applyFullResyncSnapshot(
     await setMeta(tx, 'full_resync_stage', null)
     await stageTable.where('cycle_id').equals(opts.cycleId).delete()
   })
-
   await rebuildAvailabilityIndex(db)
+  // Last, so a failed write here cannot skip the rebuild above.
+  await liftShiftRestriction(db)
 }

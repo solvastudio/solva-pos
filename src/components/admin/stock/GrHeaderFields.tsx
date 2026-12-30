@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { outletOptionLabel } from '~/components/admin/outlet-option-label'
 import { Checkbox, DateInput, Field, Input, Select } from '~/components/ui'
 import type { GrFormErrorField, GrFormState } from './gr-form-state'
 import type { useOutletOptions } from './stock-shared'
@@ -44,7 +45,12 @@ export function GrHeaderFields({
             disabled={state.id !== null}
             options={[
               { value: '', label: t('admin.stock.chooseOutlet') },
-              ...outlets.map((o) => ({ value: o.id, label: o.name || o.code })),
+              ...outlets
+                .filter((o) => o.isActive !== false || o.id === state.outletId)
+                .map((o) => ({
+                  value: o.id,
+                  label: outletOptionLabel(t, o.name || o.code, o.isActive),
+                })),
             ]}
             value={state.outletId}
             onValueChange={(v) => updateState((s) => ({ ...s, outletId: v }))}

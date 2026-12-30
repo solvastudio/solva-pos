@@ -2,7 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, DataTable, Plus, Store, useToast } from '~/components/ui'
-import { createOutletFn, updateOutletFn } from '~/functions/identity/org.fn'
+import {
+  createOutletFn,
+  getOutletDeactivationImpactFn,
+  updateOutletFn,
+} from '~/functions/identity/org.fn'
 import { useFormIssues } from '~/hooks/use-form-issues'
 import { OutletFormDialog, outletFieldIds, type OutletFormValues } from './OutletFormDialog'
 import { buildOutletColumns } from './outlet-table-columns'
@@ -54,6 +58,15 @@ export function OutletsSection({
   const { legalEntityId, code, name, address, phone, timezone, dayCutoffTime, priceTaxMode, taxProfile, isActive } = values
   const patchValues = (patch: Partial<OutletFormValues>) => setValues((cur) => ({ ...cur, ...patch }))
   const [formError, setFormError] = useState<string | null>(null)
+
+  const deactivating = Boolean(editing?.isActive) && !values.isActive
+  const impactQuery = useQuery({
+    queryKey: ['admin', tenantSlug, 'outlet-deactivation', editing?.id],
+    queryFn: () => getOutletDeactivationImpactFn({ data: { outletId: editing!.id } }),
+    enabled: deactivating,
+    // A shift or bill closed a moment ago must not still be counted.
+    staleTime: 0,
+  })
 
   const saveMutation = useMutation({
     retry: 0,
@@ -266,6 +279,8 @@ export function OutletsSection({
         hasIssue={(field) => form.has(field)}
         formError={formError}
         timeSettingsChanged={timeSettingsChanged}
+        deactivating={deactivating}
+        deactivationCounts={impactQuery.data}
         entityOptions={entityOptions}
         tzOptions={tzOptions}
         taxProfileOptions={taxProfileOptions}

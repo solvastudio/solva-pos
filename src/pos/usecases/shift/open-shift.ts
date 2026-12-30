@@ -3,7 +3,7 @@ import { businessDate, type OutletTimezone } from '~/lib/kernel'
 import { runtimeIdGenerator as defaultIdGen } from '~/lib/runtime-id'
 import type { SolvaDb } from '../../db/solva-db'
 import type { OutboxCommandRow, ShiftRecord } from '../../db/types'
-import { getOutlet } from '../../data/master.repo'
+import { getOutlet, isUnitInactive } from '../../data/master.repo'
 import { getMeta } from '../../data/meta.repo'
 import {
   getOpenShiftForRegister,
@@ -87,6 +87,7 @@ export async function openShift(
   const newId = deps.newId ?? (() => defaultIdGen.newId())
   const shiftId = newId()
   const commandId = newId()
+  const restricted = await isUnitInactive(db, device)
 
   const shift: ShiftRecord = {
     id: shiftId,
@@ -104,6 +105,7 @@ export async function openShift(
     outlet_timezone: outlet.timezone as OutletTimezone,
     closed_at: null,
     counted_cash: null,
+    ...(restricted ? { restricted: true } : {}),
     sync_status: 'PENDING',
   }
 

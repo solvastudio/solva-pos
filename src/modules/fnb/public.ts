@@ -21,6 +21,7 @@ export { appendBillEventsCommandHandler } from './server/append-bill-events.comm
 export {
   countOpenBills,
   countOpenBillsInOutlet,
+  countOpenBillsOnRegister,
   getBillForPayment,
   listOpenBillsWithSkus,
   markBillPaid,

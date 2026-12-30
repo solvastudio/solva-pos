@@ -79,6 +79,7 @@ export {
   __clearOutletCreatedHooksForTests,
   createLegalEntity,
   createOutlet,
+  getOutletDeactivationImpact,
   listLegalEntities,
   listOutletOptions,
   listOutlets,
@@ -86,14 +87,23 @@ export {
   updateLegalEntity,
   updateOutlet,
   type OutletCreatedHook,
+  type OutletDeactivationImpact,
   type OutletOptionView,
 } from './server/org.service'
-export { getOutletTimezone, listOutletsRows, tenantHasDualTaxOutlet } from './server/outlet.repo'
+export {
+  assertOutletActive,
+  getOutletTimezone,
+  getUnitInactivity,
+  listOutletsRows,
+  tenantHasDualTaxOutlet,
+} from './server/outlet.repo'
 export {
   changeInvoicePrefix,
   createRegister,
+  getRegisterDeactivationImpact,
   listRegisters,
   updateRegister,
+  type RegisterDeactivationImpact,
 } from './server/register.service'
 export {
   changeMemberRoleAndOutlets,

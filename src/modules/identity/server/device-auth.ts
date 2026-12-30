@@ -142,9 +142,6 @@ export async function authenticateDevice(
   if (row.tenantStatus !== 'ACTIVE') {
     throw new AppError('TENANT_SUSPENDED', 'Tenant is not active')
   }
-  if (row.registerStatus !== 'ACTIVE') {
-    throw new AppError('FORBIDDEN', 'Register is inactive')
-  }
 
   const ctx: DeviceContext = {
     tenantId: row.tenantId,

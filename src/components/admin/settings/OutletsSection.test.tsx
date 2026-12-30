@@ -12,6 +12,12 @@ const entity = vi.hoisted(() => ({ isPkp: false }))
 vi.mock('~/functions/identity/org.fn', () => ({
   createOutletFn: (input: unknown) => createOutlet(input),
   updateOutletFn: vi.fn(),
+  getOutletDeactivationImpactFn: vi.fn(async () => ({
+    openShifts: 1,
+    openBills: 2,
+    incomingTransfers: 0,
+    stockedSkus: 0,
+  })),
 }))
 vi.mock('~/queries/identity.queries', () => ({
   legalEntitiesQueryOptions: () => ({
@@ -88,5 +94,17 @@ describe('outlet settings (SCR-A07, CMP-28)', () => {
     await user.click(screen.getByRole('combobox', { name: 'Profil pajak' }))
     await user.click(screen.getByRole('option', { name: 'PPN' }))
     expect(screen.queryByText(/Entitas hukum ini PKP/)).toBeNull()
+  })
+
+  it('warns with non-zero leftover counts when switching off an active outlet', async () => {
+    const user = userEvent.setup()
+    renderSection()
+    await screen.findAllByText('PPN + PB1 (dua pajak per barang)')
+    await user.click(screen.getAllByRole('button', { name: /ubah|edit/i })[0]!)
+    await user.click(screen.getByRole('switch'))
+
+    expect(await screen.findByText('Shift masih terbuka: 1')).toBeInTheDocument()
+    expect(screen.getByText('Bill masih terbuka: 2')).toBeInTheDocument()
+    expect(screen.queryByText(/Transfer masuk/)).toBeNull()
   })
 })

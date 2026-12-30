@@ -4,8 +4,11 @@ import { CartPanel } from '~/components/pos/sell/CartPanel'
 import { buildCatalogSearchIndex, categoriesWithItems, categoryScope, matchesCatalogQuery } from '~/pos/domain/catalog-search'
 import { CategoryTabs } from '~/components/pos/sell/CategoryTabs'
 import { NoShiftBanner } from '~/components/pos/sell/NoShiftBanner'
+import { InactiveUnitNotice } from '~/components/pos/shift/InactiveUnitNotice'
 import { StaleShiftNotice } from '~/components/pos/shift/StaleShiftNotice'
 import { useShiftStale } from '~/pos/hooks/use-shift-stale'
+import { useUnitInactive } from '~/pos/hooks/use-unit-inactive'
+import { isShiftRestricted } from '~/pos/domain/unit-status'
 import { ProductGrid } from '~/components/pos/sell/ProductGrid'
 import { neighbourLineId } from '~/components/pos/sell/scan-item'
 import { SearchBar } from '~/components/pos/sell/SearchBar'
@@ -50,6 +53,8 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   const cart = useCart((s) => s.cart)
   const lines = useCartLines()
   const stale = useShiftStale(db, openShift, shell.outlet)
+  const unitInactive = useUnitInactive(db, device)
+  const restricted = isShiftRestricted(openShift, unitInactive)
   const mayOpenShift = can('openCloseShift')
   const selectedLineId = useSelectedCartLineId()
   const totals = useCartTotals()
@@ -134,9 +139,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
     blockedMessage:
       !openShift && !shiftLoading
         ? t('pos.shift.bannerRequiredTitle')
-        : stale && lines.length === 0
-          ? t('pos.shift.staleTitle')
-          : null,
+        : restricted
+          ? t('pos.shift.restrictedSale')
+          : stale && lines.length === 0
+            ? t('pos.shift.staleTitle')
+            : null,
     dialogs,
   })
 
@@ -146,11 +153,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
   })
 
   const handlePay = useCallback(() => {
-    if (!openShift || configBlocked || lines.length === 0) return
+    if (!openShift || configBlocked || restricted || lines.length === 0) return
     void posCartStore.getState().flushDraft().then(() => {
       void navigate({ to: '/$tenant/pos/pay' })
     })
-  }, [configBlocked, lines.length, navigate, openShift])
+  }, [configBlocked, lines.length, navigate, openShift, restricted])
 
   function selectNeighbourLine(step: 1 | -1) {
     const id = neighbourLineId(lines, selectedLineId, step)
@@ -190,10 +197,11 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           {t('pos.shellNav.shortcuts')}
         </Button>
       </ShellHeaderAction>
-      {(!openShift && !shiftLoading) || stale || configBlocked ? (
+      {(!openShift && !shiftLoading) || stale || restricted || configBlocked ? (
         <ShellNotice>
           <div className="flex shrink-0 flex-col gap-2 px-3 pt-3 sm:px-4">
             {!openShift && !shiftLoading ? <NoShiftBanner canOpen={mayOpenShift} /> : null}
+            {restricted ? <InactiveUnitNotice textKey="pos.shift.restrictedNotice" /> : null}
             {stale ? <StaleShiftNotice /> : null}
             {configBlocked ? (
               <div
@@ -280,7 +288,7 @@ export function SellScreen({ tenant, bootResult }: SellScreenProps) {
           onOpenShift={
             mayOpenShift ? () => void navigate({ to: '/$tenant/pos/shift/open' }) : undefined
           }
-          configBlocked={configBlocked}
+          configBlocked={configBlocked || restricted}
           uomOptionsBySku={uomOptionsBySku}
           onSelectLine={(id) => posCartStore.getState().selectLine(id)}
           onIncrementLine={(id) => {

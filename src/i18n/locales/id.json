@@ -441,6 +441,7 @@
         "INVALID": "Kode tidak valid atau sudah kedaluwarsa.",
         "RATE_LIMITED": "Terlalu banyak percobaan. Tunggu beberapa menit.",
         "REGISTER_BUSY": "Register ini sudah memiliki perangkat aktif. Minta manager mencabutnya lebih dulu.",
+        "REGISTER_INACTIVE": "Register atau outlet ini nonaktif. Hubungi manager.",
         "SUSPENDED": "Layanan untuk tenant ini sedang tidak tersedia.",
         "NETWORK": "Perlu internet. Coba lagi.",
         "SERVER": "Pemasangan gagal. Coba lagi."
@@ -585,6 +586,9 @@
     "shift": {
       "openTitle": "Buka Shift",
       "staleTitle": "Tanggal sudah berganti. Tutup shift ini dulu sebelum transaksi baru.",
+      "restrictedNotice": "Outlet atau register nonaktif. Shift ini tidak bisa penjualan langsung atau bill baru. Bill lama, retur, dan kas tetap bisa.",
+      "restrictedSale": "Shift terbatas: penjualan langsung tidak bisa.",
+      "inactiveOpenNotice": "Outlet atau register nonaktif. Shift yang dibuka sekarang hanya untuk membereskan bill lama, retur, dan kas.",
       "correctOpening": "Koreksi modal awal",
       "newOpeningLabel": "Modal awal yang benar",
       "correctHasActivity": "Sudah ada transaksi; modal awal tidak bisa diubah.",
@@ -1080,7 +1084,8 @@
       "billCountBadge": "{{count}} bill",
       "updatedAt": "diperbarui {{time}}",
       "pickBillTitle": "Pilih Bill — {{table}}",
-      "openNewBillOnTable": "Buka bill baru di meja ini"
+      "openNewBillOnTable": "Buka bill baru di meja ini",
+      "inactiveNewBill": "Outlet atau register nonaktif. Bill baru tidak bisa dibuka."
     },
     "bill": {
       "title": "Daftar Bill",
