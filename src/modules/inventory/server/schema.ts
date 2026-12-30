@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { boolean, check, date, index, integer, pgTable, primaryKey, text, unique, uniqueIndex } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, percentNumeric, qtyNumeric, sqlInList, uuidId } from '~/server/db/columns'
+import { isoTimestamptz, moneyBigint, percentNumeric, qtyNumeric, sqlInList, uuidId, stdSColumns } from '~/server/db/columns'
 import { DISCOUNT_TYPE } from '~/lib/contracts'
 import {
   COGS_ADJUSTMENT_SOURCE_TYPES,
@@ -19,7 +19,7 @@ import {
   STOCKTAKE_STATUSES,
   TRANSFER_STATUSES,
 } from '../domain/movement-types'
-import { stdDColumns, stdLColumns, stdSColumns } from './std-columns'
+import { stdDColumns, stdLColumns } from './std-columns'
 
 /**
  * F4 inventory schema (SCHEMA §4.3.2–4.3.7). Cross-module FKs and tenant composite keys are added in custom migrations

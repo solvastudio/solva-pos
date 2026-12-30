@@ -39,20 +39,3 @@ export function stdDColumns() {
     canceledBy: uuidId('canceled_by'),
   }
 }
-
-/**
- * Standard columns for class S (server-only master, SCHEMA §2.2 `STD-S`).
- */
-export function stdSColumns() {
-  return {
-    id: uuidId('id')
-      .primaryKey()
-      .default(sql`uuidv7()`),
-    tenantId: uuidId('tenant_id').notNull(),
-    createdAt: isoTimestamptz('created_at').notNull().default(sql`now()`),
-    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
-    createdBy: uuidId('created_by'),
-    updatedBy: uuidId('updated_by'),
-    deletedAt: isoTimestamptz('deleted_at'),
-  }
-}

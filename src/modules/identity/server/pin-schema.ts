@@ -12,10 +12,9 @@ import {
   text,
   unique,
 } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, uuidId } from '~/server/db/columns'
+import { isoTimestamptz, moneyBigint, uuidId, stdMColumns } from '~/server/db/columns'
 import { device } from './device-schema'
 import { appUser, tenant } from './schema'
-import { stdMColumns } from './std-columns'
 
 const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType() {

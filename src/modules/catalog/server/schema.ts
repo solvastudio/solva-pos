@@ -12,8 +12,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, qtyNumeric, uuidId } from '~/server/db/columns'
-import { stdMColumns, stdSColumns } from './std-columns'
+import { isoTimestamptz, moneyBigint, qtyNumeric, uuidId, stdMColumns, stdSColumns } from '~/server/db/columns'
 
 export const category = pgTable(
   'category',

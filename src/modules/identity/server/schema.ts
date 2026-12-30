@@ -16,8 +16,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
-import { isoTimestamptz, moneyBigint, percentNumeric, uuidId } from '~/server/db/columns'
-import { stdMColumns } from './std-columns'
+import { isoTimestamptz, moneyBigint, percentNumeric, uuidId, stdMColumns } from '~/server/db/columns'
 
 export const tenant = pgTable(
   'tenant',

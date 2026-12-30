@@ -158,3 +158,40 @@ export function stdTColumns() {
     appVersion: text('app_version'),
   }
 }
+
+/**
+ * Standard Class M columns for tables synced in master feeds (SCHEMA §2.2 `STD-M`).
+ * `tenant_id`, `created_by` and `updated_by` foreign keys are declared per table or in SQL
+ * migrations, to avoid circular schema references.
+ */
+export function stdMColumns() {
+  return {
+    id: uuidId('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    tenantId: uuidId('tenant_id').notNull(),
+    version: moneyBigint('version').notNull(),
+    createdAt: isoTimestamptz('created_at').notNull().default(sql`now()`),
+    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
+    createdBy: uuidId('created_by'),
+    updatedBy: uuidId('updated_by'),
+    deletedAt: isoTimestamptz('deleted_at'),
+  }
+}
+
+/**
+ * Standard Class S columns for server-only tables (SCHEMA §2.2 `STD-S`).
+ */
+export function stdSColumns() {
+  return {
+    id: uuidId('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    tenantId: uuidId('tenant_id').notNull(),
+    createdAt: isoTimestamptz('created_at').notNull().default(sql`now()`),
+    updatedAt: isoTimestamptz('updated_at').notNull().default(sql`now()`),
+    createdBy: uuidId('created_by'),
+    updatedBy: uuidId('updated_by'),
+    deletedAt: isoTimestamptz('deleted_at'),
+  }
+}
