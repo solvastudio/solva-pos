@@ -28,6 +28,7 @@ import { adminGuard } from '~/lib/admin-nav/guard'
 import { tabSearchShape, tabSearchValue } from '~/lib/admin-nav/tabs'
 import { dropUnusableRange, reportRangeShape } from '~/lib/filters/reports'
 import { businessTypeAllowsFnb } from '~/modules/identity/shared'
+import type { OpsReportSections } from '~/modules/reporting/shared'
 
 const operationsSearchSchema = z
   .object({ ...tabSearchShape(OPERATIONS_TAB_IDS), ...reportRangeShape })
@@ -90,7 +91,7 @@ function AdminOperationsReportPage() {
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        toast.show({ tone: 'warning', message: t('admin.report.busy') })
+        toast.show({ tone: 'warning', message: t(res.errorKey) })
         return
       }
       downloadReportCsvFile(res.data.csv, res.data.filename)
@@ -117,6 +118,7 @@ function AdminOperationsReportPage() {
   } = useOpsReportColumns(locale)
 
   const sec = rpt?.sections
+  const isCut = (name: keyof OpsReportSections) => rpt?.truncatedSections.includes(name) ?? false
 
   const tabRules = buildOperationsTabRules({
     fnbEnabled,
@@ -149,6 +151,7 @@ function AdminOperationsReportPage() {
                 caption={t('admin.report.ops.tabStaleHarga', { count: sec.staleHarga.length })}
                 columns={staleColumns}
                 rows={sec.staleHarga}
+                truncated={isCut('staleHarga')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -168,6 +171,7 @@ function AdminOperationsReportPage() {
                 })}
                 columns={flagLineColumns}
                 rows={sec.itemNonaktifTarifBeda}
+                truncated={isCut('itemNonaktifTarifBeda')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -185,6 +189,7 @@ function AdminOperationsReportPage() {
                 })}
                 columns={selisihColumns}
                 rows={sec.selisihHitung}
+                truncated={isCut('selisihHitung')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -202,6 +207,7 @@ function AdminOperationsReportPage() {
                 })}
                 columns={konflikColumns}
                 rows={sec.nomorKonflik}
+                truncated={isCut('nomorKonflik')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -219,6 +225,7 @@ function AdminOperationsReportPage() {
                 })}
                 columns={voidReturColumns}
                 rows={sec.voidDenganRetur}
+                truncated={isCut('voidDenganRetur')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -234,6 +241,7 @@ function AdminOperationsReportPage() {
                 caption={t('admin.report.ops.tabGapInvoice', { count: sec.gapInvoice.length })}
                 columns={gapColumns}
                 rows={sec.gapInvoice}
+                truncated={isCut('gapInvoice')}
                 getRowKey={(r) => r.gapId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -249,6 +257,7 @@ function AdminOperationsReportPage() {
                 caption={t('admin.report.ops.tabAttention', { count: sec.attention.length })}
                 columns={attentionColumns}
                 rows={sec.attention}
+                truncated={isCut('attention')}
                 getRowKey={(r) => r.attentionId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -268,6 +277,7 @@ function AdminOperationsReportPage() {
                 })}
                 columns={unavailableColumns}
                 rows={sec.itemTidakTersedia}
+                truncated={isCut('itemTidakTersedia')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -283,6 +293,7 @@ function AdminOperationsReportPage() {
                 caption={t('admin.report.ops.tabNoRecipe', { count: sec.tanpaResep.length })}
                 columns={noRecipeColumns}
                 rows={sec.tanpaResep}
+                truncated={isCut('tanpaResep')}
                 getRowKey={(r) => r.flagId}
                 emptyTitle={t('admin.report.ops.noRecipeEmpty')}
               />
@@ -298,6 +309,7 @@ function AdminOperationsReportPage() {
                 caption={t('admin.report.ops.tabOpenPrice', { count: sec.openPrice.length })}
                 columns={openPriceColumns}
                 rows={sec.openPrice}
+                truncated={isCut('openPrice')}
                 getRowKey={(r) => r.saleLineId}
                 emptyTitle={t('admin.report.ops.emptyTitle')}
               />
@@ -311,7 +323,11 @@ function AdminOperationsReportPage() {
                 label: t('admin.report.ops.tabOrphanBills', { count: sec.orphanBills.length }),
                 content: (
                   <div className="mt-4">
-                    <BillReportTable mode="ORPHAN" orphanRows={sec.orphanBills} />
+                    <BillReportTable
+                      mode="ORPHAN"
+                      orphanRows={sec.orphanBills}
+                      truncated={isCut('orphanBills')}
+                    />
                   </div>
                 ),
               },
@@ -322,7 +338,11 @@ function AdminOperationsReportPage() {
                 }),
                 content: (
                   <div className="mt-4">
-                    <BillReportTable mode="DUPLICATE" duplicateRows={sec.duplicateBills} />
+                    <BillReportTable
+                      mode="DUPLICATE"
+                      duplicateRows={sec.duplicateBills}
+                      truncated={isCut('duplicateBills')}
+                    />
                   </div>
                 ),
               },
@@ -344,6 +364,7 @@ function AdminOperationsReportPage() {
                       })}
                       columns={fnbOnRetailColumns}
                       rows={sec.fnbOnRetail}
+                      truncated={isCut('fnbOnRetail')}
                       getRowKey={(r) => r.flagId}
                       emptyTitle={t('admin.report.ops.emptyTitle')}
                     />
@@ -370,6 +391,7 @@ function AdminOperationsReportPage() {
                       })}
                       columns={inactiveShiftColumns}
                       rows={sec.inactiveShifts}
+                      truncated={isCut('inactiveShifts')}
                       getRowKey={(r) => r.flagId}
                       emptyTitle={t('admin.report.ops.emptyTitle')}
                     />

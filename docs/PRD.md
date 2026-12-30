@@ -6,6 +6,7 @@
 | Jenis dokumen | Product Requirements Document (PRD) + Business Rules + Spesifikasi Alur |
 | Status dokumen | **Draft 1.21 — siap direview** (belum dikunci; lihat Bab 15 untuk butir `PERLU KONFIRMASI`) |
 | Tanggal | 2026-12-29 |
+| Revisi 1.33 | **Batas baris laporan (keputusan user 2026-12-30)**: 5.000 baris per tabel atau seksi laporan dengan peringatan di layar; ekspor CSV yang akan terpotong ditolak (BR-RPT-003). |
 | Revisi 1.32 | **Outlet dan register nonaktif (keputusan user 2026-12-29, KEP-48)**: penonaktifan diizinkan dengan peringatan; perangkat tetap tersinkron; shift baru menjadi shift terbatas (BR-TNT-006, BR-SHF-019); stok masuk, pairing, dan register baru ditolak; flag `SHIFT_NONAKTIF` tampil di R-04; FR-TNT-008; EC-264..EC-267. |
 | Revisi 1.31 | **Target skala katalog 50.000 produk (keputusan user 2026-12-27)**: dicatat di BR-CAT-008; perancangannya ditunda sampai ada calon tenant besar. Batas yang diuji tetap ≤ 5.000. |
 | Revisi 1.30 | **Login username + PIN, shift milik satu kasir, dan persetujuan berbasis izin (keputusan user 2026-12-27, KEP-47)**: semua staf lewat undangan email (BR-IDN-001); login terminal = username + PIN 6 digit yang ditetapkan staf sendiri (BR-AUT-003/005); persetujuan tanpa PIN bila peran sendiri sudah berizin dan penyetuju boleh peminta sendiri (BR-AUT-006/007); izin baru `shift.correct_opening` dan peran `screen.unlock_override` diperbarui (BR-AUT-009); kunci layar dengan tombol "User lain" (BR-AUT-015); kepemilikan shift, penutup shift, pemberitahuan pemilik, ganti tanggal bisnis, koreksi modal awal, blind count, bantu hitung, dan cetak slip/rekap shift (BR-SHF-003, BR-SHF-011..018); FR-AUT-003/007/010, FR-SHF-008..011; EC-260..263 |
@@ -3243,6 +3244,8 @@ Prinsip umum: **fakta yang sudah terjadi diterima (AP-02)**; hanya masalah **str
 Aturan umum (**BR-RPT-001**, `DISEPAKATI`): laporan dihitung server, hanya tersedia online, memakai **`business_date` yang tersimpan** (tidak diturunkan ulang), filter **outlet** (sesuai hak akses) dan **rentang tanggal**. Transaksi `VOID` dikecualikan dari penjualan dan dihitung terpisah; nota kredit dihitung pada `business_date`-nya sendiri.
 
 **BR-RPT-002 — Laporan per opsi (`DISEPAKATI`, keputusan user 2026-12-19).** Laporan R-06 dihitung dari baris modifier penjualan `PAID`. Tambahan omzet = selisih harga × qty opsi × qty baris, dibulatkan half-up sekali per baris laporan. Biaya dan margin adalah perkiraan dari biaya rata-rata saat laporan dibuka dan daftar bahan bawaan opsi, hanya dihitung dan dikirim bila pengguna memiliki `inventory.view_cost`; satu bahan berbiaya tidak diketahui membuat biaya dan margin opsi itu "tidak diketahui". Retur tidak dikurangkan per opsi.
+
+**BR-RPT-003 — Batas baris laporan (`DISEPAKATI`, keputusan user 2026-12-30).** Tiap tabel laporan dan tiap seksi R-04 memuat paling banyak **5.000 baris**. Bila datanya lebih banyak, layar menampilkan 5.000 baris pertama **disertai peringatan**. **Ekspor CSV ditolak** (bukan dipotong) dengan pesan untuk mempersempit filter tanggal atau outlet; R-04 ditolak bila salah satu seksinya melebihi batas, dan laporan per opsi yang rentangnya terlalu lebar untuk dihitung juga ditolak.
 
 ### R-01 Penjualan Harian/Periodik per Outlet
 

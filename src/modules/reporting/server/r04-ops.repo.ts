@@ -1,6 +1,7 @@
 import '@tanstack/react-start/server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { summarizeRanges, type OutletDateRange } from '~/lib/contracts/report-range'
+import { REPORT_MAX_TABLE_ROWS } from '~/lib/contracts/reports'
 import { uuidList, type TenantTx } from '~/server/db'
 import {
   maskCustomerPhone,
@@ -17,6 +18,7 @@ import {
   type OpsOpenPriceRow,
   type OpsOrphanBillRow,
   type OpsReportResult,
+  type OpsReportSections,
   type OpsSelisihHitungRow,
   type OpsStaleHargaRow,
 } from '../shared'
@@ -28,6 +30,21 @@ export interface OpsReportQueryInput {
   readonly outletIds: readonly string[]
   readonly ranges: readonly OutletDateRange[]
   readonly canViewCustomerPhone: boolean
+}
+
+/** One row past the cap, so a cut section can be told apart from one that is exactly full. */
+const SECTION_FETCH_LIMIT = REPORT_MAX_TABLE_ROWS + 1
+
+function capSections(sections: OpsReportSections) {
+  const truncatedSections: (keyof OpsReportSections)[] = []
+  const capped = Object.fromEntries(
+    Object.entries(sections).map(([name, rows]: [string, readonly unknown[]]) => {
+      if (rows.length <= REPORT_MAX_TABLE_ROWS) return [name, rows]
+      truncatedSections.push(name as keyof OpsReportSections)
+      return [name, rows.slice(0, REPORT_MAX_TABLE_ROWS)]
+    }),
+  ) as unknown as OpsReportSections
+  return { sections: capped, truncatedSections }
 }
 
 function readOptionalMoneyFromJson(
@@ -122,6 +139,7 @@ export async function queryOpsReport(
         fnbOnRetail: [],
         inactiveShifts: [],
       },
+      truncatedSections: [],
     }
   }
 
@@ -149,7 +167,7 @@ export async function queryOpsReport(
 
   return {
     range: summarizeRanges(input.ranges),
-    sections: {
+    ...capSections({
       staleHarga,
       itemNonaktifTarifBeda,
       selisihHitung,
@@ -164,7 +182,7 @@ export async function queryOpsReport(
       duplicateBills,
       fnbOnRetail,
       inactiveShifts,
-    },
+    }),
   }
 }
 
@@ -277,7 +295,7 @@ async function queryStaleHarga(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, s.invoice_no ASC, sl.line_no ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const staleHarga: OpsStaleHargaRow[] = staleRes.rows.map((r) => ({
@@ -388,7 +406,7 @@ async function queryItemNonaktifTarifBeda(
         AND df.outlet_id IN (${outletIdSqlList})
     ) u
     ORDER BY u.business_date DESC, u.created_at DESC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const itemNonaktifTarifBeda: OpsFlagLineRow[] = nonaktifRes.rows.map((r) => ({
@@ -455,7 +473,7 @@ async function querySelisihHitung(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, df.created_at DESC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const selisihHitung: OpsSelisihHitungRow[] = selisihRes.rows.map((r) => ({
@@ -518,7 +536,7 @@ async function queryNomorKonflik(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, df.created_at DESC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const nomorKonflik: OpsNomorKonflikRow[] = konflikRes.rows.map((r) => ({
@@ -574,7 +592,7 @@ async function queryVoidDenganRetur(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, df.created_at DESC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
   return res.rows.map((r) => ({
     flagId: r.flag_id,
@@ -632,7 +650,7 @@ async function queryGapInvoice(
       AND g.status <> 'FILLED'
       AND g.outlet_id IN (${outletIdSqlList})
     ORDER BY g.detected_at DESC, g.seq_from ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const gapInvoice: OpsGapInvoiceRow[] = gapRes.rows.map((r) => ({
@@ -695,7 +713,7 @@ async function queryAttention(
       AND a.status IN ('OPEN', 'ESCALATED')
       AND a.outlet_id IN (${outletIdSqlList})
     ORDER BY a.created_at DESC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const attention: OpsAttentionRow[] = attRes.rows.map((r) => {
@@ -766,7 +784,7 @@ async function querySaleLineFlag(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, s.invoice_no ASC, sl.line_no ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const rows: OpsItemUnavailableRow[] = res.rows.map((r) => ({
@@ -836,7 +854,7 @@ async function queryOpenPrice(
       AND ${reportDateRangeSql('sl', input.ranges)}
       AND sl.outlet_id IN (${outletIdSqlList})
     ORDER BY sl.business_date DESC, s.invoice_no ASC, sl.line_no ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const openPrice: OpsOpenPriceRow[] = openPriceRes.rows.map((r) => ({
@@ -909,7 +927,7 @@ async function queryOrphanBills(
       )
     GROUP BY b.id, o.code, ft.code, d.name, d.revoked_at
     ORDER BY d.revoked_at DESC NULLS LAST, age_hours DESC, b.bill_ref ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const orphanBills: OpsOrphanBillRow[] = orphanRes.rows.map((r) => ({
@@ -973,7 +991,7 @@ async function queryDuplicateBills(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, o.code ASC, b.bill_ref ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   const duplicateBills: OpsDuplicateBillRow[] = dupRes.rows.map((r) => ({
@@ -1031,7 +1049,7 @@ async function queryFnbOnRetail(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, o.code ASC, b.bill_ref ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   return res.rows.map((r) => ({
@@ -1087,7 +1105,7 @@ async function queryInactiveShifts(
       AND ${reportDateRangeSql('df', input.ranges)}
       AND df.outlet_id IN (${outletIdSqlList})
     ORDER BY df.business_date DESC, o.code ASC, cm.code ASC
-    LIMIT 1000
+    LIMIT ${SECTION_FETCH_LIMIT}
   `)
 
   return res.rows.map((r) => ({

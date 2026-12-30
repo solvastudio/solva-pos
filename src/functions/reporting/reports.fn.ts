@@ -10,6 +10,7 @@ import {
   getSalesReport,
   getShiftReport,
   isReportBusyError,
+  ReportExportTooLargeError,
 } from '~/modules/reporting/public'
 import {
   PurchaseSummaryRequestSchema,
@@ -33,6 +34,9 @@ async function runReportOutcome<T>(fn: () => Promise<T>): Promise<ReportActionOu
   } catch (err) {
     if (isReportBusyError(err)) {
       return { ok: false, busy: true, errorKey: 'admin.report.busy' }
+    }
+    if (err instanceof ReportExportTooLargeError) {
+      return { ok: false, busy: false, errorKey: 'admin.report.exportTooLarge' }
     }
     throw err
   }

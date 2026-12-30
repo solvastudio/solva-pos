@@ -172,6 +172,7 @@
       "showButton": "Show report",
       "exportCsvButton": "Export CSV",
       "truncatedWarning": "Showing first 5,000 rows. Narrow your date or outlet filter.",
+      "exportTooLarge": "More than 5,000 rows, so no file was made. Narrow your date or outlet filter.",
       "filterOutletsLabel": "Outlets",
       "filterAllOutlets": "All outlets",
       "filterFromLabel": "From date",

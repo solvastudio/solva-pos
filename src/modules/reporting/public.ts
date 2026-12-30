@@ -22,4 +22,8 @@ export {
   type ReportActorContext,
   type ReportDeps,
 } from './server/report.service'
-export { exportPurchaseSummaryCsv, exportReportCsv } from './server/report-export.service'
+export {
+  exportPurchaseSummaryCsv,
+  exportReportCsv,
+  ReportExportTooLargeError,
+} from './server/report-export.service'

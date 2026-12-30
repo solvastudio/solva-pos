@@ -10,6 +10,7 @@ export interface BillReportTableProps {
   orphanRows?: readonly OpsOrphanBillRow[]
   duplicateRows?: readonly OpsDuplicateBillRow[]
   loading?: boolean
+  truncated?: boolean
 }
 
 export function BillReportTable({
@@ -17,6 +18,7 @@ export function BillReportTable({
   orphanRows = [],
   duplicateRows = [],
   loading = false,
+  truncated = false,
 }: BillReportTableProps) {
   const { t } = useTranslation()
   const { locale } = useLang()
@@ -93,6 +95,7 @@ export function BillReportTable({
         columns={orphanColumns}
         rows={orphanRows}
         loading={loading}
+        truncated={truncated}
         getRowKey={(r) => r.billId}
         emptyTitle={t('admin.report.ops.emptyTitle')}
       />
@@ -105,6 +108,7 @@ export function BillReportTable({
       columns={duplicateColumns}
       rows={duplicateRows}
       loading={loading}
+      truncated={truncated}
       getRowKey={(r) => r.flagId}
       emptyTitle={t('admin.report.ops.emptyTitle')}
     />

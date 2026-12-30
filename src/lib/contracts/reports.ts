@@ -435,6 +435,8 @@ export interface OpsReportResult {
   /** The date range the report actually covered. */
   readonly range: EffectiveReportRange
   readonly sections: OpsReportSections
+  /** Sections cut at REPORT_MAX_TABLE_ROWS; their rows are not the whole answer. */
+  readonly truncatedSections: readonly (keyof OpsReportSections)[]
 }
 
 export interface DashboardDailyPoint {

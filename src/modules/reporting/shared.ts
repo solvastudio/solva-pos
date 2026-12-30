@@ -63,3 +63,4 @@ export interface ReportCsvExportResult {
 export type ReportActionOutcome<T> =
   | { readonly ok: true; readonly data: T }
   | { readonly ok: false; readonly busy: true; readonly errorKey: 'admin.report.busy' }
+  | { readonly ok: false; readonly busy: false; readonly errorKey: 'admin.report.exportTooLarge' }

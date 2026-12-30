@@ -78,7 +78,7 @@ function AdminShiftReportPage() {
       }),
     onSuccess: (res) => {
       if (!res.ok) {
-        toast.show({ tone: 'warning', message: t('admin.report.busy') })
+        toast.show({ tone: 'warning', message: t(res.errorKey) })
         return
       }
       downloadReportCsvFile(res.data.csv, res.data.filename)

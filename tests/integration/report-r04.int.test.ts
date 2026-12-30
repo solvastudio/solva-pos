@@ -6,9 +6,12 @@ import {
 } from '~/modules/identity/public'
 import {
   __resetReportSlotsForTests,
+  exportReportCsv,
   getOpsReport,
+  ReportExportTooLargeError,
   type ReportActorContext,
 } from '~/modules/reporting/public'
+import { REPORT_MAX_TABLE_ROWS } from '~/modules/reporting/shared'
 import { resetLimitersForTests } from '~/server/auth/rate-limit/limiters'
 import { __resetPushLimitsForTests } from '~/server/auth/rate-limit/push-limits'
 import { composeServer, resetCompositionForTests } from '~/server/composition'
@@ -276,5 +279,38 @@ describe('R-04 Operations Report (F3 sections, phone masking BR-CUS-002, tenant 
         groupBy: 'DAY',
       }),
     ).rejects.toThrow(/FORBIDDEN|report\.view/i)
+  })
+})
+
+describe('R-04 row cap', () => {
+  it('cuts a section past REPORT_MAX_TABLE_ROWS, says so, and refuses the CSV', async () => {
+    const fix = await seedV25SalesReportFixture()
+    const filter = { outletIds: [fix.out1.id], from: '2026-11-17', to: '2026-11-17', groupBy: 'DAY' as const }
+    const addGaps = (from: number, to: number) =>
+      withTenant(fix.tenantId, async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO invoice_gap (
+            id, tenant_id, outlet_id, register_id, doc_type, period, seq_from, seq_to, origin, status
+          )
+          SELECT uuidv7(), ${fix.tenantId}::uuid, ${fix.out1.id}::uuid, ${fix.reg1.id}::uuid,
+            'INVOICE', '1126', n, n, 'DETECTED', 'OPEN'
+          FROM generate_series(${from}::int, ${to}::int) AS n
+        `)
+      })
+
+    await addGaps(1, REPORT_MAX_TABLE_ROWS)
+    const full = await getOpsReport(fix.managerOut1Actor, filter)
+    expect(full.sections.gapInvoice).toHaveLength(REPORT_MAX_TABLE_ROWS)
+    expect(full.truncatedSections).toEqual([])
+    const file = await exportReportCsv(fix.managerOut1Actor, 'operations', filter)
+    expect(file.rowCount).toBe(REPORT_MAX_TABLE_ROWS)
+
+    await addGaps(REPORT_MAX_TABLE_ROWS + 1, REPORT_MAX_TABLE_ROWS + 1)
+    const cut = await getOpsReport(fix.managerOut1Actor, filter)
+    expect(cut.sections.gapInvoice).toHaveLength(REPORT_MAX_TABLE_ROWS)
+    expect(cut.truncatedSections).toEqual(['gapInvoice'])
+    await expect(exportReportCsv(fix.managerOut1Actor, 'operations', filter)).rejects.toBeInstanceOf(
+      ReportExportTooLargeError,
+    )
   })
 })

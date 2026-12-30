@@ -30,15 +30,19 @@ function csvFilename(prefix: string, range: EffectiveReportRange): string {
   return bounds ? `${prefix}-${bounds.from}-${bounds.to}.csv` : `${prefix}.csv`
 }
 
+/** A file cannot carry the on-screen warning, so an export that would miss rows is refused. */
+export class ReportExportTooLargeError extends Error {}
+
 function csvResult<T>(
   prefix: string,
-  range: EffectiveReportRange,
+  report: { readonly range: EffectiveReportRange; readonly truncated: boolean },
   items: readonly T[],
   columns: CsvColumns<T>,
 ): ReportCsvExportResult {
+  if (report.truncated) throw new ReportExportTooLargeError()
   const getters = Object.values(columns)
   return {
-    filename: csvFilename(prefix, range),
+    filename: csvFilename(prefix, report.range),
     csv: toCsv(
       items.map((item) => getters.map((get) => get(item))),
       Object.keys(columns),
@@ -50,7 +54,7 @@ function csvResult<T>(
 
 async function salesCsv(actor: ReportActorContext, filter: ReportFilter, deps?: ReportDeps) {
   const res = await getSalesReport(actor, filter, deps)
-  return csvResult('solva-sales', res.range, res.rows, {
+  return csvResult('solva-sales', res, res.rows, {
     period: (r) => r.periodKey,
     outlet_code: (r) => r.outletCode,
     outlet_name: (r) => r.outletName,
@@ -77,7 +81,9 @@ async function optionSalesCsv(actor: ReportActorContext, filter: ReportFilter, d
   const costColumns: CsvColumns<Row> = res.costVisible
     ? { estimated_cost_total: (r) => r.costTotal, estimated_margin_total: (r) => r.marginTotal }
     : {}
-  return csvResult<Row>('solva-sales-options', res.range, res.rows, {
+  // A too broad range returns no rows at all, which would save as an empty file.
+  const report = { range: res.range, truncated: res.truncated || res.tooBroad }
+  return csvResult<Row>('solva-sales-options', report, res.rows, {
     option_name: (r) => r.optionName,
     option_qty: (r) => r.optionQty,
     line_count: (r) => r.lineCount,
@@ -88,7 +94,7 @@ async function optionSalesCsv(actor: ReportActorContext, filter: ReportFilter, d
 
 async function shiftsCsv(actor: ReportActorContext, filter: ReportFilter, deps?: ReportDeps) {
   const res = await getShiftReport(actor, filter, deps)
-  return csvResult('solva-shifts', res.range, res.rows, {
+  return csvResult('solva-shifts', res, res.rows, {
     business_date: (r) => r.businessDate,
     register: (r) => r.registerLabel,
     cashier: (r) => r.cashierName,
@@ -289,7 +295,8 @@ async function operationsCsv(actor: ReportActorContext, filter: ReportFilter, de
     ...opsLineRows(res.sections),
     ...opsBillRows(res.sections),
   ]
-  return csvResult('solva-operations', res.range, rows, OPS_COLUMNS)
+  const report = { range: res.range, truncated: res.truncatedSections.length > 0 }
+  return csvResult('solva-operations', report, rows, OPS_COLUMNS)
 }
 
 const EXPORTERS: Record<
@@ -329,7 +336,7 @@ export async function exportPurchaseSummaryCsv(
   }
   return csvResult<Row>(
     `solva-purchases-${request.by.toLowerCase()}`,
-    summary.range,
+    summary,
     summary.rows,
     request.by === 'SUPPLIER'
       ? { supplier: (r) => r.name, ...amounts }
