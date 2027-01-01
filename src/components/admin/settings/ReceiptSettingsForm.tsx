@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Card, Chip, Field, Select } from '~/components/ui'
+import { Upload } from '~/components/ui/icons'
 import { useReportDirty } from '~/hooks/use-report-dirty'
 import type {
   OutletReceiptSettingView,
@@ -45,7 +46,7 @@ export function ReceiptSettingsForm({
   const localeId = useId()
   const headerId = useId()
   const footerId = useId()
-  const logoInputId = useId()
+  const logoInputRef = useRef<HTMLInputElement>(null)
 
   const [receiptLocale, setReceiptLocale] = useState<'id-ID' | 'en-US'>(
     receipt?.receiptLocale ?? 'id-ID',
@@ -107,6 +108,8 @@ export function ReceiptSettingsForm({
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
+    // Allows picking the same file again after a rejected upload.
+    event.target.value = ''
     if (!file) return
     const reader = new FileReader()
     reader.onload = () => {
@@ -161,32 +164,42 @@ export function ReceiptSettingsForm({
             />
           </Field>
 
-          <div className="flex flex-col gap-2 rounded-control border border-line bg-surface-subtle p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-subtle p-4">
+            <div className="flex min-w-0 flex-col items-start gap-1">
               <span className="text-body-sm font-medium text-ink">
                 {t('admin.settings.receipt.logoHeading')}
               </span>
+              <span className="text-caption text-ink-soft">
+                {t('admin.settings.receipt.logoHint')}
+              </span>
               {receipt?.logoSha256 ? (
-                <Chip
-                  status="synced"
-                  label={t('admin.settings.receipt.logoCurrentHash', {
-                    hash: receipt.logoSha256.slice(0, 12),
-                  })}
-                  size="sm"
-                />
+                <Chip status="synced" label={t('admin.settings.receipt.logoActive')} size="sm" />
               ) : (
                 <Chip status="inactive" label={t('admin.settings.receipt.logoNone')} size="sm" />
               )}
             </div>
-            <Field label={t('admin.settings.receipt.logoUploadLabel')} htmlFor={logoInputId}>
-              <input
-                id={logoInputId}
-                type="file"
-                accept="image/png,image/jpeg"
-                onChange={handleFileChange}
-                className="block w-full text-caption text-ink"
-              />
-            </Field>
+            <Button
+              type="button"
+              variant="secondary"
+              loading={isPending}
+              leadingIcon={<Upload className="size-4" aria-hidden="true" />}
+              onClick={() => logoInputRef.current?.click()}
+            >
+              {t(
+                receipt?.logoSha256
+                  ? 'admin.settings.receipt.logoReplaceLabel'
+                  : 'admin.settings.receipt.logoUploadLabel',
+              )}
+            </Button>
+            <input
+              ref={logoInputRef}
+              type="file"
+              accept="image/png,image/jpeg"
+              aria-label={t('admin.settings.receipt.logoUploadLabel')}
+              className="sr-only"
+              tabIndex={-1}
+              onChange={handleFileChange}
+            />
           </div>
 
           <p className="text-caption text-ink-soft">{t('admin.settings.receipt.paperWidthNote')}</p>
